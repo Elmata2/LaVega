@@ -4,6 +4,8 @@ import { MIN_HISTORY_PERIODS } from "../spendPercentile.js";
 import { buildFactSheet } from "./factsheet.js";
 import { emptyPlanPreferences } from "./preferences.js";
 import { SPENDING_CALC_IDS, computeSpending, spendHistory } from "./spending.js";
+import { planProfileOf } from "./profileView.js";
+import { spendingReferenceFacts } from "./spendingReferences.js";
 import { AS_OF, planInput } from "./testkit.js";
 import type { PlanInput } from "./types.js";
 import { ownAccounts } from "../views.js";
@@ -40,7 +42,10 @@ const hist = (txs: Tx[], over = {}) => {
 
 describe("spendHistory", () => {
   test("full months only, newest unbroken run, asOf's own month dropped", () => {
-    const txs = [...history([100, 100, 100]), mkTx("Shop", "2026-10-03", -50, { category: "Boodschappen" })];
+    const txs = [
+      ...history([100, 100, 100]),
+      mkTx("Shop", "2026-10-03", -50, { category: "Boodschappen" }),
+    ];
     const h = hist(txs);
     expect(h.months).toEqual(["2026-07", "2026-08", "2026-09"]);
     expect(h.byCategory.get("Boodschappen")!.get("2026-09")).toBe(10_000);
@@ -90,7 +95,10 @@ describe("spendHistory", () => {
   test("accountKeys filters to those accounts; windowMonths keeps the newest", () => {
     const a1 = ACC();
     const a2 = mkAccount("C2", { balance: 0, balanceDate: "2026-10-20" });
-    const txs = [...history([100, 100, 100, 100]), ...history([500, 500, 500, 500], "Reizen", "C2")];
+    const txs = [
+      ...history([100, 100, 100, 100]),
+      ...history([500, 500, 500, 500], "Reizen", "C2"),
+    ];
     const base = {
       txs,
       accounts: [a1, a2],
@@ -164,9 +172,9 @@ describe("coverage and staleness", () => {
 });
 
 describe("computeSpending", () => {
-  test("5 months: not-enough-data, totals present, percentile null with te-weinig-geschiedenis", () => {
-    const r = run(history([100, 100, 100, 100, 100]));
-    expect(r.figures.months).toBe(5);
+  test("2 months: not-enough-data, totals present, percentile null with te-weinig-geschiedenis", () => {
+    const r = run(history([100, 100]));
+    expect(r.figures.months).toBe(2);
     expect(r.status).toBe("not-enough-data");
     expect(r.statusReason.key).toBe("history-short-6m");
     expect(r.missing).toEqual([{ kind: "history-6m", action: "connect-bank" }]);
@@ -177,13 +185,14 @@ describe("computeSpending", () => {
     expect(r.headline).toEqual({ unit: "cents", value: 10_000 });
   });
 
-  test(`${MIN_HISTORY_PERIODS} months is still not-enough-data: percentiles need ${MIN_HISTORY_PERIODS + 1}`, () => {
+  test(`${MIN_HISTORY_PERIODS} months is enough to judge (the synthetic statement): section is no longer not-enough-data, only the percentile waits for ${MIN_HISTORY_PERIODS + 1}`, () => {
     const r = run(history([100, 200, 300, 400, 500, 600]));
     expect(r.figures.months).toBe(6);
-    expect(r.status).toBe("not-enough-data");
-    expect(r.statusReason.key).toBe("history-short-6m");
+    expect(r.status).toBe("on-track");
+    expect(r.missing).toEqual([]);
     expect(r.figures.rows[0]!.percentile).toBeNull();
     expect(r.figures.rows[0]!.percentileReason).toBe("te-weinig-geschiedenis");
+    expect(r.figures.judgeable).toBe(true);
   });
 
   test("7 months: on-track and the percentile comes from categorySpendPercentiles (highest of 6 earlier -> 6/6)", () => {
@@ -231,9 +240,9 @@ describe("computeSpending", () => {
   test("short history keeps not-enough-data even when a limit is exceeded", () => {
     const prefs = emptyPlanPreferences();
     (prefs.categoryLimits as Mut)["Boodschappen"] = { cents: 100, at: "2026-10-01" };
-    const r = run(history([500, 500, 500]), { preferences: prefs });
+    const r = run(history([500, 500]), { preferences: prefs });
     expect(r.status).toBe("not-enough-data");
-    expect(r.figures.rows[0]!.overLimitMonths).toBe(3);
+    expect(r.figures.rows[0]!.overLimitMonths).toBe(2);
   });
 
   test("no limits and 6+ months -> on-track no-limits; benchmark null; link constant", () => {
@@ -262,9 +271,15 @@ describe("computeSpending", () => {
   test("fact ids: category names are hashed and the whole set passes buildFactSheet", () => {
     const prefs = emptyPlanPreferences();
     (prefs.categoryLimits as Mut)["Boodschappen & Zo"] = { cents: 20_000, at: "2026-10-01" };
-    const r = run(history([100, 200, 300, 400, 500, 600, 700].map((x) => x * 100), "Boodschappen & Zo"), {
-      preferences: prefs,
-    });
+    const r = run(
+      history(
+        [100, 200, 300, 400, 500, 600, 700].map((x) => x * 100),
+        "Boodschappen & Zo",
+      ),
+      {
+        preferences: prefs,
+      },
+    );
     expect(r.facts.length).toBeGreaterThanOrEqual(4);
     expect(r.facts.some((f) => /boodschappen|zo/i.test(f.factId))).toBe(false);
     expect(() => buildFactSheet(r.facts, { locale: "nl", asOf: AS_OF })).not.toThrow();
@@ -281,3 +296,68 @@ describe("computeSpending", () => {
 });
 
 type Mut = Record<string, { cents: number; at: string }>;
+
+describe("computeSpending advice", () => {
+  const family = {
+    ...planProfileOf(null),
+    householdKind: "together" as const,
+    children: [{ id: "c", birthYear: 2021 }],
+  };
+  const signed = spendingReferenceFacts({ verifiedOn: "2026-11-01", verifiedBy: "Alexander" });
+  const runSigned = (txs: Tx[], over: Partial<PlanInput> = {}) =>
+    computeSpending(planInput({ accounts: [ACC()], txs, ...over }), null, signed);
+  /** Euros a month, six full months. */
+  const six = (amount: number, cat = "Boodschappen") =>
+    history([amount, amount, amount, amount, amount, amount], cat);
+
+  test("shipped state (no owner sign-off): totals and trend stay, the category says the reference is pending, no tip, no status change", () => {
+    const r = run(six(1000), { profile: family });
+    const j = r.figures.advice.judgements.find((x) => x.category === "Boodschappen")!;
+    expect(j).toMatchObject({ level: null, why: "reference-pending", monthlyCents: 100_000 });
+    expect(r.figures.advice.recommendations).toEqual([]);
+    expect(r.status).toBe("on-track");
+    expect(r.flat["spend_saving_month"]).toEqual({ unit: "cents", value: null });
+  });
+
+  test("signed off, couple + child: groceries 1000 a month is high against 708 and recommends the gap", () => {
+    const r = runSigned(six(1000), { profile: family });
+    expect(r.status).toBe("attention");
+    expect(r.statusReason.key).toBe("above-reference");
+    const j = r.figures.advice.judgements.find((x) => x.category === "Boodschappen")!;
+    expect(j.level).toBe("high");
+    expect(r.figures.advice.recommendations[0]).toMatchObject({
+      kind: "reference-gap",
+      category: "Boodschappen",
+      savingMonthlyCents: 100_000 - 70_800,
+    });
+    expect(r.flat["spend_saving_month"]).toEqual({ unit: "cents", value: 29_200 });
+  });
+
+  test("exactly three full months are judged; two are not", () => {
+    const three = runSigned(history([1000, 1000, 1000]), { profile: family });
+    expect(three.figures.judgeable).toBe(true);
+    expect(three.figures.advice.judgements[0]!.level).toBe("high");
+    const two = runSigned(history([1000, 1000]), { profile: family });
+    expect(two.figures.judgeable).toBe(false);
+    expect(two.figures.advice.judgements).toEqual([]);
+  });
+
+  test("without the household answer nothing is judged, nothing is saved, status stays on-track", () => {
+    const r = runSigned(six(1000));
+    expect(r.figures.advice.judgements[0]!.why).toBe("no-household");
+    expect(r.figures.advice.recommendations).toEqual([]);
+    expect(r.flat["spend_saving_month"]).toEqual({ unit: "cents", value: null });
+    expect(r.status).toBe("on-track");
+  });
+
+  test("takeaway orders are counted from the transactions and shown as a fact with no saving", () => {
+    const txs = ALL.slice(1).flatMap((m) => [
+      mkTx("Salary", `${m}-02`, 3000, { category: "Salaris" }),
+      mkTx("Thuisbezorgd.nl", `${m}-10`, -20, { category: "Eten & drinken" }),
+      mkTx("Thuisbezorgd.nl", `${m}-20`, -20, { category: "Eten & drinken" }),
+    ]);
+    const r = runSigned(txs, { profile: family });
+    expect(r.figures.advice.takeaway).toEqual({ ordersPerMonth: 2, monthlyCents: 4_000 });
+    expect(r.figures.advice.recommendations).toEqual([]);
+  });
+});

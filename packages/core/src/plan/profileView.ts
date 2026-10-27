@@ -38,6 +38,8 @@ export type PlanProfile = {
   bufferTargetMonths: number | null;
   goals: PlanGoal[];
   children: { id: string; birthYear: number }[];
+  /** Alone or together, from the household answer; null when not answered. */
+  householdKind: "alone" | "together" | null;
   tolerance: 1 | 2 | 3 | 4 | 5 | null;
   experience: "beginner" | "some" | "experienced" | null;
   savingsStatedCents: number | null;
@@ -78,6 +80,7 @@ export function planProfileOf(
         ? { goal: f.value, since: f.at }
         : { goal: f.value, since: a.at, startCents: a.startCents };
     }),
+    householdKind: p?.household?.value.kind ?? null,
     children: (p?.children?.value ?? []).map((c) => ({
       id: c.id,
       birthYear: c.birthYear,

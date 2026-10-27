@@ -13,7 +13,13 @@ import {
   type PercentileReason,
   type SpendRow,
 } from "../spendPercentile.js";
+import { matchNorm } from "../categories.js";
 import { categorize, type OwnAccounts } from "../views.js";
+import { adviseSpending, householdRefOf, type SpendingAdvice } from "./spendingAdvice.js";
+import type { PublicFact } from "../advisor/publicFact.js";
+import { PUBLIC_FACTS } from "./publicFacts.js";
+import { referencesShowable, type HouseholdRef } from "./spendingReferences.js";
+import type { SubsFigures } from "./subs.js";
 import { fig } from "./internal.js";
 import { PLAN_THRESHOLDS } from "./thresholds.js";
 import type {
@@ -34,6 +40,7 @@ export const SPENDING_FLAT_IDS = [
   "spend_foreign_excluded",
   "spend_last_month_total",
   "spend_categories_over_limit",
+  "spend_saving_month",
 ] as const;
 export type SpendingFlatId = (typeof SPENDING_FLAT_IDS)[number];
 
@@ -42,6 +49,9 @@ export const SPENDING_CALC_IDS = [
   "spend-median",
   "spend-percentile",
   "over-limit",
+  "judge-reference",
+  "reduce-gap",
+  "reduce-overlap",
 ] as const;
 export type SpendingCalcId = (typeof SPENDING_CALC_IDS)[number];
 
@@ -79,6 +89,12 @@ export type SpendingFigures = {
   /** Foreign-currency rows left out of every figure (no rate, or separate mode). */
   excludedForeignCount: number;
   rows: SpendHistoryRow[];
+  /** Enough full months to judge categories against a reference. */
+  judgeable: boolean;
+  /** The household the references were chosen for (null: the intake has no answer). */
+  household: HouseholdRef | null | "unsupported";
+  /** High/normal/low per category, reduction advice, and where spending is low. */
+  advice: SpendingAdvice;
   externalBenchmark: ExternalBenchmark | null;
   budgetAdviceLink: "nibud-persoonlijk-budgetadvies";
 };
@@ -114,7 +130,27 @@ export type SpendHistory = {
   /** Keys of in-scope non-savings accounts whose data ends before the last day
    *  of the month before asOf. */
   staleAccounts: string[];
+  /** Takeaway orders per month (counterparty or description names a delivery
+   *  service), inside the window, among eating-out rows. */
+  takeaway: Map<string, { cents: number; count: number }>;
 };
+
+/** Delivery services, as matchNorm fragments. */
+const TAKEAWAY_FRAGMENTS: readonly string[] = [
+  "thuisbezorgd",
+  "uber eats",
+  "ubereats",
+  "deliveroo",
+  "just eat",
+  "justeat",
+  "takeaway",
+  "dominos",
+  "domino s",
+  "pizza hut",
+  "new york pizza",
+  "bolt food",
+  "lieferando",
+];
 
 /** Per-category outgoing spend for each full calendar month before asOf's month.
  *  A month is full when every in-scope account that has transactions covers it
@@ -177,6 +213,7 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
   const byCategory = new Map<string, Map<string, number>>();
   let excludedForeignCount = 0;
   let skippedCents = 0;
+  const takeaway = new Map<string, { cents: number; count: number }>();
   for (const t of dated) {
     const m = t.date.slice(0, 7);
     if (!inWindow.has(m) || t.amount >= 0) continue;
@@ -198,8 +235,15 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
     const per = byCategory.get(cat) ?? new Map<string, number>();
     per.set(m, (per.get(m) ?? 0) + cents);
     byCategory.set(cat, per);
+    if (cat === "Eten & drinken") {
+      const text = matchNorm(`${t.counterparty} ${t.description}`);
+      if (TAKEAWAY_FRAGMENTS.some((f) => text.includes(f))) {
+        const cur = takeaway.get(m) ?? { cents: 0, count: 0 };
+        takeaway.set(m, { cents: cur.cents + cents, count: cur.count + 1 });
+      }
+    }
   }
-  return { months, byCategory, excludedForeignCount, skippedCents, staleAccounts };
+  return { months, byCategory, excludedForeignCount, skippedCents, staleAccounts, takeaway };
 }
 
 const median = (xs: readonly number[]): number | null => {
@@ -214,7 +258,11 @@ const TREND_VS = "previous-3-months";
 
 const prevMonthOf = (asOf: string): string => previousMonths(asOf, 2)[1]!;
 
-export function computeSpending(i: PlanInput): SectionResult<SpendingFigures> {
+export function computeSpending(
+  i: PlanInput,
+  subs: SectionResult<SubsFigures> | null = null,
+  publicFacts: readonly PublicFact[] = PUBLIC_FACTS,
+): SectionResult<SpendingFigures> {
   const hist = spendHistory({
     txs: i.txs,
     accounts: i.accounts,
@@ -234,10 +282,34 @@ export function computeSpending(i: PlanInput): SectionResult<SpendingFigures> {
   const win3 = months.slice(-3);
   const win6 = months.slice(-6);
   const limits = i.preferences.categoryLimits;
-  // Percentiles need MIN_HISTORY_PERIODS earlier months plus the month being ranked,
-  // so status and percentile agree: no number, no on-track.
+  // Percentiles need MIN_HISTORY_PERIODS earlier months plus the month being
+  // ranked (`enough`); judging against a reference needs only judgeMinMonths
+  // (`judgeable`). A stale account blocks both.
   const stale = hist.staleAccounts.length > 0 || (last !== null && last !== prevMonthOf(i.asOf));
   const enough = !stale && n >= MIN_HISTORY_PERIODS + 1;
+  const judgeable = !stale && n >= PLAN_THRESHOLDS.spending.judgeMinMonths;
+  const household = householdRefOf(
+    i.profile.householdKind,
+    i.profile.children,
+    Number(i.asOf.slice(0, 4)),
+  );
+  const advice = adviseSpending({
+    months: judgeable ? win6 : [],
+    byCategory: hist.byCategory,
+    household,
+    takeaway: hist.takeaway,
+    referencesVerified: referencesShowable(publicFacts),
+    subs:
+      subs === null || subs.status === "not-enough-data"
+        ? null
+        : subs.figures.rows.map((r) => ({
+            key: r.key,
+            name: r.name,
+            monthlyCents: r.monthlyCents,
+            overlapGroup: r.overlapGroup,
+          })),
+  });
+  const highCount = advice.judgements.filter((j) => j.level === "high").length;
 
   // Percentiles: the last full month is "now", the months before it the history.
   const pct = new Map<string, { value: number | null; reason: PercentileReason | null }>();
@@ -329,7 +401,7 @@ export function computeSpending(i: PlanInput): SectionResult<SpendingFigures> {
       missing.push({ kind: "account-stale", action: "connect-bank", ref: key });
     if (hist.staleAccounts.length === 0)
       missing.push({ kind: "history-6m", action: "connect-bank" });
-  } else if (!enough) {
+  } else if (!judgeable) {
     status = "not-enough-data";
     statusReason = { key: "history-short-6m" };
     missing.push({ kind: "history-6m", action: "connect-bank" });
@@ -340,10 +412,40 @@ export function computeSpending(i: PlanInput): SectionResult<SpendingFigures> {
       key: "over-limit",
       params: { months: Math.max(...overRows.map((r) => r.overLimitMonths)) },
     };
+  } else if (highCount > 0) {
+    status = "attention";
+    statusReason = { key: "above-reference", params: { count: highCount } };
   } else {
     status = "on-track";
     statusReason = { key: Object.keys(limits).length > 0 ? "within-limits" : "no-limits" };
   }
+
+  if (judgeable)
+    calc.push({
+      id: "judge-reference",
+      inputs: {
+        months_used: fig("count", win6.length),
+        judged: fig("count", advice.judgements.filter((j) => j.level !== null).length),
+        high: fig("count", highCount),
+      },
+      output: fig("count", advice.judgements.filter((j) => j.level !== null).length),
+    });
+  const gaps = advice.recommendations.filter((r) => r.kind === "reference-gap");
+  const overlaps = advice.recommendations.filter((r) => r.kind === "overlap-subscription");
+  const sum = (xs: readonly { savingMonthlyCents: number }[]): number =>
+    xs.reduce((t, r) => t + r.savingMonthlyCents, 0);
+  if (gaps.length > 0)
+    calc.push({
+      id: "reduce-gap",
+      inputs: { categories: fig("count", gaps.length) },
+      output: fig("cents", sum(gaps)),
+    });
+  if (overlaps.length > 0)
+    calc.push({
+      id: "reduce-overlap",
+      inputs: { groups: fig("count", overlaps.length) },
+      output: fig("cents", sum(overlaps)),
+    });
 
   const totalLast = rows.reduce((s, r) => s + r.lastMonthCents, 0);
   const flat: Record<SpendingFlatId, FigureValue> = {
@@ -353,6 +455,12 @@ export function computeSpending(i: PlanInput): SectionResult<SpendingFigures> {
     spend_foreign_excluded: fig("count", hist.excludedForeignCount),
     spend_last_month_total: fig("cents", last === null ? null : totalLast),
     spend_categories_over_limit: fig("count", overRows.length),
+    spend_saving_month: fig(
+      "cents",
+      advice.recommendations.length === 0
+        ? null
+        : advice.recommendations.reduce((sum, r) => sum + r.savingMonthlyCents, 0),
+    ),
   };
 
   const facts: PlanFact[] = [];
@@ -405,6 +513,9 @@ export function computeSpending(i: PlanInput): SectionResult<SpendingFigures> {
       lastMonth: last,
       excludedForeignCount: hist.excludedForeignCount,
       rows,
+      judgeable,
+      household,
+      advice,
       externalBenchmark: null,
       budgetAdviceLink: "nibud-persoonlijk-budgetadvies",
     },

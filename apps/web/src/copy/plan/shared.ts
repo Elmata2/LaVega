@@ -93,6 +93,10 @@ export const PLAN_NUMBERS = {
   /** Full months before spending can be compared with the user's own history
    *  (the earlier months plus the latest one). */
   spendingMonths: MIN_HISTORY_PERIODS + 1,
+  /** Full months before categories are judged against a reference. */
+  judgeMonths: PLAN_THRESHOLDS.spending.judgeMinMonths,
+  highAbovePct: Math.round(PLAN_THRESHOLDS.spending.highAbove * 100),
+  lowBelowPct: Math.round(PLAN_THRESHOLDS.spending.lowBelow * 100),
   historyDays: PLAN_THRESHOLDS.month.history.minDays,
   subsDays: PLAN_THRESHOLDS.subscriptions.minDays,
   roomShare: PLAN_THRESHOLDS.month.roomShareOnTrack,
@@ -127,7 +131,7 @@ export type DebtsReasonKey = Extract<
 >;
 export type SpendingReasonKey = Extract<
   StatusReasonKey,
-  "within-limits" | "no-limits" | "over-limit" | "history-short-6m" | "data-stale"
+  "within-limits" | "no-limits" | "over-limit" | "above-reference" | "history-short-6m" | "data-stale"
 >;
 export type SubsReasonKey = Extract<
   StatusReasonKey,

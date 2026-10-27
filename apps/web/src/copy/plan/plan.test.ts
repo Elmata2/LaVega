@@ -260,6 +260,9 @@ const spendingProbes = (): SpendingFigures[] => {
   const base = {
     externalBenchmark: null,
     budgetAdviceLink: "nibud-persoonlijk-budgetadvies" as const,
+    judgeable: true,
+    household: { kind: "together" as const, kids: 1 },
+    advice: { judgements: [], recommendations: [], low: [], takeaway: null },
   };
   const out: SpendingFigures[] = [
     { ...base, months: 0, firstMonth: null, lastMonth: null, excludedForeignCount: 0, rows: [] },
@@ -1179,14 +1182,14 @@ describe("plan copy: review fixes", () => {
   test.each(LOCALES)("%s: spending says the number core needs, not a literal six", (l) => {
     expect(PLAN_NUMBERS.spendingMonths).toBe(MIN_HISTORY_PERIODS + 1);
     const c = spendingCopy[l];
-    const texts = [
+    const percentileTexts = [c.needsSixMonths, c.percentileReason["te-weinig-geschiedenis"]];
+    for (const t of percentileTexts) expect(t).toContain(String(MIN_HISTORY_PERIODS + 1));
+    const judgeTexts = [
       c.reasons["history-short-6m"],
-      c.needsSixMonths,
-      c.percentileReason["te-weinig-geschiedenis"],
       c.empty["history-6m"],
       planShellCopy[l].missing["history-6m"],
     ];
-    for (const t of texts) expect(t).toContain(String(MIN_HISTORY_PERIODS + 1));
+    for (const t of judgeTexts) expect(t).toContain(String(PLAN_NUMBERS.judgeMonths));
     expect(c.howCalculated["spend-percentile"]).toContain(String(MIN_HISTORY_PERIODS));
   });
 

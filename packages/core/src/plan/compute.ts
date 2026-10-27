@@ -155,8 +155,8 @@ export function computePlan(i: PlanInput): PlanResult {
   const month = computeMonth(i);
   const buffer = computeBuffer(i, month);
   const debts = computeDebts(i);
-  const spending = computeSpending(i);
   const subscriptions = computeSubscriptions(i);
+  const spending = computeSpending(i, subscriptions);
   const cards = computeCards(i);
   const goals = computeGoals(i, month, buffer, debts);
   const sections: PlanSections = {

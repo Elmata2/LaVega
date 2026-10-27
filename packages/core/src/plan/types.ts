@@ -58,6 +58,7 @@ export const STATUS_REASON_KEYS = [
   "within-limits",
   "no-limits",
   "over-limit",
+  "above-reference",
   "history-short-6m",
   "data-stale",
   // subscriptions

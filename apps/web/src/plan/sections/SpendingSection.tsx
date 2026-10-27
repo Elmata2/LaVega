@@ -3,6 +3,7 @@ import { categoryLabel } from "../../copy/money.js";
 import { DASH, PLAN_NUMBERS, factLine, spendingCopy } from "../../copy/plan/index.js";
 import { Table, TableWrap, Td, Th } from "../../components/ui/Table.js";
 import SectionCard from "../SectionCard.js";
+import SpendingAdvice from "./SpendingAdvice.js";
 import {
   CalcList,
   Group,
@@ -39,6 +40,7 @@ export default function SpendingSection({ result, ctx }: SectionProps<SpendingFi
         figures: (
           <div>
             <StatusBody section="spending" result={result} ctx={ctx} />
+            <SpendingAdvice figures={f} />
             {rows.length > 0 && (
               <TableWrap>
                 <Table data-testid="plan-spending-table">

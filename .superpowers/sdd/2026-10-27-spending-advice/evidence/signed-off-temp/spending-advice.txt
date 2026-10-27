@@ -1,0 +1,28 @@
+Hoog of laag, per categorie
+
+Gemiddeld per maand over de laatste 6 volle maanden, naast het gangbare bedrag voor een stel met 1 kind.
+
+CATEGORIE	JIJ, PER MAAND	GANGBAAR BEDRAG	OORDEEL	VERLOOP
+BOODSCHAPPEN	€573	€708	Normaal	Lager (€581 naar €565)
+ETEN & DRINKEN	€187	€245	Normaal	Gelijk (€189 naar €185)
+
+Hoog is meer dan 125% van het gangbare bedrag, laag is minder dan 75%. Die grenzen zijn van LaVega zelf; de bronnen geven gemiddelden, geen grenzen.
+
+Dit zet wat LaVega ziet in je gekoppelde rekeningen naast een gemiddelde over alle inkomens. Je inkomen is niet meegewogen; uitgaven buiten LaVega (contant, een rekening van je partner) ontbreken.
+
+Verloop zet de eerste helft van de maanden naast de tweede helft, per maand gemiddeld.
+
+Geen passende referentie gevonden, dus niet beoordeeld: Wonen & energie, Verzekeringen, Transport, Belastingen & overheid, Abonnementen, Online shopping, Gezondheid, Entertainment.
+
+Bezorgdiensten: gemiddeld 2 bestellingen per maand, samen €70 per maand (uit je eigen transacties).
+
+Zo kun je minder uitgeven
+
+Geen categorie lag boven het gangbare bedrag, en er zijn geen overlappende abonnementen gevonden.
+
+Bronnen voor de vergelijking
+Nibud minimumvoorbeeldbegrotingen, juli 2025 (overgenomen op 27 okt 2026)
+CBS StatLine 85419NED, Bestedingen huishoudens (budgetonderzoek 2020) (overgenomen op 27 okt 2026)
+CBS StatLine 83131NED, Consumentenprijzen (2015=100), jaargemiddelde 2020 en 2025, met wegingscoëfficiënten 2020 (overgenomen op 27 okt 2026)
+
+Het CBS-budgetonderzoek is van 2020, het laatst gepubliceerde; de bedragen zijn naar 2025-prijzen omgerekend en op ongeveer 100 euro per jaar afgerond. Het CBS-gemiddelde voor gezinnen telt alle gezinnen met kinderen onder de 18, ook die met meer kinderen; voor één kind ligt het echte gangbare bedrag dus eerder iets lager.

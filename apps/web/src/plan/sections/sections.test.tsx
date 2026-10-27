@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   SECTION_IDS,
+  adviseSpending,
   computePlan,
   emptyPlanPreferences,
   findAdviceLanguage,
@@ -778,6 +779,134 @@ test("B5: the spending reference line renders only from a verified public fact",
   openAll(withFact);
   expect(withFact.textContent).toContain("Reference budget: €400 for groceries (Reference source)");
   expect(findAdviceLanguage(withFact.textContent!, "en")).toEqual([]);
+});
+
+const MONTHS6 = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"];
+const per6 = (c: number) => new Map(MONTHS6.map((m) => [m, c]));
+/** Six months, a couple with one child. */
+function adviceResult(
+  byCategory: [string, number][],
+  over: { household?: SpendingFigures["household"]; verified?: boolean; takeaway?: boolean; subs?: boolean } = {},
+) {
+  const base = richSections().spending as SectionResult<SpendingFigures>;
+  const household = over.household === undefined ? { kind: "together" as const, kids: 1 } : over.household;
+  const advice = adviseSpending({
+    months: MONTHS6,
+    byCategory: new Map(byCategory.map(([k, v]) => [k, per6(v)])),
+    household,
+    takeaway: new Map(over.takeaway === false ? [] : MONTHS6.map((m) => [m, { cents: 9_000, count: 3 }])),
+    subs:
+      over.subs === false
+        ? []
+        : [
+            { key: "n", name: "Netflix", monthlyCents: 1399, overlapGroup: "streaming" },
+            { key: "d", name: "Disney+", monthlyCents: 999, overlapGroup: "streaming" },
+          ],
+    referencesVerified: over.verified ?? true,
+  });
+  const result: SectionResult<SpendingFigures> = {
+    ...base,
+    figures: { ...base.figures, judgeable: true, household, advice },
+  };
+  return result;
+}
+const text = (c: HTMLElement, id: string) =>
+  c.querySelector(`[data-testid='${id}']`)?.textContent ?? null;
+
+test("spending advice (signed off): judgements, ranked tips with their sums, no-reference line, sources, in both languages", () => {
+  for (const locale of ["nl", "en"] as const) {
+    setLocale(locale);
+    const result = adviceResult([
+      ["Boodschappen", 100_000],
+      ["Eten & drinken", 60_000],
+      ["Kleding & winkelen", 50_000],
+      ["Transport", 20_000],
+    ]);
+    const c = mount(<SpendingSection result={result} ctx={cardsCtx().ctx} />);
+    openAll(c);
+    const rows = [...c.querySelectorAll("[data-testid='plan-spending-judgement']")];
+    expect(rows.map((r) => r.getAttribute("data-level"))).toEqual(["high", "high"]);
+    const recs = [...c.querySelectorAll("[data-testid='plan-spending-rec']")];
+    expect(recs.map((r) => r.getAttribute("data-kind"))).toEqual([
+      "reference-gap",
+      "reference-gap",
+      "overlap-subscription",
+    ]);
+    expect(recs[0]!.textContent).toMatch(/Eten|Eating/);
+    expect(recs[0]!.textContent).toMatch(locale === "nl" ? /Zo is het berekend/ : /How this is calculated/);
+    expect(recs[0]!.textContent).toMatch(/3/);
+    expect(recs[0]!.textContent).not.toMatch(/50%/);
+    const noref = text(c, "plan-spending-noref")!;
+    expect(noref).toMatch(/Transport/);
+    expect(noref).toMatch(locale === "nl" ? /Kleding/ : /Clothing/);
+    expect(c.textContent).toMatch(locale === "nl" ? /niet meegewogen/ : /not taken into account/);
+    const links = [...c.querySelectorAll("[data-testid='plan-spending-sources'] a")].map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(links.some((h) => h!.includes("nibud"))).toBe(true);
+    expect(links.some((h) => h!.includes("85419NED"))).toBe(true);
+    expect(findAdviceLanguage(c.textContent!, locale)).toEqual([]);
+    unmount();
+  }
+});
+
+test("spending advice: low eating out gets the low line and NO delivery line, no tip; normal eating out shows delivery as a fact without a saving", () => {
+  setLocale("en");
+  const lowC = mount(
+    <SpendingSection
+      result={adviceResult([["Eten & drinken", 5_000]], { subs: false })}
+      ctx={cardsCtx().ctx}
+    />,
+  );
+  openAll(lowC);
+  expect(text(lowC, "plan-spending-low")).toMatch(/50/);
+  expect(text(lowC, "plan-spending-takeaway")).toBeNull();
+  expect(lowC.querySelector("[data-testid='plan-spending-rec']")).toBeNull();
+  unmount();
+  const normC = mount(
+    <SpendingSection
+      result={adviceResult([["Eten & drinken", 24_000]], { subs: false })}
+      ctx={cardsCtx().ctx}
+    />,
+  );
+  openAll(normC);
+  expect(text(normC, "plan-spending-takeaway")).toMatch(/3 orders a month.*€90/);
+  expect(normC.querySelector("[data-testid='plan-spending-rec']")).toBeNull();
+  expect(findAdviceLanguage(normC.textContent!, "en")).toEqual([]);
+});
+
+test("spending advice: references awaiting sign-off show own amounts and trend, 'reference awaiting check', no tip, no sources", () => {
+  for (const locale of ["nl", "en"] as const) {
+    setLocale(locale);
+    const c = mount(
+      <SpendingSection
+        result={adviceResult([["Boodschappen", 100_000]], { verified: false, subs: false })}
+        ctx={cardsCtx().ctx}
+      />,
+    );
+    openAll(c);
+    const row = c.querySelector("[data-testid='plan-spending-judgement']")!;
+    expect(row.getAttribute("data-level")).toBe("pending");
+    expect(row.textContent).toMatch(locale === "nl" ? /wacht op controle/ : /awaiting check/);
+    expect(row.textContent).toMatch(/1[.,]000/);
+    expect(c.querySelector("[data-testid='plan-spending-rec']")).toBeNull();
+    expect(c.querySelector("[data-testid='plan-spending-sources']")).toBeNull();
+    expect(c.textContent).not.toMatch(/708/);
+    unmount();
+  }
+});
+
+test("spending advice: no household answer says so and shows no recommendation", () => {
+  setLocale("en");
+  const c = mount(
+    <SpendingSection
+      result={adviceResult([["Boodschappen", 100_000]], { household: null })}
+      ctx={cardsCtx().ctx}
+    />,
+  );
+  openAll(c);
+  expect(c.textContent).toMatch(/alone or together/);
+  expect(c.querySelector("[data-testid='plan-spending-rec']")).toBeNull();
 });
 
 test("B7/B13: the buffer card shows a worked example, not a 'time to close' row, and the stated-overlap note only when it applies", () => {

@@ -256,7 +256,7 @@ describe("diffSnapshots", () => {
   });
 
   test("a plan-1 snapshot (subscriptions once counted fixed costs) gives a baseline, not a subscriptions drop", () => {
-    expect(PLAN_ENGINE_VERSION).toBe("plan-2");
+    expect(PLAN_ENGINE_VERSION).toBe("plan-3");
     const old = snap({
       engineVersion: "plan-1",
       flat: {
@@ -282,6 +282,13 @@ describe("diffSnapshots", () => {
       material: false,
       baseline: true,
     });
+  });
+
+  test("a plan-2 snapshot (spending before judgements) gives a baseline, not a spending status change", () => {
+    const old = snap({ engineVersion: "plan-2", status: { spending: "not-enough-data" } });
+    const now = snap({ status: { spending: "attention" } });
+    expect(diffSnapshots(old, now).baseline).toBe(true);
+    expect(diffSnapshots(old, now).statusChanges).toEqual([]);
   });
 
   test("across a thresholdsVersion or engineVersion bump, and with no previous: baseline, no figure changes", () => {

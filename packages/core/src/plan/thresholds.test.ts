@@ -25,7 +25,7 @@ test("subscription thresholds equal subscriptionPriceIncreases' constants", () =
 });
 
 test("the table holds the specified values", () => {
-  expect(PLAN_THRESHOLDS.version).toBe("plan-thresholds-1");
+  expect(PLAN_THRESHOLDS.version).toBe("plan-thresholds-2");
   expect(PLAN_THRESHOLDS.month).toEqual({
     roomShareOnTrack: 0.1,
     history: { minDays: 60 },
@@ -33,6 +33,9 @@ test("the table holds the specified values", () => {
   expect(PLAN_THRESHOLDS.spending).toEqual({
     minMonths: 6,
     overLimitMonths: 2,
+    judgeMinMonths: 3,
+    highAbove: 1.25,
+    lowBelow: 0.75,
   });
   expect(PLAN_THRESHOLDS.cards).toEqual({
     betterCardMargin: 0.1,

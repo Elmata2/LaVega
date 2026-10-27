@@ -1,4 +1,5 @@
 import { isShowable, type PublicFact } from "../advisor/publicFact.js";
+import { spendingReferenceFacts, type Signoff } from "./spendingReferences.js";
 
 /* Figures taken from outside LaVega. Nothing here is verified at ship: the
  * owner adds entries (with verifiedOn, verifiedBy and sourceUrl) after
@@ -25,7 +26,17 @@ export const PENDING_PUBLIC_FACT_IDS = [
 ] as const;
 export type PendingPublicFactId = (typeof PENDING_PUBLIC_FACT_IDS)[number];
 
-export const PUBLIC_FACTS: readonly PublicFact[] = [];
+/** OWNER SIGN-OFF for the spending reference figures (Nibud July 2025, CBS
+ *  2020 and CPI; the exact list is `spendingReferenceFacts`). Until this is
+ *  set, the page shows each category's own totals and trend and says "the
+ *  reference awaits checking". To sign off, after checking the figures against
+ *  their source URLs, change `null` to
+ *    { verifiedOn: "YYYY-MM-DD", verifiedBy: "Alexander" }
+ *  and nothing else. */
+export const SPENDING_REFERENCE_SIGNOFF = null as Signoff | null;
+
+export const PUBLIC_FACTS: readonly PublicFact[] =
+  SPENDING_REFERENCE_SIGNOFF === null ? [] : spendingReferenceFacts(SPENDING_REFERENCE_SIGNOFF);
 
 const hasContent = (f: PublicFact): boolean =>
   f.textKey.trim() !== "" &&

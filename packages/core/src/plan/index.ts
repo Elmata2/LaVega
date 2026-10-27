@@ -8,6 +8,8 @@ export * from "./month.js";
 export * from "./buffer.js";
 export * from "./debts.js";
 export * from "./spending.js";
+export * from "./spendingAdvice.js";
+export * from "./spendingReferences.js";
 export * from "./subs.js";
 export * from "./cards.js";
 export * from "./goals.js";
