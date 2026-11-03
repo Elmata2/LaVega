@@ -161,6 +161,7 @@ test("chatWithSearch() sends inline model+instructions+tools with a single-messa
   expect(body.stream).toBe(false);
   expect(body.inputs).toEqual([{ role: "user", content: "hallo" }]);
   expect("agent_id" in body).toBe(false);
+  expect(body.store).toBe(false);
 });
 
 test("chatWithSearch() reads usage from data.usage the same way complete() does", async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildTabContext } from "./tabContext.js";
+import { buildTabContext, chatAvailableOn } from "./tabContext.js";
 
 test("overview context computes real aggregates from raw state, never raw txs", () => {
   // Low opening balance + a monthly recurring outflow that drains below the
@@ -293,4 +293,11 @@ test("punten sends no balance note: it is where a card number or a login lives",
     updatedAt: "2026-01-10",
   });
   expect(JSON.stringify(context)).not.toContain("example.com");
+});
+
+test("chat opens only on tabs the server allowlist knows, never on archived views", () => {
+  for (const v of ["overview", "accounts", "rules", "forecast", "optimalisatie", "punten", "backup"])
+    expect(chatAvailableOn(v)).toBe(true);
+  for (const v of ["facturen", "belasting", "valuta", "plan", "intake", "about-you", "transactions", "koppelingen", "profiel"])
+    expect(chatAvailableOn(v)).toBe(false);
 });

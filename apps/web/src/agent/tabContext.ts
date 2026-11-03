@@ -16,6 +16,7 @@ import type {
   Tx,
   VatSettings,
 } from "@lavega/core";
+import { isArchivedView } from "../archive.js";
 import {
   categoryTotals,
   computeAlerts,
@@ -79,6 +80,24 @@ const MAX_ITEMS = 100;
  *  and thus the `tab` the widget forwards to the server — matches the
  *  allowlist EXACTLY. All other views already share their name with the tab. */
 const VIEW_TO_TAB: Record<string, string> = { accounts: "rekeningen", rules: "regels" };
+
+/** Tabs the server's chat ALLOW list knows (apps/server/src/agent/chatContext.ts). */
+const CHAT_TABS: ReadonlySet<string> = new Set([
+  "overview",
+  "rekeningen",
+  "regels",
+  "forecast",
+  "optimalisatie",
+  "punten",
+  "backup",
+]);
+
+/** True when the assistant may open on this view: the tab has a server
+ *  allowlist entry and is not an archived business view (facturen, belasting,
+ *  valuta stay in the server list but get no chat while archived). */
+export function chatAvailableOn(view: string): boolean {
+  return !isArchivedView(view) && CHAT_TABS.has(VIEW_TO_TAB[view] ?? view);
+}
 
 /** Per-entity balance aggregate: sums known account balances per entity;
  *  null when any account in that entity has no saldo yet (mirrors

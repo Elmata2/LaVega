@@ -77,3 +77,16 @@ test("the policy names Resend for account mail and no longer names the retired w
   expect(privacyHtml).not.toContain("Apps Script");
   expect(privacyHtml).not.toMatch(/wachtlijst/i);
 });
+
+test("chat context is listed as sent to Mistral, since the assistant is back", () => {
+  expect(privacyHtml).toMatch(/chatcontext/i);
+});
+
+test("the policy carries the date of the chat re-enable", () => {
+  expect(privacyHtml).toContain("2026-10-21");
+});
+
+test("the chat bullet lists what the tab context sends and says Mistral is asked not to store it", () => {
+  for (const w of ["abonnementen met naam", "categorienamen", "regels", "prognose", "puntensaldi", "btw-instellingen", "store:false"])
+    expect(privacyHtml).toContain(w);
+});

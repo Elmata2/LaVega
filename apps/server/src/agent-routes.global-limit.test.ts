@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { Hono } from "hono";
 import { registerAgentRoutes } from "./agent-routes.js";
 import { createRateLimiter } from "./agent/rateLimit.js";
@@ -14,11 +14,7 @@ import { resetBudgetMemory } from "./agent/budget.js";
  * registry means the injected limiter cannot disturb the real one other suites
  * exercise. */
 
-beforeEach(() => {
-  vi.stubEnv("LAVEGA_CHAT_ENABLED", "true");
-});
 afterEach(() => {
-  vi.unstubAllEnvs();
   resetBudgetMemory();
 });
 

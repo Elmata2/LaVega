@@ -11,7 +11,7 @@
  * all shipped while the page still said the server only did two things. */
 
 const CONTACT_EMAIL = "alexander.steunenberg@gmail.com";
-const UPDATED = "2026-10-07";
+const UPDATED = "2026-10-21";
 
 function page(title: string, bodyHtml: string): string {
   return `<!doctype html>
@@ -66,7 +66,7 @@ export const privacyHtml = page(
 <ul>
   <li><strong>Factuur uitlezen</strong> — het factuurdocument dat je aanbiedt (PDF), om er bedrag, datum en leverancier uit te halen.</li>
   <li><strong>Transacties categoriseren</strong> — alleen de omschrijving van een transactie, met een filter dat IBANs, bedragen en datums er vooraf uit haalt. Niet je saldo, niet je rekeningnummer.</li>
-  <li><strong>Chat</strong> — de context van het tabblad waar je op staat: rekeningtypes en saldi, abonnementen, facturen en btw-instellingen. Rekeningnummers gaan niet mee.</li>
+  <li><strong>Chat</strong> — de context van het tabblad waar je op staat: rekeningtypes en saldi, abonnementen met naam, categorienamen, je regels, de grootste posten achter de prognose, puntensaldi en btw-instellingen. Rekeningnummers gaan niet mee. We vragen Mistral het gesprek niet op te slaan (<code>store:false</code>) en bewaren het zelf ook niet.</li>
   <li><strong>Reisfeiten opzoeken</strong> — de naam van een aanbieder of kaart, geen persoonsgegevens.</li>
 </ul>
 <p>Mistral verwerkt deze gegevens <strong>binnen de EU</strong> (Frankrijk) om er een antwoord op te geven. De sleutel is van ons, niet van jou; je hoeft dus geen eigen account. Wij bewaren deze verzoeken niet.</p>
@@ -91,7 +91,7 @@ export const privacyHtml = page(
 <table>
   <tr><th align="left">Wie</th><th align="left">Wat er heen gaat</th><th align="left">Wanneer</th></tr>
   <tr><td><strong>Enable Banking</strong></td><td>Banktoegang (AIS), rekening- en transactiegegevens</td><td>Als je een bank koppelt</td></tr>
-  <tr><td><strong>Mistral</strong> (EU)</td><td>Factuurdocumenten, transactieomschrijvingen</td><td>Alleen met AI-functies aan</td></tr>
+  <tr><td><strong>Mistral</strong> (EU)</td><td>Factuurdocumenten, transactieomschrijvingen, chatcontext</td><td>Alleen met AI-functies aan</td></tr>
   <tr><td><strong>Cloudflare</strong></td><td>Inkomende factuurmail</td><td>Alleen met het factuuradres aan</td></tr>
   <tr><td><strong>n8n</strong></td><td>Diezelfde mail plus bijlagen</td><td>Alleen met het factuuradres aan</td></tr>
   <tr><td><strong>Resend</strong></td><td>Je e-mailadres en de inhoud van account-mails (bevestigingslink, wachtwoord resetten, nieuwe inloglink)</td><td>Bij het aanmaken van een account en bij inloggen of resetten</td></tr>

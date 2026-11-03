@@ -16,6 +16,7 @@ import {
   spendingCopy,
   subscriptionsCopy,
 } from "./plan/index.js";
+import { chatCopy } from "./chat.js";
 
 /* The copy modules are typed `Record<Locale, T>`, so a missing English string
  * is normally a compile error. Normally is not always: a cast, an index
@@ -101,6 +102,7 @@ const MODULES: Array<[string, { nl: unknown; en: unknown }]> = [
   ["plan/cards", cardsCopy],
   ["plan/goals", goalsCopy],
   ["plan/assumptions", assumptionsCopy],
+  ["chat", chatCopy],
 ];
 
 test.each(MODULES)("%s has the same keys in both languages", (_name, copy) => {

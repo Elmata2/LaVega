@@ -1154,6 +1154,10 @@
     font-size: 0.9rem;
     cursor: pointer;
     box-shadow: var(--shadow-sm);
+    transition: transform 160ms var(--ease-emphasized);
+  }
+  .chat-launcher:active {
+    transform: scale(0.97);
   }
   .chat-launcher:hover {
     filter: brightness(1.08);
@@ -1169,6 +1173,25 @@
     border-radius: var(--r);
     box-shadow: var(--shadow-sm);
     overflow: hidden;
+    transform-origin: bottom right;
+    transition:
+      opacity 180ms var(--ease-emphasized),
+      transform 180ms var(--ease-emphasized);
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-panel {
+      transition: opacity 180ms linear;
+      @starting-style {
+        transform: none;
+      }
+    }
+    .chat-launcher {
+      transition: none;
+    }
   }
 
   .chat-header {
@@ -1276,6 +1299,16 @@
   .chat-send {
     flex: none;
     padding: 8px 14px;
+  }
+  .chat-off {
+    margin-left: auto;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--muted, inherit);
+    font-size: 0.8rem;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   /* Facturen manual-entry form: wrap fields into rows with consistent spacing. */

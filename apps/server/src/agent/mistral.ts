@@ -215,6 +215,9 @@ export function createMistralProvider(
         tools: [{ type: "web_search" }],
         inputs: messages,
         stream: false,
+        // Ask Mistral not to keep the conversation server-side; the consent text
+        // and privacy policy say we do not retain chats.
+        store: false,
         max_tokens: maxTokens,
       };
 

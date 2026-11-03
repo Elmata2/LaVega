@@ -112,8 +112,10 @@ import {
 } from "./scope.js";
 import { mergeScheduledFlows } from "./scheduled-flows.js";
 import { travelFacts } from "./api.js";
+import { buildTabContext, chatAvailableOn } from "./agent/tabContext.js";
 import VaultGate from "./components/VaultGate";
 import { markOnboardingSeen, onboardingSeen, showOnboarding } from "./onboarding.js";
+import ChatWidget from "./components/ChatWidget";
 import {
   autoRefreshDue,
   everConnectedBank,
@@ -384,11 +386,6 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   // Whether the server has a MISTRAL_API_KEY (drives the AI features'
   // "not configured" state). Fetched once; defaults false on any error.
   const [llmConfigured, setLlmConfigured] = useState(false);
-  // A question raised elsewhere in the UI (e.g. the per-category "vs.
-  // gemiddelde" button). The floating chat widget that consumed it is
-  // deliberately not rendered for now (his UI review: "remove it, decide later
-  // what it becomes"), so the question is parked here until it comes back —
-  // the component file and this wiring stay so that is a one-line change.
   // Providers the server said it is still looking up. The travel block needs
   // this to say "still searching" instead of "nothing came back" — two very
   // different sentences that used to be one.
@@ -1259,10 +1256,27 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     await storage.putScheduledFlows(merged);
   }
 
-  // NOTE: the per-tab chat context (agent/tabContext.ts) is not built here any
-  // more — the floating chat widget it fed is not rendered while its future is
-  // being decided. Nothing about the redaction boundary changed; the builder
-  // and the widget are both still in the tree, just unmounted.
+  // Minimal per-tab context for the chat widget. Passes everything already in
+  // App scope that a tab's slice needs (scoped accounts/txs/flows, config,
+  // buffer, asOf) — buildTabContext derives the aggregate/summary each tab is
+  // allowed to send and drops raw txs. No extra network fetches: the live ECB
+  // rate (valuta) and public savings benchmark (optimalisatie) aren't in scope
+  // here, so those are omitted and the agent web-searches them.
+  const chatCtx = useMemo(
+    () =>
+      buildTabContext(view, {
+        accounts: currentScopedAccounts,
+        txs: scopedTxs,
+        rules,
+        invoices,
+        rewards,
+        vatSettings,
+        scheduledFlows: scopedScheduledFlows,
+        bufferCents,
+        asOf,
+      }),
+    [view, currentScopedAccounts, scopedTxs, rules, invoices, rewards, vatSettings, scopedScheduledFlows, bufferCents, asOf],
+  );
 
   // The single data path: FileImport -> ingest -> persist -> reload -> consolidate.
   async function importFile(file: File): Promise<{ ok: true; count: number } | { ok: false }> {
@@ -2024,6 +2038,10 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
             />
           )}
         </main>
+
+        {chatAvailableOn(view) && (
+          <ChatWidget key={view} view={view} context={chatCtx} configured={llmConfigured} />
+        )}
       </div>
     </div>
   );
