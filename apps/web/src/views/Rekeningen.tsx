@@ -47,7 +47,7 @@ type RekeningenProps = {
   /** Patch an account in memory while typing; committed on blur. */
   onAccountFieldChange: (key: string, patch: Partial<Account>) => void;
   onSaldoCommit: (key: string, value: string) => unknown;
-  onTypeCommit: (key: string, type: string) => void;
+  onTypeCommit: (key: string, type: string) => unknown;
   /** Open this account's transactions (transactions has no own nav item — it's
    *  reached from here and from the Overzicht category totals). */
   onSelectAccount: (accountKey: string) => void;
@@ -664,27 +664,54 @@ function TypeSelect({
 }: {
   account: Account;
   busy: boolean;
-  onTypeCommit: (key: string, type: string) => void;
+  onTypeCommit: (key: string, type: string) => unknown;
   locale: Locale;
 }) {
   const c = moneyCopy[locale].rekeningen;
+  const [failed, setFailed] = useState(false);
+  const mountedRef = useRef(true);
+  const reqIdRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const type = accountType(account);
   return (
-    <select
-      aria-label={c.typeVanLabel(account.name)}
-      value={type}
-      onChange={(e) => onTypeCommit(account.key, e.target.value)}
-      disabled={busy}
-    >
-      {!ACCOUNT_TYPES.includes(type as (typeof ACCOUNT_TYPES)[number]) && (
-        <option value={type}>{type}</option>
+    <>
+      <select
+        aria-label={c.typeVanLabel(account.name)}
+        value={type}
+        onChange={(e) => {
+          const next = e.target.value;
+          const id = ++reqIdRef.current;
+          setFailed(false);
+          try {
+            Promise.resolve(onTypeCommit(account.key, next)).catch(() => {
+              if (mountedRef.current && reqIdRef.current === id) setFailed(true);
+            });
+          } catch {
+            if (mountedRef.current && reqIdRef.current === id) setFailed(true);
+          }
+        }}
+        disabled={busy}
+      >
+        {!ACCOUNT_TYPES.includes(type as (typeof ACCOUNT_TYPES)[number]) && (
+          <option value={type}>{type}</option>
+        )}
+        {ACCOUNT_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {typeOptionLabel(moneyCopy[locale].accountTypes, accountTypeKindOf(t))}
+          </option>
+        ))}
+      </select>
+      {failed && (
+        <span role="alert" className="block text-neg">
+          {c.saldoNietOpgeslagen}
+        </span>
       )}
-      {ACCOUNT_TYPES.map((t) => (
-        <option key={t} value={t}>
-          {typeOptionLabel(moneyCopy[locale].accountTypes, accountTypeKindOf(t))}
-        </option>
-      ))}
-    </select>
+    </>
   );
 }
 
