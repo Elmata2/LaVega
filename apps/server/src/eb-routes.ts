@@ -467,6 +467,10 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
       }
       liveSessions.push(entry);
     }
+    for (const superseded of supersededSessions(liveSessions)) {
+      await store.deleteSession(userId, superseded.sessionId);
+      liveSessions.splice(liveSessions.indexOf(superseded), 1);
+    }
 
     if (liveSessions.length > 0) {
       const today = amsterdamDay(new Date(now));
@@ -585,6 +589,24 @@ export function consentExpiresAt(session: EbSession, createdAt: string): number 
 
 export function consentLive(session: EbSession, createdAt: string, now: number): boolean {
   return consentExpiresAt(session, createdAt) > now;
+}
+
+/** Rows that a newer row for the same bank replaces. The callback keeps one
+ *  row per bank, but rows stored before it did can still sit side by side; the
+ *  older one is a dead consent that fails on every refresh. `createdAt` moves
+ *  on every successful write, so the newest row is the one that works. */
+export function supersededSessions<T extends { payload: EbSession; createdAt: string }>(
+  sessions: readonly T[],
+): T[] {
+  const newest = new Map<string, T>();
+  for (const entry of sessions) {
+    const bank = entry.payload.aspsp.trim().toLowerCase();
+    if (!bank) continue;
+    const kept = newest.get(bank);
+    if (!kept || Date.parse(entry.createdAt) > Date.parse(kept.createdAt)) newest.set(bank, entry);
+  }
+  const keep = new Set(newest.values());
+  return sessions.filter((s) => s.payload.aspsp.trim() && !keep.has(s));
 }
 
 /** A bank refusing our credentials means the consent is gone, not that the
