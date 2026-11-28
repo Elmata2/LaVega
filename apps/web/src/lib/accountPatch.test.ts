@@ -51,7 +51,10 @@ const rig = (accounts: Account[]) => {
   const ref = { current: accounts as readonly Account[] };
   let state = accounts;
   const writes: Account[] = [];
+  const batchWrites: Account[][] = [];
   const pending: ReturnType<typeof deferred>[] = [];
+  const removed: string[] = [];
+  const pendingRemovals: ReturnType<typeof deferred>[] = [];
   const editor = createAccountEditor({
     ref,
     setState: (u) => {
@@ -59,12 +62,28 @@ const rig = (accounts: Account[]) => {
     },
     put: (a) => {
       writes.push(...a);
+      batchWrites.push(a);
       const d = deferred();
       pending.push(d);
       return d.promise;
     },
+    remove: (key) => {
+      removed.push(key);
+      const d = deferred();
+      pendingRemovals.push(d);
+      return d.promise;
+    },
   });
-  return { editor, writes, pending, state: () => state, ref };
+  return {
+    editor,
+    writes,
+    batchWrites,
+    pending,
+    removed,
+    pendingRemovals,
+    state: () => state,
+    ref,
+  };
 };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -221,4 +240,217 @@ test("#387: prior write success does not snapshot unpersisted newer optimistic e
   expect(await second).toBe("second-failed");
   expect(r.state()[0]!.type).toBe("NewType");
   expect(r.state()[0]!.statedCardId).toBe("init");
+});
+
+test("#379: state-only edit is not clobbered when an earlier persisted write of the same field rejects", async () => {
+  const r = rig([acc("a", { name: "Old", type: "Betaal" })]);
+  const persisted = r.editor
+    .edit("a", { name: "Persisted", type: "Creditcard" }, { persist: true })
+    .catch((e: Error) => e.message);
+  await r.editor.edit("a", { name: "Typed" });
+  await tick();
+  r.pending[0]!.reject(new Error("disk-full"));
+  expect(await persisted).toBe("disk-full");
+  expect(r.state()[0]!.name).toBe("Typed");
+  expect(r.ref.current[0]!.name).toBe("Typed");
+  // The other field from the failed write still rolls back.
+  expect(r.state()[0]!.type).toBe("Betaal");
+  expect(r.ref.current[0]!.type).toBe("Betaal");
+});
+
+test("#379: blur flush edit(key, {}, { persist: true }) writes latest state-only edits serialized with concurrent persisted edits", async () => {
+  const r = rig([acc("a", { name: "Old", balance: null })]);
+  const bal = r.editor.edit("a", { balance: -120, balanceDate: "2026-11-28" }, { persist: true });
+  await r.editor.edit("a", { name: "Renamed", renamed: true });
+  const flush = r.editor.edit("a", {}, { persist: true });
+  await tick();
+  r.pending[0]!.resolve();
+  await tick();
+  r.pending[1]!.resolve();
+  await Promise.all([bal, flush]);
+  expect(r.state()[0]).toMatchObject({ name: "Renamed", renamed: true, balance: -120 });
+  expect(r.writes.at(-1)).toMatchObject({ name: "Renamed", renamed: true, balance: -120 });
+});
+
+test("#379: replace synchronously updates ref and state and invalidates stale pre-replace rollbacks", async () => {
+  const r = rig([acc("a", { type: "Old" })]);
+  const stale = r.editor
+    .edit("a", { type: "Stale" }, { persist: true })
+    .catch((e: Error) => e.message);
+  await tick();
+  r.editor.replace([acc("a", { type: "Fresh" }), acc("b")]);
+  expect(r.ref.current.map((x) => `${x.key}:${x.type}`)).toEqual(["a:Fresh", "b:undefined"]);
+  expect(r.state().map((x) => `${x.key}:${x.type}`)).toEqual(["a:Fresh", "b:undefined"]);
+  r.pending[0]!.reject(new Error("old-vault-failed"));
+  expect(await stale).toBe("old-vault-failed");
+  expect(r.state()[0]!.type).toBe("Fresh");
+  expect(r.ref.current[0]!.type).toBe("Fresh");
+});
+
+test("#379: balance edit during in-flight upsertMany (sync/import) keeps both user edit and sync changes", async () => {
+  const r = rig([
+    acc("a", { bank: "OldBank", balance: null, type: "Betaal" }),
+    acc("other", { balance: 10 }),
+  ]);
+  const sync = r.editor.upsertMany(
+    [acc("a", { bank: "ING", balanceFetchedAt: "2026-11-28" }), acc("new-acc")],
+    {
+      merge: (cur, inc) => ({ ...cur, bank: inc.bank, balanceFetchedAt: inc.balanceFetchedAt }),
+    },
+  );
+  await tick();
+  // User edits balance while sync's put is still in flight.
+  const balanceEdit = r.editor.edit(
+    "a",
+    { balance: -250, balanceDate: "2026-11-28" },
+    { persist: true },
+  );
+  r.pending[0]!.resolve();
+  await tick();
+  r.pending[1]!.resolve();
+  const res = await sync;
+  await balanceEdit;
+  expect(r.state().find((x) => x.key === "a")).toMatchObject({
+    bank: "ING",
+    balanceFetchedAt: "2026-11-28",
+    balance: -250,
+    balanceDate: "2026-11-28",
+    type: "Betaal",
+  });
+  expect(r.state().find((x) => x.key === "other")).toMatchObject({ balance: 10 });
+  expect(r.state().find((x) => x.key === "new-acc")).toBeDefined();
+  expect(r.writes.at(-1)).toMatchObject({
+    key: "a",
+    bank: "ING",
+    balanceFetchedAt: "2026-11-28",
+    balance: -250,
+    balanceDate: "2026-11-28",
+  });
+  expect(res.find((x) => x.key === "a")).toMatchObject({ bank: "ING", balance: -250 });
+});
+
+test("#379: balance edit started before upsertMany is seen by upsertMany and both survive", async () => {
+  const r = rig([acc("a", { bank: "OldBank", balance: null })]);
+  const balanceEdit = r.editor.edit(
+    "a",
+    { balance: -250, balanceDate: "2026-11-28" },
+    { persist: true },
+  );
+  const sync = r.editor.upsertMany((cur) => ({
+    upsert: cur.map((a) =>
+      a.key === "a" ? { ...a, bank: "ING", balanceFetchedAt: "2026-11-28" } : a,
+    ),
+  }));
+  await tick();
+  r.pending[0]!.resolve();
+  await tick();
+  r.pending[1]!.resolve();
+  await Promise.all([balanceEdit, sync]);
+  expect(r.state()[0]).toMatchObject({
+    bank: "ING",
+    balanceFetchedAt: "2026-11-28",
+    balance: -250,
+    balanceDate: "2026-11-28",
+  });
+  expect(r.writes.at(-1)).toMatchObject({
+    bank: "ING",
+    balanceFetchedAt: "2026-11-28",
+    balance: -250,
+    balanceDate: "2026-11-28",
+  });
+});
+
+test("#379: newer edit arriving while upsertMany is queued behind an earlier write wins over stale incoming field", async () => {
+  const r = rig([acc("a", { bank: "OldBank", balance: 10 })]);
+  const first = r.editor.edit("a", { type: "Creditcard" }, { persist: true });
+  // Static incoming array carries stale balance: 10 alongside fresh bank: "ING".
+  const sync = r.editor.upsertMany([acc("a", { bank: "ING", balance: 10 })]);
+  // User edits balance after sync was queued but before sync runs.
+  const newerBal = r.editor.edit("a", { balance: -500 }, { persist: true });
+  await tick();
+  r.pending[0]!.resolve();
+  await tick();
+  r.pending[1]!.resolve();
+  await tick();
+  r.pending[2]!.resolve();
+  await Promise.all([first, sync, newerBal]);
+  expect(r.state()[0]).toMatchObject({ type: "Creditcard", bank: "ING", balance: -500 });
+  expect(r.writes.at(-1)).toMatchObject({ type: "Creditcard", bank: "ING", balance: -500 });
+});
+
+test("#379: failed upsertMany rolls back only its own fields and additions, keeping newer user edits", async () => {
+  const r = rig([acc("a", { bank: "OldBank", balance: 10 })]);
+  const sync = r.editor
+    .upsertMany([acc("a", { bank: "ING", balance: 10 }), acc("new-acc")])
+    .catch((e: Error) => e.message);
+  await tick();
+  const userEdit = r.editor.edit("a", { balance: -300 }, { persist: true });
+  r.pending[0]!.reject(new Error("sync-failed"));
+  expect(await sync).toBe("sync-failed");
+  await tick();
+  r.pending[1]!.resolve();
+  await userEdit;
+  expect(r.state().map((x) => x.key)).toEqual(["a"]);
+  expect(r.state()[0]).toMatchObject({ bank: "OldBank", balance: -300 });
+  expect(r.writes.at(-1)).toMatchObject({ bank: "OldBank", balance: -300 });
+});
+
+test("#379: upsertMany with plan removeKeys persists upserts then deletes removed accounts", async () => {
+  const r = rig([acc("keep", { balance: 10 }), acc("dup", { balance: 20 })]);
+  const p = r.editor.upsertMany((cur) => ({
+    upsert: [
+      {
+        ...cur.find((a) => a.key === "keep")!,
+        balance: 30,
+      },
+    ],
+    removeKeys: ["dup"],
+  }));
+  await tick();
+  expect(r.removed).toEqual([]);
+  r.pending[0]!.resolve();
+  await tick();
+  expect(r.removed).toEqual(["dup"]);
+  r.pendingRemovals[0]!.resolve();
+  await p;
+  expect(r.state().map((x) => x.key)).toEqual(["keep"]);
+  expect(r.state()[0]!.balance).toBe(30);
+});
+
+test("#379: remove serializes after in-flight edit and prevents resurrection", async () => {
+  const r = rig([acc("a", { type: "Old" }), acc("b", { type: "Keep" })]);
+  const editing = r.editor.edit("a", { type: "New" }, { persist: true });
+  const removing = r.editor.remove("a");
+  const afterDelete = r.editor
+    .edit("a", { type: "Ghost" }, { persist: true })
+    .catch((e: Error) => e.message);
+  // Concurrent edit to unrelated account b must survive.
+  const otherEdit = r.editor.edit("b", { balance: 99 }, { persist: true });
+  await tick();
+  expect(r.removed).toEqual([]);
+  r.pending[0]!.resolve(); // edit("a") finishes
+  r.pending[1]!.resolve(); // edit("b") finishes
+  await tick();
+  expect(r.removed).toEqual(["a"]);
+  r.pendingRemovals[0]!.resolve();
+  await Promise.all([editing, removing, otherEdit]);
+  expect(await afterDelete).toMatch(/a/);
+  expect(r.state().map((x) => x.key)).toEqual(["b"]);
+  expect(r.state()[0]!.balance).toBe(99);
+});
+
+test("#379: reconcile updates base from storage snapshot while preserving in-flight edits", async () => {
+  const r = rig([acc("a", { bank: "Old", balance: 10 }), acc("b", { bank: "B1" })]);
+  const inFlight = r.editor
+    .edit("a", { balance: -400 }, { persist: true })
+    .catch((e: Error) => e.message);
+  await tick();
+  // Storage snapshot reflects a partial write that changed bank on a and b.
+  r.editor.reconcile([acc("a", { bank: "FromDisk", balance: 50 }), acc("b", { bank: "B2" })]);
+  expect(r.state().find((x) => x.key === "a")).toMatchObject({ bank: "FromDisk", balance: -400 });
+  expect(r.state().find((x) => x.key === "b")).toMatchObject({ bank: "B2" });
+  // If the in-flight balance edit now rejects, it rolls back to the reconciled disk value (50).
+  r.pending[0]!.reject(new Error("boom"));
+  expect(await inFlight).toBe("boom");
+  expect(r.state().find((x) => x.key === "a")).toMatchObject({ bank: "FromDisk", balance: 50 });
 });
