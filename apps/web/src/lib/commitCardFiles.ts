@@ -19,6 +19,7 @@ import {
   type VaultDocument,
 } from "@lavega/core";
 import { txDiff } from "../accountActions.js";
+import type { AccountEditor } from "./accountPatch.js";
 
 /** Every stored record that points at a transaction id or an account key. A fold
  *  changes both, so each is rewritten (see `writeFoldReferences`). */
@@ -119,6 +120,12 @@ export type CommitResult =
       txs: Tx[] | null;
     };
 
+export type CommitAccountEditor = {
+  upsertMany: AccountEditor["upsertMany"];
+  remove: AccountEditor["remove"];
+  current: () => readonly Account[];
+};
+
 /** Write the files, planned against the vault as it is passed in (the caller
  *  hands the CURRENT state, not the one the previews were made on). `after` runs
  *  the follow-up steps (invoices, bills) on the stored data; a failure there is
@@ -136,14 +143,28 @@ export async function commitToStorage(
     /** Called after each successful rewrite with the state as stored. */
     onWritten: (next: FoldRefsState) => void;
   },
+  accountEditor?: CommitAccountEditor,
 ): Promise<CommitResult> {
   let wrote = false;
   try {
-    const out = applyCardFiles(held, files, asOf);
+    let out: ReturnType<typeof applyCardFiles> | undefined;
+    if (accountEditor !== undefined) {
+      await accountEditor.upsertMany((current) => {
+        out = applyCardFiles({ accounts: current, txs: held.txs }, files, asOf);
+        return { upsert: out.accounts };
+      });
+      if (out === undefined) return { ok: false, partial: false, accounts: null, txs: null };
+      wrote = out.accounts.length > 0;
+    } else {
+      out = applyCardFiles(held, files, asOf);
+      await store.putAccounts(out.accounts);
+      wrote = true;
+    }
     const { upserts } = txDiff([...held.txs], out.txs);
-    await store.putAccounts(out.accounts);
-    wrote = true;
-    if (upserts.length > 0) await store.putTxs(upserts);
+    if (upserts.length > 0) {
+      await store.putTxs(upserts);
+      wrote = true;
+    }
     // A fold moved rows to the one account (new ids) and drops the old account.
     // Order: new rows (above), then every record that points at the old rows or
     // account, THEN the deletes. A failure anywhere leaves the old rows and
@@ -151,8 +172,14 @@ export async function commitToStorage(
     if (out.folds.length > 0 && refs !== undefined)
       await writeFoldReferences(refs.state, refs.store, out, refs.onWritten);
     if (out.removedTxIds.length > 0) await store.deleteTxs(out.removedTxIds);
-    for (const key of out.removedAccountKeys) await store.deleteAccount(key);
-    const [accounts, txs] = await Promise.all([store.getAccounts(), store.getTxs()]);
+    for (const key of out.removedAccountKeys) {
+      if (accountEditor !== undefined) await accountEditor.remove(key);
+      else await store.deleteAccount(key);
+    }
+    const [accounts, txs]: [Account[], Tx[]] =
+      accountEditor !== undefined
+        ? [[...accountEditor.current()], await store.getTxs()]
+        : await Promise.all([store.getAccounts(), store.getTxs()]);
     await after(accounts, txs);
     const keys = new Set(out.accounts.map((a) => a.key));
     return {

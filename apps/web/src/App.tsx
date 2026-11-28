@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StatedAnswers } from "./plan/optimalisatieStated";
 import type {
   Account,
@@ -33,7 +33,6 @@ import { fxNeedSignature, syncFxHistory } from "./fxHistory.js";
 import { runTravelTermsPoll, type TravelTermsPollState } from "./travelTermsPoll.js";
 import {
   ingest,
-  reassignEntity,
   accountIsLiability,
   checkDocumentUpload,
   detectStatementMetadata,
@@ -318,18 +317,16 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   const [openAttempt, setOpenAttempt] = useState(0);
   const vaultGenerationRef = useRef(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  // The latest list for handlers that edit one account: a render's `accounts` can be
-  // one edit behind when two edits land in the same moment.
+  // The latest list for every account writer: `accountEditor` keeps this ref and
+  // React state synchronously aligned on every edit, bulk sync, delete, and load.
   const accountsRef = useRef<readonly Account[]>(accounts);
-  useLayoutEffect(() => {
-    accountsRef.current = accounts;
-  }, [accounts]);
   const accountEditor = useMemo(
     () =>
       createAccountEditor({
         ref: accountsRef,
         setState: setAccounts,
         put: (a) => storage.putAccounts(a),
+        remove: (k) => storage.deleteAccount(k),
       }),
     [],
   );
@@ -817,10 +814,9 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   }, [cancelTravelTermsPoll]);
 
   const resetVaultScopedState = useCallback(() => {
-    accountsRef.current = [];
+    accountEditor.replace([]);
     txsRef.current = [];
     rulesRef.current = [];
-    setAccounts([]);
     setTxs([]);
     setRules([]);
     setTransfers([]);
@@ -842,7 +838,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     setProfileRead("loading");
     cancelTravelTermsPoll();
     resetTransientVaultUi();
-  }, [cancelTravelTermsPoll, resetTransientVaultUi]);
+  }, [accountEditor, cancelTravelTermsPoll, resetTransientVaultUi]);
 
   // Another tab cleared the personal data (Back-up > Clear personal data). The
   // storage already dropped its copy and refuses writes; reload into the empty vault.
@@ -981,7 +977,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
         loadedDocuments,
         loadedImportSessions,
       ] = loaded;
-      setAccounts(loadedAccounts);
+      accountEditor.replace(loadedAccounts);
       setTxs(loadedTxs);
       // Rows are parsed and upgraded once, at the vault boundary. A row that
       // cannot be used is counted in one warning, never dropped silently — and
@@ -1054,10 +1050,8 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     return () => {
       cancelled = true;
     };
-    // `asOf` is mount-stable (useMemo above), so it cannot retrigger the load;
-    // it is listed because the lazy bill materialization needs the same day the
-    // rest of the screen renders.
-  }, [gate, tabReset, asOf]);
+    // `asOf` and `accountEditor` are mount-stable (useMemo above), so they cannot retrigger the load.
+  }, [gate, tabReset, asOf, accountEditor]);
 
   /* Which foreign currencies the ledger holds, and how far back each one
    * reaches. Connecting a bank mid-session adds pockets AFTER the unlock
@@ -1180,18 +1174,25 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
       for (const t of item.transactions ?? []) rawTxs.push(mapEbTransaction(t, key, acc.currency));
     }
     const { addedAccounts, addedTxs, ft } = await categorizeSaver.current!.enqueue(async () => {
-      const [curAccounts, curTxs] = await Promise.all([storage.getAccounts(), storage.getTxs()]);
-      /* HET KOPPELMOMENT, hier en nergens anders. Dit is letterlijk het moment
-       * waarop de rekening binnenkomt, dus dit is de enige plek waar het
-       * eerlijk te stempelen valt. `curAccounts` is de stand van vóór deze
-       * koppeling: alleen wat daar niet in stond is nieuw. Een rekening die er
-       * al was houdt haar eigen koppelmoment (of blijft zonder, als dat er nooit
-       * was) — zie `withLinkedAt`. */
-      const mergedAccounts = withLinkedAt(
-        curAccounts,
-        mergeImportedAccounts(curAccounts, newAccounts),
-        asOf,
-      );
+      const curTxs = await storage.getTxs();
+      let addedAccounts = 0;
+      await accountEditor.upsertMany((current) => {
+        const curList = [...current];
+        /* HET KOPPELMOMENT, hier en nergens anders. Dit is letterlijk het moment
+         * waarop de rekening binnenkomt, dus dit is de enige plek waar het
+         * eerlijk te stempelen valt. `curList` is de stand van vóór deze
+         * koppeling: alleen wat daar niet in stond is nieuw. Een rekening die er
+         * al was houdt haar eigen koppelmoment (of blijft zonder, als dat er nooit
+         * was) — zie `withLinkedAt`. */
+        const mergedAccounts = withLinkedAt(
+          curList,
+          mergeImportedAccounts(curList, newAccounts),
+          asOf,
+        );
+        const existingKeys = new Set(curList.map((a) => a.key));
+        addedAccounts = mergedAccounts.filter((a) => !existingKeys.has(a.key)).length;
+        return { upsert: mergedAccounts };
+      });
       const mergedTxs = ingest(curTxs, assignTxIds(rawTxs));
       const { upserts } = txDiff(curTxs, mergedTxs);
       /* WAT ER NIEUW IS, niet wat de bank stuurde. Bij een koppeling is dat
@@ -1201,11 +1202,8 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
        * vraagt. `ingest` dedupliceert op een inhoud-afgeleide id, dus het
        * verschil in lengte IS het aantal nieuwe rijen. */
       const addedTxs = mergedTxs.length - curTxs.length;
-      const addedAccounts = mergedAccounts.length - curAccounts.length;
-      await storage.putAccounts(mergedAccounts);
       if (upserts.length > 0) await storage.putTxs(upserts);
-      const [fa, ft] = await Promise.all([storage.getAccounts(), storage.getTxs()]);
-      setAccounts(fa);
+      const ft = await storage.getTxs();
       txsRef.current = ft;
       setTxs(ft);
       return { addedAccounts, addedTxs, ft };
@@ -1583,7 +1581,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     setDocuments(freshDocuments);
     setValuations(freshValuations);
     setImportSessions(freshImportSessions);
-    setAccounts(freshAccounts);
+    accountEditor.replace(freshAccounts);
     setTxs(freshTxs);
     const storedRules = upgradeRules(freshRules);
     if (storedRules.problems.length > 0) {
@@ -1912,12 +1910,10 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
       return categorizeSaver.current!.enqueue(async () => {
         const r = await commitToStorage(
           storage,
-          { accounts, txs: txsRef.current },
+          { accounts: accountsRef.current, txs: txsRef.current },
           files,
           asOf,
-          async (_a, freshTxs) => {
-            const freshAccounts = _a;
-            setAccounts(freshAccounts);
+          async (freshAccounts, freshTxs) => {
             txsRef.current = freshTxs;
             setTxs(freshTxs);
             // An `expected` invoice whose settling bank transaction now appears flips to
@@ -1950,10 +1946,15 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               setDocuments(next.documents);
             },
           },
+          {
+            upsertMany: accountEditor.upsertMany,
+            remove: accountEditor.remove,
+            current: () => accountsRef.current,
+          },
         );
         if (r.ok) return { ok: true, count: r.count, written: r.written };
-        // The state must match what is really stored, whatever failed.
-        if (r.accounts) setAccounts(r.accounts);
+        // The state must match what is really stored, while preserving any active edits.
+        if (r.accounts) accountEditor.reconcile(r.accounts);
         if (r.txs) {
           txsRef.current = r.txs;
           setTxs(r.txs);
@@ -2014,7 +2015,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   // let an earlier write land after the final value and silently revert it.
   // Committing on blur means exactly one write per edit, in order.
   function handleEntityChange(key: string, newEntity: string) {
-    setAccounts(reassignEntity(accounts, key, newEntity));
+    void accountEditor.edit(key, { entity: newEntity });
   }
   // The product name an account had BEFORE the edit in progress. Facts are keyed
   // by that generated name ("ING betaalpas"), so changing a bank or a type
@@ -2029,14 +2030,15 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   // keystroke (IndexedDB orders by transaction-creation time, so a burst could
   // land out of order and revert the final value).
   async function handleAccountCommit(account: Account) {
-    await storage.putAccounts([account]);
+    await accountEditor.edit(account.key, {}, { persist: true });
 
     const before = productBeforeEdit.current.get(account.key);
     productBeforeEdit.current.delete(account.key);
-    const after = productOf(account);
+    const latest = accountsRef.current.find((a) => a.key === account.key) ?? account;
+    const after = productOf(latest);
     if (!before || !after || before === after) return;
     // Carry the facts along rather than silently starting from "onbekend".
-    const next = renameFactSubject(facts, TRAVEL_AGENT, before, after);
+    const next = renameFactSubject(factsRef.current, TRAVEL_AGENT, before, after);
     setFacts(next);
     await storage.putFacts(next);
   }
@@ -2085,7 +2087,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     field: "openingBalanceCents" | "openingDate",
     value: string,
   ) {
-    const account = accounts.find((a) => a.key === key);
+    const account = accountsRef.current.find((a) => a.key === key);
     if (account == null) return;
     const patch: Partial<Account> = {};
     if (field === "openingBalanceCents") {
@@ -2099,10 +2101,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     } else {
       patch.openingDate = value.trim() === "" ? undefined : value;
     }
-    const next = accounts.map((a) => (a.key === key ? { ...a, ...patch } : a));
-    setAccounts(next);
-    const changed = next.find((a) => a.key === key);
-    if (changed) await storage.putAccounts([changed]);
+    await accountEditor.edit(key, patch, { persist: true });
   }
 
   // WS3.1: add or replace the absolute valuation on one date. Identity is
@@ -2360,10 +2359,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     const trimmed = value.trim().replace(",", ".").replace("%", "");
     const rate = trimmed === "" ? undefined : Number(trimmed);
     if (rate !== undefined && !Number.isFinite(rate)) return; // ignore garbage
-    const next = accounts.map((a) => (a.key === key ? { ...a, interestRate: rate } : a));
-    setAccounts(next);
-    const changed = next.find((a) => a.key === key);
-    if (changed) await storage.putAccounts([changed]);
+    await accountEditor.edit(key, { interestRate: rate }, { persist: true });
   }
 
   // Delete an account and every transaction imported with it. Irreversible (no
@@ -2373,11 +2369,12 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   // still count toward the totals.
   async function handleDeleteAccount(key: string) {
     await withBusyOp("delete-account", async () => {
-      const ids = txIdsForAccount(txs, key);
+      const ids = txIdsForAccount(txsRef.current, key);
       if (ids.length > 0) await storage.deleteTxs(ids);
-      await storage.deleteAccount(key);
-      setTxs(txs.filter((t) => t.accountKey !== key));
-      setAccounts(accounts.filter((a) => a.key !== key));
+      await accountEditor.remove(key);
+      const nextTxs = txsRef.current.filter((t) => t.accountKey !== key);
+      txsRef.current = nextTxs;
+      setTxs(nextTxs);
       // Every tx of that account is gone. A pair pointing at one would link to
       // a row nothing can render, so it is explicitly dropped — and the count
       // is reported on Rekeningen, never swallowed.
@@ -2405,15 +2402,21 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   // never double-counted. Persist exactly the diff it produced.
   async function handleMergeDuplicates(survivorKey: string, duplicateKey: string) {
     await withBusyOp("merge-accounts", async () => {
-      const merged = mergeAccounts(accounts, txs, survivorKey, duplicateKey);
-      const { removedIds, upserts } = txDiff(txs, merged.txs);
+      const curTxs = txsRef.current;
+      const merged = mergeAccounts([...accountsRef.current], curTxs, survivorKey, duplicateKey);
+      const { removedIds, upserts } = txDiff(curTxs, merged.txs);
       if (removedIds.length > 0) await storage.deleteTxs(removedIds);
       if (upserts.length > 0) await storage.putTxs(upserts);
-      const survivor = merged.accounts.find((a) => a.key === survivorKey);
-      if (survivor) await storage.putAccounts([survivor]);
-      await storage.deleteAccount(duplicateKey);
+      await accountEditor.upsertMany((current) => {
+        const latestMerged = mergeAccounts([...current], curTxs, survivorKey, duplicateKey);
+        const survivor = latestMerged.accounts.find((a) => a.key === survivorKey);
+        return {
+          upsert: survivor ? [survivor] : [],
+          removeKeys: [duplicateKey],
+        };
+      });
+      txsRef.current = merged.txs;
       setTxs(merged.txs);
-      setAccounts(merged.accounts);
       // The merge re-keys tx ids and collapses overlapping rows. Reconcile the
       // stored pairs against that remap: a surviving pair follows its legs, a
       // pair whose leg was absorbed is dropped and the count is reported.

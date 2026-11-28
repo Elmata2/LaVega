@@ -3,8 +3,10 @@ import {
   billMatchId,
   EMPTY_BILL_DECISIONS,
   ingest,
+  mergeImportedAccounts,
   parseBankFile,
   transferPairId,
+  withLinkedAt,
   type Account,
   type BillDecisions,
   type ImportSession,
@@ -13,6 +15,7 @@ import {
   type TransferPair,
   type Valuation,
 } from "@lavega/core";
+import { createAccountEditor } from "./accountPatch";
 import { commitToStorage, type FoldRefsState } from "./commitCardFiles";
 
 const CSV = `Date,Description,Card Member,Account #,Amount,Appears on Your Statement As,Extended Details
@@ -453,3 +456,273 @@ test.each(STEPS)(
     expectHealed(retry.state);
   },
 );
+
+function makeEditor(f: ReturnType<typeof fake>, initial: Account[]) {
+  const ref: { current: readonly Account[] } = { current: [...initial] };
+  let state: Account[] = [...initial];
+  const editor = createAccountEditor({
+    ref,
+    setState: (update) => {
+      state = update(state);
+    },
+    put: (a) => f.store.putAccounts(a),
+    remove: (k) => f.store.deleteAccount(k),
+  });
+  return {
+    editor,
+    ref,
+    state: () => state,
+    commitEditor: {
+      upsertMany: editor.upsertMany,
+      remove: editor.remove,
+      current: () => ref.current,
+    },
+  };
+}
+
+test("issue #379: balance edit during in-flight card-file putAccounts keeps both edit and import", async () => {
+  const amex: Account = {
+    key: "AMEX-11111",
+    iban: "",
+    name: "Amex Old",
+    bank: "American Express",
+    entity: "P",
+    currency: "EUR",
+    balance: 100,
+    balanceDate: "2026-11-01",
+  };
+  const other: Account = {
+    key: "NL91ABNA0417164300",
+    iban: "NL91ABNA0417164300",
+    name: "Betaalrekening",
+    bank: "ABN AMRO",
+    entity: "P",
+    currency: "EUR",
+    balance: 500,
+  };
+  const f = fake(null, { accounts: [amex, other], txs: [] });
+  let releasePut!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releasePut = resolve;
+  });
+  let gated = true;
+  const origPutAccounts = f.store.putAccounts.bind(f.store);
+  f.store.putAccounts = async (a) => {
+    if (gated) {
+      gated = false;
+      await gate;
+    }
+    await origPutAccounts(a);
+  };
+
+  const ed = makeEditor(f, [amex, other]);
+  const linkedFiles = [
+    {
+      result: parseBankFile("a.csv", CSV),
+      target: { cardId: "amex-gold", label: "Amex Gold", brand: "amex" },
+      link: true,
+    },
+  ];
+  // Even if caller hands a stale snapshot, accountEditor plans against latest ref.current.
+  const committing = commitToStorage(
+    f.store,
+    { accounts: [amex, other], txs: [] },
+    linkedFiles,
+    "2026-11-16",
+    async () => {},
+    undefined,
+    ed.commitEditor,
+  );
+
+  // Let commitToStorage enter putAccounts, then issue concurrent balance edits.
+  await Promise.resolve();
+  const editAmex = ed.editor.edit(
+    "AMEX-11111",
+    { balance: 420, balanceDate: "2026-11-16" },
+    { persist: true },
+  );
+  const editOther = ed.editor.edit("NL91ABNA0417164300", { balance: 750 }, { persist: true });
+
+  releasePut();
+  const [r] = await Promise.all([committing, editAmex, editOther]);
+  if (!r.ok) throw new Error("expected ok");
+  expect(r.count).toBe(1);
+
+  for (const list of [ed.ref.current, ed.state(), f.written().accounts]) {
+    expect(list.find((a) => a.key === "AMEX-11111")).toMatchObject({
+      balance: 420,
+      balanceDate: "2026-11-16",
+      statedCardId: "amex-gold",
+    });
+    expect(list.find((a) => a.key === "NL91ABNA0417164300")).toMatchObject({
+      balance: 750,
+    });
+  }
+});
+
+test("issue #379: balance edit during in-flight card-file putTxs + fold keeps edit and fold", async () => {
+  const parsed = parseBankFile("x.csv", T212_FILE);
+  const mk = (accountKey: string, descs: string[]) =>
+    parsed.txs.filter((t) => descs.includes(t.description)).map((t) => ({ ...t, accountKey }));
+  const seedTxs = ingest(
+    [],
+    [...mk("TRADING212-CARD", ["Card debit"]), ...mk(OLD, ["Deposit", "Interest on cash"])],
+  );
+  const seedAccounts: Account[] = [
+    {
+      ...base,
+      key: "TRADING212-CARD",
+      name: "Trading 212 Card",
+      balance: 250,
+      balanceDate: "2026-11-01",
+      statedCardId: "212-card",
+    },
+    { ...base, key: OLD, name: OLD, balance: null },
+  ];
+  const f = fake(null, { accounts: seedAccounts, txs: seedTxs });
+  let releasePutTxs!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releasePutTxs = resolve;
+  });
+  const origPutTxs = f.store.putTxs.bind(f.store);
+  f.store.putTxs = async (t) => {
+    await gate;
+    await origPutTxs(t);
+  };
+
+  const ed = makeEditor(f, seedAccounts);
+  const input = [
+    {
+      result: parsed,
+      target: { cardId: "212-card", label: "212 Card", brand: "trading-212" },
+      link: true,
+    },
+  ];
+  const committing = commitToStorage(
+    f.store,
+    { accounts: seedAccounts, txs: seedTxs },
+    input,
+    "2026-11-16",
+    async () => {},
+    undefined,
+    ed.commitEditor,
+  );
+
+  // Wait until putAccounts finished and putTxs is in-flight, then edit balance.
+  await Promise.resolve();
+  await Promise.resolve();
+  const editBalance = ed.editor.edit(
+    "TRADING212-CARD",
+    { balance: 999, balanceDate: "2026-11-16" },
+    { persist: true },
+  );
+
+  releasePutTxs();
+  const [r] = await Promise.all([committing, editBalance]);
+  if (!r.ok) throw new Error("expected ok");
+  expect(r.folds).toEqual([{ survivorKey: "TRADING212-CARD", duplicateKey: OLD }]);
+
+  for (const list of [ed.ref.current, ed.state(), r.accounts, f.written().accounts]) {
+    expect(list.map((a) => a.key)).toEqual(["TRADING212-CARD"]);
+    expect(list[0]).toMatchObject({
+      name: "Trading 212",
+      balance: 999,
+      balanceDate: "2026-11-16",
+      statedCardId: "212-card",
+    });
+  }
+});
+
+test("issue #379: bank sync upsertMany during concurrent balance/type edits keeps both", async () => {
+  const eb1: Account = {
+    key: "EB-1",
+    iban: "NL01INGB0000000001",
+    name: "Betaalrekening",
+    bank: "ING",
+    entity: "P",
+    currency: "EUR",
+    type: "checking",
+    balance: 100,
+    balanceDate: "2026-11-01",
+  };
+  const other: Account = {
+    key: "OTHER-1",
+    iban: "",
+    name: "Spaarrekening",
+    bank: "Bunq",
+    entity: "P",
+    currency: "EUR",
+    balance: 500,
+  };
+  const f = fake(null, { accounts: [eb1, other], txs: [] });
+  let releaseSyncPut!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseSyncPut = resolve;
+  });
+  let gated = true;
+  const origPutAccounts = f.store.putAccounts.bind(f.store);
+  f.store.putAccounts = async (a) => {
+    if (gated) {
+      gated = false;
+      await gate;
+    }
+    await origPutAccounts(a);
+  };
+
+  const ed = makeEditor(f, [eb1, other]);
+  const incoming: Account[] = [
+    {
+      ...eb1,
+      balance: 120,
+      balanceDate: "2026-11-16",
+      balanceFetchedAt: "2026-11-16",
+    },
+    {
+      key: "EB-2",
+      iban: "NL02INGB0000000002",
+      name: "Oranje Spaarrekening",
+      bank: "ING",
+      entity: "P",
+      currency: "EUR",
+      balance: 2000,
+      balanceDate: "2026-11-16",
+      balanceFetchedAt: "2026-11-16",
+    },
+  ];
+
+  const syncing = ed.editor.upsertMany((current) => {
+    const curList = [...current];
+    return {
+      upsert: withLinkedAt(curList, mergeImportedAccounts(curList, incoming), "2026-11-16"),
+    };
+  });
+
+  await Promise.resolve();
+  // User edits balance & type on EB-1 and balance on OTHER-1 while bank sync put is in-flight.
+  const editEb1 = ed.editor.edit(
+    "EB-1",
+    { balance: 777, type: "savings", interestRate: 2.5 },
+    { persist: true },
+  );
+  const editOther = ed.editor.edit("OTHER-1", { balance: 888 }, { persist: true });
+
+  releaseSyncPut();
+  await Promise.all([syncing, editEb1, editOther]);
+
+  for (const list of [ed.ref.current, ed.state(), f.written().accounts]) {
+    expect(list.find((a) => a.key === "EB-1")).toMatchObject({
+      balance: 777,
+      type: "savings",
+      interestRate: 2.5,
+      balanceDate: "2026-11-16",
+      balanceFetchedAt: "2026-11-16",
+    });
+    expect(list.find((a) => a.key === "EB-2")).toMatchObject({
+      balance: 2000,
+      linkedAt: "2026-11-16",
+    });
+    expect(list.find((a) => a.key === "OTHER-1")).toMatchObject({
+      balance: 888,
+    });
+  }
+});
