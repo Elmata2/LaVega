@@ -29,6 +29,7 @@ const {
   INITIAL_SYNC_DAYS,
   REFRESH_SYNC_DAYS,
   DAILY_BANK_FETCH_CAP,
+  supersededSessions,
 } = await import("./eb-routes.js");
 import { EnableBankingApiError, EnableBankingTimeoutError } from "./eb-client.js";
 import { createRateLimiter } from "./agent/rateLimit.js";
@@ -479,6 +480,43 @@ test("reconnecting the same bank supersedes the old consent instead of stacking"
   // Eén levende rij per bank: zonder dit belt verversen de bank twee keer voor
   // hetzelfde antwoord, en drie keer na de derde herkoppeling.
   expect([...sessions.keys()]).toEqual(["sess-2"]);
+});
+
+test("refresh reads a bank once, and drops a duplicate row left from before supersession", async () => {
+  /* Prod, 28 Nov 2026: two ING rows for one user, both from 16 Nov, stored
+   * before the callback superseded on reconnect. The newer one refreshed; the
+   * older one failed on every press, so the user saw an ING error while the
+   * data arrived anyway. */
+  await connect("sess-new", "ING");
+  const live = sessions.get("sess-new")!;
+  sessions.set("sess-old", {
+    ...live,
+    payload: { ...live.payload, accounts: [{ uid: "sess-old-acc" }] },
+    createdAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
+  });
+  mockOneAccountFetch("100");
+  ebMock.mockRejectedValueOnce(new EnableBankingApiError(400, "Enable Banking 400: session"));
+  const res = await app.request("/api/eb/refresh", { method: "POST" });
+  const body = (await res.json()) as {
+    refreshed: Array<{ aspsp: string }>;
+    failed: unknown[];
+    expired: string[];
+  };
+  expect(body.refreshed.map((r) => r.aspsp)).toEqual(["ING"]);
+  expect(body.failed).toEqual([]);
+  expect(body.expired).toEqual([]);
+  expect(ebMock).toHaveBeenCalledTimes(2); // balances + transactions, one session
+  expect([...sessions.keys()]).toEqual(["sess-new"]);
+});
+
+test("supersededSessions keeps the newest row per bank, ignoring case, and never a nameless one", () => {
+  const row = (id: string, aspsp: string, day: number) => ({
+    sessionId: id,
+    payload: { accounts: [], aspsp },
+    createdAt: new Date(Date.UTC(2026, 10, day)).toISOString(),
+  });
+  const rows = [row("a", "ING", 16), row("b", " ing ", 28), row("c", "bunq", 1), row("d", "", 1)];
+  expect(supersededSessions(rows).map((r) => r.sessionId)).toEqual(["a"]);
 });
 
 test("a second bank is not superseded by the first — only the same bank is", async () => {
