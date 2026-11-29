@@ -193,6 +193,8 @@ export function toCompanyFundamentals(
       freeCashFlow: value(financial.freeCashflow),
       operatingCashFlow: value(financial.operatingCashflow),
       targetMeanPrice: value(financial.targetMeanPrice),
+      targetLowPrice: value(financial.targetLowPrice),
+      targetHighPrice: value(financial.targetHighPrice),
       analystCount: value(financial.numberOfAnalystOpinions),
     },
     annual: periods(series, "annual", Object.keys(LINE_ITEMS) as LineItem[]),

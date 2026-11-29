@@ -52,6 +52,68 @@ test("drops ratios Yahoo derives across currencies for a cross-listing", () => {
   ]);
 });
 
+test("extracts the analyst target low, mean and high", () => {
+  const fundamentals = toCompanyFundamentals(
+    "AAPL",
+    "AAPL",
+    {
+      price: { longName: "Apple Inc.", currency: "USD", regularMarketPrice: { raw: 200 } },
+      financialData: {
+        financialCurrency: "USD",
+        currentPrice: { raw: 200 },
+        targetMeanPrice: { raw: 220 },
+        targetLowPrice: { raw: 180 },
+        targetHighPrice: { raw: 260 },
+        numberOfAnalystOpinions: { raw: 31 },
+      },
+    },
+    new Map(),
+    now,
+  );
+
+  expect(fundamentals.snapshot).toMatchObject({
+    targetMeanPrice: 220,
+    targetLowPrice: 180,
+    targetHighPrice: 260,
+    analystCount: 31,
+  });
+});
+
+test("returns null for missing or non-finite target low and high", () => {
+  const omitted = toCompanyFundamentals(
+    "AAPL",
+    "AAPL",
+    {
+      price: { currency: "USD", regularMarketPrice: { raw: 200 } },
+      financialData: { financialCurrency: "USD", targetMeanPrice: { raw: 220 } },
+    },
+    new Map(),
+    now,
+  );
+  expect(omitted.snapshot).toMatchObject({
+    targetMeanPrice: 220,
+    targetLowPrice: null,
+    targetHighPrice: null,
+  });
+
+  const nonFinite = toCompanyFundamentals(
+    "AAPL",
+    "AAPL",
+    {
+      price: { currency: "USD", regularMarketPrice: { raw: 200 } },
+      financialData: {
+        financialCurrency: "USD",
+        targetMeanPrice: { raw: 220 },
+        targetLowPrice: { raw: Number.NaN },
+        targetHighPrice: { raw: Number.POSITIVE_INFINITY },
+      },
+    },
+    new Map(),
+    now,
+  );
+  expect(nonFinite.snapshot).toMatchObject({ targetLowPrice: null, targetHighPrice: null });
+});
+
 test("resolves null when Yahoo knows no company, and rejects on an outage", async () => {
   const notFound = {
     fetchJsonWithCrumb: async () => {

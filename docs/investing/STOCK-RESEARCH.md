@@ -37,6 +37,30 @@ typed judgments and model identity. Price and free cash flow can use different c
 Percent metrics are stored as fractions and displayed as percentages. These are fetched
 company facts, not a live quote feed.
 
+## Deterministic fair value
+
+The snapshot carries a three-method fair-value summary. One pure function computes it from
+the reported fundamentals and the caller-supplied peer medians. It runs no model and makes
+no network call, so the same inputs always give the same numbers.
+
+- **DCF**: projects free cash flow for five years, discounts at a CAPM-anchored WACC, adds
+  a terminal value at 2.5% growth, then converts enterprise value to equity value and
+  per-share intrinsic value. It reports the margin of safety against the current price.
+- **Peer multiples**: shows the company Forward P/E, EV/EBITDA and FCF yield next to the
+  peer medians, plus the implied price for each matched multiple. When no peer medians are
+  supplied the method reports `unavailable` with that reason; it never invents a peer number.
+- **Analyst consensus**: shows the low, mean and high target, the analyst count and the
+  implied upside from the current price.
+
+Honest numbers:
+
+- A currency mismatch between price and statements, or a non-positive free cash flow, marks
+  the DCF unavailable with an explicit reason.
+- The assumptions behind each method stay visible in the UI: projection years, growth rate
+  and its source, WACC, terminal growth, and the peer source.
+- The same deterministic summary is injected into `renderFundamentalsBrief`, so all six
+  investor lenses and every persona conversation read the same numbers.
+
 Signal is bullish, bearish, neutral or no view. Bullish probability is the model's
 probability assigned to the bullish classification, not the probability a share price
 will rise. Signal confidence is the probability assigned to the selected classification.

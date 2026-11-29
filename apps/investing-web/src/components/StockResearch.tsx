@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AgentMessageText } from "./AgentMessageText.js";
+import { FairValueCard } from "./FairValueCard.js";
 import {
   createStockResearchChat,
   parseResearchError,
@@ -627,6 +628,7 @@ export function StockResearch() {
                 Growth compares the latest quarter with a year earlier. Missing figures are
                 unavailable. Price and cash flow can use different currencies.
               </p>
+              <FairValueCard company={company} />
               {judgment && chat ? (
                 <div className="mt-5">
                   <Button

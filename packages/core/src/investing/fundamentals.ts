@@ -1,3 +1,5 @@
+import { computeFairValueSummary, renderFairValueBrief } from "./fairValue.js";
+
 /** One reported period from the company's filed statements. Figures are in
  *  the reporting currency; a missing line item is null, never zero. */
 export type FundamentalsPeriod = {
@@ -46,6 +48,9 @@ export type FundamentalsSnapshot = {
   freeCashFlow: number | null;
   operatingCashFlow: number | null;
   targetMeanPrice: number | null;
+  /** Analyst target range. Optional because older providers and fixtures omit it. */
+  targetLowPrice?: number | null;
+  targetHighPrice?: number | null;
   analystCount: number | null;
 };
 
@@ -131,8 +136,9 @@ export function fundamentalsAggregates(fundamentals: CompanyFundamentals): Funda
   };
 }
 
-/** A compact text block for the prompt: one summary, the derived aggregates
- *  and a short statement table. Never raw provider JSON. */
+/** A compact text block for the prompt: one summary, the derived aggregates,
+ *  a short statement table and the deterministic fair-value summary. Never raw
+ *  provider JSON. */
 export function renderFundamentalsBrief(fundamentals: CompanyFundamentals): string {
   const s = fundamentals.snapshot;
   const a = fundamentalsAggregates(fundamentals);
@@ -201,7 +207,7 @@ export function renderFundamentalsBrief(fundamentals: CompanyFundamentals): stri
         )
         .join("; ")}`,
     );
-  return lines.join("\n");
+  return [...lines, renderFairValueBrief(computeFairValueSummary(fundamentals))].join("\n");
 }
 
 function ratio(numerator: number | null | undefined, denominator: number | null | undefined) {
