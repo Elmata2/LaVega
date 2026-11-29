@@ -32,6 +32,7 @@ import { parseSyncRunRow, type SyncRunStore } from "./syncRun.js";
 import { attributeHistory, findMentions } from "./agentMentions.js";
 import { createPortfolioChatAgent, type PortfolioChatContext } from "./portfolioChat.js";
 import { createCachedFundamentalsProvider } from "./fundamentalsCache.js";
+import { evaluateTenantPortfolioAlerts } from "./portfolioAlerts.js";
 import { attachStockResearchRoutes } from "./stockResearchRoutes.js";
 import { resolvePortfolioSectors, resolveSectorListing } from "./sectorResolution.js";
 import { createAgentUIStreamResponse, type LanguageModel, type UIMessage } from "ai";
@@ -45,7 +46,9 @@ import {
   type FundamentalsProvider,
   type BenchmarkSelectionStore,
   type DisposalLabelStore,
+  type InvestingDashboardData,
   type InvestingLayoutStore,
+  type PortfolioAlert,
 } from "@lavega/core";
 import {
   createBrokerDataCache,
@@ -1026,6 +1029,43 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
     options.agentMemory ??
     (database ? (tenantId: string) => createAgentMemoryRepository(database, tenantId) : null);
 
+  /* The dashboard's alert strip is a deterministic projection of the read
+   * model plus three read-only sources: sectors (stored profiles and
+   * corrections, never a provider fetch), the owner's theses, and the warm
+   * fundamentals cache. Missing consent or a failed source leaves the rule
+   * dark; it never turns into a guessed alert. */
+  const alertEvaluator = async (dashboard: InvestingDashboardData): Promise<PortfolioAlert[]> => {
+    const tenantId = await resolveTenantId();
+    const [consent, corrections, inferenceEnabled] = await Promise.all([
+      marketDataConsentStore.get(tenantId),
+      sectorDependencies.sectorCorrectionStore.getAll(tenantId),
+      sectorDependencies.sectorInferenceSettingStore.get(tenantId),
+    ]);
+    const { exposure } = await resolvePortfolioSectors(dashboard.positions, {
+      store: sectorDependencies.sectorStore,
+      correction: async (symbol) => corrections[symbol.toUpperCase()] ?? null,
+      showInferred: consent.accepted && inferenceEnabled,
+      resolveListing: (position) => {
+        const keys = instrumentKeys({
+          symbol: position.symbol,
+          ...(position.isin ? { isin: position.isin } : {}),
+          currency: position.currency ?? "EUR",
+        });
+        return resolveSectorListing(priceStore, { key: keys.key });
+      },
+    }).catch(() => ({ exposure: null }));
+    const memory = agentMemory?.(tenantId) ?? null;
+    const theses = memory ? await memory.listTheses().catch(() => null) : null;
+    return evaluateTenantPortfolioAlerts({
+      dashboard,
+      sectors: exposure,
+      theses,
+      fundamentalsPeek: (symbol) => (consent.accepted ? fundamentals.peek(symbol) : undefined),
+      today: new Date().toISOString().slice(0, 10),
+      earnings: null,
+    });
+  };
+
   const withPortfolioAgentRoute = (honoApp: ReturnType<typeof createApp>): RuntimeApp => {
     attachMemoryRoutes(honoApp, {
       resolveTenantId: async () => resolveTenantId(),
@@ -1053,6 +1093,7 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
       resolveTenantId: async () => resolveTenantId(),
       memory: (tenantId) => agentMemory?.(tenantId) ?? null,
       context: portfolioChatContext,
+      alerts: alertEvaluator,
       generate: options.letterGenerator ?? createLetterGenerator(options.chatModel),
     });
     attachStockResearchRoutes(honoApp, {
@@ -1276,6 +1317,7 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
         marketDataConsentStore,
         personalNetWorthStore,
         dashboardReader,
+        alertEvaluator,
         deGiroImportRequest,
         onPriceDataChanged,
         onAccountWrappersChanged: onPriceDataChanged,
@@ -1349,6 +1391,7 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
       marketDataConsentStore,
       personalNetWorthStore,
       dashboardReader,
+      alertEvaluator,
       deGiroImportRequest,
       onPriceDataChanged,
       onAccountWrappersChanged: onPriceDataChanged,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { getSession, type SessionState } from "../lib/auth-client";
+import { setAlertsOwner } from "../lib/alertsResource";
 import { setDashboardOwner } from "../lib/dashboardResource";
 import { setLayoutOwner } from "../lib/layoutResource";
 
@@ -27,6 +28,7 @@ export function RequireAuth() {
             : null;
       setDashboardOwner(owner);
       setLayoutOwner(owner);
+      setAlertsOwner(owner);
       setState(next);
     });
     return () => {

@@ -1,7 +1,9 @@
 import { generateText, jsonSchema, Output, type LanguageModel } from "ai";
 import {
+  renderPortfolioAlertsBrief,
   renderPortfolioBrief,
   type InvestingDashboardData,
+  type PortfolioAlert,
   type SectorExposure,
 } from "@lavega/core";
 import type { AgentMemoryRepository, LetterObservation, PortfolioLetter } from "@lavega/database";
@@ -30,6 +32,7 @@ export type LetterDraft = { verdict: string; observations: LetterObservation[] }
 export type LetterGenerator = (input: {
   dashboard: InvestingDashboardData;
   sectors: readonly SectorExposure[] | null;
+  alerts?: readonly PortfolioAlert[];
 }) => Promise<LetterDraft>;
 
 async function digest(parts: readonly string[]): Promise<string> {
@@ -40,15 +43,22 @@ async function digest(parts: readonly string[]): Promise<string> {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function letterHashes(dashboard: InvestingDashboardData): Promise<{
+export async function letterHashes(
+  dashboard: InvestingDashboardData,
+  alerts?: readonly PortfolioAlert[],
+): Promise<{
   snapshotHash: string;
   holdingsHash: string;
 }> {
   const positions = [...dashboard.positions].sort((a, b) => a.symbol.localeCompare(b.symbol));
+  const alertParts =
+    alerts && alerts.length > 0
+      ? alerts.map((alert) => `alert:${alert.id}`).sort((a, b) => a.localeCompare(b))
+      : [];
   return {
     holdingsHash: await digest(positions.map((p) => `${p.symbol}:${p.quantity}`)),
-    snapshotHash: await digest(
-      positions.map((p) =>
+    snapshotHash: await digest([
+      ...positions.map((p) =>
         [
           p.symbol,
           p.quantity,
@@ -57,20 +67,24 @@ export async function letterHashes(dashboard: InvestingDashboardData): Promise<{
           p.returns.dividendsReceived,
         ].join(":"),
       ),
-    ),
+      ...alertParts,
+    ]),
   };
 }
 
 /** Generate when there is no letter or holdings changed; never when the
- *  snapshot is unchanged; otherwise only once the last letter is a week old. */
+ *  snapshot is unchanged; regenerate once for a new warning alert; otherwise
+ *  only once the last letter is a week old. */
 export function shouldGenerateLetter(
   latest: Pick<PortfolioLetter, "snapshotHash" | "holdingsHash" | "createdAt"> | null,
   current: { snapshotHash: string; holdingsHash: string },
   now: number,
+  options: { hasWarningAlert?: boolean } = {},
 ): boolean {
   if (!latest) return true;
   if (latest.snapshotHash === current.snapshotHash) return false;
   if (latest.holdingsHash !== current.holdingsHash) return true;
+  if (options.hasWarningAlert) return true;
   return now - Date.parse(latest.createdAt) >= LETTER_INTERVAL_MS;
 }
 
@@ -121,7 +135,7 @@ const LETTER_SCHEMA = jsonSchema<unknown>({
 });
 
 export function createLetterGenerator(model?: LanguageModel): LetterGenerator {
-  return async ({ dashboard, sectors }) => {
+  return async ({ dashboard, sectors, alerts }) => {
     const languageModel = model ?? resolvePortfolioChatModel();
     const instructions = `${PORTFOLIO_CHAT_PROFILES.charlie_munger}
 
@@ -131,7 +145,11 @@ You are now writing a short letter to the owner about their whole portfolio. Rul
 - Cite the owner's own numbers from the brief in every body. Copy each figure you cite, exactly as written in the brief, into that observation's figures list. Never invent a number.
 - Pick the largest avoidable risks or the clearest strengths, not a tour of every holding.
 Return one JSON object with the keys verdict and observations.`;
-    const prompt = `Portfolio brief:\n${renderPortfolioBrief(dashboard, sectors)}`;
+    const prompt = `Portfolio brief:\n${renderPortfolioBrief(dashboard, sectors)}${
+      alerts && alerts.length > 0
+        ? `\n\nActive portfolio alerts:\n${renderPortfolioAlertsBrief(alerts)}`
+        : ""
+    }`;
     let lastError: unknown;
     for (let attempt = 1; attempt <= LETTER_ATTEMPTS; attempt += 1) {
       try {
@@ -161,16 +179,22 @@ Return one JSON object with the keys verdict and observations.`;
 export async function ensureLetter(input: {
   dashboard: InvestingDashboardData;
   sectors: readonly SectorExposure[] | null;
+  alerts?: readonly PortfolioAlert[];
   memory: AgentMemoryRepository;
   generate: LetterGenerator;
   now?: () => number;
 }): Promise<{ letter: PortfolioLetter | null; generated: boolean }> {
   const latest = await input.memory.latestLetter();
-  const hashes = await letterHashes(input.dashboard);
-  if (!shouldGenerateLetter(latest, hashes, (input.now ?? Date.now)()))
+  const hashes = await letterHashes(input.dashboard, input.alerts);
+  const hasWarningAlert = input.alerts?.some((alert) => alert.severity === "warning") ?? false;
+  if (!shouldGenerateLetter(latest, hashes, (input.now ?? Date.now)(), { hasWarningAlert }))
     return { letter: latest, generated: false };
   const draft = normalizeLetterDraft(
-    await input.generate({ dashboard: input.dashboard, sectors: input.sectors }),
+    await input.generate({
+      dashboard: input.dashboard,
+      sectors: input.sectors,
+      ...(input.alerts ? { alerts: input.alerts } : {}),
+    }),
   );
   if (!draft) throw new Error("The model returned no usable letter");
   const stored = await input.memory.saveLetter({ id: crypto.randomUUID(), ...hashes, ...draft });

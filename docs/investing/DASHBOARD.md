@@ -250,6 +250,27 @@ The per-tenant module and widget toggles persist in `investing.preferences.layou
 `db/migrations/0016_investing_layout.sql`). Apply it with `bun run db:migrate` before deploying
 this shell; without it, `GET`/`PUT /api/investing/layout` fail against that tenant's row.
 
+## Proactive portfolio alerts
+
+Overview shows one dismissible alert strip directly under the status line ([Proactive portfolio drift and catalyst alerts](https://github.com/Elmata2/LaVega/issues/394)). Six deterministic rules live in `packages/core/src/investing/portfolioAlerts.ts`:
+
+| Kind                      | Severity | Rule                                                                                   |
+| ------------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `concentration_holding`   | warning  | One open holding's weight is above `maxHoldingWeight` (20%).                           |
+| `concentration_sector`    | warning  | A named sector's weight is above `maxSectorWeight` (35%). `Unknown` is never an alert. |
+| `upcoming_earnings`       | info     | A held symbol reports within `earningsWindowDays` (14), counting from today in UTC.    |
+| `thesis_missing`          | info     | A held symbol has no active written thesis.                                            |
+| `thesis_drift`            | warning  | Price moved more than `thesisDriftThreshold` (20%) from the thesis reference price.    |
+| `dividend_sustainability` | warning  | Payout ratio is above `maxPayoutRatio` (1.0) while a dividend is still paid.           |
+
+The alert strip is read-only. A position action opens the holding; an agent action opens a Charlie thread with a prompt. Nothing in the strip suggests buying, selling, or executing an order.
+
+Honest numbers only: a rule whose price, sector, thesis, or fundamentals input is absent is skipped, never filled with a default. Sector resolution uses stored profiles and the owner's corrections, not a provider fetch. Fundamentals come from the warm cache (`peek`), gated on market-data consent, so the dashboard read never fetches.
+
+The read model carries `alerts` as an optional array on `InvestingDashboardDataSchema`, sorted by severity, then rule order, then metric magnitude, then id. `apps/investing-server` enriches the dashboard through an optional `alertEvaluator`; a failed evaluator falls back to the dashboard's stored alerts. Dismissed ids persist per owner in `localStorage` under `lavega.investing.dismissedAlerts.<owner>` and are never sent to the server.
+
+A new warning alert joins the letter's snapshot hash, so Charlie writes once when the warning appears; unchanged alerts do not generate another letter. Dashboards without alerts keep the old hash.
+
 ## Portfolio chart modes
 
 Derive chart mode from benchmark selection ([Chart modes: euros or indexed return](https://github.com/Elmata2/LaVega/issues/75)):

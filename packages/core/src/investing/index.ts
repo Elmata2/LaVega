@@ -27,6 +27,7 @@ export * from "./personalNetWorth.js";
 export * from "./fundamentals.js";
 export * from "./fairValue.js";
 export * from "./portfolioBrief.js";
+export * from "./portfolioAlerts.js";
 export * from "./mentions.js";
 /* Price-series identity (issue #307). Exported under a distinct name because the
  * security master already exports `instrumentKey` for its own (ISIN/MIC) key. */

@@ -78,6 +78,7 @@ function normalizeDashboardData(data: InvestingDashboardData): InvestingDashboar
     portfolio,
     benchmarks: data.benchmarks.filter(Predicate.isObject),
     positions: data.positions.filter(Predicate.isObject),
+    ...(data.alerts ? { alerts: data.alerts } : {}),
     allocation: {
       instrument: normalizeAllocation(data.allocation.instrument),
       entity: normalizeAllocation(data.allocation.entity),

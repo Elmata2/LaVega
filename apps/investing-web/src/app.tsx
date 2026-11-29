@@ -18,6 +18,7 @@ import {
   type DisposalLabelEntry,
   type InvestingDashboardData,
   type InvestingPositionDetail,
+  type PortfolioAlertAgentAction,
   type RiskRange,
 } from "@lavega/core";
 import { EmptyState } from "./components/EmptyState";
@@ -59,6 +60,7 @@ import { SectorAllocationCard } from "./components/SectorAllocationCard.js";
 import { PortfolioFigureNotes, PortfolioKpiRow } from "./components/PortfolioKpiRow.js";
 import { DeGiroHoldingsNote } from "./components/DeGiroHoldingsNote.js";
 import { OverviewStatus, mergeStatusItems, type StatusItem } from "./components/OverviewStatus.js";
+import { PortfolioAlertsStrip } from "./components/PortfolioAlertsStrip.js";
 import { formatMoney, formatSignedPercent, portfolioFigures } from "./lib/portfolioFigures.js";
 import { holdingIdentityLine } from "./lib/holdingIdentity.js";
 import { shortDate } from "./lib/dates.js";
@@ -1215,6 +1217,11 @@ function Overview() {
     });
     navigate(`/agents/${LETTER_AGENT_ID}`);
   }
+  function discussAlert(action: PortfolioAlertAgentAction) {
+    const threadId = startNewThread(action.agentId);
+    void portfolioChat(action.agentId, threadId).sendMessage({ text: action.prompt });
+    navigate(`/agents/${action.agentId}`);
+  }
   const needsAttention =
     connection !== "online" ||
     broker?.status === "problem" ||
@@ -1238,6 +1245,9 @@ function Overview() {
         <DeGiroHoldingsNote degiro={state.data.degiro} />
       )}
       <OverviewStatus items={statusItems} />
+      {state.status === "ready" && gate.kind === "ready" && (
+        <PortfolioAlertsStrip alerts={state.data.alerts ?? []} onAgentAction={discussAlert} />
+      )}
       <AppOpenSync onProblems={setSyncProblems} />
       {state.status === "loading" ? (
         <DashboardLoading />

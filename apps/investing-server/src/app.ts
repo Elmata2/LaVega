@@ -25,6 +25,7 @@ import {
   type InvestingDashboardData,
   type InvestingLayout,
   type InvestingLayoutStore,
+  type PortfolioAlert,
   type RiskRange,
   type AccountWrapperStore,
   type DisposalLabelStore,
@@ -243,6 +244,10 @@ type PriceDependencies = {
   deGiroImportRequest?: (request: Request) => Promise<Response>;
   problemReporter: ProblemReporter;
   dashboardReader: InvestingDashboardReader;
+  /** Adds the deterministic alert strip to one dashboard response. Absent
+   *  leaves the read model exactly as the reader built it. A failure falls
+   *  back to whatever alerts the dashboard already carries, never to an error. */
+  alertEvaluator?: (dashboard: InvestingDashboardData) => Promise<PortfolioAlert[]>;
   onPriceDataChanged: () => void;
   /** Raised when an account label changes: the report's grouping is part of
    *  the read model, so the cached dashboard must be rebuilt. */
@@ -932,8 +937,19 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
     try {
       const symbol = c.req.query("symbol")?.trim() || undefined;
       const dashboard = await timing.measure("total", () => dashboardReader({ symbol, timing }));
+      /* Alerts are a read-only projection of the dashboard the cache already
+       * holds. A failed evaluator keeps the stored alerts instead of failing
+       * a read the owner can still use. */
+      const enriched: InvestingDashboardData = dependencies.alertEvaluator
+        ? {
+            ...dashboard,
+            alerts: await dependencies
+              .alertEvaluator(dashboard)
+              .catch(() => dashboard.alerts ?? []),
+          }
+        : dashboard;
       c.header("Server-Timing", timing.header());
-      if (!dependencies.brokerReadability) return c.json(encodeDashboard(dashboard));
+      if (!dependencies.brokerReadability) return c.json(encodeDashboard(enriched));
       try {
         const readability = await dependencies.brokerReadability();
         const unreadable = CREDENTIAL_BROKERS.filter(
@@ -941,9 +957,9 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
         );
         return c.json(
           encodeDashboard({
-            ...dashboard,
+            ...enriched,
             problems: [
-              ...dashboard.problems,
+              ...enriched.problems,
               ...unreadable.map(
                 (broker) =>
                   `${brokerShortLabel(broker)} credentials cannot be read. Reconnect broker to restore data.`,
@@ -954,9 +970,9 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
       } catch {
         return c.json(
           encodeDashboard({
-            ...dashboard,
+            ...enriched,
             problems: [
-              ...dashboard.problems,
+              ...enriched.problems,
               "Broker connection status could not be checked. Showing available data.",
             ],
           }),

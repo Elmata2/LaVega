@@ -3,6 +3,14 @@ import type { CompanyFundamentals, FundamentalsProvider } from "@lavega/core";
 export const FUNDAMENTALS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 500;
 
+/** A cache that stays a provider, plus a read-only peek for callers that must
+ *  not trigger a fetch (the dashboard alert strip runs on every read). */
+export type CachedFundamentalsProvider = FundamentalsProvider & {
+  /** The cached, non-expired answer for `symbol`, or undefined when this cache
+   *  holds nothing fresh. Never fetches. A cached "no company" is null. */
+  peek(symbol: string): CompanyFundamentals | null | undefined;
+};
+
 /** A 24h per-symbol cache in front of any FundamentalsProvider, so it is a
  *  provider itself. Company financials change once a quarter; a day-old
  *  answer is fresh. "No company" is cached like an answer. A failure is not
@@ -11,7 +19,7 @@ const MAX_ENTRIES = 500;
 export function createCachedFundamentalsProvider(
   provider: FundamentalsProvider,
   input: { now?: () => number } = {},
-): FundamentalsProvider {
+): CachedFundamentalsProvider {
   const now = input.now ?? Date.now;
   const entries = new Map<string, { value: CompanyFundamentals | null; storedAt: number }>();
   const inFlight = new Map<string, Promise<CompanyFundamentals | null>>();
@@ -34,6 +42,11 @@ export function createCachedFundamentalsProvider(
       } finally {
         inFlight.delete(key);
       }
+    },
+    peek(symbol) {
+      const key = symbol.trim().toUpperCase();
+      const entry = entries.get(key);
+      return entry && now() - entry.storedAt < FUNDAMENTALS_CACHE_TTL_MS ? entry.value : undefined;
     },
   };
 }

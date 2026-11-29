@@ -42,6 +42,7 @@ import {
 } from "./realized.js";
 import type { AccountWrapperEntry } from "./model.js";
 import { DeGiroDataStateSchema, type DeGiroDataState } from "./degiroFreshness.js";
+import { evaluatePortfolioAlerts, PortfolioAlertSchema } from "./portfolioAlerts.js";
 
 export const PORTFOLIO_RANGES = [
   "1M",
@@ -420,6 +421,9 @@ export const InvestingDashboardDataSchema = Schema.Struct({
    *  stored before it existed still decodes, and absent when no DeGiro
    *  import was ever committed. */
   degiro: Schema.optional(DeGiroDataStateSchema),
+  /** Deterministic portfolio alerts (issue #394). Optional so a dashboard
+   *  stored before the strip existed still decodes. */
+  alerts: Schema.optional(Schema.Array(PortfolioAlertSchema)),
 });
 
 export type InvestingDashboardData = DeepMutable<
@@ -505,6 +509,7 @@ export function emptyInvestingDashboard(presentationCurrency = "EUR"): Investing
     positions: [],
     position: null,
     problems: [],
+    alerts: [],
     risk: { byBenchmark: {}, defaultBenchmark: null },
     composition: buildCompositionProjection([]),
   };
@@ -720,6 +725,7 @@ export function buildInvestingDashboard(reported: InvestingDashboardInput): Inve
     positions,
     position: positionWithRealized,
     problems: [...(input.problems ?? []), ...positionProblems],
+    alerts: evaluatePortfolioAlerts({ positions, today }),
     ...(input.degiro ? { degiro: input.degiro } : {}),
     realized,
     risk: { byBenchmark: {}, defaultBenchmark: null },

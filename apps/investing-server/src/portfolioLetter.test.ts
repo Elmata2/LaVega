@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import type { AgentMemoryRepository, PortfolioLetter } from "@lavega/database";
-import type { InvestingDashboardData } from "@lavega/core";
+import type { InvestingDashboardData, PortfolioAlert } from "@lavega/core";
 import {
   createLetterGenerator,
   ensureLetter,
@@ -76,6 +76,60 @@ test("prices do not change the snapshot hash, quantities and cost basis do", asy
   expect(moreCost.holdingsHash).toBe(base.holdingsHash);
   expect(moreCost.snapshotHash).not.toBe(base.snapshotHash);
   expect(moreShares.holdingsHash).not.toBe(base.holdingsHash);
+});
+
+const warningAlert = (id: string): PortfolioAlert => ({
+  id,
+  kind: "concentration_holding",
+  severity: "warning",
+  symbol: "ASML",
+  sector: null,
+  title: "ASML is 30.0% of the portfolio",
+  detail: "Above the 20.0% single-holding limit.",
+  metric: 0.3,
+  threshold: 0.2,
+  asOf: "2026-10-03",
+  action: { kind: "position", symbol: "ASML", label: "View position" },
+});
+
+test("alerts join the snapshot hash, and no alerts keep the old hash", async () => {
+  const base = await letterHashes(dashboard(position("ASML", 2)));
+  expect(await letterHashes(dashboard(position("ASML", 2)), [])).toEqual(base);
+  expect(await letterHashes(dashboard(position("ASML", 2)), undefined)).toEqual(base);
+  const withAlert = await letterHashes(dashboard(position("ASML", 2)), [
+    warningAlert("b"),
+    warningAlert("a"),
+  ]);
+  expect(withAlert.holdingsHash).toBe(base.holdingsHash);
+  expect(withAlert.snapshotHash).not.toBe(base.snapshotHash);
+});
+
+test("the same warning alert regenerates once, then stops", async () => {
+  const memory = memoryStub();
+  const generate = vi.fn(async () => draft);
+  const alerts = [warningAlert("concentration_holding:ASML")];
+  const input = {
+    dashboard: dashboard(position("ASML", 2)),
+    sectors: null,
+    alerts,
+    memory,
+    generate,
+  };
+
+  const first = await ensureLetter(input);
+  const second = await ensureLetter(input);
+
+  expect(first.generated).toBe(true);
+  expect(second).toEqual({ letter: first.letter, generated: false });
+  expect(generate).toHaveBeenCalledTimes(1);
+});
+
+test("a warning alert overrides the weekly interval, while info does not", () => {
+  const current = { snapshotHash: "s2", holdingsHash: "h1" };
+  const fresh = letterAt(60_000, "s1", "h1");
+  expect(shouldGenerateLetter(fresh, current, NOW, { hasWarningAlert: true })).toBe(true);
+  expect(shouldGenerateLetter(fresh, current, NOW, { hasWarningAlert: false })).toBe(false);
+  expect(shouldGenerateLetter(fresh, current, NOW)).toBe(false);
 });
 
 test("a second ensure on the same snapshot makes no model call", async () => {

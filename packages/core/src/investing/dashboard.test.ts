@@ -33,6 +33,7 @@ test("empty dashboard has every range and no invented records", () => {
     positions: [],
     position: null,
     problems: [],
+    alerts: [],
     risk: { byBenchmark: {}, defaultBenchmark: null },
     composition: {
       topPositions: [],

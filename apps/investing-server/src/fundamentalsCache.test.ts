@@ -42,3 +42,18 @@ test("shares one request between concurrent callers", async () => {
   await Promise.all([cached.fetch("ASML"), cached.fetch("asml")]);
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+test("peek returns only a fresh cached answer and never fetches", async () => {
+  let now = 0;
+  const fetch = vi.fn(async () => asml);
+  const cached = createCachedFundamentalsProvider({ fetch }, { now: () => now });
+
+  expect(cached.peek("ASML")).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+
+  await cached.fetch("asml");
+  expect(cached.peek("ASML")).toBe(asml);
+  now = FUNDAMENTALS_CACHE_TTL_MS;
+  expect(cached.peek("ASML")).toBeUndefined();
+  expect(fetch).toHaveBeenCalledOnce();
+});

@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import type { InvestingDashboardData, PortfolioAlert } from "@lavega/core";
 import type { AgentMemoryRepository, PortfolioLetter } from "@lavega/database";
 import type { PortfolioChatContext } from "./portfolioChat.js";
 import { ensureLetter, type LetterGenerator } from "./portfolioLetter.js";
@@ -8,6 +9,9 @@ export type LetterRouteDependencies = {
   /** Null without a database: letters are then unavailable. */
   memory: (tenantId: string) => AgentMemoryRepository | null;
   context: () => Promise<Pick<PortfolioChatContext, "dashboard" | "sectors">>;
+  /** The deterministic alerts for the letter's prompt; read-only and safe to
+   *  omit, which keeps the letter's hash identical to before alerts existed. */
+  alerts?: (dashboard: InvestingDashboardData) => Promise<readonly PortfolioAlert[]>;
   generate: LetterGenerator;
   now?: () => number;
 };
@@ -32,9 +36,13 @@ export function attachLetterRoutes<T extends Hono>(app: T, deps: LetterRouteDepe
     withMemory(c, async (memory) => {
       try {
         const { dashboard, sectors } = await deps.context();
+        const alerts = deps.alerts
+          ? await deps.alerts(dashboard).catch(() => dashboard.alerts ?? [])
+          : undefined;
         const result = await ensureLetter({
           dashboard,
           sectors,
+          ...(alerts ? { alerts } : {}),
           memory,
           generate: deps.generate,
           ...(deps.now ? { now: deps.now } : {}),
