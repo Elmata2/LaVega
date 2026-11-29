@@ -95,7 +95,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://www.abnamro.nl/nl/prive/betalen/creditcards/index.html",
+          "sourceUrl": "https://www.abnamro.nl/nl/prive/betalen/tarieven/buitenlands-geld.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op deze betaalpas.",
           "conditionsKnown": true
@@ -196,8 +196,8 @@
         },
         "pointsPerEuro": {
           "value": 0,
-          "route": "wayback",
-          "sourceUrl": "https://web.archive.org/web/20260412125233id_/https://www.rabobank.nl/particulieren/betalen/creditcard/rabocard",
+          "route": "provider-pdf",
+          "sourceUrl": "https://media.rabobank.com/m/58242d90fc02d281/original/Tarieven-en-limieten-particulier-betalingsverkeer-per-dec-2025.pdf",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op deze betaalpas.",
           "conditionsKnown": true
@@ -290,7 +290,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://www.snsbank.nl/particulier/betalen/creditcard.html",
+          "sourceUrl": "https://www.snsbank.nl/particulier/betalen/service/betalen-in-het-buitenland.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op deze betaalpas.",
           "conditionsKnown": true
@@ -349,7 +349,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://www.asnbank.nl/betalen/asn-creditcard.html",
+          "sourceUrl": "https://www.asnbank.nl/service/asn-betaalpas/betalen-buitenland.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op deze betaalpas.",
           "conditionsKnown": true
@@ -382,8 +382,8 @@
         "accountFee": {
           "value": 37.5,
           "period": "jaar",
-          "route": "wayback",
-          "sourceUrl": "http://web.archive.org/web/20260421225556id_/https://www.icscards.nl/ics-info/faq-jaarbijdrage-verhoging-asn",
+          "route": "provider-page",
+          "sourceUrl": "https://www.asnbank.nl/betalen/asn-creditcard/kosten-asn-creditcard.html",
           "checkedAt": "2025-11-01",
           "conditions": "\"... de jaarbijdrage van uw ASN Creditcard vanaf 1 november 2025\", met \"Waarom wordt de jaarbijdrage voor mijn ASN Creditcard € 37,50?\". De kaart wordt uitgegeven door ICS en de ASN-tarievenwijzer noemt hem niet, daarom is dit een ICS-pagina; asnbank.nl noemt op zijn eigen kostenpagina op 21 augustus 2026 hetzelfde bedrag, maar zonder datum. De live ICS-URL geeft 404, dus gelezen is de Wayback-kopie van 21 april 2026.",
           "conditionsKnown": true
@@ -408,7 +408,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://www.regiobank.nl/betalen/regiobank-creditcard.html",
+          "sourceUrl": "https://www.regiobank.nl/service/betalen/buitenland.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op deze betaalpas.",
           "conditionsKnown": true
@@ -550,7 +550,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://help.bunq.com/articles/bunq-points",
+          "sourceUrl": "https://www.bunq.com/nl-nl/personal/plans/bunq-free",
           "checkedAt": "2026-08-20",
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
@@ -575,7 +575,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://help.bunq.com/articles/bunq-points",
+          "sourceUrl": "https://www.bunq.com/nl-nl/personal/plans/bunq-core",
           "checkedAt": "2026-08-20",
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
@@ -600,7 +600,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://help.bunq.com/articles/bunq-points",
+          "sourceUrl": "https://www.bunq.com/nl-nl/personal/plans/bunq-pro",
           "checkedAt": "2026-08-20",
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
@@ -625,7 +625,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://help.bunq.com/articles/bunq-points",
+          "sourceUrl": "https://www.bunq.com/nl-nl/personal/plans/bunq-elite",
           "checkedAt": "2026-08-20",
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
@@ -650,7 +650,7 @@
         "pointsPerEuro": {
           "value": 0,
           "route": "provider-page",
-          "sourceUrl": "https://help.bunq.com/articles/bunq-points",
+          "sourceUrl": "https://www.bunq.com/nl-nl/personal/features/credit-card",
           "checkedAt": "2026-08-20",
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
@@ -829,8 +829,8 @@
       "fields": {
         "fxFeePct": {
           "value": 0,
-          "route": "agent",
-          "sourceUrl": "https://www.revolut.com/nl-NL/legal/premium-fees/",
+          "route": "wayback",
+          "sourceUrl": "https://web.archive.org/web/20250113142818id_/https://www.revolut.com/nl-NL/legal/premium-fees/",
           "checkedAt": "2026-07-09",
           "conditions": "Geen wissellimiet en geen fair usage-kosten op het Premium-plan: \"Premium, Metal en Ultra: Geen wissellimiet. Geen fair usage-kosten.\" Dezelfde bulletlijst zet Standard op 1% en Plus op 0,5%, dus de rijtoewijzing rust op dezelfde vorm als die twee al gepinde cijfers. DE WEEKENDCLAUSULE IS NIET OPTIONEEL, want zonder haar is de nul niet waar: hij is aan de klok gebonden en niet aan de limiet. \"Er gelden geen kosten als je geld wisselt op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) en binnen de limieten van je plan. Als je in het weekend geld wisselt (tussen 17:00 uur op vrijdag en 18:00 uur op zondag, New York tijd) geldt er een kost van 1%.\" Kaartbetalingen in vreemde valuta waarvoor in realtime gewisseld moet worden vallen hieronder, en Revolut waarschuwt zelf dat juist daar de totale kosten niet vooraf te tonen zijn. Het abonnementsgeld van het plan is een aparte post en staat op de rij revolut-premium. De datum is de eigen ingangsdatum van het document: \"Deze versie van de voorwaarden is van toepassing vanaf 9 juli 2026, tenzij anders aangegeven is.\" Route: elk plan heeft nu zijn eigen per-plan-URL; revolut.com weigert curl en node fetch met 403, maar r.jina.ai geeft deze pagina volledig terug (200, 16.444 bytes).",
           "conditionsKnown": true
@@ -845,8 +845,8 @@
       "fields": {
         "fxFeePct": {
           "value": 0,
-          "route": "agent",
-          "sourceUrl": "https://www.revolut.com/nl-NL/legal/metal-fees/",
+          "route": "wayback",
+          "sourceUrl": "https://web.archive.org/web/20250210225314id_/https://www.revolut.com/nl-NL/legal/metal-fees/",
           "checkedAt": "2026-07-09",
           "conditions": "Zelfde cijfer en zelfde voorwaarden als Revolut Premium, maar uit de EIGEN tarievenpagina van het Metal-plan; die is apart opgehaald en niet uit de Premium-pagina afgeleid. \"Premium, Metal en Ultra: Geen wissellimiet. Geen fair usage-kosten.\" DE WEEKENDCLAUSULE STAAT OOK OP DEZE PAGINA en hoort erbij: \"Er gelden geen kosten als je geld wisselt op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) en binnen de limieten van je plan. Als je in het weekend geld wisselt (tussen 17:00 uur op vrijdag en 18:00 uur op zondag, New York tijd) geldt er een kost van 1%.\" Het abonnementsgeld van het plan staat op de rij revolut-metal. De datum is de eigen ingangsdatum van het document (9 juli 2026). Route: r.jina.ai geeft de pagina volledig terug (200, 16.552 bytes) waar curl 403 krijgt.",
           "conditionsKnown": true
@@ -1121,8 +1121,8 @@
         },
         "pointsPerEuro": {
           "value": 0,
-          "route": "provider-pdf",
-          "sourceUrl": "https://www.openbank.nl/assets/static/nl/pdf/Products/Precontractuele_informatie_Betaalpas_Maestro_Mastercard_NL.pdf",
+          "route": "provider-page",
+          "sourceUrl": "https://www.openbank.nl/betaalrekening",
           "checkedAt": "2024-07-01",
           "conditions": "Geen puntenprogramma op deze betaalpas.",
           "conditionsKnown": true
@@ -1659,8 +1659,8 @@
         "accountFee": {
           "value": 42.95,
           "period": "jaar",
-          "route": "wayback",
-          "sourceUrl": "http://web.archive.org/web/20260519164655id_/https://www.icscards.nl/info/visa-world-card-jaarbijdrage",
+          "route": "provider-page",
+          "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/visa-world-card",
           "checkedAt": "2025-06-01",
           "conditions": "Wijzigingspagina \"Wijziging jaarbijdrage van de Visa World Card (Panda)\": \"de jaarbijdrage van uw World Card (Panda) vanaf 1 juni 2025\" en \"Waarom wordt de jaarbijdrage voor de World Card € 42,95?\". Een Extra Card kost € 21,95 per jaar. ICS heeft die pagina van de site gehaald (de live URL geeft 404), dus gelezen is de Wayback-kopie van 19 mei 2026; het bedrag staat op 21 augustus 2026 nog steeds zo op icscards.nl/creditcards-vergelijken.",
           "conditionsKnown": true
@@ -1761,8 +1761,8 @@
         "accountFee": {
           "value": 42.95,
           "period": "jaar",
-          "route": "wayback",
-          "sourceUrl": "http://web.archive.org/web/20260519164655id_/https://www.icscards.nl/info/visa-world-card-jaarbijdrage",
+          "route": "provider-page",
+          "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-panda",
           "checkedAt": "2025-06-01",
           "conditions": "Dezelfde wijzigingspagina als de gewone World Card, en die noemt de Panda in zijn eigen titel: \"Wijziging jaarbijdrage van de Visa World Card (Panda)\", \"vanaf 1 juni 2025\", \"€ 42,95\". Een Extra Card kost € 21,95 per jaar. De live URL geeft 404, dus gelezen is de Wayback-kopie van 19 mei 2026; icscards.nl/creditcards-vergelijken noemt de Panda op 21 augustus 2026 nog los, met hetzelfde bedrag.",
           "conditionsKnown": true
@@ -2302,8 +2302,8 @@
         },
         "cashbackPct": {
           "value": 1,
-          "route": "agent",
-          "sourceUrl": "https://help.gnosispay.com/api/v2/help_center/en-us/articles/40288567337876.json",
+          "route": "provider-page",
+          "sourceUrl": "https://help.gnosispay.com/articles/3361262634",
           "checkedAt": "2026-07-15",
           "conditions": "Zeal runs no cashback programme of its own — it rides Gnosis Pay rails and inherits the Gnosis Pay tiers, so the figure and every condition are the Gnosis Pay ones. zeal.app footnote 3 states it explicitly: 'The cashback program is managed by Gnosis Pay. Rewards are paid in GNO, a digital currency, on the Gnosis Chain. To be eligible for cashback, you must hold GNO in your Gnosis Pay card Safe. The amount of cashback you earn is determined by the amount of GNO you hold. Cashback rates are subject to change and may vary by program.' TEMPORARY: the programme is 'active until 30 September 2026'. ENTRY TIER needs ≥0.1 GNO held in the Gnosis Pay Card Safe (nothing below that), capped at $250 eligible weekly spend, no rollover. Ladder: 1 GNO → 2%, 10 GNO → 3%, 100 GNO → 4%, plus 1% with the OG NFT. Paid weekly in GNO. zeal.app's own meta description advertises 'up to 4% cashback with Zeal' — that is the top base tier (100 GNO), not the entry rate, and must not be carried into this field.",
           "conditionsKnown": true
@@ -2318,8 +2318,8 @@
       "fields": {
         "cashbackPct": {
           "value": 1,
-          "route": "agent",
-          "sourceUrl": "https://help.gnosispay.com/api/v2/help_center/en-us/articles/40288567337876.json",
+          "route": "provider-page",
+          "sourceUrl": "https://help.gnosispay.com/articles/3361262634",
           "checkedAt": "2026-07-15",
           "conditions": "TEMPORARY PROGRAMME — this is the dominant caveat: 'This article details the Gnosis Pay interim cashback programme, starting on the 9 November 2025 and active until 30 September 2026 (previously it was the 31st January and 31st March).' After 30 September 2026 'new partner-led incentive programmes will be introduced'; the 1% is not guaranteed past that date, six weeks out. ENTRY TIER requires holding at least 0.1 GNO in the Gnosis Pay Card Safe — below 0.1 GNO there is no cashback at all — and at 0.1 GNO the maximum weekly spend eligible for cashback is $250, with 'No rollover: unused cap doesn't carry over.' The rest of the ladder: 1 GNO → 2% ($375/week), 10 GNO → 3% ($500/week), 100 GNO → 4% ($1250/week); the further +1% (to the advertised 'up to 5%') needs the OG NFT as well as ≥0.1 GNO. PAID WEEKLY IN GNO to the Safe, not euro; holdings are measured as 'Lowest GNO amount within the snapshot period', Sunday→Saturday, paid the following Thursday. INELIGIBLE: ATM withdrawals and cash advances, bank/wallet top-ups (Revolut, Wise, PayPal), investments, interest and insurance premiums, taxes/fines/government charges, postal services, donations, utilities, direct technology services and software, and any transaction routed through Curve.",
           "conditionsKnown": true
@@ -2394,7 +2394,7 @@
         "fxFeePct": {
           "value": 3,
           "route": "provider-page",
-          "sourceUrl": "https://www.paysafecard.com/nl-nl/alg-vw/",
+          "sourceUrl": "https://www.paysafecard.com/nl-nl/paysafewallet/paysafewallet-tarieven-en-limieten/",
           "checkedAt": "2026-05-26",
           "conditions": "Omrekeningskosten van 3% van het transactievolume bij elke betaling in een andere valuta dan die van de PaysafeCard, en die wordt in euro's uitgegeven. Artikel 7.2: \"Voor elke betaling gedaan in een andere valuta dan de valuta van uw PaysafeCard (zogenaamde kruisvaluta transacties) rekenen we omrekeningskosten. Deze kosten bedragen 3% van het transactievolume.\" Artikel 7.1 stelt vast dat het een europroduct is: \"De PaysafeCard wordt uitgegeven in Euro (€).\" DE 3 IS NIET HET MAXIMUM: dezelfde clausule zet een tweede, hoger tarief neer als de euro helemaal niet in de transactie voorkomt — \"Voor kruisvaluta transacties, waarbij de euro niet is betrokken in de betalingstransactie, zal een wisselkoers van 6,09% van de betalingstransactie worden toegepast.\" Los van de omrekening: terugbetalingsvergoeding € 7,50 en maandelijkse beschikbaarheidskosten na de eerste 30 dagen. De datum komt uit de bestandsnaam van het document zelf (nl_paysafecard_26-05-2026.htm). TEGENSPRAAK OM MEE TE DRAGEN, NIET OM WEG TE LATEN: de marketingkostenpagina (paysafecard.com/nl-nl/kosten-limieten) zegt \"Vanaf de 2e maand worden maandelijkse activeringskosten van 3 EUR ... afgetrokken\", terwijl deze voorwaarden zeggen \"de eerste 30 (dertig) dagen na aankoop van uw PaysafeCard GRATIS. Daarna € 4 per maand.\" Twee bronnen van dezelfde uitgever, twee bedragen, en dat gaat over de maandkosten en niet over de omrekening — daarom heeft dit product nog geen accountFee. MEETPUNT OM NIET TE HERHALEN: het detail-eindpunt levert voor alle drie de tx_pscterms_pi3-bestandsnamen hetzelfde document van 100.518 bytes, byte-identiek; de mypaysafecard- en mastercard-varianten zijn langs die route dus niet te bereiken en over die twee zegt dit cijfer niets.",
           "conditionsKnown": true
@@ -2591,8 +2591,8 @@
       "fields": {
         "interestPct": {
           "value": 1.8,
-          "route": "agent",
-          "sourceUrl": "https://www.openbank.nl/page-data/spaarrekening/page-data.json",
+          "route": "provider-page",
+          "sourceUrl": "https://www.openbank.nl/spaarrekening",
           "checkedAt": "2026-08-19",
           "conditions": "Exclusief voor nieuwe klanten die zich aanmelden met de code WELKOM; bij het openen krijg je ook een Open Betaalrekening en Я42 Betaalpas. \"De eerste zes maanden krijg je 2,80%* rente over je saldo tot en met € 1.000.000. Voor saldi boven € 1.000.000 is de rente 0,00%.\" Het rendement wordt elke maand uitgekeerd. \"Vanaf de zevende maand wordt je Welkom Spaarrekening automatisch een Open Spaarrekening\" — \"Over de volgende zes maanden ontvang je 1,80% rente over je spaarsaldo t/m € 300.000. Voor saldi boven € 300.000 geldt een rente van 0,00%.\" De FAQ vermeldt elders dat je dan \"de jaarlijkse spaarrente die van toepassing is op de Open Spaarrekening op dat moment\" ontvangt, dus 1,80% is de rente die op dit moment na de actie geldt. Geen kosten voor openen, aanhouden of opzeggen; geld en rente zijn op elk moment opneembaar. Actierente 2,8% de eerste zes maanden, daarna 1,8%.",
           "conditionsKnown": true
@@ -2607,8 +2607,8 @@
       "fields": {
         "interestPct": {
           "value": 1.8,
-          "route": "agent",
-          "sourceUrl": "https://www.openbank.nl/page-data/gratis-spaarrekening/page-data.json",
+          "route": "provider-page",
+          "sourceUrl": "https://www.openbank.nl/gratis-spaarrekening",
           "checkedAt": "2026-08-19",
           "conditions": "\"Met de Open Spaarrekening ontvang je vanaf dag één 1,80% rente. De rente is van toepassing op het saldo t/m € 300.000. Voor saldi boven € 300.000 is de rente 0,00%.\" Iedere maand ontvang je de rente op je Open Spaarrekening. \"Het openen, aanhouden en opzeggen van je Openbank Spaarrekening is gratis. Je kunt op ieder gewenst moment en zonder kosten opzeggen en je geld en rendement opnemen.\" Rendement vanaf € 1. Let op: de in dit document genoemde 2,80% (eerste zes maanden, saldo t/m € 1.000.000) hoort bij de Welkom Spaarrekening, een ander product, dat na zes maanden automatisch wordt omgezet naar een Open Spaarrekening.",
           "conditionsKnown": true
@@ -2776,8 +2776,8 @@
       "fields": {
         "interestPct": {
           "value": 1.6,
-          "route": "agent",
-          "sourceUrl": "https://www.rabobank.nl/particulieren/sparen/alles-over-rente/actuele-rentes",
+          "route": "wayback",
+          "sourceUrl": "https://web.archive.org/web/20260916100047id_/https://www.rabobank.nl/particulieren/sparen/alles-over-rente/actuele-rentes",
           "checkedAt": "2026-11-23",
           "conditions": "Variabele rente per bedrag: €0 t/m €10.000: 1,60%; Boven €10.000 t/m €20.000: 1,50%; Boven €20.000 t/m €100.000: 1,40%; Boven €100.000 t/m € 5 miljoen: 1,30%; Boven € 5 miljoen: 0,00%. Deze rentes kunnen veranderen. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
@@ -2894,8 +2894,8 @@
       "fields": {
         "interestPct": {
           "value": 2,
-          "route": "agent",
-          "sourceUrl": "https://www.revolut.com/en-NL/legal/pre-contractual-information-instant-access-savings-account/",
+          "route": "wayback",
+          "sourceUrl": "https://web.archive.org/web/20251014044719id_/https://www.revolut.com/en-NL/legal/pre-contractual-information-instant-access-savings-account/",
           "checkedAt": "2026-07-09",
           "conditions": "TIERED AND PLAN-DEPENDENT — 2.00% is the headline band only. The Deposit Information Sheet's 'Interest rate, for EUR savings' row reads: 'Standard: 2.00% p.a (per annum) up to EUR 2,500 / 1.00% p.a. (per annum) for excess amounts over EUR 2,500'; 'Plus:' identical; 'Premium: 2.00% p.a (per annum) up to EUR 2,500 / 1.50% p.a. (per annum) for excess amounts over EUR 2,500'; 'Metal: 2.00% p.a. (per annum)' flat; 'Ultra: 2.50% p.a. (per annum) up to EUR 100.000 / 2,00% p.a. (per annum) for excess amounts over EUR 100.000'. So on the free Standard plan a balance over EUR 2,500 earns 1.00%, not 2.00%. Interest type is 'Variable'; Revolut may cut it with 15 calendar days' notice and raise it immediately. Calculated daily on the balance and paid daily. USD savings are a different table (Standard 1,50%). Deposit protection is Lithuanian (VšĮ 'Indėlių ir investicijų draudimas'), EUR 100,000 per depositor, and the sheet warns 'Deposits in excess of EUR 100,000 are not covered or protected'. Product cap EUR 5,000,000 across all Revolut savings in the same currency.",
           "conditionsKnown": true

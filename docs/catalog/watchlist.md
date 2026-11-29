@@ -20,6 +20,13 @@
 > say 0% applies only inside a monthly limit — Standard €1.000 then **1%**, Plus €3.000 then **0,5%**.
 > LaVega currently ranks Revolut top on an unconditional 0%. The catalogue rows
 > carry the corrected per-plan limits and dates.
+>
+> **Updated 29 November 2026 (Issue #371 URL audit):**
+> - **American Express NL consumer cards** (`/nl-nl/creditcard/{blue,green,gold,platinum,flying-blue-*}-card/`) switched from server-rendered HTML to 4.5 KB client-side React JS shells between September and October 2026 (`You need to enable JavaScript to run this app.`). Plain `curl` no longer reads their earn ratios; these 8 pages require headless rendering (Item 4).
+> - **Openbank savings** Gatsby `page-data/*.json` URLs now return 404; live HTML pages `/spaarrekening` and `/gratis-spaarrekening` return 200 with full rate tables.
+> - **Gnosis Pay** migrated its Help Center from Zendesk to Pylon; the old `/api/v2/help_center/...json` URL is 404, and Cashback Terms & Conditions now live at `https://help.gnosispay.com/articles/3361262634` (which also records that the legacy GNO cashback programme ended 30 September 2026).
+> - **PaysafeWallet** FX fees live at `https://www.paysafecard.com/nl-nl/paysafewallet/paysafewallet-tarieven-en-limieten/`, not `/nl-nl/alg-vw/` (index page with no percentages).
+> - **Debit-card `pointsPerEuro=0` sources** for ABN AMRO, Rabobank, SNS, ASN, RegioBank, bunq, and Openbank were repointed from credit-card or generic FAQ URLs to their own product pages/PDFs.
 
 Sweep of **18 August 2026**. This is a watchlist, **not a price list**: it records _what products exist_,
 _where their terms live_, and _whether we can actually read them_. No rates are collected here as product
