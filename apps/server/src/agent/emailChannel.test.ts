@@ -6,7 +6,6 @@ const msg: RenderedMessage = {
   title: "Je buffer is laag",
   short: "Buffer laag",
   long: "Over 5 dagen zakt je saldo onder je buffer.",
-  whatsappParams: ["Buffer laag"],
 };
 
 afterEach(() => {

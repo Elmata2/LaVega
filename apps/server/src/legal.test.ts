@@ -143,6 +143,7 @@ test("the policy states the stored copy, retention, reminder, filter limits and 
     "tot je de melding uitzet, het nummer ontkoppelt of je account verwijdert",
     "Je vragen via WhatsApp bewaren we zoals je ze typte",
     "een generieke tekst zonder namen of bedragen",
+    "het dagelijkse WhatsApp-bericht krijgen een generieke tekst zonder namen of bedragen",
     "de e-mail bevat de volledige tekst",
     "text of the rules you typed",
     "the name of a better card with the yearly gain",
@@ -151,6 +152,7 @@ test("the policy states the stored copy, retention, reminder, filter limits and 
     "social security numbers that pass the 11-proof",
     "Other personal text you type is not recognised",
     "a generic text without names or amounts",
+    "Push notifications and the daily WhatsApp message carry a generic text without names or amounts",
     "the e-mail carries the full text",
   ])
     expect(text, needle).toContain(needle);

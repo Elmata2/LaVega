@@ -521,11 +521,9 @@ test("enable, link, cron twice, signed question, erase: the whole flow", async (
   const feed = await repoA.listEvents({ channel: "feed", limit: 10 });
   expect(feed).toHaveLength(1);
   const outDaily = await repoA.listEvents({ channel: "whatsapp", limit: 10 });
-  const dailyOut = outDaily.filter((e) => e.body.text.startsWith("BTW is over"));
+  const dailyOut = outDaily.filter((e) => e.body.text === "Je hebt een nieuwe melding.");
   expect(dailyOut).toHaveLength(1);
-  expect(dailyOut[0]!.body.text).toBe(
-    templates()[0]!.template!.components![0]!.parameters[0]!.text,
-  );
+  expect(templates()[0]!.template!.components).toBeUndefined();
   expect(await snapshot(B)).toEqual(beforeB);
 
   // A signed question is answered with the chosen intro phrase, the computed fact byte for

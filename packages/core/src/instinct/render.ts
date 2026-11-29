@@ -2,15 +2,13 @@ import { INSTINCT_COPY, type MessageLocale } from "./copy.js";
 import type { Candidate } from "./types.js";
 import type { TipId } from "./tips.js";
 
-/** `short` is push and WhatsApp (at most 120 characters), `long` is email and
- *  the in-app feed. `whatsappParams` fill the approved utility template's
- *  variables: it has exactly one body variable, the short text. No newlines or
- *  tabs, which Meta rejects in a parameter. */
+/** `short` is a <=120-character summary; `long` is email and the in-app feed.
+ *  Push and daily WhatsApp templates send fixed generic notices with no user
+ *  data (no counterparty names, amounts or dates). */
 export type RenderedMessage = {
   title: string;
   short: string;
   long: string;
-  whatsappParams: [string];
 };
 
 const NAME_MAX = 40;
@@ -46,8 +44,7 @@ function clipName(name: string): string {
 }
 
 function finish(t: { title: string; short: string; long: string }): RenderedMessage {
-  const flat = (s: string) => s.replace(/[\r\n\t]+/g, " ");
-  return { ...t, whatsappParams: [flat(t.short)] };
+  return t;
 }
 
 export function renderCandidate(c: Candidate, locale: MessageLocale): RenderedMessage {

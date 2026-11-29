@@ -353,8 +353,8 @@ locally, create your own Neon branch and put its connection string, a
   it is unset (fail closed). `WHATSAPP_VERIFY_TOKEN` — the string you enter in
   Meta's webhook setup; the `GET` handshake echoes `hub.challenge` only when it
   matches. `WHATSAPP_TEMPLATE_DAILY` — approved utility template name; it must have
-  exactly one body variable (the short figures line) and exist in both `nl` and `en`
-  under the same name.
+  0 body variables (a fixed generic notice like push, with no counterparty names or
+  amounts) and exist in both `nl` and `en` under the same name.
   `WHATSAPP_NUMBER_DISPLAY` — the number users send their link code to. The
   webhook URL is `https://<host>/api/whatsapp/webhook`; subscribe to `messages`.
 - `RESEND_API_KEY`, `AUTH_EMAIL_FROM` — send the account mail: email
@@ -428,13 +428,13 @@ done and its environment variables are set.
 
 Done (11 Nov 2026): the five tips are reviewed (`packages/core/src/instinct/tips.ts`;
 a NEW tip starts with `reviewedAt: null` and is never sent until reviewed), and
-the consent wording is decided (`CONSENT_VERSION` now "2026-11-v3", changed 18 Nov 2026 because the daily run no longer follows a chosen hour and the sentence now names what is stored, the channels and that a push says only "new message"; sentences in
-`apps/server/src/instinctConsent.ts`; users on v1 must consent again, and the
-cron and WhatsApp answers skip them until they do; so do users on v2). The
+the consent wording is decided (`CONSENT_VERSION` now "2026-11-v4", changed 27 Nov 2026 because the daily WhatsApp template is now generic like push with 0 variables; previously v3 on 18 Nov 2026 because the daily run no longer follows a chosen hour and the sentence names what is stored, the channels and that push/daily WhatsApp say only "new message"; sentences in
+`apps/server/src/instinctConsent.ts`; users on v1–v3 must consent again, and the
+cron and WhatsApp answers skip them until they do). The
 WhatsApp bank read is authorised by the separate WhatsApp AI consent line
 (`whatsappAiConsent`, which now names the read and the cap of 3 a day); a WhatsApp
 link made under the old line should be unlinked and linked again. Push
-notifications carry a fixed generic text ("Je hebt een nieuwe melding.") and open
+notifications and daily WhatsApp templates carry a fixed generic text ("Je hebt een nieuwe melding.") — push opens
 `/app/meldingen`; the e-mail and the feed keep the full text. The personal-data
 reset (Back-up card) now deletes the seven Instinct tables too. The cron lists
 due users rotated by the Amsterdam day, so the same tail users are not always the
@@ -471,8 +471,9 @@ Still open for the owner, in this order:
 4. **Set up Meta** (WhatsApp Cloud API): a verified business, a WhatsApp
    Business account, a phone number, a permanent system-user token
    (`WHATSAPP_ACCESS_TOKEN`) and the app secret (`WHATSAPP_APP_SECRET`). Create
-   ONE utility template with exactly one body variable (the short figures
-   line), in BOTH `nl` and `en`, under the same name
+   ONE utility template with 0 body variables (a fixed generic notice like push,
+   e.g. "Je hebt een nieuwe melding." / "You have a new message.", with no
+   counterparty names or amounts), in BOTH `nl` and `en`, under the same name
    (`WHATSAPP_TEMPLATE_DAILY`), and wait for approval. Set the webhook URL to
    `https://<host>/api/whatsapp/webhook`, enter your `WHATSAPP_VERIFY_TOKEN` as
    the verify token, and subscribe to `messages`. Check Meta's rate card for NL

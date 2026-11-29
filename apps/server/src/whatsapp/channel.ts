@@ -4,9 +4,10 @@ import { whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
 
 /* The WhatsApp channel of the instinct agent. Proactive = one approved utility
- * template whose only variable is the rendered figures line. The number is read
- * from the encrypted link, held in memory for this call, and never logged.
- * Never throws. */
+ * template with no variables (fixed generic text, like push), so no counterparty
+ * name, amount or date from the user's data reaches Meta or a lock screen. The
+ * number is read from the encrypted link, held in memory for this call, and
+ * never logged. Never throws. */
 
 type Repo = Pick<ReturnType<typeof createAgentRepository>, "getLink" | "appendEvent" | "unlink">;
 
@@ -29,7 +30,7 @@ export function isWhatsappLinkExpired(
 
 export async function sendWhatsAppDaily(
   _userId: string,
-  msg: RenderedMessage,
+  _msg: RenderedMessage,
   locale: "nl" | "en",
   repo: Repo,
   deps: { client?: WhatsAppClient | null; now?: () => number } = {},
@@ -54,9 +55,10 @@ export async function sendWhatsAppDaily(
       await repo.unlink();
       return "failed";
     }
-    /* The Cloud API takes the number as digits only. */
+    /* The Cloud API takes the number as digits only. Zero template parameters:
+     * the template itself carries the fixed generic notice in the user's locale. */
     const to = link.phone.replace(/\D/g, "");
-    ({ wamid } = await client.sendTemplate(to, template, locale, msg.whatsappParams));
+    ({ wamid } = await client.sendTemplate(to, template, locale, []));
   } catch (error) {
     /* Event name, error name and HTTP status only: never the number, text or params. */
     const status = (error as { status?: unknown }).status;
@@ -75,7 +77,7 @@ export async function sendWhatsAppDaily(
       id: crypto.randomUUID(),
       channel: "whatsapp",
       type: "message",
-      body: { text: msg.short, meta: { direction: "out" } },
+      body: { text: WHATSAPP_COPY[locale].dailyNotice, meta: { direction: "out" } },
       dedupeKey: `wa-out:${wamid}`,
     })
     .catch(() => undefined);

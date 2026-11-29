@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { RenderedMessage } from "@lavega/core";
+import { renderCandidate, type Candidate, type RenderedMessage } from "@lavega/core";
 import { WhatsAppSendError } from "./client.js";
 import { LINK_MAX_IDLE_DAYS, sendWhatsAppDaily } from "./channel.js";
 import { WHATSAPP_COPY } from "./copy.js";
@@ -8,7 +8,6 @@ const msg: RenderedMessage = {
   title: "Titel",
   short: "Je gaf gisteren EUR 84 uit.",
   long: "Lang bericht met EUR 84",
-  whatsappParams: ["Je gaf gisteren EUR 84 uit."],
 };
 const NUMBER = "+31612345678";
 
@@ -44,18 +43,60 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("the template gets only the rendered short line and is stored by wamid", async () => {
+test("the template gets zero parameters (generic notice) and is stored by wamid", async () => {
   const repo = repoWith({ phone: NUMBER });
   const client = clientWith();
   expect(await sendWhatsAppDaily("u", msg, "nl", repo, { client })).toBe("sent");
-  expect(client.sendTemplate).toHaveBeenCalledWith("31612345678", "lavega_daily", "nl", [
-    "Je gaf gisteren EUR 84 uit.",
-  ]);
-  expect((client.sendTemplate.mock.calls[0] as unknown[])[3]).toBe(msg.whatsappParams);
-  const event = repo.appendEvent.mock.calls[0]![0];
+  expect(client.sendTemplate).toHaveBeenCalledWith("31612345678", "lavega_daily", "nl", []);
+  const event = repo.appendEvent.mock.calls[0]![0] as {
+    channel: string;
+    dedupeKey?: string;
+    body: { text: string; meta: { direction: string } };
+  };
   expect(event.channel).toBe("whatsapp");
   expect(event.dedupeKey).toBe("wa-out:wamid.1");
+  expect(event.body).toEqual({ text: WHATSAPP_COPY.nl.dailyNotice, meta: { direction: "out" } });
 });
+
+const renewal: Candidate = {
+  kind: "deadline",
+  key: "deadline:renewal:netflix|out|1599:2026-11-13",
+  figures: {
+    what: "renewal",
+    name: "Netflix",
+    dueDate: "2026-11-13",
+    daysAway: 2,
+    amountCents: 1599,
+  },
+};
+
+test.each([
+  ["nl", "Je hebt een nieuwe melding."],
+  ["en", "You have a new message."],
+] as const)(
+  "a renewal WhatsApp daily message in %s is generic: no name, no amount, no digits",
+  async (locale, notice) => {
+    const rendered = renderCandidate(renewal, locale);
+    expect(rendered.long).toContain("Netflix");
+    expect(rendered.long).toMatch(/15[.,]99/);
+    const repo = repoWith({ phone: NUMBER });
+    const client = clientWith();
+    expect(await sendWhatsAppDaily("u", rendered, locale, repo, { client })).toBe("sent");
+    expect(client.sendTemplate).toHaveBeenCalledWith("31612345678", "lavega_daily", locale, []);
+    const event = repo.appendEvent.mock.calls[0]![0] as { body: { text: string } };
+    expect(event.body.text).toBe(notice);
+    for (const serialized of [
+      JSON.stringify(client.sendTemplate.mock.calls[0]),
+      JSON.stringify(event.body),
+    ]) {
+      expect(serialized).not.toContain("Netflix");
+      expect(serialized).not.toMatch(/15[.,]99|1599/);
+      expect(serialized).not.toContain(rendered.short);
+      expect(serialized).not.toContain(rendered.title);
+    }
+    expect(event.body.text).not.toMatch(/\d/);
+  },
+);
 
 test("an unlinked user fails and the client is never called", async () => {
   const client = clientWith();

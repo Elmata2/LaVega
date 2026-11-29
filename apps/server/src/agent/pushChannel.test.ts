@@ -6,7 +6,6 @@ const msg: RenderedMessage = {
   title: "Je buffer is laag",
   short: "Buffer laag",
   long: "Lang bericht",
-  whatsappParams: ["b"],
 };
 const sub = (n: number) => ({
   endpoint: `https://push.example/${n}`,

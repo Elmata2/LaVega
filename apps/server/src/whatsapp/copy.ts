@@ -1,6 +1,7 @@
 /* User-facing WhatsApp copy, NL and EN. */
 export const WHATSAPP_COPY = {
   nl: {
+    dailyNotice: "Je hebt een nieuwe melding.",
     linked: "Gekoppeld. Ik stuur je voortaan hier je dagelijkse bericht.",
     help: "Ik kan vragen beantwoorden over je uitgaven, aankomende afschrijvingen en je grootste uitgavencategorieën van de laatste 90 dagen. Probeer bijvoorbeeld: Wat gaf ik gisteren uit?",
     fetchExhausted: "Ik kan nu niet bij je bank, probeer het morgen of open de app.",
@@ -17,6 +18,7 @@ export const WHATSAPP_COPY = {
       "Je WhatsApp-koppeling is verlopen omdat je 90 dagen niets stuurde. Koppel opnieuw in Meldingen.",
   },
   en: {
+    dailyNotice: "You have a new message.",
     linked: "Linked. From now on I will send your daily message here.",
     help: "I can answer questions about your spending, upcoming charges and your biggest spending categories over the last 90 days. For example: What did I spend yesterday?",
     fetchExhausted: "I cannot reach your bank right now, try again tomorrow or open the app.",

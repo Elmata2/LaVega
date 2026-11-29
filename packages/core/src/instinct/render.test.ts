@@ -86,7 +86,6 @@ describe("renderCandidate", () => {
         const r = renderCandidate(c, loc);
         expect(r.short.length).toBeLessThanOrEqual(120);
         expect(r.short).not.toMatch(/[\n\r\t]/);
-        expect(r.whatsappParams).toEqual([r.short]);
         expect(r.long.length).toBeGreaterThanOrEqual(r.short.length);
       }
   });
