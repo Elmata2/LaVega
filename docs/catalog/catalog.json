@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-23",
+  "generatedAt": "2026-11-29",
   "entries": [
     {
       "id": "ing-betaalpas",
@@ -14,7 +14,7 @@
           "checkedAt": "2026-06-15",
           "conditions": "Geldt bij betalen met de Betaalpas in het buitenland bij winkels, tankstations, restaurants, etc. in vreemde valuta (betalingen in euro's € 0,00); volgens noot 1 berekent ING een koersopslag op alle transacties in vreemde valuta, verwerkt in het bestede bedrag. Hetzelfde percentage (1,40% koersopslag niet-euro Betaalpas) staat vermeld bij ING Go, ING More, ING Extra en ING Max; bij geldopname in vreemde valuta geldt een apart tarief (€ 3,50 + 1,40%).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -31,7 +31,7 @@
           "checkedAt": "2022-10-01",
           "conditions": "Geldt bij betalen met een creditcard bij winkels, tankstations, restaurants, etc. \"In vreemde valuta\" (betalen \"In euro's\" is € 0,00); volgens voetnoot 1 berekent ING een koersopslag op alle transacties in vreemde valuta, verwerkt in het bestede bedrag, met de wisselkoersen van MasterCard International voor haar creditcards. Bij geldopnemen met de creditcard in vreemde valuta geldt een andere prijs: 4,00% van het opgenomen bedrag met minimum € 4,50 + 2,00% koersopslag.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 2,
@@ -64,7 +64,8 @@
           "sourceUrl": "https://assets.ing.com/m/a4631974e5e7bab1/original/ING_Informatiedocument-OranjePakket.pdf",
           "checkedAt": "2026-01-01",
           "conditions": "0% koersopslag voor transacties tot € 1.000 per maandelijkse incassoperiode, daarna 2,00% koersopslag per transactie",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 4.35,
@@ -90,7 +91,7 @@
           "checkedAt": "2026-01-01",
           "conditions": "Geldt binnen het BasisPakket Betalen bij betalen met een betaalpas in vreemde valuta; per keer komt daar € 0,15 bovenop (de koersopslag bij geldopname in vreemde valuta is een aparte regel met eigen tariefklassen)",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -124,7 +125,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Geldt voor betalingen en geldopnames in vreemde valuta, die door Mastercard naar euro's worden omgerekend op basis van de Wisselkoers (de door Mastercard vastgestelde wisselkoers vermeerderd met een opslag); de omrekening gebeurt op de datum van de betaling of geldopname. Voor geldopnames gelden daarnaast aparte transactiekosten (1% met maximum € 1,50 uit positief saldo, anders 4%).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -132,7 +133,8 @@
           "sourceUrl": "https://www.abnamro.nl/nl/prive/betalen/creditcards/index.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 2.55,
@@ -158,7 +160,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Geldt voor betalingen en geldopnames in vreemde valuta: deze worden door Mastercard omgerekend naar euro's op basis van de Wisselkoers (de door Mastercard vastgestelde koers vermeerderd met een opslag); de opslag is 2%. Voor geldopnames brengen wij daarnaast aparte kosten in rekening (artikel 13.3).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -166,7 +168,8 @@
           "sourceUrl": "https://www.abnamro.nl/nl/prive/betalen/creditcards/index.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 4.45,
@@ -175,7 +178,8 @@
           "sourceUrl": "https://assets.abnamro.com/api/public/content/informatieblad-betaaldiensten-particulieren.pdf",
           "checkedAt": "2026-01",
           "conditions": "Extra ABN AMRO Gold Card € 2,10 per maand.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -259,7 +263,8 @@
           "sourceUrl": "https://web.archive.org/web/20260420213121id_/https://www.rabobank.nl/particulieren/betalen/creditcard/rabo-goldcard/visa-merchant-offer-program",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-08-20"
         },
         "accountFee": {
           "value": 2,
@@ -268,7 +273,8 @@
           "sourceUrl": "https://media.rabobank.com/asset/34bbb881-8b03-425c-a2bd-3d6cafbb1d06/Informatiedocument-betreffende-de-vergoedingen-Rabo-Standaard.pdf",
           "checkedAt": "2026-07-01",
           "conditions": "Bovenop de € 3,45 per maand van Rabo Standaard; dit document is het Informatiedocument van dat pakket en noemt de kaart bij naam. Binnen Rabo Comfort (€ 6,95 per maand) zit één Rabo GoldCard in de pakketprijs en kost een extra kaart € 0,75 per maand (Informatiedocument Rabo Comfort, 7 januari 2026). Bij Rabo Free is dezelfde kaart € 1,25 per maand en bij Rabo RiantPakket kost een extra GoldCard € 0,50 per maand (Tarieven en limieten, december 2025). Koersopslag 2,0% bij betalen in vreemde valuta; geldopname € 4,50, in vreemde valuta € 4,50 + 2,0%. Het document noemt zowel de maand- als de jaarprijs; er is niet omgerekend.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -285,7 +291,7 @@
           "checkedAt": "2026-02-01",
           "conditions": "Geldt bij betalen met een betaalpas in vreemde valuta (in euro is het € 0,00); bij betalen in een andere geldsoort dan de euro worden de wisselkoersen van Mastercard of Visa gebruikt. Contant geld opnemen met de betaalpas in vreemde valuta is een apart tarief (1,4% + € 3,50 per opname).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -310,7 +316,7 @@
           "checkedAt": "2026-02-01",
           "conditions": "Geldt voor de SNS Creditcard, een Visa-card uitgegeven door International Card Services: \"De SNS Creditcard is een product van International Card Services (ICS). SNS heeft de dienstverlening van de creditcard bij ICS ondergebracht.\" De opslag hangt aan de VALUTA, niet aan het land: de Tarievenwijzer zet \"Betalen met een creditcard / in euro € 0,00\" direct boven \"in vreemde valuta 2% wisselkoersopslag\", en de SNS-productpagina schrijft het uit als \"Betalen in het buitenland in euro's € 0\" tegenover \"Betalen met buitenlands geld 2% wisselkoersopslag\". Bij geldopname stapelt hij: \"Opname van contant geld met een creditcard in vreemde valuta 4% van opgenomen bedrag + 2% wisselkoersopslag\". De 2% komt bovenop de Visa-wisselkoers. Geen maximum, staffel, vrijstelling of pakketvoorwaarde bij deze regel; het document schrijft maxima wél uit waar ze bestaan — \"Dan betaal je 1% (in plaats van 4%) van het bedrag dat je opneemt, maar nooit meer dan € 1,50\" — dus de kale regel is informatief, niet slechts stilzwijgend. Scope: particuliere Tarievenwijzer; de SNS Creditcard bij Studentenrekening (€ 27,50/jaar i.p.v. € 37,50) valt onder dezelfde 2%-regel, zakelijke ICS-cards niet (die staan op 2,5%, zie blocker-veld van knab-creditcard).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -327,7 +333,8 @@
           "sourceUrl": "https://www.snsbank.nl/downloads/tarievenwijzer-betalen.html",
           "checkedAt": "2026-02-01",
           "conditions": "Jaarlijkse kosten. Bij een SNS Studentenrekening € 27,50 per jaar. De SNS Creditcard is een product van ICS; alle kosten betaal je aan ICS.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -344,7 +351,7 @@
           "checkedAt": "2026-07-01",
           "conditions": "Geldt bij betalen met een betaalpas in het buitenland in vreemde valuta (1,4% van het betaalde bedrag); betalen in euro € 0. Voor de omrekening worden de wisselkoersen van Mastercard of Visa gebruikt. Geldt voor ASN Bankrekening, ASN Basisbankrekening, ASN Studentenrekening en ASN Jongerenpakket. Contant geld opnemen in vreemde valuta is een aparte tarief (1,4% + € 3,50 per opname).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -369,7 +376,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Geldt bij betalingen en geldopnames in vreemde valuta, die door Visa (Visa Cards) of Mastercard (Mastercards) worden omgerekend naar euro's op basis van de Wisselkoers; de opslag komt bovenop die Wisselkoers. Voor geldopnames worden daarnaast aparte kosten in rekening gebracht (artikel 12.3).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -377,7 +384,8 @@
           "sourceUrl": "https://www.asnbank.nl/betalen/asn-creditcard.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 37.5,
@@ -403,7 +411,7 @@
           "checkedAt": "2026-02-01",
           "conditions": "Geldt bij betalen met een betaalpas in vreemde valuta (een andere geldsoort dan de euro); betalen in euro is € 0,00. Plus eventuele lokale kosten bij een betaling. Voor opname van contant geld in vreemde valuta geldt een ander tarief (1,4% + € 3,50 per opname). Omrekening gebeurt met de wisselkoersen van Mastercard (Maestro, Debit Mastercard) of Visa (VPay, Visa Debit).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -436,7 +444,8 @@
           "sourceUrl": "https://www.regiobank.nl/betalen/regiobank-creditcard.html",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 37.5,
@@ -445,7 +454,8 @@
           "sourceUrl": "https://www.regiobank.nl/downloads/tarievenwijzer-betalen-1.html",
           "checkedAt": "2026-02-01",
           "conditions": "Tarief bij Betaalrekening Plus Betalen. Bij een Studentenrekening € 27,50 per jaar. Uitgegeven door ICS.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -462,7 +472,7 @@
           "checkedAt": "2025-10-01",
           "conditions": "SCOPE IS DE VOORWAARDE: het Informatiedocument is gekopt \"Naam van de rekening: Knab Betaalrekening\" — het particuliere pakket (Privérekening € 6 p/m, één rekeninghouder; Gezamenlijke rekening € 7 p/m, twee rekeninghouders). Zakelijke Knab-rekeningen hebben een eigen tarievenpagina en vallen hier niet onder. Dezelfde 1,4% staat op knab.nl/tarieven (\"Tarieven per 18-02-2026\") met de geografische inkadering erbij: \"Betalen en opname van contant geld in eurolanden Gratis*\" tegenover \"Betalen en opname van contant geld buiten eurolanden Mastercard wisselkoers + 1,4% koersopslag in euro*\", met voetnoot \"* Let op: buitenlandse banken kunnen kosten rekenen voor het gebruik van een geldautomaat.\" De 1,4% komt dus bovenop de Mastercard-wisselkoers. Geen plafond, staffel, vrij bedrag of promo bij deze regel; het document schrijft samengestelde voorwaarden wél uit waar ze bestaan (\"Overboeking in andere valuta buiten SEPA € 15 + koersopslag van 0,1%\", en de pakketsplitsing Privé € 72 / Gezamenlijk € 84 totale jaarlijkse vergoeding), dus de onvoorwaardelijke 1,4%-regel is informatief. Dezelfde 1,4% geldt in het FID ook voor \"Opname van contant geld met een betaalpas in vreemde valuta\".",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -487,7 +497,7 @@
           "checkedAt": "2026-02-18",
           "conditions": "SCOPE IS DE VOORWAARDE: de pagina is gekopt \"Rente & tarieven — Particulier / Op deze pagina vind je de rentes en tarieven van de producten binnen het particuliere aanbod van Knab\", met aparte links naar \"Zakelijke Knab-producten\" en \"Voormalige Aegon Bank-producten\". De Knab Creditcard is een ICS-product: het Knab FID zet er een voetnoot bij — \"De Knab Creditcard is een product van International Card Services (ICS)... alle kosten met betrekking tot je creditcard betaal je aan hen\" — en de bijbehorende ICS-voorwaarden (Algemene Card Voorwaarden Banken, ICS-50-NL-05/2026, \"Diemen, mei 2026\", https://www.icscards.nl/webdocuments/628) bevestigen het per-card: art. 12.1 \"Betalingen en geldopnames in vreemde valuta worden door Visa voor Visa Cards en door Mastercard voor Mastercards omgerekend naar euro's op basis van de Wisselkoers. De opslag is 2%.\" De 2% komt dus bovenop de Visa/Mastercard-koers. Niet verwarren met art. 12.4 van diezelfde voorwaarden: \"Voor het overboeken van geld van uw Card naar een (bank)rekening... U moet 2,5% van het overgeboekte of opgewaardeerde bedrag betalen\" — dat is een geldovermakingstarief, geen valutaopslag. Los daarvan: \"Contant geld opnemen 4% van het opgenomen bedrag\". Geen plafond of vrij bedrag; de pagina schrijft plafonds en staffels wél uit waar ze bestaan (\"€ 15 + een koersopslag van 0,1% (indien overgeboekt naar landen buiten EER)\", \"Minimum inlegbedrag € 1.000\", \"Je krijgt rente tot € 500.000\").",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -495,7 +505,8 @@
           "sourceUrl": "https://www.knab.nl/particulier/betalen/creditcard",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 28,
@@ -504,7 +515,8 @@
           "sourceUrl": "http://web.archive.org/web/20260415102754id_/https://www.icscards.nl/ics-info/faq-jaarbijdrage-verhoging-knab",
           "checkedAt": "2025-11-01",
           "conditions": "PRIJSSTIJGING AL AANGEKONDIGD: dezelfde URL toont vandaag (24 augustus 2026) de volgende ronde — 'de jaarbijdrage van uw Knab Creditcard vanaf 1 november 2026' met 'Waarom wordt de jaarbijdrage voor de Knab Creditcard € 31?' en 'Ook de jaarbijdrage voor uw Extra Card wijzigt van € 28 in € 31'. Die zin bevestigt tegelijk dat € 28 het bedrag is dat vandaag geldt. Vanaf 1 november 2026 is het € 31 per jaar, ook voor een Extra Card. Alleen aan te vragen bij een Knab bankpakket (de eigen productpagina is gekopt 'Creditcard aanvragen bij je bankpakket'), dus bovenop de € 6,00 per maand van de Knab Privérekening of € 7,00 van de Gezamenlijke rekening. De kaart is een ICS-product: het Informatiedocument van Knab (01-10-2025) zet bij 'Aanbieden van een creditcard' de tekst 'Dienst niet beschikbaar' met de voetnoot dat alle kosten aan ICS worden betaald en 'daarom staan die kosten niet in dit overzicht'. Koersopslag 2%, geldopname 4% van het opgenomen bedrag (knab.nl/tarieven, Tarieven per 18-02-2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-04-15"
         }
       }
     },
@@ -521,7 +533,7 @@
           "checkedAt": "2026-05-01",
           "conditions": "SCOPE IS DE VOORWAARDE: \"Naam van de rekening: Triodos Internet Betaalrekening\" — Triodos' enige particuliere betaalrekening, met een pakketprijs die per leeftijd/soort verschilt (18 t/m 22 jaar € 0,00 p/m; 23 t/m 25 jaar € 3,50; vanaf 26 jaar € 5,00; en/of-rekening € 8,00) maar de 1% is voor alle vier gelijk — één regel voor de hele rekening. Geldt alleen bij BETALEN met de betaalpas in vreemde valuta; geldopname is een aparte, duurdere regel: \"Opname van contant geld met een betaalpas in vreemde valuta — € 2,25 voor elke opname + 1% koersopslag over het opgenomen bedrag\". Creditcard is niet van toepassing (\"Aanbieden van een creditcard — Dienst niet beschikbaar\"). Geen minimum, maximum, staffel of vrij bedrag bij de 1%-regel; het document schrijft min/max wél uit waar ze bestaan (\"0,1% van het bedrag met minimum van € 7,50 en maximum van € 75,00\"), dus de kale 1% is informatief. De Triodos servicepagina voegt toe dat Visa de koers zet: \"Visa bepaalt de wisselkoersen en opslagen.\"",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -540,12 +552,13 @@
       "kind": "betaalpas",
       "fields": {
         "fxFeePct": {
-          "value": 3,
+          "value": 1.5,
           "route": "agent",
           "sourceUrl": "https://www.bunq.com/nl-nl/personal/plans/bunq-free",
-          "checkedAt": "2026-08-19",
-          "conditions": "Geldt alleen boven de gratis ZeroFX-allowance: \"Als je het gratis abonnement hebt, kun je tot €1.000 per jaar tegen deze koers uitgeven. Na €1.000 aan pinbetalingen in vreemde valuta in een kalenderjaar, geldt een tarief van 3% van elk volgend transactiebedrag.\"",
-          "conditionsKnown": true
+          "checkedAt": "2026-11-29",
+          "conditions": "Als je het gratis abonnement (bunq Free) hebt, kun je tot €1.000 per jaar tegen de standaard wisselkoers uitgeven; na €1.000 aan pinbetalingen in vreemde valuta in een kalenderjaar geldt een tarief van 1,5% van elk volgend transactiebedrag",
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -570,7 +583,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Geldt via ZeroFX bij paspbetalingen in het buitenland \"wanneer de markten open zijn\"; voor Core geldt \"ZeroFX tot je abonnementslimiet\" en \"Core, Pro en Elite hebben onbeperkt ZeroFX\" (de €1.000-limiet per jaar geldt alleen voor bunq Free, daarboven standaard conversiekosten)",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -595,7 +608,7 @@
           "checkedAt": "2026-08-03",
           "conditions": "SCOPE IS THE CONDITION AND THE COLUMN IS THE SCOPE. The sheet is an 8-column plan table (bunq Elite | bunq Pro | bunq Core | bunq Free | bunq Elite Business | bunq Pro Business | bunq Core Business | bunq Free Business) and this quote is the bunq Pro cell of the row labelled 'Kaartbetaling (vreemde valuta)', inside the section headed 'Passen'. NO CAP, NO TIER, NO ALLOWANCE for bunq Pro — and the row itself positively establishes that, because the SAME row does price a cap in two other columns: the bunq Free and bunq Free Business cells carry 'Dit geldt voor € 1000 per jaar, daarna bedragen de kosten 1.5% van het transactiebedrag' and the Pro cell does not. A silent Pro cell in a row that demonstrably writes caps where they exist is informative, not merely silent. NOTE ON THE WORDING: 'valutaschommelin gen preventie' is how pdftotext returns the hyphenated cell — the document means 'valutaschommelingen preventie', quoted unfixed per instruction. The 0.5% is a spread added to the Mastercard rate, not a separate line-item fee; the running text on p.18 confirms 'Voor transacties die worden uitgevoerd in andere valuta dan euro, wordt het bedrag van de transactie omgezet naar euro via de Mastercard wisselkoers' and 'Wij kunnen ook valutaschommelingen preventie in rekening brengen voor uw transactie.' Footnote 7 prices the same 0,5% on cash withdrawals needing conversion. bunq issues one card type (Mastercard); there is no separate debit/credit FX row.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -620,7 +633,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "\"toeslag van 0,5% wanneer de markten open zijn\" (buiten de openingstijden van de markten geldt dus een andere situatie); volgens de FAQ: \"bunq Free bevat tot €1.000 aan ZeroFX-uitgaven in vreemde valuta per jaar; daarboven gelden standaard conversiekosten. Core, Pro en Elite hebben onbeperkt ZeroFX.\"",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -645,7 +658,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "bunq Free users can make up to €1,000 ZeroFX payments per year in foreign currencies. All payments beyond the €1,000 are subject to regular 3% currency conversion fees.&nbsp; bunq Core, Pro, and Elite users can make unlimited ZeroFX payments per year.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -670,7 +683,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Gross annual interest rate depends on the fixed term chosen: 3 months 1.76%, 6 months 1.86%, 12 months 2.11%, 24 months 1.91%. Minimum deposit: €1,000. Maximum per Term Deposit: €100,000. Total maximum across all Term Deposits: €100,000. Once you start the term, you can't add more money to that Term Deposit. At the end of the term, the deposited amount and earned interest are automatically paid out to your oldest active Personal Bank Account and the Term Deposit automatically closes. You can end your Term Deposit early via the account settings in the app, but a Term Deposit Cancellation…",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -701,7 +714,7 @@
           "checkedAt": "2026-08-03",
           "conditions": "THIS IS THE CAPPED PLAN AND THE CAP IS THE WHOLE STORY. Column 8 (bunq Free Business) of the row 'Kaartbetaling (vreemde valuta)'. 0.5% applies only to the first € 1000 of foreign-currency card spend per year; above that the fee is 1.5% of the transaction amount — three times higher. Serving 0.5% here without the cap would be the same failure mode as the Revolut 0% miss. The identical cap text sits in the bunq Free (personal) column; the six paid plans (Elite/Pro/Core personal and business) carry the 0.5% cell with NO cap text. Wording quoted unfixed — 'valutaschommelin gen preventie' is the hyphenated cell as pdftotext returns it, and the ZERO-WIDTH SPACE between 'gen preventie' and 'Dit geldt voor' is in the PDF, not added by me.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -725,7 +738,8 @@
           "sourceUrl": "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
           "checkedAt": "2026-08-03",
           "conditions": "SCOPE IS THE CONDITION: column 7 (bunq Core Business) of the row 'Kaartbetaling (vreemde valuta)' in the 8-column plan table, section 'Passen'. NO CAP for this plan, positively established: the same row carries 'Dit geldt voor € 1000 per jaar, daarna bedragen de kosten 1.5% van het transactiebedrag' in the bunq Free and bunq Free Business columns only. Wording quoted unfixed. The 0.5% is a spread inside the Mastercard exchange rate, not a separate fee line.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -750,7 +764,7 @@
           "checkedAt": "2026-08-03",
           "conditions": "SCOPE IS THE CONDITION: column 6 (bunq Pro Business) of the row 'Kaartbetaling (vreemde valuta)' in the 8-column plan table, section 'Passen'. NO CAP for this plan, and that is positively established rather than assumed: the identical row prices 'Dit geldt voor € 1000 per jaar, daarna bedragen de kosten 1.5% van het transactiebedrag' in the bunq Free and bunq Free Business columns, so the document does write the cap where one exists. Wording quoted unfixed — 'valutaschommelin gen preventie' is the hyphenated cell as pdftotext returns it. The 0.5% is a spread inside the Mastercard exchange rate.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -775,7 +789,7 @@
           "checkedAt": "2026-08-03",
           "conditions": "SCOPE IS THE CONDITION: column 5 (bunq Elite Business) of the row 'Kaartbetaling (vreemde valuta)' in the 8-column plan table, section 'Passen'. This row previously had NO figure at all in the catalog; the figure is 0.5% and it is the same in every one of the eight columns. NO CAP for this plan, positively established: the same row carries the €1000-per-year cap text in the bunq Free and bunq Free Business columns only. Wording quoted unfixed. The 0.5% is a spread inside the Mastercard exchange rate.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -817,7 +831,7 @@
           "checkedAt": "2025-08-08",
           "conditions": "Geldt alleen boven de wissellimiet van het Plus-plan: \"Plus: wissellimiet van EUR 3.000 per maand. Op alle extra geldwisseltransacties zijn er fair usage-kosten van 0,5% van toepassing.\" Binnen de limieten gelden geen kosten bij wisselen op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd); in het weekend geldt een kost van 1%. Kaartbetalingen in vreemde valuta waarvoor in realtime moet worden gewisseld, tellen mee voor deze fair usage-limiet.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -962,7 +976,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Rate depends on the customer's main N26 plan, not on balance: from 11/06/2025 onwards, 0.30% p.a. for Standard and Smart, 0.50% p.a. for N26 Go, and 1.50% p.a. for Metal (before taxes) — the headline \"1.5 % interest p.a.\" requires opening an N26 Metal (paid) plan. \"Please note that rates per plan can be changed by N26 over time.\" Interest is calculated daily and paid out monthly, and is only earned on funds held in the Instant Savings account. No deposit limits; deposit and withdraw any amount, whenever you want, with no need to lock money away. Available at no extra cost in the N26 app in Estonia, Finland, Greece, Ireland, Latvia, Lithuania, Luxembourg, the Netherlands, Portugal, Slovakia, and Slovenia. Withholding taxes may apply for customers resident in Germany. Balances protected up to €100,000 by the German Deposit Guarantee Scheme. (The 2.32% p.a. figure elsewhere on the page is a flexible cash fund investment, not this savings account.)",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -979,7 +993,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Variable annual return rate shown (2.63%), presented net of fees, reflecting information provided by the fund manager, Fidelity International, as of 18/11/2026; \"This rate is subject to change on a daily basis based on market conditions.\" \"All investments carry a risk of capital loss. A flexible cash fund is not a guaranteed investment, and a total loss of your investment is possible at any time. The risk of loss of principal is borne entirely by the investor. Investing in a flexible cash fund differs from an investment in deposits.\" No promotional rate and no promo end date are stated for…",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1003,7 +1017,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Not a guaranteed savings rate: \"Capital at risk, growth not guaranteed.\" \"Variable rates are based on 7 day performance as of 10/11/2026.\" \"Growth is not guaranteed and your money is at risk if governments default or interest rates go negative.\" EUR annual fee 0,26% (of which Wise 0,16%). No promotional rate and no balance bands are stated for EUR. Withdrawal: \"you can send and spend your money whenever you want — including your gains\"; \"You can transfer up to €120,000 each day from Interest currencies. Any amount over €120,000 adds a processing time of up to 2 working days\"; \"In certain…",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1027,7 +1041,7 @@
           "checkedAt": "2026-05-11",
           "conditions": "WORDING CAVEAT — the 0 is written as 'brengen wij geen extra omwisselkosten in rekening'; no numeral. The rate applied is Visa's, not Trade Republic's own: a second entry on the same page reads 'Je profiteert direct van de leidende Visa-wisselkoersen bij uitgaven in het buitenland. We rekenen geen valutawisselvergoedingen.' DCC WARNING published by the issuer itself: 'Betaal altijd in de lokale valuta als je erom wordt gevraagd, anders kunnen verkopers extra valutawisselvergoedingen rekenen.' ATM: free worldwide but only above € 100 per withdrawal — a separate entry states 'Voor opnames onder de €100 € geldt een vergoeding van €1.' Card carries no subscription fee. All Trade Republic card tiers share these terms ('bieden allemaal dezelfde voordelen').",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 0,
@@ -1055,12 +1069,13 @@
       "kind": "spaarrekening",
       "fields": {
         "interestPct": {
-          "value": 3,
+          "value": 4,
           "route": "agent",
           "sourceUrl": "https://traderepublic.com/nl-nl/rente/_payload.json",
-          "checkedAt": "2026-07-14",
-          "conditions": "THIS IS A NEW-CUSTOMER PROMOTIONAL RATE, NOT THE STANDING RATE — do not serve 3% bare. Three hard conditions, all from the issuer: (1) new customers only — a disclaimer on the same page reads 'Aanbieding van 3 % per jaar geldt uitsluitend voor nieuwe klanten, algemene voorwaarden zijn van toepassing'; (2) it must be switched on — 'Activeer 3 % rente op je kassaldo tot €50.000, voor nieuwe klanten'; (3) it is capped at €50.000, above which the rate drops to the ECB deposit facility rate, which the same sentence puts at 2,25 %. Accrued daily, paid monthly, withdrawable any time. The money is not held by Trade Republic: 'Als je het hebt geactiveerd in je app, krijg je rente van onze partnerbanken. Rentes kunnen veranderen.' CONTRADICTION WORTH FLAGGING: elsewhere on the same page a Dutch-branch section claims 'blijf je de volledige ECB-rente ontvangen op je saldo — zonder limiet', and an offer-details card claims 'geen saldolimiet' — the FAQ quoted above is the more specific and more conservative statement, so I used it.",
-          "conditionsKnown": true
+          "checkedAt": "2026-11-29",
+          "conditions": "De aanbieding van 4 % per jaar geldt uitsluitend voor nieuwe klanten op het cash-saldo tot € 20.000 tot 01.03.2027, algemene voorwaarden zijn van toepassing. Dagelijks berekend. Maandelijks uitbetaald. Volledige flexibiliteit om op elk moment op te nemen. Als klant van ons Nederlandse bijkantoor met een Nederlandse IBAN, blijf je de volledige ECB-rente ontvangen op je saldo — zonder limiet. Je saldo wordt aangehouden op een omnibus trustrekening bij gerenommeerde partnerbanken en valt onder het depositogarantiestelsel van de betreffende partnerbank, tot €100.000 per klant.",
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1077,7 +1092,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Applies to card payments/transactions: \"All card transactions have 0% FX fee, even if the purchase is in a currency the customer doesn't hold. Other fees may apply.\" The separate \"0.15% FX fee applies only when the customer manually converts money in the app ... It does not apply to card payments.\" Card use abroad is possible only \"as long as the payment is executed within one of the supported countries\".",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 0,
@@ -1117,7 +1132,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Geldt in de kolom \"Travel + uitgeschakeld\" voor \"Aankopen in buitenlandse valuta (niet €)\"; met \"Travel+ ingeschakeld\" (€ 4,99/maand abonnementskosten) is dit € 0",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1151,7 +1166,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Geldt voor een \"Transactie in vreemde valuta\": wisselkoersopslag op het omgewisselde bedrag in euro, d.w.z. \"de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd\"; bij een transactie die eerst in USD en dan in euro's wordt omgezet brengen wij \"slechts eenmaal een wisselkoersopslag in rekening\"; als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro's om te zetten voordat deze aan ons wordt voorgelegd, \"zullen wij geen wisselkoersopslag in rekening brengen\". Deze overeenkomst geldt voor American Express Consumenten Kaarthouders (per maart 2022).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0.5,
@@ -1159,7 +1174,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/blue-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1193,7 +1209,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro bij transacties in vreemde valuta; volgens 6.15 geldt de opslag voor 'transacties die niet in euro zijn uitgevoerd', wordt bij omzetting via de VS-dollar slechts eenmaal een wisselkoersopslag in rekening gebracht, en brengen wij geen wisselkoersopslag in rekening wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie al in euro's heeft omgezet.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1201,7 +1217,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/green-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1218,7 +1235,8 @@
           "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
           "checkedAt": "2024-07-04",
           "conditions": "\"Overzicht Kaartlidmaatschapsbijdragen\", rij \"The Green Card € 6,50 per maand\", inclusief 2 extra kaarten; daarna € 30 per jaar per extra kaart. De datum is het versiestempel FEE_CONS_V7_240704_NL dat in het document zelf staat, boven de titel en in de voettekst. Dat 240704 een datum is en geen volgnummer blijkt uit de voorganger V6, die op dezelfde legal-pagina staat, hetzelfde stempel draagt en 4 juli 2024 als aanmaakdatum heeft; V6 en V7 noemen voor deze kaart hetzelfde bedrag. De productpagina noemt op 21 augustus 2026 hetzelfde bedrag, maar draagt geen datum.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1235,7 +1253,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro, voor transacties (en terugbetalingen) die niet in euro zijn uitgevoerd; bij omrekening via Amerikaanse dollars wordt slechts eenmaal een wisselkoersopslag in rekening gebracht; als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie vóór verwerking in euro's om te zetten, brengen wij geen wisselkoersopslag in rekening. Geldt volgens de Overeenkomst voor de American Express Consumenten Kaarthouders (per maart 2022).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1243,7 +1261,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/gold-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1260,7 +1279,8 @@
           "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
           "checkedAt": "2024-07-04",
           "conditions": "\"Overzicht Kaartlidmaatschapsbijdragen\", rij \"The Gold Card € 20,00 per maand\", inclusief 4 extra Green Cards; daarna € 85 per jaar per extra kaart. De aanvraagbrochure van dezelfde kaart zegt hetzelfde in jaarvorm: \"De jaarbijdrage die u betaalt is € 240 per jaar (€ 20 per maand)\". De datum is het versiestempel FEE_CONS_V7_240704_NL dat in het document zelf staat, boven de titel en in de voettekst. Dat 240704 een datum is en geen volgnummer blijkt uit de voorganger V6, die op dezelfde legal-pagina staat, hetzelfde stempel draagt en 4 juli 2024 als aanmaakdatum heeft; V6 en V7 noemen voor deze kaart hetzelfde bedrag.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1277,7 +1297,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Geldt onder de \"Overeenkomst voor de American Express Consumenten Kaarthouders\" (per maart 2022) voor transacties in vreemde valuta: de wisselkoersopslag geldt \"voor transacties die niet in euro zijn uitgevoerd\" en wordt berekend op het omgewisselde bedrag in euro; bij een transactie in een andere vreemde valuta dan Amerikaanse dollars wordt eerst naar dollars en dan naar euro's omgezet, maar \"brengen wij slechts eenmaal een wisselkoersopslag in rekening\"; als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro's om te zetten voordat deze aan ons wordt voorgelegd, \"zullen wij geen wisselkoersopslag in rekening brengen\".",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1285,7 +1305,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/platinum-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1302,7 +1323,8 @@
           "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
           "checkedAt": "2024-07-04",
           "conditions": "\"Overzicht Kaartlidmaatschapsbijdragen\", rij \"The Platinum Card € 65,00 per maand / Inclusief: 4 extra Green Cards\", met daarnaast \"Extra Platinum kaart (maximum 1 kaart): € 10 per maand\" en \"Extra Green kaart € 10 per maand\". Amex noemt deze bijdrage zelf per maand; er is niet omgerekend. De datum is het versiestempel FEE_CONS_V7_240704_NL dat boven de titel en in de voettekst van het document staat — hetzelfde stempel dat de zeven andere Amex-consumentenkaarten in deze catalogus dateert. LET OP HET VERSCHIL MET DE PRODUCTPAGINA: americanexpress.com/nl-nl/creditcard/platinum-card zegt \"Kosten: € 75 per maand\", maar die pagina draagt geen enkele datum (alleen \"Copyright © 2026\") en kwam daarom niet door de eis. Amex heeft de bijdrage dus vermoedelijk verhoogd van 65 naar 75 en dit bedrag is een ONDERGRENS, geen actuele prijs. Het gedateerde stuk is aangehouden omdat de eis de documentdatum voorschrijft; wie een nieuwer gedateerd tarievenblad vindt, hoort dit veld te vervangen. De rest van beide bronnen spreekt elkaar niet tegen: de extra Platinum-kaart staat op beide plaatsen op € 10 per maand en vier extra Green Cards zijn op beide plaatsen inbegrepen.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1319,7 +1341,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta, d.w.z. de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd; bij omzetting via Amerikaanse dollars wordt slechts eenmaal een wisselkoersopslag in rekening gebracht, en als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro's om te zetten voordat deze aan American Express wordt voorgelegd, wordt geen wisselkoersopslag in rekening gebracht",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0.5,
@@ -1327,7 +1349,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-entry-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 0,5 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1344,7 +1367,8 @@
           "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
           "checkedAt": "2024-07-04",
           "conditions": "\"Overzicht Kaartlidmaatschapsbijdragen\", rij \"De Flying Blue - American Express Entry Card € 3,00 per maand\", inclusief 2 extra kaarten; een extra kaarthouder is voor deze kaart \"niet van toepassing\". De datum is het versiestempel FEE_CONS_V7_240704_NL dat in het document zelf staat, boven de titel en in de voettekst. Dat 240704 een datum is en geen volgnummer blijkt uit de voorganger V6, die op dezelfde legal-pagina staat, hetzelfde stempel draagt en 4 juli 2024 als aanmaakdatum heeft; V6 en V7 noemen voor deze kaart hetzelfde bedrag.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1361,7 +1385,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Geldt als wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta (\"de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd\"); bij transacties in andere valuta dan de Amerikaanse dollar wordt via USD omgerekend maar wordt slechts eenmaal een wisselkoersopslag in rekening gebracht; wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro's omzet voordat deze aan American Express wordt voorgelegd, wordt geen wisselkoersopslag in rekening gebracht. Voorwaarden gelden voor de American Express Consumenten Kaarthouders (overeenkomst per maart 2022).",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0.8,
@@ -1369,7 +1393,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-silver-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 1 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1386,7 +1411,8 @@
           "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
           "checkedAt": "2024-07-04",
           "conditions": "\"Overzicht Kaartlidmaatschapsbijdragen\", rij \"De Flying Blue - American Express Silver Card € 6,25 per maand\", inclusief 2 extra kaarten; een extra kaarthouder is voor deze kaart \"niet van toepassing\". De datum is het versiestempel FEE_CONS_V7_240704_NL dat in het document zelf staat, boven de titel en in de voettekst. Dat 240704 een datum is en geen volgnummer blijkt uit de voorganger V6, die op dezelfde legal-pagina staat, hetzelfde stempel draagt en 4 juli 2024 als aanmaakdatum heeft; V6 en V7 noemen voor deze kaart hetzelfde bedrag.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1403,7 +1429,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta; geldt volgens 6.15 voor 'transacties die niet in euro zijn uitgevoerd' en wordt slechts eenmaal in rekening gebracht (ook als eerst naar Amerikaanse dollars en dan naar euro's wordt omgezet). Wanneer u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro's om te zetten voordat deze aan ons wordt voorgelegd, brengen wij geen wisselkoersopslag in rekening. Dit is de algemene overeenkomst voor American Express Consumenten Kaarthouders; er wordt geen apart tarief voor de Flying Blue Gold Card genoemd.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1411,7 +1437,8 @@
           "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-gold-card/",
           "checkedAt": "2026-08-20",
           "conditions": "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 1,5 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "cashbackPct": {
           "value": 0,
@@ -1445,7 +1472,7 @@
           "checkedAt": "2022-03-01",
           "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta, ofwel \"de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd\"; geldt onder deze Overeenkomst voor de American Express Consumenten Kaarthouders (niet productspecifiek geprijsd per kaart). Laat u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro's omzetten voordat deze aan American Express wordt voorgelegd, dan \"zullen wij geen wisselkoersopslag in rekening brengen\".",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1.5,
@@ -1487,7 +1514,7 @@
           "checkedAt": "2023-03-15",
           "conditions": "Geldt als \"wisselkoersopslag op het omgewisselde bedrag in euro\" bij een \"Transactie in vreemde valuta\", d.w.z. \"de wisselkoersopslag voor transacties die niet in Euro zijn uitgevoerd\"; bij een transactie in andere valuta dan USD wordt eerst naar dollars en dan naar euro's omgezet, maar \"wij brengen slechts eenmaal een wisselkoersopslag in rekening\"; laat de kaarthouder een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro's omzetten, dan \"zullen wij geen wisselkoersopslag in rekening brengen\". Document is de Overeenkomst voor de American Express Business Card per 15 maart 2023.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1512,7 +1539,7 @@
           "checkedAt": "2023-03-15",
           "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro bij een 'Transactie in vreemde valuta', d.w.z. de wisselkoersopslag voor transacties die niet in Euro zijn uitgevoerd; geldt onder de Overeenkomst voor de American Express Business Card (per 15 maart 2023). Als een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie vóór indiening in euro's omzet, geldt: 'zullen wij geen wisselkoersopslag in rekening brengen'.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1537,7 +1564,7 @@
           "checkedAt": "2023-03-15",
           "conditions": "Geldt volgens deze overeenkomst voor de American Express Business Card: wisselkoersopslag op het omgewisselde bedrag in euro bij transacties die niet in Euro zijn uitgevoerd; bij niet-dollartransacties wordt eerst naar Amerikaanse dollars en dan naar euro's omgezet maar slechts eenmaal een wisselkoersopslag in rekening gebracht; als een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie al in euro's omzet, brengen wij geen wisselkoersopslag in rekening.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1554,7 +1581,8 @@
           "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/zakelijk/kaarten/business-gold-card/pdf/xsell-26Q2-actievoorwaarden-business-gold-card.pdf",
           "checkedAt": "2026-06-02",
           "conditions": "Het eerste jaar kosteloos zolang je een American Express consumentenkaart blijft gebruiken; daarna € 270 per jaar. Aanvragen kan als het bedrijf minimaal 12 maanden bij de KvK staat ingeschreven. LET OP: de bron is een actievoorwaarden-PDF die gold van 2 tot en met 30 juni 2026 — het eerstejaarsaanbod is dus verlopen, het jaarbedrag van € 270 staat ook op de Business Companion Gold-pagina (die geen datum draagt).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1579,7 +1607,7 @@
           "checkedAt": "2022-12-15",
           "conditions": "Wisselkoersopslag van 2,5% op de American Express-wisselkoers, verschuldigd zodra een Transactie of creditering niet in euro's is: \"Een wisselkoersopslag van 2,5% is verschuldigd wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro.\" Artikel 11 (Transacties in vreemde valuta) zegt het een tweede keer: \"Deze koers wordt de ‘American Express-wisselkoers’ genoemd en wordt vermeerderd met een wisselkoersopslag van 2,5%.\" DIT IS HET DOCUMENT VAN DE CORPORATE CARD ZELF — de kop luidt \"AMERICAN EXPRESS® CORPORATE CARD / Kaarthouder Algemene Voorwaarden\" — en de rij stond leeg terwijl de Corporate Gold Card al uit ditzelfde stuk was gepind. De opslag valt weg bij DCC (\"Aangezien een Transactie die via de derde wordt omgerekend, bij ons wordt ingediend in de Euro's, zullen we geen wisselkoersopslag in rekening brengen\") — dat is Amex' eigen tekst en geen advies om DCC te kiezen, want de derde partij rekent dan zijn eigen koers en commissie. Transacties buiten de dollar lopen via Amerikaanse dollars en de opslag wordt dan slechts eenmaal gerekend. Contante opnames zijn een aparte post: 3,8% van het opgenomen bedrag met een minimum van € 4,50. De datum is die van het document: het URL-pad zegt 2022-12-15 en de PDF-CreationDate 7 december 2022. BESCHIKBAARHEID: dit is een kaart die een werkgever uitgeeft, en state.json zet availableToNL op false. Dat is een reden om hem niet aan te raden, geen reden om het cijfer onbekend te laten.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1596,7 +1624,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "geldt voor een bij ons ingediende Transactie in een andere valuta dan de euro of een ontvangen creditering in een andere valuta dan de euro; geen wisselkoersopslag wanneer een Transactie via een derde in euro's wordt omgerekend voordat deze bij ons wordt ingediend",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1621,7 +1649,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Verschuldigd wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro; de opslag komt bovenop de American Express-wisselkoers. Wordt de Transactie door een derde (bijvoorbeeld het Kaartaccepterend Bedrijf) vóór indiening omgerekend in Euro's, dan brengen wij geen wisselkoersopslag in rekening. Geldt voor de KLM American Express Corporate Card; contante opnames kennen daarnaast een aparte vergoeding van 3,8%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 1,
@@ -1646,7 +1674,7 @@
           "checkedAt": "2026-08-18",
           "conditions": "voor EU landen zonder euro en voor landen buiten EU",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1654,7 +1682,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/visa-world-card",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 42.95,
@@ -1680,7 +1709,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "geldt voor betalingen in vreemde valuta; deze worden omgerekend naar euro’s op basis van de Wisselkoers (Visa voor Visa Cards)",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1688,7 +1717,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-gold",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 57.95,
@@ -1697,7 +1727,8 @@
           "sourceUrl": "http://web.archive.org/web/20260415092101id_/https://www.icscards.nl/info/visa-world-card-gold-jaarbijdrage-extra-card",
           "checkedAt": "2025-04-01",
           "conditions": "Tabel op de wijzigingspagina van de Extra Card: kolommen \"Huidige jaarbijdrage\" en \"Vanaf 1 april 2025\", rij \"Hoofd Card\" € 57,95 in allebei; alleen de Extra Card gaat van € 5 naar € 15. Per 15 september 2026 gaat de jaarbijdrage naar € 59,50 — de aparte ICS-pagina daarover staat live en noemt dat bedrag. De pagina met de tabel geeft live een 404, dus gelezen is de Wayback-kopie van 15 april 2026.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-04-15"
         }
       }
     },
@@ -1714,7 +1745,7 @@
           "checkedAt": "2026-08-18",
           "conditions": "voor EU landen zonder euro en voor landen buiten EU",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1722,7 +1753,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-platinum",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 175,
@@ -1731,7 +1763,8 @@
           "sourceUrl": "https://www.icscards.nl/tips/wat-kost-een-creditcard",
           "checkedAt": "2026-04-30",
           "conditions": "Tarieventabel op \"Wat kost een creditcard?\", die zichzelf dateert met \"Gepubliceerd op 3 mrt 2025, laatst bijgewerkt op 30 apr 2026\". Dat is een bijwerkdatum en geen ingangsdatum; die is er voor deze kaart niet, want de eigen wijzigingspagina van ICS noemt alleen een jaartal (\"vanaf 2025\", Hoofd Card van € 164,95 naar € 175). Een Extra Card kost € 25 per jaar.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1748,7 +1781,7 @@
           "checkedAt": "2026-08-18",
           "conditions": "voor EU landen zonder euro en voor landen buiten EU",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1756,7 +1789,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-panda",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 42.95,
@@ -1782,7 +1816,7 @@
           "checkedAt": "2026-08-18",
           "conditions": "2% voor EU landen zonder euro en voor landen buiten EU",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1790,7 +1824,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/mastercard-classic",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 38.95,
@@ -1799,7 +1834,8 @@
           "sourceUrl": "https://www.icscards.nl/info/mastercard-classic-jaarbijdrage",
           "checkedAt": "2026-06-01",
           "conditions": "\"Bekijk op deze pagina de antwoorden op vragen over de jaarbijdrage van uw Mastercard Classic vanaf 1 juni 2026\", met \"Waarom wordt de jaarbijdrage voor de Mastercard Classic € 38,95?\". Een Extra Card blijft € 21,95 per jaar.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -1816,7 +1852,7 @@
           "checkedAt": "2026-08-18",
           "conditions": "voor EU landen zonder euro en voor landen buiten EU",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1824,7 +1860,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/mastercard-gold",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 45,
@@ -1850,7 +1887,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "geldt voor EU landen zonder euro en voor landen buiten EU",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1858,7 +1895,8 @@
           "sourceUrl": "https://www.icscards.nl/creditcard-aanvragen/mastercard-black",
           "checkedAt": "2026-08-20",
           "conditions": "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 225,
@@ -1884,7 +1922,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's op basis van de Wisselkoers; de opslagcomponent daarop is 2,5% en er geldt geen cap of drempel voor",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1909,7 +1947,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "geldt voor Transacties in vreemde valuta: \"Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's\" — de pagina vermeldt voor deze opslagcomponent geen cap, drempel, free-usage limit of promo-window",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1934,7 +1972,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's; de omrekening gebeurt op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1959,7 +1997,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Geldt voor transacties in vreemde valuta: \"Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's. De omrekening naar euro's gebeurt op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt.\" Geen cap of drempel vermeld voor deze opslag.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1984,7 +2022,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "geldt voor betalingen en geldopnames in vreemde valuta, omgerekend naar euro’s op basis van de Wisselkoers (de door Visa/Mastercard vastgestelde koers vermeerderd met de opslag)",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -1992,7 +2030,8 @@
           "sourceUrl": "https://www.icscards.nl/anwb/creditcard-aanvragen/anwb-visa-card",
           "checkedAt": "2026-08-20",
           "conditions": "Er bestaan GÉÉN ANWB-punten op deze kaarten. ‘Sparen met je ANWB Creditcard’ betekent op ANWB's eigen pagina uitsluitend spaargeld/spaarrente op de kaart: ‘Vergroot je bestedingsruimte [...] De limiet vormt samen met je spaarsaldo de totale bestedingsruimte van je creditcard.’ De ANWB-AV bij ICS (webdocument 633) bevat geen puntenartikel.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 29.95,
@@ -2018,7 +2057,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Koersopslag geldt \"voor EU landen zonder euro en voor landen buiten EU\"; de pagina noemt geen bedragslimiet of vrijstelling",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -2026,7 +2065,8 @@
           "sourceUrl": "https://www.icscards.nl/anwb/creditcard-aanvragen/anwb-visa-silver-card",
           "checkedAt": "2026-08-20",
           "conditions": "Er bestaan GÉÉN ANWB-punten op deze kaarten. ‘Sparen met je ANWB Creditcard’ betekent op ANWB's eigen pagina uitsluitend spaargeld/spaarrente op de kaart: ‘Vergroot je bestedingsruimte [...] De limiet vormt samen met je spaarsaldo de totale bestedingsruimte van je creditcard.’ De ANWB-AV bij ICS (webdocument 633) bevat geen puntenartikel.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 39.95,
@@ -2052,7 +2092,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "geldt voor betalingen en geldopnames in vreemde valuta, omgerekend naar euro’s op basis van de Wisselkoers (Visa voor Visa Cards, Mastercard voor Mastercards)",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "pointsPerEuro": {
           "value": 0,
@@ -2060,7 +2100,8 @@
           "sourceUrl": "https://www.icscards.nl/anwb/creditcard-aanvragen/anwb-visa-card",
           "checkedAt": "2026-08-20",
           "conditions": "Er bestaan GÉÉN ANWB-punten op deze kaarten. ‘Sparen met je ANWB Creditcard’ betekent op ANWB's eigen pagina uitsluitend spaargeld/spaarrente op de kaart: ‘Vergroot je bestedingsruimte [...] De limiet vormt samen met je spaarsaldo de totale bestedingsruimte van je creditcard.’ De ANWB-AV bij ICS (webdocument 633) bevat geen puntenartikel.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 51.95,
@@ -2206,7 +2247,8 @@
           "sourceUrl": "https://nexo.com/crypto-card",
           "checkedAt": "2026-08-18",
           "conditions": "FX Fees on Weekdays, EEA/UK/CH",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 0,
@@ -2232,7 +2274,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Applies to US debit card customers (\"Foreign Exchange (FX) for US debit card customers\"), on debit card transactions, on top of the Visa exchange rate; under \"Foreign Exchange (FX) for EEA debit card customers\" and \"for UK debit card customers\" the page instead says \"We don't charge FX fees when you spend in foreign currencies. We pass on the Mastercard exchange rate without markup.\"",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2249,7 +2291,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Applies to Point of Sale transaction (Non Domestic) only — a payment made in a currency other than that of the card/account: \"if you use a EURO-denominated card to make a payment in a currency other than EURO, a 2.5% fee will be imposed (classified as a non-domestic transaction)\". Domestic (same-currency) POS transactions are Free. Rate is identical (2.5%) across all subscription plans: Starter, Everyday and Premium.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2347,7 +2389,7 @@
           "checkedAt": "2026-06-03",
           "conditions": "Trigger, in the document's own words: \"Foreign exchange (FX) Fee applies to transactions that are performed in a currency other than the currency your card is denominated in. For example, a Bybit Card is denominated in EUR for USD transactions.\" De 0,5% komt bovenop de Mastercard-koers en er is geen padding: \"FX Padding 0%\". STAPELT met de crypto-kant: \"Crypto Conversion Fee 0.9% (On top of Bybit EU's One-Click Sell Exchange Rate)\" en \"Crypto Conversion Fee applies to all transactions funded with non-fiat assets in your Bybit EU Funding Account\" — wie vanuit crypto betaalt, betaalt in de praktijk 0,5% + 0,9%. Geldopname is een aparte regel: \"ATM Withdrawal Fee 2% (after the first 100 EUR monthly)\". Geen vrij bedrag of plafond op de FX-fee zelf, en dat is positief vastgesteld: diezelfde tabel schrijft vrijstellingen wél uit waar ze bestaan (\"2% (after the first 100 EUR monthly)\", \"None (for virtual Bybit Card)\", \"Replacement: 5 EUR\"). Wel bestedingslimieten per tier: Tier 1 5.000 EUR per transactie / 5.000 daily / 10.000 monthly / 60.000 annual, oplopend tot Tier 3 15.000 / 15.000 / 50.000 / 250.000; en \"the Virtual Card Lite will be subjected to a Lifetime Spending Limit of 150 EUR\". Scope: Bybit EU (EEA), kaart luidt in EUR. Disclaimer van de uitgever zelf: \"Bybit EU reserves the right to introduce or amend the Fees and Limits according to market conditions.\"",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 0,
@@ -2430,7 +2472,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Bonus voor nieuwe klanten: \"Nieuwe klanten ontvangen gegarandeerd 2,75% voor de eerste 6 maanden. (Klanten die vóór 10.08.2026 een registratie hebben ingediend, hebben het recht op het voorgaande rentepercentage)\". Daarna geldt de flexibele rente van - op dit moment - 2,00%; dit percentage is variabel. Geen bandenstructuur, maar: \"Geen minimum inleg. Rente over een maximaal bedrag van 250.000 euro.\" — boven 250.000 euro wordt geen rente vergoed (\"Als u bijvoorbeeld een bedrag van 260.000 euro op uw Flexibel Sparen rekening heeft staan, zult u over 10.000 euro van dit bedrag geen rente verdienen.\"). \"Storten en opnemen is volledig vrij.\" Opnemen en storten alleen via een eigen Nederlandse tegenrekening; rekening staat persoonlijk op naam (geen en/of-rekening); woonplaats in Nederland vereist. Rentebetaling jaarlijks op 31 december. \"Opgenomen bedragen worden uiterlijk na 3 bankdagen uitbetaald\" (verwerkingsperiode, met rente over het gereserveerde bedrag). \"Bigbank brengt u geen kosten in rekening.\" Saldo gegarandeerd tot 100.000,- euro inclusief opgebouwde rente. Actierente 2,75% de eerste 6 maanden, daarna 2%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2447,7 +2489,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Personal Accounts, EUR Savings Accounts: \"When you first start saving with bunq, you'll earn the bonus interest rate (3.01%) on all your Savings until your first threshold calculation.\" Thereafter: \"The current base interest rate of 1.51%* on your savings up to the determined threshold amount\" and \"The current bonus interest rate of 3.01%* on any savings above the determined threshold amount.\" \"Your threshold is the highest balance held in your Savings Account during the previous 6 months. The threshold is calculated twice a year on: January 1 (00:00 UTC): based on your highest balance between July 1 (00:00 UTC) to December 31 (23:59 UTC); July 1 (00:00 UTC): based on your highest balance between January 1 (00:00 UTC) to June 30 (23:59 UTC).\" \"The base rate and the bonus rate are variable and are subject to change.\" Bonus rate was increased \"from 2.01% to 3.01% on July 1, 2026\"; separate rates apply to Business Accounts (0.75%) and foreign-currency savings accounts. The document says nothing about withdrawal terms or notice periods. Actierente 3,01% until your first threshold calculation, daarna 1,51%. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2464,7 +2506,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "*Promotionele rente voor nieuwe klanten gedurende 6 maanden op de eerste € 250.000. Boven dat bedrag en daarna op het hele bedrag basisrente, momenteel 2,20 %. Dagelijks opneembaar. Maandelijkse rentebetaling. Variabele rente. Tot € 1.000.000 per rekening; op het bedrag boven deze limiet wordt geen rente uitgekeerd. Geen kosten. Actierente 3,01% gedurende 6 maanden, daarna 2,2%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2488,7 +2530,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Standaardrente 1,85% over saldoklasse > €0, geldig vanaf 14.07.2026. Welkomstactie alleen voor nieuwe klanten, 6 maanden lang: 3,00% geldig t/m €50.000; > €50.000 1,85% (beide geldig vanaf 14.07.2026). DHB Bank behoudt zich het recht voor om over saldi boven de € 500.000 een afwijkende rente te vergoeden. Actierente 3% 6 maanden lang, daarna 1,85%. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2505,7 +2547,7 @@
           "checkedAt": "2026-06-08",
           "conditions": "LADDER: none. The Rentetarieven page gives one flat rate per product with no saldoklassen, and prices its neighbours separately — Alfa Spaarrekening 1.85% and Alfa Rente Direct Spaarrekening 1.85% sit on the two lines around it, so the 1.90% is Alfa Slimmer Sparen only. PROMO: none running. WITHDRAWAL / CAPS, from https://www.anadolubank.nl/producten/spaarproducten/alfa-slimmer-sparen/ : \"Op uw Alfa Slimmer Sparen ontvangt u een hoge rente van 1.90 %\", \"Daarnaast hebt u de mogelijkheid om op elk gewenst moment over uw geld te beschikken\", \"Geen minimum inleg meer\", \"Maximum inleg € 500.000\", \"De rente wordt jaarlijks op 31 december op uw slimmer sparen rekening bijgeschreven\" (annual credit, not monthly), \"Alfa Slimmer Sparen is alleen via het internetbankieren te beheren\". Rate is variabel, effectief op jaarbasis.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2522,7 +2564,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Variabele rente, onder andere gebaseerd op marktrentes. Geen minimale inleg, altijd beschikbaar en toegankelijk in de app. Rente wordt dagelijks berekend en maandelijks uitbetaald. Met PRIME+ een depositogarantie tot 5 × € 100.000 door spreiding over Scalable en partnerbanken; zonder PRIME+ spreiding over banken met depositogarantie tot € 100.000 of gekwalificeerde geldmarktfondsen (UCITS, onderhevig aan marktrisico's). Beschikbaarheid 24/7 realtime. De 3% p.a. voor 12 maanden in het document betreft de Scalable Spaardeposito's, niet de Overnight account.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2546,7 +2588,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Krijg 2,20%¹ rente op je geld — geen beheerkosten, geen minimumbedrag. Rente wordt dagelijks berekend en maandelijks uitbetaald naar je flex rekening. Je kunt maximaal 3 flex rekeningen tegelijk hebben. Meld je aan voor een lidmaatschap via de app en verdien extra rente op je spaargeld, bovenop onze aantrekkelijke tarieven. De huidige rentepercentages vind je in de app. Je kunt altijd geld toevoegen aan en opnemen van flex rekeningen, zonder opnamekosten. Tegoed tot 1.150.000 SEK valt onder het Zweedse depositogarantiestelsel.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2563,7 +2605,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Actierente voor nieuwe klanten: 'nu tijdelijk' actierente van 3,25% 'bij het openen van een spaarrekening' (geen einddatum vermeld in het document); alle tarieven *nominaal op jaarbasis. Actierente 3,25%, daarna 1,85%. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2628,7 +2670,7 @@
           "checkedAt": "2026-06-26",
           "conditions": "PROMO SPLIT — this is exactly the teaser case. A 3,30% \"Jubileumsrente Actie\" (its own table, \"Geldig per 26 juni 2026\") runs alongside, and https://www.yapikredi.nl/particulieren/acties settles what happens afterwards: \"Ter gelegenheid van ons 30-jarig jubileum profiteren nieuwe klanten gedurende drie maanden van een aantrekkelijke jubileumsrente van 3,30% op onze Euro-Plus Spaarrekening. Gegarandeerd voor de eerste 3 maanden!\", \"Als u deelneemt aan de actie, ontvangt u 3,30% welkomstrente effectief op jaarbasis gedurende maximaal 90 dagen\", \"U kunt slechts één keer deelnemen, en alleen bij het openen van uw eerste rekening\", \"Standaardvoorwaarden zijn van toepassing, tenzij aangepast door deze actie.\" So the standard rate after day 90 is the 1,80%. SCOPE: the rate line itself is annotated \"(voor bestaande klanten)\" — write that out, it is the flip side of the new-customer promo. LADDER: none. WITHDRAWAL, from the product page: \"Geen minimum inleg\", \"Direct geld overmaken naar uw tegenrekening\", \"Geen opnamekosten\", \"Geen opname beperkingen\", \"De rentebijschrijving vindt plaats aan het eind van ieder kwartaal\", \"Rente is variabel\". CONFLICT worth carrying: the Renteoverzicht intro says \"Minimale inleg is €2.000,- of tegenwaarde €2.000,- in US Dollar, Turkse Lira en Britse Pond\" while the Euro-Plus product page says \"Geen minimum inleg\"; the sentence right after the €2.000 line is about deposito's, so the €2.000 minimum most likely scopes to the deposito's — do not report it as a savings minimum without resolving it.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2645,7 +2687,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "LADDER: none in force. The rate table has a single Spaarrekening row with no bands, and the sister product page states \"Iedereen ontvangt bij ons dezelfde variabele basisrente en bonusrente, ongeacht de hoogte van het spaarbedrag. Het genoemde rentepercentage is nominaal op jaarbasis.\" BUT the terms reserve tiering: Voorwaarden Sparen juni 2026 §1.4 \"Wij bepalen welk rentepercentage vanaf een bepaald saldo geldt. Hierdoor ontstaan saldoklassen. De rentepercentages en de saldoklassen staan niet vast. Dit betekent dat wij deze iedere dag kunnen aanpassen.\" PROMO: none. WITHDRAWAL, from https://www.nibc.nl/particulieren/sparen/spaarrekening : \"Geen minimum inleg en geen kosten\", \"Je kunt op elk moment je geld opnemen\", \"Sparen zonder betaalrekening\", \"Maandelijkse rentebetaling\", \"Je kan kosteloos geld opnemen wanneer je maar wilt\", \"zonder vaste looptijd, zonder opnamebeperkingen en zonder extra kosten\". Terms §1.6/§1.7 restrict the route, not the freedom: \"Je mag alleen vanaf de bij ons bekende tegenrekening geld storten\" and \"Je kunt alleen geld overmaken van je spaarrekening naar je tegenrekening.\" No maximum deposit stated. Rate is variabel; note the rate page says \"nominaal op jaarbasis\" on the kwartaal page while the plain rate table is unannotated.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2662,7 +2704,7 @@
           "checkedAt": "2026-08-04",
           "conditions": "1,60% IS A SUM AND ONLY THE 1,20% HALF IS UNCONDITIONAL. The rate is 'Variabele basisrente van 1,20% + variabele bonusrente van 0,40%'. The bonus is quarter-gated: 'De basisrente wordt maandelijks uitbetaald. De bonusrente ontvang je aan het einde van ieder kalenderkwartaal (1 januari, 1 april, 1 juli en 1 oktober). Om de bonusrente te ontvangen, moet je spaargeld vóór de eerste dag van het nieuwe kwartaal op je rekening staan.' Money deposited mid-quarter earns 1,20% for that quarter, not 1,60%. Both components are variable. No minimum deposit, no account fee, no tiering by balance ('Iedereen ontvangt bij ons dezelfde variabele basisrente en bonusrente, ongeacht de hoogte van het spaarbedrag. Het genoemde rentepercentage is nominaal op jaarbasis'). Dutch DGS. STALE-TITLE TRAP: this same page's HTML <title> still says 'Kwartaalspaarrekening | 1,50% rente' — a regex over the page title would report 1,50%. The body and the separate /sparen/spaarrentes table both say 1,60%, so the title is the stale one.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2679,7 +2721,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Eén tarief, geen staffels of drempelbedragen genoemd. \"Dit is de rente op jaarbasis. Een variabele rente kan op ieder moment veranderen. Wijzigt de rente? Dan ontvangt u een e-mail van ons en een bericht in de beveiligde mailbox bij uw Internet Spaarrekening.\" Verder: \"Geen minimuminleg en geen kosten\", \"Uw spaargeld is altijd vrij opneembaar\", \"Spaar zo veel u wilt\". Disclaimer: \"Het weergegeven rentepercentage is onder voorbehoud van wijzigingen en tikfouten. Aan dit tarief kunnen geen rechten worden ontleend.\"",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2696,7 +2738,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Saldoklassen per internetspaarrekening: € 0,- tot en met € 10.000,-: 1,70%; boven € 10.000,- tot en met € 25.000,-: 1,55%; boven € 25.000,- tot en met € 100.000,-: 1,45%; boven € 100.000,-: 1,30%. \"Bovenstaande rentes zijn variabele rentes op jaarbasis. Rentewijzigingen voorbehouden.\" Elk deel van het saldo op je internetspaarrekening heeft een eigen rentepercentage ('saldoklassen'); de saldoklassen en rentes gelden per internetspaarrekening en niet per persoon; maximaal twee internetspaarrekeningen, de twee spaarsaldo's worden niet bij elkaar opgeteld. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2713,7 +2755,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Variabele rente — \"Wij kunnen de rente op elk moment aanpassen.\" Grensbedragen: \"€0,- tot en met €25.000,-\" = 1,80%; \"Boven €25.000,-\" = 1,65% (*effectieve rente per jaar). \"Rentepercentages en grensbedragen per 10 juli 2025\"; \"Actuele rente maximaal 1,80 %\" \"Sinds 02-11-2026\". \"Je mag maximaal 2 RentePlús Rekeningen hebben\" per persoon (een en/of rekening telt ook als 1 rekening). Rente wordt per dag berekend en maandelijks bijgeschreven (\"in een schrikkeljaar rekenen wij met 366 dagen\").",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2730,7 +2772,7 @@
           "checkedAt": "2026-02-18",
           "conditions": "FLAT across all three tiers — 1,25% for tot € 25.000, tussen € 25.000 en € 100.000, and boven € 100.000 alike. 'Alle rentetarieven zijn variabel en effectief op jaarbasis. De saldolimiet geldt voor het totale saldo van alle Flexibele Spaarrekeningen binnen je pakket.' DATE TRAP AVOIDED: the same page also says 'De rentes gelden vanaf 25-06-2025', but that sentence is asterisk-scoped — it reads '*De variabele rente van Knab Pensioensparen en Knab Pensioenbeleggen ... De rentes gelden vanaf 25-06-2025.' — and must NOT be attached to Flexibel Sparen. PROMO IS A DIFFERENT ROW: knab.nl/sparen advertises 'Bonusrente 0,75% + Variabele rente 1,25%', conditioned on transferring in from another bank 'van 1 mei tot en met 1 juni 2026', paid after 6 months, and 'alleen voor klanten die op 30 april 2026 een Knab particuliere betaal- en of flexibele spaarrekening hadden'. The headline product rate is 1,25%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2747,7 +2789,7 @@
           "checkedAt": "2025-05-01",
           "conditions": "Saldoklassen (basisrente = maximale rente, geen bonusrente): € 0 tot en met € 500.000 → 1,25% (basisrente 1,25%, bonusrente n.v.t.); € 500.000 tot en met € 1.000.000 → 1,45% (basisrente 1,45%, bonusrente n.v.t.); Vanaf € 1.000.000 → 0,00% (basisrente 0,00%, bonusrente 0,00%). \"De rentes gelden vanaf 1 mei 2025. Alle genoemde rentes zijn op jaarbasis.\" Het document noemt geen opnamebeperkingen of opzegtermijn voor Direct Sparen. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2764,7 +2806,7 @@
           "checkedAt": "2026-01-01",
           "conditions": "TIERED — 1,25% is the FIRST BAND ONLY and the rate FALLS above it. The single Oranje Spaarrekening row in this document, Ingangsdatum 1 januari 2026, reads across: Saldo t/m €10.000 → 1,25%; Saldo boven €10.000 t/m €100.000 → 1,00%; Saldo boven €100.000 t/m €250.000 → 1,00%; Saldo boven €250.000 t/m €1.000.000 → 1,00%; Saldo boven €1.000.000 → 0,00%. Serving 1,25% unqualified would overstate the rate for every balance above €10.000. PACKAGE UPSELL, which is the trap on this product: ING's live rates page (same API, pageUrl=/nl/particulier/sparen/renteberekening-op-je-spaarrekening) adds 'De extra rente geldt vanaf 10 juni 2026 voor klanten met een ING Extra of ING Max betaalpakket. Over het saldo t/m €10.000 op de Oranje Spaarrekening ontvangen deze klanten tot 1,75% rente (1,25% + 0,50%) met ING Extra en tot 2,25% rente (1,25% + 1,00%) met ING Max.' — the arithmetic independently confirms 1,25% is the base. A higher ING number in the wild is that paid-package boost, not the base rate, and it evaporates on package change: 'Bij wijziging of beëindiging van het betaalpakket vervalt deze extra rente'. MECHANICS: 'De rente op de Oranje Spaarrekening (inclusief eventuele extra rente) is variabel en op jaarbasis.' 'Op je Oranje Spaarrekening wordt de rente berekend door het saldo van de verschillende Spaardoelen bij elkaar op te tellen.' Interest is credited only ONCE A YEAR, on 1 January, per Spaardoel. Daily accrual: actuele rentepercentage / 365 (366 in a leap year) × saldo. DOCUMENT'S OWN CAVEAT: 'Aan dit overzicht kunnen geen rechten worden ontleend. De rentepercentages in dit historisch overzicht zijn op jaarbasis.' DO NOT CROSS-READ THE NEIGHBOURING TABLES: 1,60% on the same page belongs to Groei Groter Rekening (a children's account) and 3,00% to TWIN — both are separate products, not Oranje Spaarrekening bands.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2781,7 +2823,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "Variabele rente per bedrag: €0 t/m €10.000: 1,60%; Boven €10.000 t/m €20.000: 1,50%; Boven €20.000 t/m €100.000: 1,40%; Boven €100.000 t/m € 5 miljoen: 1,30%; Boven € 5 miljoen: 0,00%. Deze rentes kunnen veranderen. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2814,7 +2856,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Variabele rente, saldoklassen: 0 - € 25.000: 1,30%; € 25.000 - € 100.000: 1,20%; Saldo boven € 100.000: 1,00%. \"Rente % vanaf 18 november 2025\". \"Voor alle rentes hierboven geldt: variabele rente over je positieve saldo op jaarbasis vanaf 23 oktober 2025. Rentewijzigingen voorbehouden.\" Met het rentepercentage van een saldoklasse berekenen we de rente over het saldo in die saldoklasse; rente wordt maandelijks verrekend (in de 1e week van de maand bijgeschreven over de maand ervoor). Het document noemt geen opnamebeperkingen of opzegtermijn voor SNS Internet Sparen. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2831,7 +2873,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Staffelrente per 18 november 2025: € 0 tot € 25.000 → 1,30%; € 25.000 tot € 100.000 → 1,20%; € 100.000 en hoger → 1,00%. \"Voor alle rentes hierboven geldt: variabele rente op jaarbasis. Rentewijzigingen voorbehouden.\" Het document noemt geen opnamebeperkingen, opzegtermijn of boete voor dit product. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2848,7 +2890,7 @@
           "checkedAt": "2026-11-23",
           "conditions": "De rente bedraagt 1,25% bij een saldo tot en met € 10.000. Vanaf € 10.000 tot en met € 25.000 ontvang je 1,10% en vanaf € 25.000 tot en met € 100.000 ontvang je 1,00%. Op het saldo daarboven ontvang je 1,00% rente (sinds 01-11-2026, wijzigingen voorbehouden).* Groeit je vermogen boven de € 500.000? Neem dan contact op met Triodos Bank Private Banking via 030 693 6505. Je kunt zo vaak als je wilt geld storten en opnemen. Het openen en aanhouden van Internet Sparen is gratis.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2865,7 +2907,7 @@
           "checkedAt": "2025-05-07",
           "conditions": "LADDER — settled explicitly, and in the rare form of a bank saying it is not tiering: \"Brand New Day heeft de mogelijkheid om een negatief rentepercentage te hanteren of om het saldo op de rekening in verschillende categorieën (qua saldo) in te delen en voor iedere categorie een ander rentepercentage te hanteren. Momenteel is dat echter niet het geval.\" So one flat 1,30% at every balance, with a stated reservation to tier or go negative later. PROMO: none. WITHDRAWAL: \"Geen verplichtingen: storten en opnemen wanneer u wilt\", \"De rente is variabel en kan dus elk moment verhoogd of verlaagd worden\", \"De rente wordt maandelijks bijgeschreven\", \"Geen kosten\". CAP: \"u mag op al uw spaarrekeningen bij Brand New Day tezamen namelijk niet meer dan € 10.000.000 aanhouden.\" TRAP: /spaarrekening/ headlines \"De rente: tot 2,20% per jaar\" — that 2,20% is the deposito ladder (1 jr 1,30%, 2 jr 1,30%, 3 jr 1,50%, 4 jr 1,75%, 5 jr 1,90%), never the variable savings rate, and its own text concedes \"De variabele rente – die hoger of lager kan worden – is op dit moment 1,30%.\"",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2882,7 +2924,7 @@
           "checkedAt": "2026-08-19",
           "conditions": "Saldoband: \"1 tot 1.000.000 EUR\" tegen 1,25 % p.j. Minimumbedrag: € 1. Maximumbedrag: € 1.000.000. Dagelijks opvraagbaar. De voorwaarden zijn van toepassing vanaf 29-08-2025 tot nader order. De actierente van 2,75% p.j. gedurende 3 maanden (92 dagen) vanaf het openen geldt volgens de tabel voor de Welkom Spaarrekening, niet voor de Nexent Bank Spaarrekening.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2915,7 +2957,8 @@
           "sourceUrl": "https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf",
           "checkedAt": "2026-06-15",
           "conditions": "Prijs voor een betaalrekening op 1 naam inclusief fysieke betaalpas. Tweede rekeninghouder bij een en/of-rekening kost € 1,20 per maand extra (inclusief betaalpas). Getoonde tarieven zijn per maand, tenzij anders aangegeven.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2932,7 +2975,8 @@
           "sourceUrl": "https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf",
           "checkedAt": "2026-06-15",
           "conditions": "Prijs voor een betaalrekening op 1 naam inclusief fysieke betaalpas. Tweede rekeninghouder bij een en/of-rekening kost € 1,20 per maand extra (inclusief betaalpas). Getoonde tarieven zijn per maand, tenzij anders aangegeven.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2949,7 +2993,8 @@
           "sourceUrl": "https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf",
           "checkedAt": "2026-06-15",
           "conditions": "Prijs voor een betaalrekening op 1 naam inclusief fysieke betaalpas. Tweede rekeninghouder bij een en/of-rekening kost € 1,20 per maand extra (inclusief betaalpas). Getoonde tarieven zijn per maand, tenzij anders aangegeven.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -2966,7 +3011,8 @@
           "sourceUrl": "https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf",
           "checkedAt": "2026-06-15",
           "conditions": "Prijs voor een betaalrekening op 1 naam inclusief fysieke betaalpas. Tweede rekeninghouder bij een en/of-rekening kost € 1,20 per maand extra (inclusief betaalpas). Getoonde tarieven zijn per maand, tenzij anders aangegeven.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3034,7 +3080,8 @@
           "sourceUrl": "https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf",
           "checkedAt": "2026-06-15",
           "conditions": "Niet meer te openen pakket; geldt alleen voor bestaande klanten. Prijs is voor de betaalrekening op één naam inclusief betaalpas.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3119,7 +3166,7 @@
           "checkedAt": "2026-06-15",
           "conditions": "Vlakke 2,00% koersopslag, zonder plafond. Uit de tabel \"ING Creditcards / Koersopslag non-euro\" van het Kostenoverzicht (geldig vanaf 15 juni 2026): in de kolommen ING Go en ING More staat \"ING Creditcard More 2,00%\". LET OP DE NAAMVAL: de ING STUDENTEN Creditcard More is een ANDER product en staat in hetzelfde document op \"in vreemde valuta tot EUR 500 per creditcardperiode 0,00% koersopslag\" en daarboven 2,00%. Die 0% hoort dus NIET bij deze rij. Volgens noot 1 rekent ING de koersopslag als percentage ten opzichte van de ECB-referentiekoers, verwerkt in het bestede bedrag.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-23"
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 2,
@@ -3185,7 +3232,8 @@
           "sourceUrl": "https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf",
           "checkedAt": "2026-06-15",
           "conditions": "Onvoorwaardelijke 0,00% koersopslag, en dat is hier gemeten in plaats van aangenomen: in de tabel \"ING Creditcards / Koersopslag non-euro\" staat in de ING Max-kolom \"0,00% ING Creditcard Max\" ZONDER het plafond en ZONDER noot *** die de Extra-cel wel draagt, en de opnamesectie zegt onafhankelijk daarvan \"Met een ING Creditcard Max - Vreemde valuta opnemen: 4,00% van het opgenomen bedrag met een minimum van EUR 4,50 + 0,00% koersopslag\", ook zonder plafond. DE KAART IS ALLEEN BINNEN HET ING MAX-PAKKET TE KRIJGEN (EUR 44,99 per maand); deze nul is dus geen gratis nul maar een nul binnen een pakket dat geld kost, en dat staat ook zo in accountFee van dezelfde rij. Bij geldopname komt bovenop deze nul nog 4,00% van het opgenomen bedrag.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         },
         "accountFee": {
           "value": 0,
@@ -3219,7 +3267,8 @@
           "sourceUrl": "https://assets.abnamro.com/api/public/content/informatiedocument-vergoedingen-basispakket-betalen.pdf",
           "checkedAt": "2026-01",
           "conditions": "Inclusief 1 betaalrekening, 1 betaalpas, Internet Bankieren en Mobiel Bankieren. Het document noemt ook het jaartotaal: € 51,60. Maximaal 1 betaalpakket voor jezelf en 1 gezamenlijk. Het document noemt alleen de maand (\"1 januari 2026\" als ingangsdatum), dus de datum houdt maanddagprecisie zoals hij er staat.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3304,7 +3353,8 @@
           "sourceUrl": "https://media.rabobank.com/asset/34bbb881-8b03-425c-a2bd-3d6cafbb1d06/Informatiedocument-betreffende-de-vergoedingen-Rabo-Standaard.pdf",
           "checkedAt": "2026-07-01",
           "conditions": "Inclusief Rabo Online Bankieren, 1 Rabo WereldPas, digitale betaalpas en rekeningafschriften. Het document noemt ook het jaartotaal: € 41,40. Woont minimaal één rekeninghouder buiten Nederland, dan komt er € 2,00 per maand buitenlandtoeslag bij (€ 24,00 per jaar).",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3321,7 +3371,8 @@
           "sourceUrl": "https://media.rabobank.com/m/00a13f9d8f3575a1/original/Informatiedocument-betreffende-de-vergoedingen-Rabo-Comfort-1.pdf",
           "checkedAt": "2026-01-07",
           "conditions": "Inclusief betaalpas en RaboCard of Rabo GoldCard. Jaartotaal € 83,40. Buitenlandtoeslag € 2,00 per maand indien van toepassing. Extra rekeninghouder € 0,00.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3338,7 +3389,8 @@
           "sourceUrl": "https://media.rabobank.com/m/24fdccc361593353/original/Informatiedocument-betreffende-de-vergoedingen-Rabo-RiantPakket-2025.pdf",
           "checkedAt": "2025-06-01",
           "conditions": "Inclusief betaalpas en Rabo GoldCard. Jaartotaal € 96,90. Buitenlandtoeslag € 2,00 per maand indien van toepassing.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3389,7 +3441,8 @@
           "sourceUrl": "https://media.rabobank.com/m/58242d90fc02d281/original/Tarieven-en-limieten-particulier-betalingsverkeer-per-dec-2025.pdf",
           "checkedAt": "2025-12",
           "conditions": "Ouder pakket uit de tarievenlijst van december 2025; extra rekeninghouder € 1,40; RaboCard € 2,00. Buitenlandtoeslag € 2,00 per maand per betaalrekening indien minimaal één rekeninghouder buiten Nederland woont.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3457,7 +3510,8 @@
           "sourceUrl": "https://www.snsbank.nl/downloads/tarievenwijzer-betalen.html",
           "checkedAt": "2026-02-01",
           "conditions": "Prijs per maand voor het aanhouden van de betaalrekening. Een extra betaalpas kost € 1,35 per maand, en binnen SNS Compleet € 0,00.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3627,7 +3681,8 @@
           "sourceUrl": "https://www.regiobank.nl/downloads/tarievenwijzer-betalen-1.html",
           "checkedAt": "2026-02-01",
           "conditions": "Inclusief Mijn RegioBank en de RegioBank app, een betaalpas en een aankoopverzekering. Een extra betaalpas kost € 1,35 per maand; een vervangende betaalpas € 4,50.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
@@ -3695,7 +3750,8 @@
           "sourceUrl": "https://www.knab.nl/tarieven",
           "checkedAt": "2026-02-18",
           "conditions": "Twee rekeninghouders. Het informatiedocument van 01-10-2025 noemt hetzelfde bedrag plus het jaartotaal € 84. Betaalpas en vervangende betaalpas zijn gratis.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "confirmedAt": "2026-11-29"
         }
       }
     },
