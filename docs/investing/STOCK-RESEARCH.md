@@ -11,6 +11,27 @@ sends one TypeSafe System One request containing signal and conviction questions
 each lens. The run does not require broker positions. Missing company data, provider
 errors and model errors are reported explicitly. Missing metrics display as unavailable.
 
+`POST /api/agents/research/run/stream` accepts the same body and stages the same work
+as server-sent events, so the page can render as each stage resolves. It answers the
+same JSON errors with the same status codes (400 bad ticker, 403 no consent, 404 no
+financials, 502 provider or signing failure) before the stream opens. Once the company
+snapshot is available the stream emits these named events, each `data` a JSON object:
+
+- `fundamentals`: `{ symbol, company }`, sent first and never waited on by later stages.
+- `signals`: `{ symbol, judgments, model, generatedAt, expiresAt, reportToken }`, the six
+  typed judgments with rubric reasoning and an HMAC-signed report token.
+- `reasons`: `{ reasons, judgments, reportToken }`, the written reasons merged into the
+  judgments and a re-signed token for that enriched report.
+- `followUps`: `{ questions }`, up to three plain-text questions grounded in the snapshot,
+  the judgments and their missing evidence. Empty when the call fails.
+- `done`: `{ ok: true }`, the stream's normal end.
+
+A failure after `fundamentals` arrives is reported as an `error` event with
+`{ message }`, because the response status is already 200. The reasons and follow-up
+calls run in parallel. Each recovers on its own — reasons fall back to the rubric and
+follow-ups to an empty list — so a slow or dead chat model never removes the
+fundamentals or signals already sent. Neither call can change a signal or add a number.
+
 The report includes provider and fetch time, price currency, financial statement currency,
 typed judgments and model identity. Price and free cash flow can use different currencies.
 Percent metrics are stored as fractions and displayed as percentages. These are fetched

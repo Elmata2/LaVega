@@ -1,4 +1,5 @@
 import { useChat, type Chat } from "@ai-sdk/react";
+import type { CompanyFundamentals } from "@lavega/core";
 import type { UIMessage } from "ai";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -8,9 +9,9 @@ import {
   parseResearchError,
   researchAmount,
   researchPercent,
-  researchStock,
+  streamResearchStock,
   type StockJudgment,
-  type StockResearchResult,
+  type StockResearchReport,
 } from "../lib/stockResearch.js";
 import { Button } from "@lavega/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@lavega/ui";
@@ -29,20 +30,55 @@ function signalLabel(signal: StockJudgment["signal"]) {
   return signal === "no_view" ? "No view" : signal[0]!.toUpperCase() + signal.slice(1);
 }
 
+function FollowUpSuggestions({
+  questions,
+  onPick,
+}: {
+  questions: string[];
+  onPick: (question: string) => void;
+}) {
+  if (questions.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <p className="text-xs font-semibold text-muted-foreground">Suggested follow-ups</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {questions.slice(0, 3).map((question) => (
+          <button
+            type="button"
+            key={question}
+            onClick={() => onPick(question)}
+            className="pressable rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs leading-5 text-foreground hover:bg-secondary/40"
+          >
+            {question}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ResearchConversation({
   chat,
   judgment,
   expired,
+  followUps,
+  prefill,
+  onFollowUp,
   onRefresh,
 }: {
   chat: Chat<UIMessage>;
   judgment: StockJudgment;
   expired: boolean;
+  followUps: string[];
+  prefill: { text: string; nonce: number } | null;
+  onFollowUp: (question: string) => void;
   onRefresh: () => void;
 }) {
   const { messages, sendMessage, status, error, stop, regenerate, clearError } = useChat({ chat });
   const [input, setInput] = useState("");
   const end = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const appliedPrefill = useRef<number | null>(null);
   const sending = status === "submitted" || status === "streaming";
   const errorInfo = error ? parseResearchError(error) : null;
   const errorText = errorInfo?.message ?? null;
@@ -51,6 +87,12 @@ function ResearchConversation({
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "nearest" });
   }, [messages, status]);
+  useEffect(() => {
+    if (!prefill || appliedPrefill.current === prefill.nonce) return;
+    appliedPrefill.current = prefill.nonce;
+    setInput(prefill.text);
+    form.current?.querySelector<HTMLInputElement>("input")?.focus();
+  }, [prefill]);
 
   return (
     <div className="flex min-h-[380px] flex-col">
@@ -63,9 +105,12 @@ function ResearchConversation({
         aria-label={`${judgment.displayName} conversation`}
       >
         {messages.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Ask about valuation, business quality, risks, or what could change this view.
-          </p>
+          <>
+            <p className="text-sm text-muted-foreground">
+              Ask about valuation, business quality, risks, or what could change this view.
+            </p>
+            {!expired && <FollowUpSuggestions questions={followUps} onPick={onFollowUp} />}
+          </>
         )}
         {messages.map((message) => {
           const text = message.parts
@@ -111,6 +156,7 @@ function ResearchConversation({
         </div>
       ) : (
         <form
+          ref={form}
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -157,16 +203,22 @@ function ResearchConversation({
 }
 
 type ResearchSession = {
-  result: StockResearchResult;
+  symbol: string;
+  company: CompanyFundamentals | null;
+  report: StockResearchReport | null;
+  reportToken: string | null;
+  reasonsReady: boolean;
+  followUps: string[];
   chats: Map<string, Chat<UIMessage>>;
   selectedAgentId: string | null;
+  prefill: { agentId: string; text: string; nonce: number } | null;
 };
 
 type ResearchPhase =
   | { kind: "idle" }
-  | { kind: "loading"; previous: ResearchSession | null }
+  | { kind: "loading"; session: ResearchSession | null }
   | { kind: "ready"; session: ResearchSession }
-  | { kind: "error"; message: string; previous: ResearchSession | null };
+  | { kind: "error"; message: string; session: ResearchSession | null };
 
 type ResearchState = {
   symbol: string;
@@ -177,15 +229,54 @@ type ResearchState = {
 type ResearchAction =
   | { type: "setSymbol"; symbol: string }
   | { type: "start" }
-  | { type: "succeed"; result: StockResearchResult; chats: Map<string, Chat<UIMessage>>; now: number }
+  | { type: "fundamentals"; symbol: string; company: CompanyFundamentals }
+  | {
+      type: "signals";
+      symbol: string;
+      judgments: StockJudgment[];
+      model: string;
+      generatedAt: string;
+      expiresAt: string;
+      reportToken: string;
+      chats: Map<string, Chat<UIMessage>>;
+    }
+  | {
+      type: "reasons";
+      reasons: Record<string, string>;
+      judgments: StockJudgment[];
+      reportToken: string;
+      chats: Map<string, Chat<UIMessage>>;
+    }
+  | { type: "followUps"; questions: string[] }
+  | { type: "finish" }
   | { type: "fail"; message: string }
   | { type: "selectAgent"; agentId: string | null }
+  | { type: "prefill"; agentId: string; text: string }
   | { type: "tick"; now: number };
 
 function currentSession(phase: ResearchPhase): ResearchSession | null {
-  if (phase.kind === "ready") return phase.session;
-  if (phase.kind === "loading" || phase.kind === "error") return phase.previous;
-  return null;
+  return phase.kind === "idle" ? null : phase.session;
+}
+
+function withSession(state: ResearchState, session: ResearchSession): ResearchState {
+  if (state.phase.kind === "ready") return { ...state, phase: { kind: "ready", session } };
+  if (state.phase.kind === "loading") return { ...state, phase: { kind: "loading", session } };
+  if (state.phase.kind === "error") return { ...state, phase: { ...state.phase, session } };
+  return state;
+}
+
+function emptySession(symbol: string): ResearchSession {
+  return {
+    symbol,
+    company: null,
+    report: null,
+    reportToken: null,
+    reasonsReady: false,
+    followUps: [],
+    chats: new Map(),
+    selectedAgentId: null,
+    prefill: null,
+  };
 }
 
 function researchReducer(state: ResearchState, action: ResearchAction): ResearchState {
@@ -193,40 +284,95 @@ function researchReducer(state: ResearchState, action: ResearchAction): Research
     case "setSymbol":
       return { ...state, symbol: action.symbol };
     case "start":
+      return { ...state, phase: { kind: "loading", session: null } };
+    case "fundamentals": {
+      if (state.phase.kind !== "loading") return state;
+      const session = state.phase.session ?? emptySession(action.symbol);
       return {
         ...state,
-        phase: { kind: "loading", previous: currentSession(state.phase) },
-      };
-    case "succeed":
-      return {
-        symbol: action.result.report.symbol,
-        now: action.now,
         phase: {
-          kind: "ready",
+          kind: "loading",
+          session: { ...session, symbol: action.symbol, company: action.company },
+        },
+      };
+    }
+    case "signals": {
+      if (state.phase.kind !== "loading") return state;
+      const session = state.phase.session;
+      if (!session?.company) return state;
+      const report: StockResearchReport = {
+        symbol: action.symbol,
+        company: session.company,
+        judgments: action.judgments,
+        model: action.model,
+        generatedAt: action.generatedAt,
+        expiresAt: action.expiresAt,
+      };
+      return {
+        ...state,
+        now: Date.now(),
+        phase: {
+          kind: "loading",
+          session: { ...session, report, reportToken: action.reportToken, chats: action.chats },
+        },
+      };
+    }
+    case "reasons": {
+      if (state.phase.kind !== "loading") return state;
+      const session = state.phase.session;
+      if (!session?.report) return state;
+      const judgments = action.judgments.map((judgment) => ({
+        ...judgment,
+        reasoning: action.reasons[judgment.agentId] ?? judgment.reasoning,
+      }));
+      return {
+        ...state,
+        phase: {
+          kind: "loading",
           session: {
-            result: action.result,
+            ...session,
+            report: { ...session.report, judgments },
+            reportToken: action.reportToken,
+            reasonsReady: true,
             chats: action.chats,
-            selectedAgentId: null,
           },
         },
       };
+    }
+    case "followUps": {
+      const session = currentSession(state.phase);
+      if (!session) return state;
+      return withSession(state, { ...session, followUps: action.questions.slice(0, 3) });
+    }
+    case "finish": {
+      if (state.phase.kind !== "loading") return state;
+      const session = state.phase.session;
+      if (!session) return { ...state, phase: { kind: "idle" } };
+      return { ...state, now: Date.now(), phase: { kind: "ready", session } };
+    }
     case "fail":
       return {
         ...state,
         phase: {
           kind: "error",
           message: action.message,
-          previous: currentSession(state.phase),
+          session: currentSession(state.phase),
         },
       };
     case "selectAgent": {
       const session = currentSession(state.phase);
       if (!session) return state;
-      const updated: ResearchSession = { ...session, selectedAgentId: action.agentId };
-      if (state.phase.kind === "ready") return { ...state, phase: { kind: "ready", session: updated } };
-      if (state.phase.kind === "error")
-        return { ...state, phase: { ...state.phase, previous: updated } };
-      return state;
+      return withSession(state, { ...session, selectedAgentId: action.agentId });
+    }
+    case "prefill": {
+      const session = currentSession(state.phase);
+      if (!session) return state;
+      const nonce = (session.prefill?.nonce ?? 0) + 1;
+      return withSession(state, {
+        ...session,
+        selectedAgentId: action.agentId,
+        prefill: { agentId: action.agentId, text: action.text, nonce },
+      });
     }
     case "tick":
       return { ...state, now: action.now };
@@ -241,6 +387,7 @@ export function StockResearch() {
   }));
   const activeChats = useRef(new Map<string, Chat<UIMessage>>());
   const runId = useRef(0);
+  const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const registry = activeChats.current;
@@ -248,6 +395,7 @@ export function StockResearch() {
     return () => {
       clearInterval(timer);
       runId.current += 1;
+      abort.current?.abort();
       for (const chat of registry.values()) void chat.stop();
     };
   }, []);
@@ -257,35 +405,93 @@ export function StockResearch() {
   const session = currentSession(state.phase);
 
   async function run(ticker: string) {
-    if (pending) return;
     const id = ++runId.current;
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    for (const chat of activeChats.current.values()) void chat.stop();
+    activeChats.current.clear();
     dispatch({ type: "start" });
     try {
-      const next = await researchStock(ticker);
-      if (id !== runId.current) return;
-      for (const chat of activeChats.current.values()) void chat.stop();
-      activeChats.current.clear();
-      const nextChats = new Map(
-        next.report.judgments.map((item) => [
-          item.agentId,
-          createStockResearchChat(next.reportToken, item.agentId),
-        ]),
+      await streamResearchStock(
+        ticker,
+        {
+          onFundamentals: (event) => {
+            if (id !== runId.current) return;
+            dispatch({ type: "fundamentals", symbol: event.symbol, company: event.company });
+          },
+          onSignals: (event) => {
+            if (id !== runId.current) return;
+            const chats = new Map(
+              event.judgments.map((judgment) => [
+                judgment.agentId,
+                createStockResearchChat(event.reportToken, judgment.agentId),
+              ]),
+            );
+            for (const [agentId, chat] of chats) activeChats.current.set(agentId, chat);
+            dispatch({ type: "signals", ...event, chats });
+          },
+          onReasons: (event) => {
+            if (id !== runId.current) return;
+            const chats = new Map<string, Chat<UIMessage>>();
+            for (const judgment of event.judgments) {
+              const existing = activeChats.current.get(judgment.agentId);
+              chats.set(
+                judgment.agentId,
+                existing && existing.messages.length > 0
+                  ? existing
+                  : createStockResearchChat(event.reportToken, judgment.agentId),
+              );
+            }
+            for (const [agentId, chat] of activeChats.current) {
+              if (!chats.has(agentId)) void chat.stop();
+            }
+            activeChats.current.clear();
+            for (const [agentId, chat] of chats) activeChats.current.set(agentId, chat);
+            dispatch({
+              type: "reasons",
+              reasons: event.reasons,
+              judgments: event.judgments,
+              reportToken: event.reportToken,
+              chats,
+            });
+          },
+          onFollowUps: (event) => {
+            if (id !== runId.current) return;
+            dispatch({ type: "followUps", questions: event.questions });
+          },
+        },
+        controller.signal,
       );
-      for (const [agentId, chat] of nextChats) activeChats.current.set(agentId, chat);
-      dispatch({ type: "succeed", result: next, chats: nextChats, now: Date.now() });
+      if (id === runId.current) dispatch({ type: "finish" });
     } catch (failure) {
-      if (id === runId.current)
-        dispatch({
-          type: "fail",
-          message: failure instanceof Error ? failure.message : "Stock research failed.",
-        });
+      if (controller.signal.aborted || id !== runId.current) return;
+      dispatch({
+        type: "fail",
+        message: failure instanceof Error ? failure.message : "Stock research failed.",
+      });
     }
   }
 
-  const result = session?.result ?? null;
+  function startFollowUp(question: string) {
+    const active = currentSession(state.phase);
+    const activeReport = active?.report;
+    if (!activeReport) return;
+    const agentId =
+      active.selectedAgentId ??
+      (
+        activeReport.judgments.find((item) => item.signal !== "no_view") ??
+        activeReport.judgments[0]
+      )?.agentId;
+    if (!agentId) return;
+    dispatch({ type: "prefill", agentId, text: question });
+  }
+
+  const company = session?.company ?? null;
+  const report = session?.report ?? null;
+  const reportToken = session?.reportToken ?? null;
   const selected = session?.selectedAgentId ?? null;
-  const report = result?.report;
-  const company = report?.company;
+  const followUps = session?.followUps ?? [];
   const snapshot = company?.snapshot;
   const judgment = report?.judgments.find((item) => item.agentId === selected);
   const expired = report ? Date.parse(report.expiresAt) <= state.now : false;
@@ -307,6 +513,8 @@ export function StockResearch() {
       : [];
 
   const chat = judgment ? session?.chats.get(judgment.agentId) : undefined;
+  const prefill =
+    judgment && session?.prefill?.agentId === judgment.agentId ? session.prefill : null;
   const symbol = state.symbol;
 
   return (
@@ -356,12 +564,12 @@ export function StockResearch() {
           {error}
         </div>
       )}
-      {pending && (
+      {pending && !company && (
         <p role="status" className="text-sm text-muted-foreground">
-          Fetching company facts and six investor views. This can take a moment.
+          Fetching company facts…
         </p>
       )}
-      {!report && !pending && (
+      {!company && !pending && (
         <Card variant="empty">
           <CardHeader>
             <CardTitle>Start with a ticker</CardTitle>
@@ -374,7 +582,7 @@ export function StockResearch() {
           </CardContent>
         </Card>
       )}
-      {report && company && (
+      {company && (
         <div
           className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]"
           aria-busy={pending}
@@ -385,7 +593,7 @@ export function StockResearch() {
                 <div>
                   <p className="text-xs font-semibold text-accent">{company.providerSymbol}</p>
                   <CardTitle as="h2" className="mt-1">
-                    {company.name ?? report.symbol}
+                    {company.name ?? session?.symbol ?? "Company"}
                   </CardTitle>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {[company.sector, company.industry].filter(Boolean).join(" · ") ||
@@ -395,8 +603,8 @@ export function StockResearch() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={pending}
-                  onClick={() => void run(report.symbol)}
+                  disabled={pending || !report}
+                  onClick={() => void run(report?.symbol ?? company.symbol)}
                 >
                   Refresh research
                 </Button>
@@ -430,18 +638,21 @@ export function StockResearch() {
                     ← Company overview
                   </Button>
                   <ResearchConversation
-                    key={`${result!.reportToken}-${judgment.agentId}`}
+                    key={`${reportToken ?? "pending"}-${judgment.agentId}`}
                     chat={chat}
                     judgment={judgment}
                     expired={expired}
-                    onRefresh={() => void run(report.symbol)}
+                    followUps={followUps}
+                    prefill={prefill}
+                    onFollowUp={startFollowUp}
+                    onRefresh={() => void run(report?.symbol ?? company.symbol)}
                   />
                 </div>
               ) : (
                 <div className="mt-6 space-y-4">
                   <h2 className="font-display text-3xl">Company overview</h2>
                   <p className="text-sm leading-7">
-                    {company.name ?? report.symbol} has a forward P/E of{" "}
+                    {company.name ?? session?.symbol ?? "This company"} has a forward P/E of{" "}
                     {snapshot!.forwardPe === null
                       ? "unavailable"
                       : `${snapshot!.forwardPe.toFixed(1)}×`}
@@ -455,6 +666,7 @@ export function StockResearch() {
                     quarters support these views. Select an investor to explore its reasoning and
                     ask what could change its conclusion.
                   </p>
+                  <FollowUpSuggestions questions={followUps} onPick={startFollowUp} />
                 </div>
               )}
             </CardContent>
@@ -467,47 +679,76 @@ export function StockResearch() {
                 Confidence measures the selected view.
               </p>
             </div>
-            {report.judgments.map((item) => (
-              <button
-                type="button"
-                key={item.agentId}
-                onClick={() => dispatch({ type: "selectAgent", agentId: item.agentId })}
-                disabled={pending}
-                aria-pressed={selected === item.agentId}
-                className={`pressable w-full rounded-card border bg-card p-4 text-left disabled:opacity-50 ${selected === item.agentId ? "border-accent ring-1 ring-accent" : "border-border hover:bg-secondary/40"}`}
-              >
-                <span className="block font-sans text-xl font-semibold tracking-tight">
-                  {item.displayName}
-                </span>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {LENSES[item.agentId]}
-                </span>
-                <span
-                  className={`mt-3 block text-sm font-semibold ${item.signal === "bullish" ? "text-positive" : item.signal === "bearish" ? "text-negative" : "text-muted-foreground"}`}
-                >
-                  {signalLabel(item.signal)}
-                  {item.signal !== "no_view"
-                    ? ` · ${Math.round(item.confidence)}% confidence`
-                    : " · Insufficient evidence"}
-                </span>
-                {item.signal !== "no_view" && item.bullishProbability !== null && (
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    Bullish probability {Math.round(item.bullishProbability)}%
-                  </span>
+            {report ? (
+              <>
+                {!session?.reasonsReady && pending && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Writing lens explanations…
+                  </p>
                 )}
-                {item.signal !== "no_view" && item.conviction !== null && (
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    Evidence strength {Math.round(item.conviction)} / 100
-                  </span>
+                {report.judgments.map((item) => (
+                  <button
+                    type="button"
+                    key={item.agentId}
+                    onClick={() => dispatch({ type: "selectAgent", agentId: item.agentId })}
+                    disabled={pending}
+                    aria-pressed={selected === item.agentId}
+                    className={`pressable w-full rounded-card border bg-card p-4 text-left disabled:opacity-50 ${selected === item.agentId ? "border-accent ring-1 ring-accent" : "border-border hover:bg-secondary/40"}`}
+                  >
+                    <span className="block font-sans text-xl font-semibold tracking-tight">
+                      {item.displayName}
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {LENSES[item.agentId]}
+                    </span>
+                    <span
+                      className={`mt-3 block text-sm font-semibold ${item.signal === "bullish" ? "text-positive" : item.signal === "bearish" ? "text-negative" : "text-muted-foreground"}`}
+                    >
+                      {signalLabel(item.signal)}
+                      {item.signal !== "no_view"
+                        ? ` · ${Math.round(item.confidence)}% confidence`
+                        : " · Insufficient evidence"}
+                    </span>
+                    {item.signal !== "no_view" && item.bullishProbability !== null && (
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        Bullish probability {Math.round(item.bullishProbability)}%
+                      </span>
+                    )}
+                    {item.signal !== "no_view" && item.conviction !== null && (
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        Evidence strength {Math.round(item.conviction)} / 100
+                      </span>
+                    )}
+                    <span className="mt-2 block text-xs leading-5 text-muted-foreground">
+                      {item.reasoning}
+                    </span>
+                    <span className="mt-3 block text-xs font-semibold text-accent">
+                      Explore this view →
+                    </span>
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                {pending && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Evaluating six investor lenses…
+                  </p>
                 )}
-                <span className="mt-2 block text-xs leading-5 text-muted-foreground">
-                  {item.reasoning}
-                </span>
-                <span className="mt-3 block text-xs font-semibold text-accent">
-                  Explore this view →
-                </span>
-              </button>
-            ))}
+                {Object.keys(LENSES).map((lens) => (
+                  <div
+                    key={lens}
+                    aria-hidden="true"
+                    className="rounded-card border border-border bg-card p-4"
+                  >
+                    <div className="h-5 w-32 animate-pulse rounded bg-secondary" />
+                    <div className="mt-2 h-3 w-40 animate-pulse rounded bg-secondary" />
+                    <div className="mt-4 h-3 w-24 animate-pulse rounded bg-secondary" />
+                    <div className="mt-2 h-3 w-full animate-pulse rounded bg-secondary" />
+                  </div>
+                ))}
+              </>
+            )}
           </aside>
         </div>
       )}

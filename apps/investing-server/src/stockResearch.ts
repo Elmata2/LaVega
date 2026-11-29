@@ -1,4 +1,5 @@
 import { generateText, jsonSchema, Output, type LanguageModel } from "ai";
+import { Effect, Schema } from "effect";
 import { renderFundamentalsBrief, type CompanyFundamentals } from "@lavega/core";
 import { resolvePortfolioChatModel } from "./portfolioChat.js";
 import { getPortfolioAgent, PORTFOLIO_AGENT_IDS, type PortfolioAgentId } from "./portfolioAgent.js";
@@ -39,6 +40,9 @@ const SIGNAL_CRITERIA = {
 };
 const REASONING_TIMEOUT_MS = 20_000;
 const MAX_REASON_CHARS = 320;
+const FOLLOW_UP_TIMEOUT_MS = 20_000;
+const MAX_FOLLOW_UPS = 3;
+const MAX_FOLLOW_UP_CHARS = 160;
 const REPORT_LIFETIME_MS = 60 * 60 * 1000;
 const MAX_TOKEN_BYTES = 192_000;
 const localSecret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
@@ -101,13 +105,20 @@ function percent(value: unknown): number | null {
     ? Math.round(value * 1000) / 10
     : null;
 }
-export async function runStockResearch(input: {
+/** The typed half of a research run: one System One request decides every
+ *  lens. Shared by the blocking route and the staged stream so both resolve
+ *  the same judgments from the same company facts. */
+export async function judgeStockResearch(input: {
   company: CompanyFundamentals;
   tenantId: string;
   provider?: SystemOneProvider;
-  model?: LanguageModel;
   now?: number;
-}): Promise<StockResearchReport> {
+}): Promise<{
+  judgments: StockResearchJudgment[];
+  model: string;
+  generatedAt: string;
+  expiresAt: string;
+}> {
   const result = await (
     input.provider ?? createSystemOneProvider({ userId: input.tenantId })
   ).judge({
@@ -144,23 +155,44 @@ export async function runStockResearch(input: {
       reasoning: SIGNAL_CRITERIA[signal],
     };
   });
-  const reasons = await explainJudgments(input.company, judgments, input.model);
   const now = input.now ?? Date.now();
   return {
-    symbol: input.company.symbol,
-    company: input.company,
-    judgments: judgments.map((judgment) => ({
-      ...judgment,
-      reasoning: reasons[judgment.agentId] ?? judgment.reasoning,
-    })),
+    judgments,
     model: result.model,
     generatedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + REPORT_LIFETIME_MS).toISOString(),
   };
 }
+export async function runStockResearch(input: {
+  company: CompanyFundamentals;
+  tenantId: string;
+  provider?: SystemOneProvider;
+  model?: LanguageModel;
+  now?: number;
+}): Promise<StockResearchReport> {
+  const result = await judgeStockResearch({
+    company: input.company,
+    tenantId: input.tenantId,
+    provider: input.provider,
+    now: input.now,
+  });
+  const reasons = await explainStockJudgments(input.company, result.judgments, input.model);
+  return {
+    symbol: input.company.symbol,
+    company: input.company,
+    judgments: result.judgments.map((judgment) => ({
+      ...judgment,
+      reasoning: reasons[judgment.agentId] ?? judgment.reasoning,
+    })),
+    model: result.model,
+    generatedAt: result.generatedAt,
+    expiresAt: result.expiresAt,
+  };
+}
 /** One language-model call that explains each typed signal through its own
- *  lens. Jev keeps the signal; a lens without a usable reason keeps its criterion. */
-async function explainJudgments(
+ *  lens. Jev keeps the signal; a lens without a usable reason keeps its criterion.
+ *  Never throws: a failed or slow call returns no reasons at all. */
+export async function explainStockJudgments(
   company: CompanyFundamentals,
   judgments: readonly StockResearchJudgment[],
   model: LanguageModel | undefined,
@@ -205,6 +237,105 @@ Return one JSON object whose keys are exactly ${STOCK_RESEARCH_AGENT_IDS.join(",
     );
   } catch {
     return {};
+  }
+}
+/** The `{ questions }` object the follow-up call must return. Decoded with
+ *  Schema because the model's JSON is untrusted like any other input. */
+const RESEARCH_FOLLOW_UPS_SCHEMA = Schema.Struct({
+  questions: Schema.Array(Schema.String),
+});
+/** Trim, strip Markdown, deduplicate and cap what the model returned. A
+ *  question that cannot fit the plain-text contract is dropped, not rewritten. */
+function normalizeFollowUpQuestions(questions: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of questions) {
+    const question = raw
+      .replace(/[*_`#>]/g, "")
+      .replace(/^\s*(?:[-+]|\d+[.)])\s+/, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^["']+|["']+$/g, "")
+      .trim();
+    if (!question || question.length > MAX_FOLLOW_UP_CHARS) continue;
+    const key = question.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(question);
+    if (result.length >= MAX_FOLLOW_UPS) break;
+  }
+  return result;
+}
+/** The follow-up call's typed failure. Any failure is recovered to `[]`, so this
+ *  exists to keep the error channel honest rather than to reach a caller. */
+class ResearchFollowUpsError extends Schema.TaggedError<ResearchFollowUpsError>()(
+  "ResearchFollowUpsError",
+  {
+    message: Schema.String,
+    cause: Schema.Defect(),
+  },
+) {}
+/** Up to three contextual questions for the reader to click after the report.
+ *  Grounded only in the snapshot and the six typed judgments, so a question
+ *  can point at missing evidence without inventing a figure or a signal.
+ *  Recovers to an empty list on any error or timeout: the stream must finish. */
+export const generateResearchFollowUps = Effect.fn("generateResearchFollowUps")(
+  function* (
+    company: CompanyFundamentals,
+    judgments: readonly StockResearchJudgment[],
+    model?: LanguageModel,
+  ) {
+    const { output } = yield* Effect.tryPromise({
+      try: () =>
+        generateText({
+          model: model ?? resolvePortfolioChatModel(),
+          abortSignal: AbortSignal.timeout(FOLLOW_UP_TIMEOUT_MS),
+          output: Output.object({
+            schema: jsonSchema<Record<string, unknown>>({
+              type: "object",
+              properties: { questions: { type: "array", items: { type: "string" } } },
+              required: ["questions"],
+            }),
+          }),
+          instructions: `You write the follow-up questions a reader can click after reading a one-company research report. The typed judge already fixed every signal, so never restate, change or argue a signal.
+Rules for every question:
+- At most ${MAX_FOLLOW_UPS} questions, each under ${MAX_FOLLOW_UP_CHARS} characters, in plain text without Markdown.
+- Ground it in the company facts and the lens judgments below, including evidence a lens named as missing.
+- Never invent a number, a price target or a rating.
+- Ask something the report can answer, or ask for the evidence that is missing.
+- Keep the questions distinct; do not repeat one.
+- This is an educational lens simulation, not investment advice.
+Return one JSON object with the key questions holding the question strings.`,
+          prompt: `Company snapshot for ${company.symbol} fetched ${company.fetchedAt}:\n${renderFundamentalsBrief(company)}\n\nLens judgments:\n${judgments
+            .map(
+              (judgment) =>
+                `- ${judgment.displayName} (${judgment.agentId}): ${judgment.signal}, conviction ${judgment.conviction === null ? "unavailable" : `${judgment.conviction}%`} — ${judgment.reasoning}`,
+            )
+            .join("\n")}`,
+        }),
+      catch: (cause) =>
+        new ResearchFollowUpsError({
+          message: cause instanceof Error ? cause.message : "Follow-up generation failed",
+          cause,
+        }),
+    });
+    const decoded = yield* Schema.decodeUnknownEffect(RESEARCH_FOLLOW_UPS_SCHEMA)(output);
+    return normalizeFollowUpQuestions(decoded.questions);
+  },
+  Effect.timeout(FOLLOW_UP_TIMEOUT_MS),
+  Effect.catch(() => Effect.succeed([])),
+);
+/** Runs the follow-up effect for a caller that cannot yield, such as the SSE
+ *  route. Any defect is swallowed here too: the stream must still finish. */
+export async function runGenerateResearchFollowUps(
+  company: CompanyFundamentals,
+  judgments: readonly StockResearchJudgment[],
+  model?: LanguageModel,
+): Promise<string[]> {
+  try {
+    return await Effect.runPromise(generateResearchFollowUps(company, judgments, model));
+  } catch {
+    return [];
   }
 }
 function resolveSecret(secret?: string): string {

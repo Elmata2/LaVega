@@ -76,6 +76,85 @@ function reasonModel(reasons: Record<string, unknown> | Error) {
 }
 const model = reasonModel({});
 
+/* The staged route makes two different structured calls on one model: lens
+ * reasons, then follow-up questions. The mock dispatches on the instruction
+ * text so the parallel calls cannot race into the wrong answer. */
+function stagedModel(input: {
+  reasons?: Record<string, unknown> | Error;
+  questions?: string[] | Error;
+}) {
+  return new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const prompt = JSON.stringify(options.prompt ?? []);
+      const wantsQuestions = prompt.includes("follow-up questions");
+      const value = wantsQuestions ? (input.questions ?? []) : (input.reasons ?? {});
+      if (value instanceof Error) throw value;
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(wantsQuestions ? { questions: value } : value),
+          },
+        ],
+        finishReason: { unified: "stop", raw: undefined },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 5, text: 5, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+}
+
+type StagedEvent = { event: string; data: unknown };
+function stagedEvents(body: string): StagedEvent[] {
+  return body
+    .split("\n\n")
+    .filter((chunk) => chunk.trim())
+    .map((chunk) => {
+      const event = /^event: (.*)$/m.exec(chunk)?.[1] ?? "";
+      const data = chunk
+        .split("\n")
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => line.slice(6))
+        .join("\n");
+      return { event, data: JSON.parse(data) };
+    });
+}
+async function acceptedConsent() {
+  const consent = createInMemoryMarketDataConsentStore();
+  await consent.set({
+    tenantId: "alice",
+    accepted: true,
+    decidedAt: new Date(now).toISOString(),
+    disclosureVersion: YAHOO_DISCLOSURE_VERSION,
+  });
+  return consent;
+}
+function streamingApp(input: {
+  consent?: Awaited<ReturnType<typeof acceptedConsent>>;
+  fetch: () => Promise<CompanyFundamentals>;
+  judge?: SystemOneProvider;
+  chatModel?: MockLanguageModelV4;
+}) {
+  return attachStockResearchRoutes(new Hono(), {
+    resolveTenantId: () => "alice",
+    consent: input.consent ?? createInMemoryMarketDataConsentStore(),
+    fundamentals: { fetch: vi.fn(input.fetch) },
+    judge: input.judge ?? judge,
+    chatModel: input.chatModel ?? model,
+    tokenSecret: "test-secret",
+    now: () => now,
+  });
+}
+const postStream = (app: Hono, body: unknown) =>
+  app.request("/api/agents/research/run/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 test("one typed request evaluates all six lenses on identical company facts", async () => {
   const report = await runStockResearch({
     company,
@@ -368,4 +447,167 @@ test("a budget stop on the fundamentals fetch answers the route's no-data 404, n
     });
     expect(response.status).toBe(404);
   }
+});
+
+test("the stream stages fundamentals, signals, reasons, follow-ups, then done", async () => {
+  const reasons = {
+    warren_buffett: "A 40% ROE at 16x forward earnings supports the bullish call.",
+  };
+  const chatModel = stagedModel({
+    reasons,
+    questions: [
+      "How durable is the 40% return on equity?",
+      "  What evidence would change the no view lens?  ",
+      "how durable is the 40% return on equity?",
+      "What would a bear case say about the 16x forward P/E?",
+    ],
+  });
+  const app = streamingApp({
+    consent: await acceptedConsent(),
+    fetch: async () => company,
+    chatModel,
+  });
+  const response = await postStream(app, { symbol: "aapl" });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toContain("text/event-stream");
+  const events = stagedEvents(await response.text());
+  expect(events.map((item) => item.event)).toEqual([
+    "fundamentals",
+    "signals",
+    "reasons",
+    "followUps",
+    "done",
+  ]);
+
+  const fundamentals = events[0]!.data as { symbol: string; company: CompanyFundamentals };
+  expect(fundamentals.symbol).toBe("AAPL");
+  expect(fundamentals.company.fetchedAt).toBe(company.fetchedAt);
+
+  const signals = events[1]!.data as {
+    symbol: string;
+    judgments: StockResearchReport["judgments"];
+    model: string;
+    generatedAt: string;
+    expiresAt: string;
+    reportToken: string;
+  };
+  expect(signals.symbol).toBe("AAPL");
+  expect(signals.judgments).toHaveLength(6);
+  expect(signals.model).toBe("test-typed");
+  expect(signals.generatedAt).toBe(new Date(now).toISOString());
+  expect(signals.judgments[0]?.reasoning).toContain("favorable view");
+  const baseReport = await verifyResearchReport(signals.reportToken, "alice", "test-secret", now);
+  expect(baseReport.judgments[0]?.reasoning).toContain("favorable view");
+
+  const staged = events[2]!.data as {
+    reasons: Record<string, string>;
+    judgments: StockResearchReport["judgments"];
+    reportToken: string;
+  };
+  expect(staged.reasons).toEqual(reasons);
+  expect(staged.judgments[0]?.reasoning).toBe(reasons.warren_buffett);
+  const enriched = await verifyResearchReport(staged.reportToken, "alice", "test-secret", now);
+  expect(enriched.judgments[0]?.reasoning).toBe(reasons.warren_buffett);
+
+  const followUps = events[3]!.data as { questions: string[] };
+  expect(followUps.questions).toEqual([
+    "How durable is the 40% return on equity?",
+    "What evidence would change the no view lens?",
+    "What would a bear case say about the 16x forward P/E?",
+  ]);
+  expect(events[4]!.data).toEqual({ ok: true });
+});
+
+test("the stream rejects bad input, missing consent and unknown tickers before opening SSE", async () => {
+  const accepted = await acceptedConsent();
+  const app = streamingApp({ consent: accepted, fetch: async () => company });
+  const badSymbol = await postStream(app, { symbol: "../AAPL" });
+  expect(badSymbol.status).toBe(400);
+  expect(badSymbol.headers.get("content-type")).toContain("application/json");
+  expect((await badSymbol.json()).problems).toHaveLength(1);
+
+  const noConsent = await postStream(streamingApp({ fetch: async () => company }), {
+    symbol: "AAPL",
+  });
+  expect(noConsent.status).toBe(403);
+
+  const unknownTicker = await postStream(
+    streamingApp({ consent: accepted, fetch: async () => null as unknown as CompanyFundamentals }),
+    { symbol: "ZZZZ" },
+  );
+  expect(unknownTicker.status).toBe(404);
+  expect(await unknownTicker.json()).toEqual({
+    problems: ["No company financials found for this ticker"],
+  });
+
+  const providerFailure = await postStream(
+    streamingApp({
+      consent: accepted,
+      fetch: async () => Promise.reject(new Error("Provider unavailable")),
+    }),
+    { symbol: "AAPL" },
+  );
+  expect(providerFailure.status).toBe(502);
+  expect(await providerFailure.json()).toEqual({ problems: ["Provider unavailable"] });
+});
+
+test("a dead reasons or follow-up model still yields signed signals and a clean finish", async () => {
+  const chatModel = stagedModel({
+    reasons: new Error("OpenRouter unavailable"),
+    questions: new Error("OpenRouter unavailable"),
+  });
+  const app = streamingApp({
+    consent: await acceptedConsent(),
+    fetch: async () => company,
+    chatModel,
+  });
+  const response = await postStream(app, { symbol: "AAPL" });
+  expect(response.status).toBe(200);
+  const events = stagedEvents(await response.text());
+  expect(events.map((item) => item.event)).toEqual([
+    "fundamentals",
+    "signals",
+    "reasons",
+    "followUps",
+    "done",
+  ]);
+
+  const signals = events[1]!.data as {
+    judgments: StockResearchReport["judgments"];
+    reportToken: string;
+  };
+  await expect(
+    verifyResearchReport(signals.reportToken, "alice", "test-secret", now),
+  ).resolves.toMatchObject({ symbol: "AAPL" });
+
+  const staged = events[2]!.data as {
+    reasons: Record<string, string>;
+    judgments: StockResearchReport["judgments"];
+    reportToken: string;
+  };
+  expect(staged.reasons).toEqual({});
+  expect(staged.judgments[0]?.reasoning).toContain("favorable view");
+  const enriched = await verifyResearchReport(staged.reportToken, "alice", "test-secret", now);
+  expect(enriched.judgments[1]?.reasoning).toContain("do not contain the evidence");
+
+  expect(events[3]!.data).toEqual({ questions: [] });
+  expect(events[4]!.data).toEqual({ ok: true });
+});
+
+test("a System One failure after fundamentals arrives is a mid-stream error event", async () => {
+  const failingJudge: SystemOneProvider = {
+    judge: vi.fn(async () => {
+      throw new Error("System One unavailable");
+    }),
+  };
+  const app = streamingApp({
+    consent: await acceptedConsent(),
+    fetch: async () => company,
+    judge: failingJudge,
+  });
+  const response = await postStream(app, { symbol: "AAPL" });
+  expect(response.status).toBe(200);
+  const events = stagedEvents(await response.text());
+  expect(events.map((item) => item.event)).toEqual(["fundamentals", "error"]);
+  expect(events[1]!.data).toEqual({ message: "System One unavailable" });
 });

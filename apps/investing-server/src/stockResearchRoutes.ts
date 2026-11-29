@@ -1,19 +1,24 @@
 import { createAgentUIStreamResponse, ToolLoopAgent, type LanguageModel, type UIMessage } from "ai";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { streamSSE } from "hono/streaming";
 import { isPartnerBudgetStop } from "@lavega/adapters";
-import type { FundamentalsProvider } from "@lavega/core";
+import type { CompanyFundamentals, FundamentalsProvider } from "@lavega/core";
 import type { MarketDataConsentStore } from "./marketDataConsent.js";
 import { resolvePortfolioChatModel } from "./portfolioChat.js";
 import type { SystemOneProvider } from "./systemOne.js";
 import {
   assertResearchSigningConfigured,
+  explainStockJudgments,
   isStockResearchAgentId,
+  judgeStockResearch,
   normalizeResearchSymbol,
+  runGenerateResearchFollowUps,
   runStockResearch,
   signResearchReport,
   stockResearchChatInstructions,
   verifyResearchReport,
+  type StockResearchReport,
 } from "./stockResearch.js";
 
 export type StockResearchRouteDependencies = {
@@ -106,6 +111,114 @@ export function attachStockResearchRoutes<T extends Hono>(
         502,
       );
     }
+  });
+  app.post("/api/agents/research/run/stream", async (c) => {
+    const parsed = await c.req.json().catch(() => ({}));
+    const body = parsed && typeof parsed === "object" ? parsed : {};
+    let symbol: string;
+    try {
+      symbol = normalizeResearchSymbol(body.symbol);
+    } catch (error) {
+      return c.json({ problems: [(error as Error).message] }, 400);
+    }
+    /* Everything a plain JSON answer can carry is decided before the response
+     * switches to text/event-stream: once the stream opens, a failure has to
+     * travel as an event, and these deserve a real status code. */
+    let tenantId: string;
+    let company: CompanyFundamentals;
+    try {
+      tenantId = await deps.resolveTenantId();
+      if (!(await deps.consent.get(tenantId)).accepted)
+        return c.json(
+          { problems: ["Allow Yahoo Finance market data before researching a stock"] },
+          403,
+        );
+      assertResearchSigningConfigured(deps.tokenSecret);
+      const fetched = await deps.fundamentals
+        .fetch(symbol)
+        .catch((error: unknown) => (isPartnerBudgetStop(error) ? null : Promise.reject(error)));
+      if (!fetched)
+        return c.json({ problems: ["No company financials found for this ticker"] }, 404);
+      company = fetched;
+    } catch (error) {
+      return c.json(
+        { problems: [error instanceof Error ? error.message : "Stock research failed"] },
+        502,
+      );
+    }
+    const signal = c.req.raw.signal;
+    return streamSSE(c, async (stream) => {
+      /* One writer, so abort and close checks stay in one place and a client
+       * that left mid-stage stops the work before the next paid call. */
+      const send = async (event: string, data: unknown): Promise<boolean> => {
+        if (signal.aborted || stream.aborted || stream.closed) return false;
+        await stream.writeSSE({ event, data: JSON.stringify(data) });
+        return true;
+      };
+      try {
+        if (!(await send("fundamentals", { symbol: company.symbol, company }))) return;
+        const typed = await judgeStockResearch({
+          company,
+          tenantId,
+          provider: deps.judge,
+          now: deps.now?.(),
+        });
+        const report: StockResearchReport = {
+          symbol: company.symbol,
+          company,
+          ...typed,
+        };
+        const reportToken = await signResearchReport(report, tenantId, deps.tokenSecret);
+        if (
+          !(await send("signals", {
+            symbol: company.symbol,
+            judgments: typed.judgments,
+            model: typed.model,
+            generatedAt: typed.generatedAt,
+            expiresAt: typed.expiresAt,
+            reportToken,
+          }))
+        )
+          return;
+        /* The two slow model calls share one round trip. Each already recovers
+         * on its own, so one dead provider cannot hold back the other stage. */
+        const [reasons, questions] = await Promise.all([
+          explainStockJudgments(company, typed.judgments, deps.chatModel),
+          runGenerateResearchFollowUps(company, typed.judgments, deps.chatModel),
+        ]);
+        if (signal.aborted || stream.aborted) return;
+        const enrichedJudgments = typed.judgments.map((judgment) => ({
+          ...judgment,
+          reasoning: reasons[judgment.agentId] ?? judgment.reasoning,
+        }));
+        /* Re-signed, not reused: the chat route must be able to verify exactly
+         * the reasoning the reader is looking at. */
+        const enrichedToken = await signResearchReport(
+          { ...report, judgments: enrichedJudgments },
+          tenantId,
+          deps.tokenSecret,
+        );
+        if (
+          !(await send("reasons", {
+            reasons,
+            judgments: enrichedJudgments,
+            reportToken: enrichedToken,
+          }))
+        )
+          return;
+        if (!(await send("followUps", { questions }))) return;
+        await send("done", { ok: true });
+      } catch (error) {
+        if (signal.aborted || stream.aborted) return;
+        try {
+          await send("error", {
+            message: error instanceof Error ? error.message : "Stock research failed",
+          });
+        } catch {
+          /* The client left while the failure was being reported. */
+        }
+      }
+    });
   });
   app.post("/api/agents/research/conversation", async (c) => {
     const parsed = await c.req.json().catch(() => ({}));
