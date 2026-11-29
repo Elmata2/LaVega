@@ -25,7 +25,6 @@ import { formatEuroIn, localeTag } from "../format.js";
 import { isSpendingSummary, runReadTool, type AssistantVaultSnapshot } from "./tools.js";
 import Button from "../components/ui/Button.js";
 import StatusLine from "../components/ui/StatusLine.js";
-import { InstinctSection, type InstinctPanelProps } from "./InstinctSection.js";
 import {
   AssistantStepError,
   createAssistantStep,
@@ -129,8 +128,6 @@ export type AssistantPanelProps = {
   hideTitle?: boolean;
   /** False while the column is closed; going true re-reads the stored state. */
   active?: boolean;
-  /** The daily Instinct messages. Absent for a device vault: no section, no request. */
-  instinct?: InstinctPanelProps;
   /** The chat. Absent for a device vault: no opt-in card and no request, ever. */
   chat?: {
     /** The computed plan, when the owner has opened the Plan page. */
@@ -156,7 +153,6 @@ export function AssistantPanel({
   onClose,
   hideTitle = false,
   active = true,
-  instinct,
   chat,
 }: AssistantPanelProps) {
   const [locale] = useAppLocale();
@@ -611,8 +607,6 @@ export function AssistantPanel({
           </button>
         )}
       </div>
-
-      {instinct && <InstinctSection locale={locale} {...instinct} />}
 
       <div
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto"

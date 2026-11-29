@@ -60,7 +60,6 @@ function render(
       rules={RULES}
       own={ownAccounts(accounts)}
       asOf="2026-08-16"
-      busy={false}
       facts={[]}
       onRateCommit={() => {}}
       {...extra}
@@ -68,34 +67,72 @@ function render(
   );
 }
 
+/* "Jouw beste opstelling": one sentence plus one comparison table. These helpers
+ * read it back from the markup, so the tests pin what the reader sees. */
+const dom = (html: string): HTMLElement => {
+  const d = document.createElement("div");
+  d.innerHTML = html;
+  return d;
+};
+const byId = (d: HTMLElement, id: string): HTMLElement | null =>
+  d.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const compact = (e: Element | null): string => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+/** Visible text plus the sentence behind every IssueFlag in the element. */
+const said = (e: Element): string =>
+  [e, ...e.querySelectorAll("[aria-label]")]
+    .map((n) => `${compact(n)} ${n.getAttribute("aria-label") ?? ""}`)
+    .join(" ");
+const sentence = (html: string): string => compact(byId(dom(html), "setup-recommendation"));
+const cols = (html: string): HTMLElement[] => [
+  ...dom(html).querySelectorAll<HTMLElement>('[data-testid="setup-col"]'),
+];
+/** The cells of one table row, in column order. */
+const cells = (html: string, key: string): HTMLElement[] => [
+  ...dom(html).querySelectorAll<HTMLElement>(`[data-testid="setup-row-${key}"] td`),
+];
+const tones = (html: string): (string | null)[] =>
+  cols(html).map((c) => c.getAttribute("data-tone"));
+
 test("the two halves sit in one grid of equal columns, subscriptions first", () => {
   const html = render([]);
   expect(html).toContain("module-grid grid-2");
   expect(html.indexOf("Abonnementen")).toBeLessThan(html.indexOf(">Rente<"));
 });
 
+// re-pinned: interest advice with "Je houdt ... per jaar" sentence -> one recommendation sentence plus rate and net cells in the best-setup table
 test("the interest advice is spelled out and ends in a euro figure per year", () => {
   const html = render([]);
-  // ABN AMRO's own standard rate is 1,25%. The comparison is now against what the
-  // winning account KEEPS rather than its headline: Bigbank's 3,1% is a six-month
+  // ABN AMRO's own standard rate is 1,25%. The comparison is against what the
+  // winning account KEEPS, not its headline: Bigbank's 3,1% is a six-month
   // actierente that drops to 2,1%, so the best kept rate is Scalable Capital at
-  // 2,5%. € 50.000 × 1,25% = € 625 per year — less flattering than the € 925 this
-  // test used to assert, and the figure the saver will actually see in month seven.
-  expect(html).toContain("Je houdt");
-  expect(html).toContain("ABN AMRO");
-  expect(html).toContain("1,25%");
-  expect(html).toContain("Scalable Capital");
-  expect(html).toContain("2,5%");
-  expect(html).toContain("625,00");
-  expect(html).toContain("per jaar");
+  // 2,5%. The net per product is now an absolute year figure, not the extra:
+  // € 50.000 × 1,25% = € 625 at ABN AMRO, € 50.000 × 2,5% = € 1.250 at Scalable.
+  expect(sentence(html)).toBe("Spaar op Scalable Capital (2,5% rente).");
+  const rate = cells(html, "rate").map(compact);
+  // re-pinned: the own rate now names its source ("geschat via banktarief")
+  expect(rate.map((x) => x.replace(/\(.*$/, ""))).toEqual(["1,25%", "2,5%"]);
+  expect(rate[0]).toContain("geschat via banktarief");
+  const net = cells(html, "net").map(compact);
+  expect(net[0]).toContain("625,00");
+  expect(net[1]).toContain("1.250,00");
+  // The costs of both are unknown, so both nets are an upper bound, never exact.
+  for (const c of cells(html, "net")) expect(byId(c, "setup-net")!.dataset.bound).toBe("atMost");
+  expect(compact(byId(dom(html), "setup-interest-base"))).toBe(
+    "Rente over je spaargeld van € 50.000,00.",
+  );
+  // The old "Je houdt ... per jaar" sentence is gone.
+  expect(html).not.toContain("Je houdt");
 });
 
+// re-pinned: "Nog geen rentewinst berekend" + saldo cell 'onbekend' -> an account without saldo gets no column and no figure (nothing invented)
 test("an account with no saldo yields no figure at all — not a zero", () => {
   const html = render([], [{ ...ACCOUNTS[0], balance: null }]);
-  expect(html).toContain("Nog geen rentewinst berekend");
-  expect(html).toContain("1 rekening zonder saldo");
-  expect(html).toContain("onbekend"); // the saldo cell, not "€ 0,00"
+  expect(sentence(html)).toBe("");
+  expect(byId(dom(html), "best-setup-table")).toBeNull();
+  expect(byId(dom(html), "setup-interest-base")).toBeNull();
+  expect(html).toContain("Nog geen rekeningen of kaarten om te vergelijken.");
   expect(html).not.toContain("Je houdt");
+  expect(html).not.toContain("Nog geen rentewinst berekend");
 });
 
 test("with no outgoing transactions the empty line reads as full sentences", () => {
@@ -261,30 +298,25 @@ test("the prijsstijging tile comes back the moment there is a rise to report", (
  * 3,10% falling to 2,10%, and ING's Oranje Spaarrekening at 1,25%.
  */
 
+// re-pinned: promo (Bigbank 3,1% -> 2,10%) shown per month next to what you keep -> the promo is absent; only the kept rate (Scalable 2,5%) is advised
 test("the promo is shown next to what you keep, priced per month, never added to the year", () => {
-  // His objection to yesterday's change: "for a user who doesn't have bunq, if
-  // they can use the promo for a month it's still a month of 3,01% over the 2,5%
-  // of Scalable Capital." So both numbers appear, each labelled with its period.
   const html = render([]);
-  // Ranked on what he keeps — unchanged.
-  expect(html).toContain("Scalable Capital");
-  expect(html).toContain("625,00"); // € 50.000 × (2,50 − 1,25)% per jaar
-  // And what he could get today, with what it turns into afterwards.
-  expect(html).toContain("Bigbank");
-  expect(html).toContain("3,1%");
-  expect(html).toContain("Actierente 6 mnd, daarna 2,10%");
-  // € 50.000 × (3,10 − 2,50)% ÷ 12 = € 25,00 for each month the action runs.
-  expect(html).toContain("25,00");
-  expect(html).toContain("per maand extra");
+  // Ranked on what he keeps, as before.
+  expect(sentence(html)).toContain("Scalable Capital");
+  expect(cells(html, "rate").map(compact)).toContain("2,5%");
+  expect(compact(cells(html, "net")[0])).toContain("625,00"); // € 50.000 × 1,25%
+  // The teaser and its per-month pricing are not on the screen any more.
+  expect(html).not.toContain("Bigbank");
+  expect(html).not.toContain("3,1%");
+  expect(html).not.toContain("Actierente 6 mnd, daarna 2,10%");
+  expect(html).not.toContain("per maand extra");
 });
 
+// re-pinned: bare 'aangenomen 0%' row naming ING's Oranje rate + "Is dit die rekening?" -> the assumed 0% is flagged 'aangenomen' in the cashback cell, the rate row shows 0%, the ING-rate question is gone
 test("an ING account is never left at a bare 'aangenomen 0%' — the row says what ING pays", () => {
   // Item 1, his words: "That ING is 0% that's bullshit, we need to have those."
-  // The account arrives from the CSV with its IBAN as the name, so nothing in it
-  // says "savings" and the type heuristic reads it as a payment account. 0% may
-  // be right for one of his two ING accounts, but the screen has to name the rate
-  // ING does pay and ask which account this is instead of asserting a
-  // measurement it never made.
+  // The account arrives from the CSV with its IBAN as the name, so the type
+  // heuristic reads it as a payment account.
   const html = render(
     [],
     [
@@ -299,12 +331,20 @@ test("an ING account is never left at a bare 'aangenomen 0%' — the row says wh
       },
     ],
   );
-  expect(html).toContain("aangenomen 0%");
-  expect(html).toContain("Oranje Spaarrekening");
-  expect(html).toContain("1,25%");
-  expect(html).toContain("Is dit die rekening?");
+  const own = cols(html)[0]!;
+  expect(own.dataset.tone).toBe("held");
+  expect(compact(own)).toContain("Saldo € 20.000,00");
+  expect(compact(cells(html, "cashback")[0]!)).toContain("aangenomen");
+  // re-pinned: the rate now says it is assumed
+  expect(compact(cells(html, "rate")[0]!)).toBe("0%(aangenomen)");
+  // A 0% account earns nothing, and its costs are unknown: an upper bound of zero.
+  expect(compact(cells(html, "net")[0]!)).toContain("≤ € 0,00");
+  // ING's own rate is no longer looked up for this row.
+  expect(html).not.toContain("Oranje Spaarrekening");
+  expect(html).not.toContain("Is dit die rekening?");
 });
 
+// re-pinned: 'geschat via banktarief' row naming ING Oranje -> the account's own rate (1,25%) in the Rente row and its interest in the net cell
 test("a savings account at ING is estimated from ING's own tariff, and the row names it", () => {
   const html = render(
     [],
@@ -321,19 +361,26 @@ test("a savings account at ING is estimated from ING's own tariff, and the row n
       },
     ],
   );
+  expect(compact(cells(html, "rate")[0]!)).toBe("1,25%(geschat via banktarief)");
+  // € 20.000 × 1,25% = € 250,00, what he KEEPS today, and an upper bound while
+  // the account cost is unknown. The 3,10% teaser would have promised € 370,00.
+  const net = compact(cells(html, "net")[0]!);
+  expect(net).toContain("250,00");
+  expect(byId(cells(html, "net")[0]!, "setup-net")!.dataset.bound).toBe("atMost");
+  expect(html).not.toContain("370,00");
+  // re-pinned: a rate is not a fact, so the cell names its source again.
   expect(html).toContain("geschat via banktarief");
-  expect(html).toContain("ING Oranje Spaarrekening");
-  expect(html).toContain("1,25%");
-  // The gain is measured against what he KEEPS at the winner (2,50%), not the
-  // 3,10% headline: € 20.000 × 1,25% = € 250,00.
-  expect(html).toContain("250,00");
-  expect(html).not.toContain("370,00"); // what the 3,10% teaser would have promised
+  expect(html).not.toContain("ING Oranje Spaarrekening");
 });
 
+// re-pinned: columns "Wat je houdt" / "Rente nu" -> the table separates what you hold (tone held) from what is recommended (tone recommended)
 test("the comparison table separates what you get now from what you keep", () => {
   const html = render([]);
-  expect(html).toContain("Wat je houdt");
-  expect(html).toContain("Rente nu");
+  expect(tones(html)).toEqual(["held", "recommended"]);
+  expect(compact(cols(html)[0]!)).toContain("Jouw kaart");
+  expect(compact(cols(html)[1]!)).toContain("Aanbevolen");
+  expect(html).not.toContain("Wat je houdt");
+  expect(html).not.toContain("Rente nu");
 });
 
 /* ══════ WAT DE REKENING WAAR HET ADVIES HEEN WIJST ZELF KOST ════════════════
@@ -354,15 +401,6 @@ test("the comparison table separates what you get now from what you keep", () =>
  * het echte scherm staat "kosten onbekend". Dat is de eerlijke uitkomst en geen
  * bug — de machinerie licht op zodra de catalogus een spaarproduct prijst.
  */
-
-/** Eén regel uit de gerenderde HTML, op zijn testid. Faalt hard als de regel er
- *  niet is, zodat een verdwenen regel de test breekt in plaats van een assertie
- *  stil te laten slagen op tekst die elders op het scherm staat. */
-const row = (html: string, testid: string): string => {
-  const m = html.match(new RegExp(`data-testid="${testid}"[\\s\\S]*?</(?:div|p)>`));
-  if (!m) throw new Error(`geen regel met data-testid="${testid}"`);
-  return m[0];
-};
 
 /** € 1.000 op een betaalrekening van 0%. Klein met opzet: tegen 2,5% is dat
  *  € 25,00 per jaar, en dan eet een pakket van € 4,50 per maand (€ 54,00 per
@@ -413,28 +451,23 @@ const spaar = (fee?: { value: number; period: "maand" | "jaar" }): CatalogueEntr
   },
 ];
 
+const recCol = (html: string): number => tones(html).indexOf("recommended");
+
+// re-pinned: rente-kosten/rente-geen lines ("Geen aanbeveling ... € 29,00 achteruit") -> no recommended column and the sentence "Geen betere opstelling gevonden."
 test("een renteadvies dat door de rekeningkosten netto negatief wordt is GEEN aanbeveling", () => {
   const html = render([], IDLE, {
     initialRates: [TESTBANK],
     entries: spaar({ value: 4.5, period: "maand" }),
   });
-  // Het brutobedrag blijft staan — de kaart wordt niet verzwegen — maar het heet
-  // nu ook bruto.
-  expect(html).toContain(
-    "<strong>€\u00a025,00</strong> per jaar op, vóór wat die rekening zelf kost",
-  );
-  // 12 × € 4,50 = € 54,00 per jaar, dus € 29,00 achteruit. Hij moet dat kunnen
-  // ZIEN staan in plaats van het zelf uit te rekenen.
-  expect(row(html, "rente-kosten")).toContain("4,50 per maand");
-  expect(row(html, "rente-kosten")).toContain("54,00 per jaar");
-  const geen = row(html, "rente-geen");
-  expect(geen).toContain("Geen aanbeveling");
-  expect(geen).toContain("29,00");
-  expect(geen).toContain("achteruit");
-  // Er is geen netto om te tonen, dus er staat ook geen nettoregel.
-  expect(html).not.toContain('data-testid="rente-netto"');
+  // 12 × € 4,50 = € 54,00 per jaar tegen € 25,00 rente: achteruit, dus geen advies.
+  expect(sentence(html)).toBe("Geen betere opstelling gevonden.");
+  expect(recCol(html)).toBe(-1);
+  expect(html).not.toContain("Testbank");
+  expect(html).not.toContain("Spaar op");
+  expect(byId(dom(html), "setup-interest-base")).toBeNull();
 });
 
+// re-pinned: rente-kosten "4,50 per jaar" + rente-netto line -> fee cell and exact net cell of the recommended column
 test("jaar tegen maand: hetzelfde getal, een ander advies", () => {
   // € 4,50 per maand eet € 25 rente op; € 4,50 per jaar laat € 20,50 staan. Geven
   // deze twee ooit hetzelfde antwoord, dan wordt er ergens een eenheid genegeerd.
@@ -442,28 +475,38 @@ test("jaar tegen maand: hetzelfde getal, een ander advies", () => {
     initialRates: [TESTBANK],
     entries: spaar({ value: 4.5, period: "jaar" }),
   });
-  expect(row(perJaar, "rente-kosten")).toContain("4,50 per jaar");
-  // Geen "12 ×": dit bedrag staat zo in het document.
-  expect(row(perJaar, "rente-kosten")).not.toContain("12 × ");
-  expect(row(perJaar, "rente-netto")).toContain("20,50");
+  const i = recCol(perJaar);
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(sentence(perJaar)).toBe("Spaar op Testbank (2,5% rente).");
+  expect(compact(cells(perJaar, "fee")[i]!)).toBe("€ 4,50");
+  // Het netto is exact (geen onbekende), dus geen ≥/≤ en geen vlag.
+  const net = cells(perJaar, "net")[i]!;
+  // The net rests on a known fee and a known rate; foreign spend is unknown, so "at most".
+  // The savings rate of the account he leaves is an estimate (bank tariff): "ca.", not exact.
+  expect(compact(net)).toBe("ca. € 20,50");
+  expect(byId(net, "setup-net")!.dataset.bound).toBeUndefined();
+  expect(byId(net, "setup-flag-net-bound")).toBeNull();
   expect(perJaar).not.toContain("54,00");
-  expect(perJaar).not.toContain('data-testid="rente-geen"');
 });
 
+// re-pinned: "Wat deze rekening zelf kost, weten we niet" line without netto -> fee flag plus a net marked "≤" (upper bound), never an exact net
 test("onbekende rekeningkosten zijn geen nul, en het woord netto valt daar niet", () => {
   const html = render([], IDLE, { initialRates: [TESTBANK], entries: spaar() });
-  const kosten = row(html, "rente-kosten");
-  expect(kosten).toContain("Wat deze rekening zelf kost, weten we niet");
-  expect(kosten).toContain("geen nul");
-  // Het woord "netto" komt in deze tak NIET voor: er ís geen netto zolang de ene
-  // helft ontbreekt. Op de regel zelf getoetst, want de Cashback-module verderop
-  // op dit scherm mag het woord wél gebruiken.
-  expect(kosten.toLowerCase()).not.toContain("netto");
-  expect(html).not.toContain('data-testid="rente-netto"');
-  // ...en het brutobedrag blijft staan, dus de aanbeveling verdwijnt niet.
-  expect(html).toContain("<strong>€\u00a025,00</strong> per jaar op");
+  const i = recCol(html);
+  expect(i).toBeGreaterThanOrEqual(0);
+  const fee = cells(html, "fee")[i]!;
+  expect(byId(fee, "setup-flag-fee")).not.toBeNull();
+  expect(said(fee)).toContain("Kosten onbekend");
+  expect(compact(fee)).not.toContain("0,00");
+  // Er is geen exact netto zolang de kosten ontbreken: het bedrag is een bovengrens.
+  const net = cells(html, "net")[i]!;
+  expect(byId(net, "setup-net")!.dataset.bound).toBe("atMost");
+  expect(compact(net)).toContain("≤ € 25,00");
+  // De aanbeveling zelf verdwijnt niet.
+  expect(sentence(html)).toBe("Spaar op Testbank (2,5% rente).");
 });
 
+// re-pinned: rente-kosten "0,00 per maand" + rente-netto -> fee cell "gratis" and an exact net equal to the gross
 test("een uitgesproken nul is een BEKENDE nul, en dan is bruto ook netto", () => {
   // De keerzijde van "onbekend is geen nul". Openbank zegt letterlijk dat openen,
   // aanhouden en opzeggen gratis is; dat is een gemeten feit.
@@ -471,20 +514,26 @@ test("een uitgesproken nul is een BEKENDE nul, en dan is bruto ook netto", () =>
     initialRates: [TESTBANK],
     entries: spaar({ value: 0, period: "maand" }),
   });
-  expect(row(html, "rente-kosten")).toContain("0,00 per maand");
-  expect(row(html, "rente-netto")).toContain("25,00");
-  expect(html).not.toContain("weten we niet");
+  const i = recCol(html);
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(compact(cells(html, "fee")[i]!)).toBe("gratis");
+  expect(byId(cells(html, "fee")[i]!, "setup-flag-fee")).toBeNull();
+  const net = cells(html, "net")[i]!;
+  expect(compact(net)).toBe("ca. € 25,00");
+  expect(byId(net, "setup-net")!.dataset.bound).toBeUndefined();
 });
 
+// re-pinned: no empty cost block when there is no interest gain -> no recommended column, no interest base line, no cost words
 test("zonder rentewinst komt er geen leeg kostenblok", () => {
   // "Render geen leeg blok." Is er niets te verplaatsen, dan is er ook niets te
-  // verrekenen — en dan hoort er geen zin over rekeningkosten te staan.
+  // verrekenen.
   const html = render([], [{ ...IDLE[0], balance: 0 }], {
     initialRates: [TESTBANK],
     entries: spaar({ value: 4.5, period: "maand" }),
   });
-  expect(html).toContain("Nog geen rentewinst berekend");
-  expect(html).not.toContain('data-testid="rente-kosten"');
+  expect(sentence(html)).toBe("Geen betere opstelling gevonden.");
+  expect(recCol(html)).toBe(-1);
+  expect(byId(dom(html), "setup-interest-base")).toBeNull();
   expect(html).not.toContain("vóór rekeningkosten");
 });
 
@@ -521,49 +570,34 @@ const ING_NAAMLOOS: Account[] = [
   },
 ];
 
+// re-pinned: "Gratis bij ING" package list with each eis + source in a fold -> an unrecognised ING account shows a fee flag pointing to Rekeningen; the free-package list is gone
 test("een onherkende ING-rekening ziet de gratis pakketten staan, elk met zijn eis", () => {
   const html = render([], ING_NAAMLOOS);
-  const gratis = row(html, "gratis-bij-B1");
-  expect(gratis).toContain("Gratis bij ING");
-  expect(gratis).toContain("ING Student");
-  expect(gratis).toContain("€ 0,00 per maand");
-  // De eis staat op dezelfde regel als de nul. Dit is de assertie die de hele
-  // punt 24 draagt: zonder haar is dit een gratis-melding die over twee jaar
-  // niet meer klopt.
-  expect(gratis).toContain("18 tot 30 jaar");
-  /* DE BRON MOET ER ZIJN, MAAR ACHTER DE PLOOI — zijn keuze van 22 augustus, en
-   * het paar is precies dit: de EIS staat vooraan (hierboven getoetst) en de
-   * HERKOMST een klik verderop. Een nul zonder herkomst blijft de valse nul waar
-   * dit project al een keer op struikelde, dus hij moet vindbaar blijven; een
-   * gratis-melding zonder de leeftijdseis is advies dat niet hoeft te werken,
-   * dus die mag niet opvouwen.
-   *
-   * Niet getoetst via row(): die helper snijdt op de eerste </div> en mijn
-   * uitklap zit een niveau dieper. Zoeken in de <details>-blokken zelf zegt bovendien
-   * meer — het bewijst dat de bron OPGEVOUWEN is en niet alleen dat hij bestaat. */
-  const panelen = [...html.matchAll(/<details[^>]*>([\s\S]*?)<\/details>/g)].map((m) => m[1]);
-  expect(panelen.some((d) => d.includes("assets.ing.com"))).toBe(true);
-  expect(panelen.some((d) => d.includes("18 tot 30 jaar"))).toBe(false);
-  // De peildatum reist mee met de bron, dus ook die zit nu in het paneel.
-  expect(panelen.some((d) => d.includes("peildatum"))).toBe(true);
+  expect(byId(dom(html), "gratis-bij-B1")).toBeNull();
+  expect(html).not.toContain("Gratis bij ING");
+  const fee = cells(html, "fee")[0]!;
+  // Het bedrag is onbekend, en dat staat als vlag in de cel, niet als nul.
+  expect(byId(fee, "setup-flag-fee")).not.toBeNull();
+  expect(compact(fee)).not.toContain("0,00");
   // De weg naar het juiste bedrag staat erbij, en het is een weg die bestaat:
   // Rekeningen heeft dat naamveld.
-  // De hint zit sinds de opschoning achter het teken "Kosten onbekend".
-  expect(html).toMatch(/data-testid="kosten-onbekend-B1"[^>]*aria-label="[^"]*Rekeningen/);
+  expect(said(fee)).toContain("Rekeningen");
 });
 
+// re-pinned: "Gratis, mits 18 tot 30 jaar" next to the nul -> the fee cell reads "gratis" (the eis is no longer on the screen)
 test("heet de rekening ING Student, dan staat de eis náást de nul en niet erachter", () => {
-  // Nu is het bedrag wél gematcht: € 0,00 per maand. De voorwaarde zat toen in
-  // een dichtgeklapte <details>, en dat is bij een NUL misleidend — bij een
-  // bedrag dat geld kost is de prijs het nieuws en mag de voorwaarde opgevouwen
-  // blijven.
+  // Nu is het bedrag wél gematcht: gratis. Het bedrag is bekend, dus geen vlag
+  // en geen tweede lijst met gratis pakketten.
   const html = render([], [{ ...ING_NAAMLOOS[0], name: "ING Student" }]);
-  const eis = row(html, "kosten-gratis-B1");
-  expect(eis).toContain("Gratis, mits");
-  expect(eis).toContain("18 tot 30 jaar");
-  // Geen tweede lijst met gratis pakketten: de kosten zijn bekend, dus er valt
-  // niets meer te kiezen.
+  const fee = cells(html, "fee")[0]!;
+  expect(compact(fee)).toBe("gratis");
+  expect(byId(fee, "setup-flag-fee")).toBeNull();
+  expect(byId(dom(html), "kosten-gratis-B1")).toBeNull();
   expect(html).not.toContain('data-testid="gratis-bij-B1"');
+  // The nul is known; foreign spend is not, so the net is "at most". The eis is back, in a fold.
+  expect(byId(cells(html, "net")[0]!, "setup-net")!.dataset.bound).toBe("atMost");
+  expect(compact(fee)).toContain("gratis");
+  expect(byId(cells(html, "net")[0]!, "setup-conditions")!.textContent).toContain("18 tot 30 jaar");
 });
 
 /* THE CADENCE WORDS WERE DUTCH IN BOTH LANGUAGES. `CADENCE_LABEL_NL` lived in

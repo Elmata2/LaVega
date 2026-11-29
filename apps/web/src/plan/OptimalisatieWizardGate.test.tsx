@@ -92,7 +92,6 @@ const mountOptimalisatie = async (
         rules={[]}
         own={ownAccounts(accounts)}
         asOf="2026-10-24"
-        busy={false}
         facts={[]}
         onStartIntake={onStartIntake}
         onRateCommit={() => {}}

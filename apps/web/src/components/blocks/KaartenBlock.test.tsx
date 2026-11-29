@@ -69,12 +69,33 @@ test("KaartenBlock never renders a card number it does not have", () => {
 test("KaartenBlock states what is missing instead of filling it in", () => {
   const html = renderToStaticMarkup(<KaartenBlock accounts={[amex]} onNavigate={() => {}} />);
   // A file-imported Amex has no IBAN, no entity and no saldo yet.
-  expect(html).toContain("geen IBAN bekend");
+  expect(html).not.toContain("IBAN");
   expect(html).toContain("geen entiteit ingesteld");
   expect(html).toContain("onbekend");
   expect(html).not.toContain(formatEuro(0));
   // And it is recognised as a card, so it sorts to the front of the strip.
   expect(html).toContain("Creditcard");
+});
+
+test("a credit card shows no IBAN line, even when an IBAN is known; a file import without IBAN shows none; a bank account keeps its tail", () => {
+  const trading212 = { ...amex, key: "t212", bank: "Trading 212", name: "Trading 212 card" };
+  const cardWithIban = { ...amex, key: "c2", iban: "NL91ABNA0417164300" };
+  const bank = {
+    ...amex,
+    key: "b1",
+    bank: "ING",
+    name: "Betaalrekening",
+    iban: "NL91ABNA0417164300",
+    type: "Betaalrekening",
+  };
+  const cards = renderToStaticMarkup(
+    <KaartenBlock accounts={[amex, trading212, cardWithIban]} onNavigate={() => {}} />,
+  );
+  expect(cards).not.toContain("IBAN");
+  expect(cards).not.toContain("4300");
+  expect(cards).not.toContain("••••");
+  const bankHtml = renderToStaticMarkup(<KaartenBlock accounts={[bank]} onNavigate={() => {}} />);
+  expect(bankHtml).toContain("4300");
 });
 
 test("ibanTail returns the real last four, or null", () => {

@@ -20,12 +20,17 @@ export default function OptimalisatieCardVerdict({
   advice,
   onIdentify,
   moreLink,
+  compact = false,
 }: {
   advice: CardAdvice;
   /** Stores the card the user names on a connected account. Absent: no question. */
   onIdentify?: (accountKey: string, cardId: string) => Promise<void> | void;
   /** A link to where more data is connected; shown when there is no spend. */
   moreLink?: ReactNode;
+  /** Optimalisatie's "Jouw beste opstelling" already says the verdict in one
+   *  sentence and one table. Compact keeps what the table cannot carry: the
+   *  card-debt notes, the not-checked line, the caveats and the questions. */
+  compact?: boolean;
 }) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
@@ -46,7 +51,9 @@ export default function OptimalisatieCardVerdict({
   );
   const showsRanking = hasOptions && v.kind === "unknown-baseline";
   let body: ReactNode;
-  if (!hasOptions || v.kind === "no-options") {
+  if (compact) {
+    body = null;
+  } else if (!hasOptions || v.kind === "no-options") {
     body = (
       <p className="block-empty" data-testid="plan-card-verdict">
         {c.noAdvice(advice, fmt)}
@@ -105,12 +112,12 @@ export default function OptimalisatieCardVerdict({
       )}
       {/* The "geen financieel advies" line is the page's own footer (Optimalisatie.tsx,
           `optimalisatie-disclaimer`); it is not repeated here. */}
-      {v.kind === "switch" && hasOptions && (
+      {!compact && v.kind === "switch" && hasOptions && (
         <p className="cell-sub" data-testid="plan-card-not-checked">
           {optimiseCopy[locale].optimalisatie.lean.notChecked}
         </p>
       )}
-      {hasOptions && !showsRanking && (
+      {hasOptions && (compact || !showsRanking) && (
         <ToonMeer summary={optimiseCopy[locale].optimalisatie.lean.caveats}>
           <CardCaveats />
         </ToonMeer>

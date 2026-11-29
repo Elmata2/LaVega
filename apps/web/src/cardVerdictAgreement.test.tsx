@@ -15,6 +15,7 @@ import {
   type PlanResult,
   type Tx,
 } from "@lavega/core";
+import { formatEuroIn } from "./format";
 import catalogueFile from "../../../docs/catalog/catalog.json";
 import OptimalisatieRoute from "./plan/OptimalisatieRoute";
 import PlanRoute from "./plan/PlanRoute";
@@ -293,6 +294,27 @@ type Shown = {
   /** The pay-off block comes before the verdict in the DOM. */
   interestFirst: boolean;
 };
+const money = (cents: number): string =>
+  cents < 0 ? `-${formatEuroIn("nl", -cents / 100)}` : formatEuroIn("nl", cents / 100);
+
+/* What Optimalisatie's "Jouw beste opstelling" shows of the card advice: the
+ * recommendation sentence and, per recommended column, its name and net. */
+type SetupCol = { name: string; net: string };
+type SetupShown = { sentence: string; recommended: SetupCol[]; all: SetupCol[] };
+const setupOn = (c: HTMLElement): SetupShown => {
+  const heads = [...c.querySelectorAll<HTMLElement>('[data-testid="setup-col"]')];
+  const nets = q(c, "setup-row-net")?.querySelectorAll("td") ?? [];
+  return {
+    sentence: q(c, "setup-recommendation")?.textContent ?? "",
+    all: heads.map((h, i) => ({ name: h.textContent ?? "", net: nets[i]?.textContent ?? "" })),
+    recommended: heads.flatMap((h, i) =>
+      h.dataset.tone === "recommended"
+        ? [{ name: h.textContent ?? "", net: nets[i]?.textContent ?? "" }]
+        : [],
+    ),
+  };
+};
+
 const shownOn = (c: HTMLElement): Shown => ({
   verdict: q(c, "plan-card-verdict")?.textContent ?? "(missing)",
   lines: q(c, "plan-card-verdict-lines")?.textContent ?? "",
@@ -342,25 +364,34 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
         rules={[]}
         own={c.input.own}
         asOf={TODAY}
-        busy={false}
         facts={[]}
         onSaveStatedCard={onSaveStatedCard}
         onRateCommit={() => {}}
       />,
     );
     const onOpt = shownOn(optimalisatie);
+    const setup = setupOn(optimalisatie);
+    const tableBeforeInterest =
+      q(optimalisatie, "best-setup-table") !== null &&
+      q(optimalisatie, "plan-card-interest") !== null &&
+      Boolean(
+        q(optimalisatie, "best-setup-table")!.compareDocumentPosition(
+          q(optimalisatie, "plan-card-interest")!,
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
     unmount();
 
-    // The same card name and euro figure, word for word, and the same extra blocks.
-    expect(onOpt.verdict).not.toBe("(missing)");
-    expect(onOpt.verdict).toBe(onPlan.verdict);
-    expect(onOpt.lines).toBe(onPlan.lines);
-    expect(onOpt.stated).toBe(onPlan.stated);
+    // re-pinned: one verdict sentence on both screens -> Optimalisatie no longer prints the plan's
+    // verdict sentence (it stays on Jouw plan); the agreement is on the card name and net, below.
+    expect(onOpt.verdict).toBe("(missing)");
+    expect(onOpt.lines).toBe("");
+    expect(onOpt.stated).toBe(false);
+    // The same extra blocks: the question and the pay-off advice agree.
     expect(onOpt.identify).toBe(onPlan.identify);
     expect(onOpt.interest).toBe(onPlan.interest);
-    // With card debt the pay-off advice is first on both screens; without it there is none.
+    // re-pinned: pay-off advice first on both screens -> first on Jouw plan; on Optimalisatie it sits below the table
     expect(onPlan.interestFirst).toBe(c.debt);
-    expect(onOpt.interestFirst).toBe(c.debt);
+    expect(tableBeforeInterest).toBe(c.debt);
 
     // ...and they are the expected ones.
     if (c.card !== null) expect(onPlan.verdict).toContain(c.card);
@@ -390,7 +421,25 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
     expect(offer !== null).toBe(c.offer);
     if (offer !== null) {
       expect(onPlan.verdict).toContain(offer.name);
-      expect(onOpt.verdict).toContain(offer.name);
+      expect(setup.sentence).toContain(offer.name);
+    }
+
+    // re-pinned: same card and euro figure word for word -> same card name in the sentence, and the
+    // recommended column's net is the plan advice's own net for that card.
+    if (advice.verdict.kind === "switch") {
+      const best = advice.verdict.best;
+      expect(best.netCents).not.toBeNull();
+      const v = advice.verdict;
+      // A gain that rests only on points is not offered as the pay card (it is a
+      // 'points only' column); then the sentence may name another card.
+      const pointsOnly = v.parts.pointsCents > 0 && v.gainCents - v.parts.pointsCents <= 0;
+      const col = setup.all.find((r) => r.name.includes(best.name));
+      expect(col).toBeDefined();
+      expect(col!.net.startsWith(money(best.netCents!))).toBe(true);
+      if (!pointsOnly) {
+        expect(setup.sentence).toContain(`Betaal met ${best.name}`);
+        expect(setup.recommended.some((r) => r.name.includes(best.name))).toBe(true);
+      }
     }
   });
 });

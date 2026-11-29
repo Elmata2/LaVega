@@ -55,7 +55,6 @@ export type OptimalisatieCopy = {
     };
     priceIncreases: { label: string; eyebrow: string };
     overlaps: { label: string; eyebrow: string };
-    interest: { label: string; eyebrowNoNet: string; eyebrowWithNet: string };
   };
 
   /** The lean surface: short labels for rows, tiles and flags. The full
@@ -112,25 +111,45 @@ export type OptimalisatieCopy = {
     notChecked: string;
   };
 
+  /** "Jouw beste opstelling": one recommendation and one comparison table. */
+  setup: {
+    title: string;
+    tableLabel: string;
+    rowRate: string;
+    rowNet: string;
+    none: string;
+    noProducts: string;
+    /** "Betaal met X (1,5% cashback, geen opslag buitenland)". */
+    payWith: (name: string, bits: readonly string[]) => string;
+    keepPaying: (name: string) => string;
+    saveAt: (name: string, rate: string) => string;
+    cashbackWord: (pct: string) => string;
+    noFxWord: string;
+    freeWord: string;
+    balanceSub: (amount: string) => string;
+    atLeast: (amount: string) => string;
+    atMost: (amount: string) => string;
+    atLeastDetail: string;
+    atMostDetail: string;
+    netUnknown: string;
+    netUnknownDetail: (name: string) => string;
+    interestBase: (amount: string) => string;
+    rateUnknownDetail: (name: string) => string;
+    rateSource: Record<"manual" | "detected" | "benchmark" | "assumed" | "unknown", string>;
+    rateEdit: string;
+    rateEditLabel: (name: string) => string;
+    estimate: (amount: string) => string;
+    pointsOnlyWins: (name: string) => string;
+    gainLine: (amount: string, bound: "exact" | "atLeast" | "atMost") => string;
+    sourceLine: (url: string, asOf: string) => string;
+    product: string;
+    notChecked: string;
+  };
+
   /** Small pieces reused across two or more modules. */
   common: {
     perUnit: (unit: "maand" | "jaar") => string;
     dash: string;
-    assumedBadge: string;
-    altKindLabel: Record<"prepaid" | "crypto", string>;
-    subscriptionWord: (n: number) => string;
-    accountWord: (n: number) => string;
-    cardWord: (n: number) => string;
-    rateWord: (n: number) => string;
-    /** An account balance the source doesn't state — not a zero. */
-    unknownBalance: string;
-    /** The gain word in `productCost.noRecommendation.body`, per module. */
-    moreInterestWord: string;
-    moreCashbackWord: string;
-    moreCashbackThisMonthWord: string;
-    /** The cost word in the same sentence, per product noun. */
-    accountCostWord: string;
-    cardCostWord: string;
     /** Why LaVega won't assume zero cashback for this product. Shared with the
      *  travel block (`TravelCopy`), which answers the same question about a
      *  card he might open — one wording, so the two screens can't disagree. */
@@ -254,123 +273,17 @@ export type OptimalisatieCopy = {
     depositSchemes: Record<BusinessDepositScheme, string>;
   };
   interest: {
-    title: string;
-
-    leadSentence: (p: { amount: string; showNetSuffix: boolean }) => Segment[];
-    toonMeerSummary: string;
-    suggestionSentence: (p: {
-      balance: string;
-      accountLabel: string;
-      ratePct: string;
-      bestBank: string;
-      bestKeptLabel: string;
-      diffPct: string;
-      extra: string;
-    }) => string;
-
-    empty: {
-      heading: string;
-      explanation: string;
-      noSaldoItem: (count: number) => string;
-      noRateItem: (count: number) => string;
-      bestKnown: (p: { keptPct: string; bank: string; marginPct: string }) => string;
-      noRatesKnown: string;
-    };
-
-    promo: {
-      badge: string;
-      headline: (p: { bank: string; pct: string }) => string;
-      tailUnknownAfter: string;
-      tailKeptAfter: (kept: string) => string;
-      tailNotePrefix: (note: string) => string;
-      extraPerMonth: (amount: string, bank: string) => string;
-    };
-
-    tableHeaders: {
-      rekening: string;
-      saldo: string;
-      rentePct: string;
-      bron: string;
-      mogelijkPerJaar: (vsKept?: string) => string;
-    };
-    rateCellAriaLabel: (accountName: string) => string;
-    rateCellUnknownPlaceholder: string;
-
-    sourceLabels: Record<"manual" | "detected" | "benchmark" | "assumed" | "unknown", string>;
-    /** How the public rate benchmark itself was fetched (`RatesResult["source"]`) — distinct from `sourceLabels`, which is per-account. */
-    ratesSourceLabels: Record<"live" | "cache" | "bundled", string>;
-    benchmarkSourceNote: (p: {
-      bank: string;
-      product: string;
-      pct: string;
-      asOf: string;
-    }) => string;
-    assumedZeroNote: (p: { bank: string; pct: string; product: string; asOf: string }) => string;
-    assumedZeroQuestion: string;
-
     benchmarkDetails: {
-      summary: (p: { count: number; sourceLabel: string; asOf: string }) => string;
-      tableHeaders: [string, string, string, string];
-      capitalAtRiskTooltip: string;
-      capitalAtRiskFootnote: string;
-      unknownKept: string;
-      sameAsHeadline: string;
-      noPromo: string;
-      /** Het actietarief in de badge. De Nederlandse tak citeert de zin uit de
-       *  voorwaarden van de bank; de Engelse bouwt hem op uit de structuur,
-       *  precies zoals de hoofdzin dat al deed — een geciteerde Nederlandse
-       *  bijzin midden in een Engels scherm is geen citaat meer maar ruis. */
+      /** Headline of a promo rate, used by `promoBadgeLabel`. */
       promoThen: (standardPct: string) => string;
       promoPlain: string;
-      explanation: (p: { sourceLabel: string; asOf: string }) => string;
-      refreshButton: string;
-      refreshingButton: string;
-      refreshNote: string;
-      offlineNote: string;
     };
   };
 
   cashback: {
-    title: string;
-
-    /** Appended after `productCost.unknownCost.footnote` for the cashback card
-     *  whose own cost is unknown, pointing at the Kosten module. */
-    unknownTail: string;
-
-    routingSentence: (p: {
-      toBank: string;
-      fromBank: string;
-      toPct: string;
-      fromPct: string;
-      approximate: boolean;
-      amount: string;
-    }) => {
-      main: Segment[];
-      tail: string;
-    };
-
-    answerLine: (p: {
-      product: string;
-      bank?: string;
-      pct: string;
-      ownPct: string;
-      assumed: boolean;
-      altKind?: string;
-      extra: string;
-      /** A stated card with unknown cashback exists: the comparison only covers
-       *  the cards LaVega sees in the accounts. */
-      limited?: boolean;
-    }) => string;
-
-    conditions: { summary: string; sourceLine: (url: string, asOf: string) => string };
-
     /** Cards the person named in the intake wizard that no connected account
      *  shows. Never a figure; the wording never says "advice". */
     stated: {
-      badge: string;
-      statedOn: (date: string) => string;
-      rowSentence: string;
-      invite: (names: string) => string;
       /** Link text next to the invite; leads to Rekeningen. */
       openAccounts: string;
       /** Card advice waits until the intake questions are answered. */
@@ -383,23 +296,9 @@ export type OptimalisatieCopy = {
       };
     };
 
-    emptyReasons: {
-      noAccounts: string;
-      cannotAssume: string;
-      tooLittleHistory: (minDays: number) => string;
-      noCatalogueCards: string;
-      alreadyBest: string;
-    };
-
     openGapsSentence: (products: string) => string;
-    openGapsCallToAction: { searchLink: string; profileLink: string };
 
     onderbouwing: {
-      toonMeerSummary: string;
-      ownCardLabel: string;
-      bestCardLabel: string;
-      bestCardMeta: (product: string, asOf: string) => string;
-      perMonthSuffix: string;
       assumedNote: (p: {
         bankOrProduct: string;
         checkedNote: string;
@@ -407,44 +306,6 @@ export type OptimalisatieCopy = {
       }) => string;
       assumedCheckedNote: (issuerFamily: string, date: string) => string;
       assumedNeverCheckedNote: (issuerFamily: string) => string;
-      diffLabel: string;
-      diffSub: string;
-      diffAmount: (perMonth: string, perYear: string) => string;
-      baseSentence: (p: { upperBound: boolean; amount: string; days: number }) => string;
-      explanation: string;
-      upperBoundNote: string;
-    };
-
-    routingBasis: {
-      heading: string;
-      sentence: (p: {
-        toBank: string;
-        fromBank: string;
-        upperBound: boolean;
-        amount: string;
-        measuredDays?: number;
-      }) => string;
-      approxNote: string;
-    };
-
-    lastMonthCompare: {
-      heading: (month: string) => string;
-      summaryTail: (spent: string, diff: string, bank: string) => string;
-      spentLabel: string;
-      ownCardLabel: (pct: string) => string;
-      bestCardLabel: (product: string, pct: string) => string;
-      footnote: string;
-    };
-
-    noOrdinaryCard: (count: number) => string;
-
-    perCardSourceHeading: (count: number) => string;
-
-    otherOffers: {
-      headingWithUpgrade: string;
-      headingWithoutUpgrade: string;
-      subtitle: string;
-      itemMeta: (asOf: string) => string;
     };
 
     /** Renders `describeHeldCashback`'s `HeldCashbackDescription` — core stopped
@@ -458,117 +319,12 @@ export type OptimalisatieCopy = {
       unknown: (reason: string) => string;
     };
   };
-
-  costs: {
-    title: string;
-
-    totalComplete: (amount: string, accountCount: number) => string;
-    totalIncomplete: (p: {
-      known: number;
-      total: number;
-      amount: string;
-      unknown: number;
-    }) => string;
-    totalNone: string;
-
-    freeAccountWithConditions: (label: string, conditions: string) => string;
-    freeAccountNoConditions: (label: string) => string;
-
-    unknownAccountLead: (bank: string, accountName: string) => string;
-    unknownReasons: {
-      noBank: string;
-      statedCardNoFee: string;
-      providerUnknown: (bank: string) => string;
-      noCandidates: (bank: string) => string;
-      unclearProduct: (bank: string) => string;
-    };
-
-    freeAtBank: {
-      heading: (bank: string) => string;
-      item: (product: string, feeLabel: string, conditions: string) => string;
-      defaultConditionNote: string;
-      matchHint: string;
-      sourceSummary: (count: number) => string;
-      sourceItem: (product: string, host: string, asOf: string) => string;
-    };
-
-    tips: {
-      sentence: (p: {
-        label: string;
-        heldLabel: string;
-        currentFee: string;
-        altProduct: string;
-        altFee: string;
-        saving: string;
-      }) => string;
-      atProviderLabel: string;
-      elsewhereLabel: string;
-      conditionalNote: (conditions: string) => string;
-      noConditionNote: string;
-    };
-
-    detailsToonMeer: {
-      summary: string;
-      tableHeaders: [string, string, string, string];
-      unknownCost: string;
-      notInTotal: string;
-      sameFeeNote: (count: number) => string;
-      conditionLabel: string;
-      candidatesHeading: (count: number, bank: string) => string;
-      matchHint: string;
-      noSource: string;
-      sourcesHeading: string;
-      sourceLine: (bank: string, url: string, asOf: string) => string;
-      altSourceLine: (product: string, url: string, asOf: string) => string;
-    };
-  };
-
-  /** The shared "Productkosten" component — used by Rente, Cashback and the
-   *  last-full-month Cashback comparison, always with a `noun` ("kaart" /
-   *  "rekening") that names what the price belongs to. */
-  productCost: {
-    unknownCost: {
-      heading: (noun: string) => string;
-      reasonNeedsAnotherProduct: (noun: string) => string;
-      reasonNoSource: string;
-      footnote: string;
-      /** One or two words on the flag; the sentences above are its detail. */
-      flag: string;
-    };
-    costLine: {
-      heading: (noun: string) => string;
-      sumNote: (amount: string) => string;
-    };
-    netLine: {
-      heading: string;
-      subtitle: string;
-      alsoMonthlyPrefix: (perMonth: string) => string;
-    };
-    noRecommendation: {
-      heading: string;
-      body: (
-        gross: string,
-        per: string,
-        gainWord: string,
-        cost: string,
-        costWord: string,
-      ) => string;
-      noGain: string;
-      loss: (per: string, loss: string) => string;
-      footer: (noun: string) => string;
-    };
-    spanWords: {
-      recurring: (period: string) => string;
-      oneOffYear: (n: number) => string;
-      oneOffMonth: (n: number) => string;
-    };
-  };
 };
 
 const optimalisatieCopy_nl: OptimalisatieCopy = {
   header: {
     title: "Wat je geld laat liggen",
-    eyebrow: "abonnementen & rente",
+    eyebrow: "abonnementen & opstelling",
     gridLabel: "Optimalisatie",
   },
 
@@ -634,6 +390,50 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     notChecked: "Niet gecontroleerd: acceptatie en voorwaarden.",
   },
 
+  setup: {
+    title: "Jouw beste opstelling",
+    tableLabel: "Vergelijking van je producten per jaar",
+    rowRate: "Rente",
+    rowNet: "Netto per jaar",
+    none: "Geen betere opstelling gevonden.",
+    noProducts: "Nog geen rekeningen of kaarten om te vergelijken.",
+    payWith: (name, bits) => `Betaal met ${name}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}.`,
+    keepPaying: (name) => `Blijf betalen met ${name}.`,
+    saveAt: (name, rate) => `Spaar op ${name} (${rate} rente).`,
+    cashbackWord: (pct) => `${pct} cashback`,
+    noFxWord: "geen opslag buitenland",
+    freeWord: "geen jaarkosten",
+    balanceSub: (amount) => `Saldo ${amount}`,
+    atLeast: (amount) => `≥ ${amount}`,
+    atMost: (amount) => `≤ ${amount}`,
+    atLeastDetail:
+      "Minstens dit bedrag: een opbrengst is onbekend en telt niet mee. Klik om de gegevens aan te vullen.",
+    atMostDetail:
+      "Hooguit dit bedrag: de kosten van dit product zijn onbekend en zijn er nog niet van af. Klik om de gegevens aan te vullen.",
+    netUnknown: "Netto onbekend",
+    netUnknownDetail: (name) =>
+      `Voor ${name} ontbreken zowel een opbrengst als de kosten, dus LaVega noemt geen bedrag.`,
+    interestBase: (amount) => `Rente over je spaargeld van ${amount}.`,
+    rateUnknownDetail: (name) =>
+      `Het rentepercentage van ${name} is niet bekend, dus LaVega rekent er niet mee. Klik om het in te vullen.`,
+    rateSource: {
+      manual: "door jou ingesteld",
+      detected: "gedetecteerd",
+      benchmark: "geschat via banktarief",
+      assumed: "aangenomen",
+      unknown: "",
+    },
+    rateEdit: "Rente aanpassen",
+    rateEditLabel: (name) => `Rente van ${name} in procenten`,
+    estimate: (amount) => `ca. ${amount}`,
+    pointsOnlyWins: (name) => `${name} wint alleen op geschatte punten (zie Jouw plan).`,
+    gainLine: (amount, bound) =>
+      `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}+${amount} per jaar t.o.v. nu`,
+    sourceLine: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
+    product: "Product",
+    notChecked: "Niet gecontroleerd: acceptatie en voorwaarden.",
+  },
+
   kpis: {
     subscriptions: {
       label: "Abonnementen",
@@ -642,28 +442,11 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     },
     priceIncreases: { label: "Prijsstijgingen", eyebrow: "herkend" },
     overlaps: { label: "Dubbele functies", eyebrow: "overlap" },
-    interest: {
-      label: "Rente laten liggen",
-      eyebrowNoNet: "per jaar",
-      eyebrowWithNet: "per jaar, vóór rekeningkosten",
-    },
   },
 
   common: {
     perUnit: (unit) => `per ${unit}`,
     dash: "—",
-    assumedBadge: "aangenomen",
-    altKindLabel: { prepaid: "prepaidkaart", crypto: "cryptokaart" },
-    subscriptionWord: (n) => (n === 1 ? "abonnement" : "abonnementen"),
-    accountWord: (n) => (n === 1 ? "rekening" : "rekeningen"),
-    cardWord: (n) => (n === 1 ? "kaart" : "kaarten"),
-    rateWord: (n) => (n === 1 ? "tarief" : "tarieven"),
-    unknownBalance: "onbekend",
-    moreInterestWord: "meer rente",
-    moreCashbackWord: "meer cashback",
-    moreCashbackThisMonthWord: "meer cashback in die maand",
-    accountCostWord: "rekeningkosten",
-    cardCostWord: "kaartkosten",
     noAssumptionReason: {
       verkoopargument:
         "Bij prepaid- en cryptokaarten is cashback juist het verkoopargument, dus daar mag LaVega geen nul aannemen.",
@@ -798,128 +581,14 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     },
   },
   interest: {
-    title: "Rente",
-    leadSentence: ({ amount, showNetSuffix }) => [
-      "Verplaatsen levert je ",
-      { bold: amount },
-      ` per jaar op${showNetSuffix ? ", vóór wat die rekening zelf kost" : ""}.`,
-    ],
-    toonMeerSummary: "Per rekening, en wat de nieuwe rekening zelf kost",
-    suggestionSentence: ({
-      balance,
-      accountLabel,
-      ratePct,
-      bestBank,
-      bestKeptLabel,
-      diffPct,
-      extra,
-    }) =>
-      `Je houdt ${balance} aan bij ${accountLabel} tegen ${ratePct}; ${bestBank} betaalt ${bestKeptLabel}, ook als een actie afloopt. Dat verschil van ${diffPct} is ${extra} per jaar.`,
-
-    empty: {
-      heading: "Nog geen rentewinst berekend.",
-      explanation:
-        "Per rekening zijn saldo én rente nodig. Ontbreekt er een, dan is er geen bedrag.",
-      noSaldoItem: (count) =>
-        `${count} rekening${count > 1 ? "en" : ""} zonder saldo. Vul dat in bij Rekeningen.`,
-      noRateItem: (count) =>
-        `${count} rekening${count > 1 ? "en" : ""} zonder rente. Zet de Rente % hieronder.`,
-      bestKnown: ({ keptPct, bank, marginPct }) =>
-        `Beste rente die LaVega kan aantonen: ${keptPct} bij ${bank}. Elke rekening hier haalt dat al, of het verschil is kleiner dan ${marginPct} per jaar.`,
-      noRatesKnown: "LaVega kent nog geen spaarrente om mee te vergelijken.",
-    },
-
-    promo: {
-      badge: "🎁 nu te krijgen",
-      headline: ({ bank, pct }) => `${bank} geeft vandaag ${pct}`,
-      tailUnknownAfter:
-        " Wat je daarna houdt staat niet in de bron, dus daar rekent LaVega niet mee.",
-      tailKeptAfter: (kept) => ` Daarna houd je ${kept}.`,
-      tailNotePrefix: (note) => ` — ${note}`,
-      extraPerMonth: (amount, bank) =>
-        ` Zolang de actie loopt is dat ${amount} per maand extra bovenop ${bank}.`,
-    },
-
-    tableHeaders: {
-      rekening: "Rekening",
-      saldo: "Saldo",
-      rentePct: "Rente %",
-      bron: "Bron",
-      mogelijkPerJaar: (vsKept) => `Mogelijk/jr${vsKept ? ` vs ${vsKept} die je houdt` : ""}`,
-    },
-    rateCellAriaLabel: (accountName) => `Rente ${accountName}`,
-    rateCellUnknownPlaceholder: "—",
-
-    sourceLabels: {
-      manual: "handmatig",
-      detected: "geschat uit rente",
-      benchmark: "geschat via banktarief",
-      assumed: "aangenomen 0%",
-      unknown: "onbekend",
-    },
-    ratesSourceLabels: {
-      live: "🟢 live opgehaald",
-      cache: "uit cache",
-      bundled: "offline momentopname",
-    },
-    benchmarkSourceNote: ({ bank, product, pct, asOf }) =>
-      `${bank} ${product} · ${pct} · peildatum ${asOf}`,
-    assumedZeroNote: ({ bank, pct, product, asOf }) =>
-      `${bank} betaalt ${pct} op ${product} (peildatum ${asOf}). Is dit die rekening? Zet dan het percentage hiernaast.`,
-    assumedZeroQuestion: "Is dit die rekening?",
-
     benchmarkDetails: {
-      summary: ({ count, sourceLabel, asOf }) =>
-        `Vergelijkingsrentes (${count} banken) · ${sourceLabel} · peildatum ${asOf}`,
-      tableHeaders: ["Bank", "Rente nu", "Wat je houdt", "Actie"],
-      capitalAtRiskTooltip:
-        "Geen spaarrekening: dit is een geldmarktfonds. Je kunt geld verliezen, het rendement is na kosten en opnemen duurt tot twee werkdagen. Niet gedekt door het depositogarantiestelsel.",
-      capitalAtRiskFootnote:
-        "* Geen spaarrekening maar een geldmarktfonds — je kunt geld verliezen, het rendement is na kosten en opnemen duurt tot twee werkdagen. Niet gedekt door het depositogarantiestelsel, en daarom nooit onze aanbeveling.",
-      unknownKept: "onbekend",
-      sameAsHeadline: "—",
-      noPromo: "—",
       promoThen: (standardPct) => `Actietarief, daarna ${standardPct}`,
       promoPlain: "Actietarief",
-      explanation: ({ sourceLabel, asOf }) =>
-        `"Rente nu" is inclusief actietarieven (vaak alleen voor nieuwe klanten); "wat je houdt" is het tarief ná de actie, en daarop wordt vergeleken. Bij "onbekend" noemt de bron dat tarief niet: die rekening doet niet mee. Bron: ${sourceLabel} via geld.nl (peildatum ${asOf}).`,
-      refreshButton: "ververs rentes",
-      refreshingButton: "verversen…",
-      refreshNote:
-        "Alleen publieke rentes worden opgehaald — je eigen saldi/rentes blijven lokaal.",
-      offlineNote: "Live tarieven zijn nu niet beschikbaar.",
     },
   },
 
   cashback: {
-    title: "Cashback en kaarten",
-    unknownTail: "Bij de kaarten die de catalogus wél prijst, staat dat bedrag onder “Kosten”.",
-
-    routingSentence: ({ toBank, fromBank, toPct, fromPct, approximate, amount }) => ({
-      main: [
-        "Betaal met ",
-        { bold: toBank },
-        ` in plaats van ${fromBank} — ${toPct} tegen ${fromPct}.`,
-      ],
-      tail: `${approximate ? "tot " : ""}${amount} per jaar`,
-    }),
-
-    answerLine: ({ product, bank, pct, ownPct, assumed, altKind, extra, limited }) =>
-      `${product}${bank ? ` (${bank})` : ""}: ${pct} terug, tegen ${ownPct}${assumed ? " (aangenomen)" : ""} ` +
-      (limited ? "op de beste kaart die LaVega in je rekeningen ziet" : "op je beste eigen kaart") +
-      `${altKind ? ` (${altKind})` : ""}. ${extra} per jaar meer, vóór kaartkosten.`,
-
-    conditions: {
-      summary: "Aan dit tarief hangen voorwaarden: lees ze voordat je hierop rekent",
-      sourceLine: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
-    },
-
     stated: {
-      badge: "volgens je antwoorden",
-      statedOn: (date) => `opgegeven op ${date}`,
-      rowSentence: "cashback onbekend, want LaVega ziet deze kaart niet in je rekeningen.",
-      invite: (names) =>
-        `Voor ${names} kent LaVega je uitgaven niet. Verbind die rekening of upload een bestand, dan rekent LaVega het uit.`,
       openAccounts: "Naar Rekeningen",
       wizardFirst: "Beantwoord eerst de vragen, dan toont LaVega hier je kaartadvies.",
       startQuestions: "Begin met de vragen",
@@ -929,76 +598,16 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       },
     },
 
-    emptyReasons: {
-      noAccounts: "Nog geen betaalrekening of creditcard om te vergelijken.",
-      cannotAssume:
-        "LaVega weet nog niet wat dit oplevert: de cashback van deze kaarten is onbekend. Per kaart staat het onder “Waar deze cijfers vandaan komen”.",
-      tooLittleHistory: (minDays) =>
-        `De cashback van je kaarten is bekend, maar er is te weinig afschrift voor je uitgaven (minimaal ${minDays} dagen).`,
-      noCatalogueCards:
-        "Geen kaart in de catalogus heeft een aantoonbare cashback om mee te vergelijken.",
-      alreadyBest: "Je beste kaart doet het even goed of beter.",
-    },
-
     openGapsSentence: (products) =>
       `Cashback onbekend voor ${products}, en aannemen mag hier niet. ${SHOW_CASHBACK_CORRECTION ? "Twee manieren om dat te sluiten: kies een bestemming in het reisblok op Home en klik Zoek voorwaarden, of vul het percentage zelf in bij Profiel → Cashback corrigeren." : "Kies een bestemming in het reisblok op Home en klik Zoek voorwaarden."}`,
-    openGapsCallToAction: {
-      searchLink: "Zoek voorwaarden",
-      profileLink: "Profiel → Cashback corrigeren",
-    },
 
     onderbouwing: {
-      toonMeerSummary: "Waar deze cijfers vandaan komen, en wat er niet in zit",
-      ownCardLabel: "Op je beste eigen kaart",
-      bestCardLabel: "Op de beste kaart die we kunnen aantonen",
-      bestCardMeta: (product, asOf) => `(${product}, peildatum ${asOf})`,
-      perMonthSuffix: " per maand",
       assumedNote: ({ bankOrProduct, checkedNote, dueForReview }) =>
         `Aangenomen: geen cashback, niet gevonden in de voorwaarden van dit product. Een gewone Nederlandse betaalpas of grootbankcreditcard geeft geen cashback, dus LaVega vult nul in. Dat is een aanname van ons, geen tekst van ${bankOrProduct}. ${checkedNote}${dueForReview ? " Dat is een jaar of langer geleden: tijd voor een nieuwe blik." : ""}${SHOW_CASHBACK_CORRECTION ? " Klopt het niet? Zet het juiste percentage bij Profiel → Cashback corrigeren; wat jij invult gaat vóór alles wat LaVega zelf vindt." : ""}`,
       assumedCheckedNote: (issuerFamily, date) =>
         `De voorwaarden van ${issuerFamily} zijn voor het laatst gelezen op ${date}.`,
       assumedNeverCheckedNote: (issuerFamily) =>
         `Van ${issuerFamily} heeft LaVega geen enkel gelezen document met een datum erbij.`,
-      diffLabel: "Verschil",
-      diffSub: " — wat dezelfde uitgaven daar extra opleveren, vóór kaartkosten",
-      diffAmount: (perMonth, perYear) => `${perMonth} per maand · ${perYear} per jaar`,
-      baseSentence: ({ upperBound, amount, days }) =>
-        `Gerekend over ${upperBound ? "maximaal " : ""}${amount} kaartuitgaven, gemiddeld per maand over ${days} dagen afschrift.`,
-      explanation:
-        "Beide regels zijn dezelfde uitgaven op een andere kaart: een vergelijking van tarieven, niet wat er nu op je rekening komt. Het verschil is een ondergrens.",
-      upperBoundNote:
-        ' Huur en incasso\'s zitten er nog in: je bank meldt niet of een afschrijving een kaartbetaling was. Daarom "maximaal".',
-    },
-
-    routingBasis: {
-      heading: "Waarover die overstap gerekend is",
-      sentence: ({ toBank, fromBank, upperBound, amount, measuredDays }) =>
-        `${toBank} in plaats van ${fromBank}: gerekend over ${upperBound ? "maximaal " : ""}${amount} aan uitgaven per jaar${measuredDays !== undefined ? `, gemeten over ${measuredDays} dagen afschrift` : ""}.`,
-      approxNote:
-        " Je bank zegt er niet bij of een afschrijving een kaartbetaling of een incasso was. Huur en incasso's zitten er dus nog in.",
-    },
-
-    lastMonthCompare: {
-      heading: (month) => `Vorige volle maand (${month})`,
-      summaryTail: (spent, diff, bank) =>
-        ` — ${spent} uitgegeven, ${diff} meer cashback op ${bank}`,
-      spentLabel: "Wat je die maand uitgaf",
-      ownCardLabel: (pct) => `Wat je eigen kaart daarop teruggaf — ${pct}`,
-      bestCardLabel: (product, pct) => `Wat ${product} had teruggegeven — ${pct}`,
-      footnote:
-        "Dit is de laatste volledige maand in je import. De aanbeveling gaat op het maandgemiddelde, niet op deze ene maand.",
-    },
-
-    noOrdinaryCard: (count) =>
-      `Geen gewone bankkaart in de catalogus heeft aantoonbare cashback: de ${count} die we kunnen onderbouwen zijn prepaid- of cryptokaarten.`,
-    perCardSourceHeading: (count) =>
-      `Waar het percentage van elk van je ${count === 1 ? "kaart" : "kaarten"} vandaan komt`,
-
-    otherOffers: {
-      headingWithUpgrade: "Andere kaarten die we kunnen aantonen",
-      headingWithoutUpgrade: "Kaarten die we kunnen aantonen",
-      subtitle: "— niet alleen de jouwe",
-      itemMeta: (asOf) => `(peildatum ${asOf})`,
     },
 
     /** `pct` arrives pre-formatted (via `formatPercentIn`, already carrying its
@@ -1015,107 +624,12 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       unknown: (reason) => `onbekend: ${reason}`,
     },
   },
-
-  costs: {
-    title: "Kosten",
-
-    totalComplete: (amount, accountCount) =>
-      `Je betaalt ${amount} per jaar om deze ${accountCount} ${accountCount === 1 ? "rekening" : "rekeningen"} aan te houden.`,
-    totalIncomplete: ({ known, total, amount, unknown }) =>
-      `Van ${known} van je ${total} rekeningen staat het tarief vast: samen ${amount} per jaar. De andere ${unknown} ${unknown === 1 ? "rekening telt" : "rekeningen tellen"} niet als nul mee, dus dit bedrag is een ondergrens.`,
-    totalNone:
-      "Van geen van deze rekeningen staat het tarief vast, dus er is geen totaal. Wat de catalogus bij deze banken wél weet, staat in de plooi hieronder.",
-
-    freeAccountWithConditions: (label, conditions) => `${label} — Gratis, mits: ${conditions}`,
-    freeAccountNoConditions: (label) => `${label} — Gratis. De bron noemt hierbij geen voorwaarde.`,
-
-    unknownAccountLead: (bank, accountName) =>
-      `${bank} — ${accountName}: kosten onbekend, en dat is geen nul.`,
-    unknownReasons: {
-      noBank: "Deze rekening draagt geen banknaam, dus er valt niets op te zoeken.",
-      statedCardNoFee: "LaVega kent de kosten van de kaart die je hebt gekozen niet.",
-      providerUnknown: (bank) => `LaVega kent geen tarief van ${bank}.`,
-      noCandidates: (bank) => `Bij ${bank} kent LaVega geen tarief voor dit soort rekening.`,
-      unclearProduct: (bank) =>
-        `LaVega kent de tarieven van ${bank}, maar niet welk van deze producten dit is.`,
-    },
-
-    freeAtBank: {
-      heading: (bank) => `Gratis bij ${bank}:`,
-      item: (product, feeLabel, conditions) => `${product} — ${feeLabel}. ${conditions}`,
-      defaultConditionNote: "De bron noemt hierbij geen voorwaarde.",
-      matchHint:
-        "Jouw rekening? Zet die naam bij Rekeningen in het veld Naam: dan rekent LaVega met € 0,00.",
-      sourceSummary: (count) =>
-        `Waar ${count === 1 ? "deze prijs" : "deze prijzen"} vandaan ${count === 1 ? "komt" : "komen"}`,
-      sourceItem: (product, host, asOf) => `${product}: ${host}, peildatum ${asOf}`,
-    },
-
-    tips: {
-      sentence: ({ label, heldLabel, currentFee, altProduct, altFee, saving }) =>
-        `${label}: je betaalt ${currentFee} voor ${heldLabel}; ${altProduct} kost ${altFee}. Dat scheelt ${saving} per jaar.`,
-      atProviderLabel: "Bij dezelfde aanbieder",
-      elsewhereLabel: "Bij een andere aanbieder",
-      conditionalNote: (conditions) => `Voorwaarde volgens de bron: ${conditions}`,
-      noConditionNote: "De bron noemt hierbij geen voorwaarde.",
-    },
-
-    detailsToonMeer: {
-      summary: "Per rekening: het tarief, de bron en de peildatum",
-      tableHeaders: ["Rekening", "Kosten", "Per jaar", "Bron"],
-      unknownCost: "onbekend",
-      notInTotal: "niet in het totaal",
-      sameFeeNote: (count) => `${count} producten bij deze bank, alle even duur`,
-      conditionLabel: "Voorwaarde:",
-      candidatesHeading: (count, bank) =>
-        `${count} ${count === 1 ? "tarief" : "tarieven"} bij ${bank}:`,
-      matchHint:
-        "Weet je welk? Zet die naam bij Rekeningen in het veld Naam: dan rekent LaVega met dat tarief.",
-      noSource: "geen bron",
-      sourcesHeading: "Waar deze bedragen vandaan komen",
-      sourceLine: (bank, url, asOf) => `${bank}: ${url} (peildatum ${asOf})`,
-      altSourceLine: (product, url, asOf) => `${product}: ${url} (peildatum ${asOf})`,
-    },
-  },
-
-  productCost: {
-    unknownCost: {
-      heading: (noun) => `Wat deze ${noun} zelf kost, weten we niet.`,
-      reasonNeedsAnotherProduct: (noun) =>
-        `De prijs die onze bron noemt geldt bovenop een ander product, dus wat deze ${noun} los kost staat er niet.`,
-      reasonNoSource: "Geen van onze bronnen noemt een maand- of jaarprijs voor dit product.",
-      footnote: "Dat is geen nul: het gaat van het bedrag hierboven af, dat dus bruto is.",
-      flag: "Kosten onbekend",
-    },
-    costLine: {
-      heading: (noun) => `Wat de ${noun} zelf kost`,
-      sumNote: (amount) => `(12 × ${amount})`,
-    },
-    netLine: {
-      heading: "Netto",
-      subtitle: "— wat er overblijft als die kosten eraf zijn",
-      alsoMonthlyPrefix: (perMonth) => `${perMonth} per maand · `,
-    },
-    noRecommendation: {
-      heading: "Geen aanbeveling.",
-      body: (gross, per, gainWord, cost, costWord) =>
-        `${gross} ${per} ${gainWord} tegen ${cost} ${per} ${costWord}:`,
-      noGain: "dat levert niets op.",
-      loss: (per, loss) => `je gaat er ${loss} ${per} op achteruit.`,
-      footer: (noun) => `Overstappen levert hier niets op, dus LaVega raadt deze ${noun} niet aan.`,
-    },
-    spanWords: {
-      recurring: (period) => `per ${period}`,
-      oneOffYear: (n) => `over ${n} jaar`,
-      oneOffMonth: (n) => `over ${n} ${n === 1 ? "maand" : "maanden"}`,
-    },
-  },
 };
 
 const optimalisatieCopy_en: OptimalisatieCopy = {
   header: {
     title: "Money you're leaving on the table",
-    eyebrow: "subscriptions & interest",
+    eyebrow: "subscriptions & setup",
     gridLabel: "Optimise",
   },
 
@@ -1180,6 +694,50 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     notChecked: "Not checked: acceptance and terms.",
   },
 
+  setup: {
+    title: "Your best setup",
+    tableLabel: "Comparison of your products per year",
+    rowRate: "Interest",
+    rowNet: "Net per year",
+    none: "No better setup found.",
+    noProducts: "No accounts or cards to compare yet.",
+    payWith: (name, bits) => `Pay with ${name}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}.`,
+    keepPaying: (name) => `Keep paying with ${name}.`,
+    saveAt: (name, rate) => `Save at ${name} (${rate} interest).`,
+    cashbackWord: (pct) => `${pct} cashback`,
+    noFxWord: "no foreign-currency fee",
+    freeWord: "no annual fee",
+    balanceSub: (amount) => `Balance ${amount}`,
+    atLeast: (amount) => `≥ ${amount}`,
+    atMost: (amount) => `≤ ${amount}`,
+    atLeastDetail:
+      "At least this amount: one gain is unknown and not counted. Click to fill in the data.",
+    atMostDetail:
+      "At most this amount: this product's cost is unknown and not deducted yet. Click to fill in the data.",
+    netUnknown: "Net unknown",
+    netUnknownDetail: (name) =>
+      `Both a gain and the cost of ${name} are missing, so LaVega names no amount.`,
+    interestBase: (amount) => `Interest on your savings of ${amount}.`,
+    rateUnknownDetail: (name) =>
+      `The interest rate of ${name} is not known, so LaVega does not count it. Click to fill it in.`,
+    rateSource: {
+      manual: "set by you",
+      detected: "detected",
+      benchmark: "estimated from the bank's rate",
+      assumed: "assumed",
+      unknown: "",
+    },
+    rateEdit: "Change rate",
+    rateEditLabel: (name) => `Interest rate of ${name} in percent`,
+    estimate: (amount) => `approx. ${amount}`,
+    pointsOnlyWins: (name) => `${name} only wins on estimated points (see Your plan).`,
+    gainLine: (amount, bound) =>
+      `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}+${amount} per year versus now`,
+    sourceLine: (url, asOf) => `Source: ${url} · as of ${asOf}`,
+    product: "Product",
+    notChecked: "Not checked: acceptance and terms.",
+  },
+
   kpis: {
     subscriptions: {
       label: "Subscriptions",
@@ -1188,28 +746,11 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     },
     priceIncreases: { label: "Price increases", eyebrow: "detected" },
     overlaps: { label: "Overlapping subscriptions", eyebrow: "overlap" },
-    interest: {
-      label: "Interest left on the table",
-      eyebrowNoNet: "per year",
-      eyebrowWithNet: "per year, before account costs",
-    },
   },
 
   common: {
     perUnit: (unit) => (unit === "maand" ? "per month" : "per year"),
     dash: "—",
-    assumedBadge: "assumed",
-    altKindLabel: { prepaid: "prepaid card", crypto: "crypto card" },
-    subscriptionWord: (n) => (n === 1 ? "subscription" : "subscriptions"),
-    accountWord: (n) => (n === 1 ? "account" : "accounts"),
-    cardWord: (n) => (n === 1 ? "card" : "cards"),
-    rateWord: (n) => (n === 1 ? "rate" : "rates"),
-    unknownBalance: "unknown",
-    moreInterestWord: "more interest",
-    moreCashbackWord: "more cashback",
-    moreCashbackThisMonthWord: "more cashback that month",
-    accountCostWord: "account fees",
-    cardCostWord: "card fees",
     noAssumptionReason: {
       verkoopargument:
         "For prepaid and crypto cards cashback is the whole selling point, so LaVega can't assume zero there.",
@@ -1344,127 +885,14 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     },
   },
   interest: {
-    title: "Interest",
-    leadSentence: ({ amount, showNetSuffix }) => [
-      "Moving your money earns you ",
-      { bold: amount },
-      ` per year${showNetSuffix ? ", before what that account itself costs" : ""}.`,
-    ],
-    toonMeerSummary: "Per account, and what the new account itself costs",
-    suggestionSentence: ({
-      balance,
-      accountLabel,
-      ratePct,
-      bestBank,
-      bestKeptLabel,
-      diffPct,
-      extra,
-    }) =>
-      `You're keeping ${balance} at ${accountLabel} at ${ratePct}; ${bestBank} pays ${bestKeptLabel}, even after a promo ends — that ${diffPct} difference is ${extra} per year.`,
-
-    empty: {
-      heading: "No interest gain calculated yet.",
-      explanation:
-        "Each account needs a balance and an interest rate. If either is missing, there is no amount.",
-      noSaldoItem: (count) =>
-        `${count} account${count > 1 ? "s" : ""} with no balance — fill that in under Accounts.`,
-      noRateItem: (count) =>
-        `${count} account${count > 1 ? "s" : ""} with no interest rate — set the rate below.`,
-      bestKnown: ({ keptPct, bank, marginPct }) =>
-        `Best rate LaVega can prove: ${keptPct} at ${bank}. Every account here already matches it, or the difference is smaller than ${marginPct} per year.`,
-      noRatesKnown: "LaVega doesn't have a savings rate to compare against yet.",
-    },
-
-    promo: {
-      badge: "🎁 available now",
-      headline: ({ bank, pct }) => `${bank} is offering ${pct} today`,
-      tailUnknownAfter:
-        " What you keep afterwards isn't stated by the source, so LaVega doesn't factor it in.",
-      tailKeptAfter: (kept) => ` Afterwards you keep ${kept}.`,
-      tailNotePrefix: (note) => ` — ${note}`,
-      extraPerMonth: (amount, bank) =>
-        ` While the promo runs, that's ${amount} extra per month on top of ${bank}.`,
-    },
-
-    tableHeaders: {
-      rekening: "Account",
-      saldo: "Balance",
-      rentePct: "Rate %",
-      bron: "Source",
-      mogelijkPerJaar: (vsKept) => `Possible/yr${vsKept ? ` vs ${vsKept} you keep` : ""}`,
-    },
-    rateCellAriaLabel: (accountName) => `Interest rate ${accountName}`,
-    rateCellUnknownPlaceholder: "—",
-
-    sourceLabels: {
-      manual: "manual",
-      detected: "estimated from interest",
-      benchmark: "estimated from the bank's rate",
-      assumed: "assumed 0%",
-      unknown: "unknown",
-    },
-    ratesSourceLabels: {
-      live: "🟢 fetched live",
-      cache: "from cache",
-      bundled: "offline snapshot",
-    },
-    benchmarkSourceNote: ({ bank, product, pct, asOf }) =>
-      `${bank} ${product} · ${pct} · as of ${asOf}`,
-    assumedZeroNote: ({ bank, pct, product, asOf }) =>
-      `${bank} pays ${pct} on ${product} (as of ${asOf}). Is this that account? Then set the percentage next to it.`,
-    assumedZeroQuestion: "Is this that account?",
-
     benchmarkDetails: {
-      summary: ({ count, sourceLabel, asOf }) =>
-        `Comparison rates (${count} banks) · ${sourceLabel} · as of ${asOf}`,
-      tableHeaders: ["Bank", "Rate now", "What you keep", "Promo"],
-      capitalAtRiskTooltip:
-        "Not a savings account: this is a money-market fund. You can lose capital, the return is net of fees, and withdrawing takes up to two business days. Not covered by the deposit guarantee scheme.",
-      capitalAtRiskFootnote:
-        "* Not a savings account but a money-market fund — you can lose capital, the return is net of fees, and withdrawing takes up to two business days. Not covered by the deposit guarantee scheme, and therefore never our recommendation.",
-      unknownKept: "unknown",
-      sameAsHeadline: "—",
-      noPromo: "—",
       promoThen: (standardPct) => `Promo rate, then ${standardPct}`,
       promoPlain: "Promo rate",
-      explanation: ({ sourceLabel, asOf }) =>
-        `"Rate now" includes promo rates (often for new customers only); "what you keep" is the rate after the promo ends, and that is what is compared. Where it says "unknown", the source doesn't give that rate: the account is left out. Source: ${sourceLabel} via geld.nl (as of ${asOf}).`,
-      refreshButton: "refresh rates",
-      refreshingButton: "refreshing…",
-      refreshNote: "Only public rates are fetched — your own balances and rates stay local.",
-      offlineNote: "Live rates are not available right now.",
     },
   },
 
   cashback: {
-    title: "Cashback and cards",
-    unknownTail: "For cards the catalogue does price, that amount is listed under “Costs”.",
-
-    routingSentence: ({ toBank, fromBank, toPct, fromPct, approximate, amount }) => ({
-      main: [
-        "Pay with ",
-        { bold: toBank },
-        ` instead of ${fromBank} — ${toPct} versus ${fromPct}.`,
-      ],
-      tail: `${approximate ? "up to " : ""}${amount} per year`,
-    }),
-
-    answerLine: ({ product, bank, pct, ownPct, assumed, altKind, extra, limited }) =>
-      `${product}${bank ? ` (${bank})` : ""}: ${pct} back, against ${ownPct}${assumed ? " (assumed)" : ""} ` +
-      (limited ? "on the best card LaVega sees in your accounts" : "on your best own card") +
-      `${altKind ? ` (${altKind})` : ""}. ${extra} more per year, before card costs.`,
-
-    conditions: {
-      summary: "This rate comes with conditions — read them before you count on it",
-      sourceLine: (url, asOf) => `Source: ${url} · as of ${asOf}`,
-    },
-
     stated: {
-      badge: "from your answers",
-      statedOn: (date) => `stated on ${date}`,
-      rowSentence: "cashback unknown, because LaVega does not see this card in your accounts.",
-      invite: (names) =>
-        `LaVega does not know what you spend on ${names}. Connect that account or upload a file, and LaVega will calculate it.`,
       openAccounts: "Go to Accounts",
       wizardFirst: "Answer the questions first, then LaVega shows your card advice here.",
       startQuestions: "Start with the questions",
@@ -1474,74 +902,16 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
       },
     },
 
-    emptyReasons: {
-      noAccounts: "No current account or credit card to compare yet.",
-      cannotAssume:
-        "LaVega doesn't yet know what this would earn you: the cashback of these cards is unknown. It's listed per card under “Where these figures come from”.",
-      tooLittleHistory: (minDays) =>
-        `The cashback of your cards is known, but there is too little statement history for your spending (at least ${minDays} days).`,
-      noCatalogueCards: "No card in the catalogue has a provable cashback to compare against.",
-      alreadyBest: "Your best card does just as well or better.",
-    },
-
     openGapsSentence: (products) =>
       `Cashback unknown for ${products}, and it can't be assumed here. ${SHOW_CASHBACK_CORRECTION ? "Two ways to close that: pick a destination in the travel block on Home and click Look up terms, or enter the percentage yourself under Profile → Correct cashback." : "Pick a destination in the travel block on Home and click Look up terms."}`,
-    openGapsCallToAction: {
-      searchLink: "Look up terms",
-      profileLink: "Profile → Correct cashback",
-    },
 
     onderbouwing: {
-      toonMeerSummary: "Where these figures come from, and what isn't included",
-      ownCardLabel: "On your best own card",
-      bestCardLabel: "On the best card we can prove",
-      bestCardMeta: (product, asOf) => `(${product}, as of ${asOf})`,
-      perMonthSuffix: " per month",
       assumedNote: ({ bankOrProduct, checkedNote, dueForReview }) =>
         `Assumed: no cashback, not found in this product's terms. An ordinary Dutch debit card or big-bank credit card pays no cashback, so LaVega fills in zero. That is an assumption of ours, not text from ${bankOrProduct}. ${checkedNote}${dueForReview ? " That was a year or more ago: time for another look." : ""}${SHOW_CASHBACK_CORRECTION ? " Not right? Set the correct percentage under Profile → Correct cashback; whatever you enter overrides anything LaVega finds itself." : ""}`,
       assumedCheckedNote: (issuerFamily, date) =>
         `The terms for ${issuerFamily} were last read on ${date}.`,
       assumedNeverCheckedNote: (issuerFamily) =>
         `LaVega has no dated document on file for ${issuerFamily} at all.`,
-      diffLabel: "Difference",
-      diffSub: " — what the same spending would earn extra there, before card costs",
-      diffAmount: (perMonth, perYear) => `${perMonth} per month · ${perYear} per year`,
-      baseSentence: ({ upperBound, amount, days }) =>
-        `Based on ${upperBound ? "at most " : ""}${amount} of card spending, averaged per month over ${days} days of statements.`,
-      explanation:
-        "Both lines are the same spending on a different card: a comparison of rates, not what lands on your account now. The difference is a minimum.",
-      upperBoundNote:
-        ' Rent and direct debits are still in there: your bank doesn\'t say whether a charge was a card payment. Hence "at most".',
-    },
-
-    routingBasis: {
-      heading: "What that switch is calculated over",
-      sentence: ({ toBank, fromBank, upperBound, amount, measuredDays }) =>
-        `${toBank} instead of ${fromBank}: calculated over ${upperBound ? "at most " : ""}${amount} of spending per year${measuredDays !== undefined ? `, measured over ${measuredDays} days of statements` : ""}.`,
-      approxNote:
-        " Your bank doesn't say whether a charge was a card payment or a direct debit — so rent and direct debits are still included.",
-    },
-
-    lastMonthCompare: {
-      heading: (month) => `Last full month (${month})`,
-      summaryTail: (spent, diff, bank) => ` — ${spent} spent, ${diff} more cashback on ${bank}`,
-      spentLabel: "What you spent that month",
-      ownCardLabel: (pct) => `What your own card gave back on it — ${pct}`,
-      bestCardLabel: (product, pct) => `What ${product} would have given back — ${pct}`,
-      footnote:
-        "This is the last full month in your import. The recommendation is based on the monthly average, not on this one month.",
-    },
-
-    noOrdinaryCard: (count) =>
-      `No ordinary bank card in the catalogue has provable cashback: all ${count} we can back up are prepaid or crypto cards.`,
-    perCardSourceHeading: (count) =>
-      `Where the percentage for each of your ${count === 1 ? "card" : "cards"} comes from`,
-
-    otherOffers: {
-      headingWithUpgrade: "Other cards we can prove",
-      headingWithoutUpgrade: "Cards we can prove",
-      subtitle: "— not just yours",
-      itemMeta: (asOf) => `(as of ${asOf})`,
     },
 
     heldCashback: {
@@ -1552,104 +922,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
         : "unknown — the “no cashback” assumption is off.",
       assumedNoCashback: "assumed: no cashback — not found in this product's terms",
       unknown: (reason) => `unknown — ${reason}`,
-    },
-  },
-
-  costs: {
-    title: "Costs",
-
-    totalComplete: (amount, accountCount) =>
-      `You pay ${amount} per year to keep ${accountCount} ${accountCount === 1 ? "account" : "accounts"} open.`,
-    totalIncomplete: ({ known, total, amount, unknown }) =>
-      `${known} of your ${total} accounts have a known fee: ${amount} per year combined. The other ${unknown} ${unknown === 1 ? "account isn't" : "accounts aren't"} counted as zero, so this amount is a floor.`,
-    totalNone:
-      "None of these accounts have a known fee, so there's no total. What the catalogue does know about these banks is in the panel below.",
-
-    freeAccountWithConditions: (label, conditions) => `${label} — Free, provided: ${conditions}`,
-    freeAccountNoConditions: (label) =>
-      `${label} — Free. The source doesn't state a condition here.`,
-
-    unknownAccountLead: (bank, accountName) =>
-      `${bank} — ${accountName}: fee unknown, and that's not a zero.`,
-    unknownReasons: {
-      noBank: "This account has no bank name, so there's nothing to look up.",
-      statedCardNoFee: "LaVega doesn't know the fee of the card you chose.",
-      providerUnknown: (bank) => `LaVega doesn't know a fee for ${bank}.`,
-      noCandidates: (bank) => `LaVega doesn't know a fee for this kind of account at ${bank}.`,
-      unclearProduct: (bank) =>
-        `LaVega knows ${bank}'s fees, but not which of these products this is.`,
-    },
-
-    freeAtBank: {
-      heading: (bank) => `Free at ${bank}:`,
-      item: (product, feeLabel, conditions) => `${product} — ${feeLabel}. ${conditions}`,
-      defaultConditionNote: "The source doesn't state a condition here.",
-      matchHint:
-        "Your account? Set that name under Accounts in the Name field: LaVega then uses €0.00.",
-      sourceSummary: (count) =>
-        `Where ${count === 1 ? "this price" : "these prices"} ${count === 1 ? "comes" : "come"} from`,
-      sourceItem: (product, host, asOf) => `${product}: ${host}, as of ${asOf}`,
-    },
-
-    tips: {
-      sentence: ({ label, heldLabel, currentFee, altProduct, altFee, saving }) =>
-        `${label} — you pay ${currentFee} for ${heldLabel}; ${altProduct} costs ${altFee}. That saves ${saving} per year.`,
-      atProviderLabel: "At the same provider",
-      elsewhereLabel: "At a different provider",
-      conditionalNote: (conditions) => `Condition per the source: ${conditions}`,
-      noConditionNote: "The source doesn't state a condition here.",
-    },
-
-    detailsToonMeer: {
-      summary: "Per account: the fee, the source and the date",
-      tableHeaders: ["Account", "Fee", "Per year", "Source"],
-      unknownCost: "unknown",
-      notInTotal: "not in the total",
-      sameFeeNote: (count) => `${count} products at this bank, all the same price`,
-      conditionLabel: "Condition:",
-      candidatesHeading: (count, bank) => `${count} ${count === 1 ? "fee" : "fees"} at ${bank}:`,
-      matchHint:
-        "Know which one? Set that name under Accounts in the Name field: LaVega then uses that fee.",
-      noSource: "no source",
-      sourcesHeading: "Where these amounts come from",
-      sourceLine: (bank, url, asOf) => `${bank}: ${url} (as of ${asOf})`,
-      altSourceLine: (product, url, asOf) => `${product}: ${url} (as of ${asOf})`,
-    },
-  },
-
-  productCost: {
-    unknownCost: {
-      heading: (noun) => `We don't know what this ${noun} itself costs.`,
-      reasonNeedsAnotherProduct: (noun) =>
-        `The price our source states applies on top of another product, so what this ${noun} costs on its own isn't stated.`,
-      reasonNoSource: "None of our sources state a monthly or yearly price for this product.",
-      footnote: "That's not zero: it comes off the amount above, which is therefore gross.",
-      flag: "Cost unknown",
-    },
-    costLine: {
-      heading: (noun) => `What the ${noun} itself costs`,
-      sumNote: (amount) => `(12 × ${amount})`,
-    },
-    netLine: {
-      heading: "Net",
-      subtitle: "— what's left once those costs come off",
-      alsoMonthlyPrefix: (perMonth) => `${perMonth} per month · `,
-    },
-    noRecommendation: {
-      heading: "No recommendation.",
-      body: (gross, per, gainWord, cost, costWord) =>
-        `${gross} ${per} ${gainWord} against ${cost} ${per} ${costWord}:`,
-      noGain: "that earns nothing.",
-      loss: (per, loss) => `you'd be ${loss} ${per} worse off.`,
-      footer: (noun) => `Switching earns nothing here, so LaVega doesn't recommend this ${noun}.`,
-    },
-    spanWords: {
-      // `period` is the internal FeePeriod code ("maand" | "jaar"), not English
-      // prose — it must be switched, not spliced, or every euro figure on this
-      // screen reads "per jaar" in the English UI.
-      recurring: (period) => (period === "maand" ? "per month" : "per year"),
-      oneOffYear: (n) => `over ${n} year${n === 1 ? "" : "s"}`,
-      oneOffMonth: (n) => `over ${n} month${n === 1 ? "" : "s"}`,
     },
   },
 };

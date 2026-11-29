@@ -48,16 +48,6 @@ export type AssistantCopy = {
     decidedAt: (date: string) => string;
     stored: (preference: string) => string;
   };
-  /** The daily Instinct messages above the chat. */
-  instinct: {
-    title: string;
-    off: string;
-    turnOn: string;
-    empty: string;
-    failed: string;
-    retry: string;
-    all: string;
-  };
   /** The chat: a real conversation answered by Mistral from tools that run in this browser. */
   chat: {
     intro: string;
@@ -170,15 +160,6 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
       decidedAt: (date) => `Beslist op ${date}`,
       stored: (pref) => `Ik onthoud nu: ${pref}.`,
     },
-    instinct: {
-      title: "Meldingen",
-      off: "Je dagelijkse bericht staat uit.",
-      turnOn: "Aanzetten in Profiel",
-      empty: "Nog geen berichten. Je krijgt er hooguit één per dag.",
-      failed: "Berichten laden lukte niet.",
-      retry: "Opnieuw",
-      all: "Alle meldingen",
-    },
     chat: {
       intro:
         "Vraag naar je eigen geld. De berekeningen gebeuren in je browser; voor het antwoord gaat een deel naar Mistral (EU).",
@@ -275,15 +256,6 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
       rejected: "Not remembered",
       decidedAt: (date) => `Decided on ${date}`,
       stored: (pref) => `I now remember: ${pref}.`,
-    },
-    instinct: {
-      title: "Alerts",
-      off: "Your daily message is off.",
-      turnOn: "Turn on in Profile",
-      empty: "No alerts yet. You get at most one a day.",
-      failed: "Could not load alerts.",
-      retry: "Try again",
-      all: "All alerts",
     },
     chat: {
       intro:

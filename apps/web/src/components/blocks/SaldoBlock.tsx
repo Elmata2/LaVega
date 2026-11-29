@@ -183,7 +183,7 @@ export function useSaldoParts({
     menu: flag ?? <CardLink onClick={() => onNavigate("accounts")}>{c.rekeningenArrow}</CardLink>,
     footer: footerLines.length > 0 ? footerLines.join(" · ") : undefined,
     body: (
-      <>
+      <div className="flex h-full min-h-0 flex-col">
         <div className="module-figure">
           {/* With a graph, the graph's readout IS the amount (and follows the
            * pointer); a second figure above it said the same number twice. */}
@@ -204,7 +204,10 @@ export function useSaldoParts({
         {accounts.length === 0 && <p className="module-figure-label">{c.importeerOfVulSaldos}</p>}
 
         {hasGraph ? (
-          <div className="position-graph">
+          /* The card is stretched to the height of its neighbour in the Home grid
+           * (same as Cashflow): the plot keeps 180px as a floor and grows from
+           * there; the figure row and the period control stay compact. */
+          <div className="position-graph flex min-h-0 flex-1 flex-col [&_.lv-chart]:flex [&_.lv-chart]:min-h-0 [&_.lv-chart]:flex-1 [&_.lv-chart]:flex-col [&_.lv-chart-plot]:min-h-[180px] [&_.lv-chart-plot]:!h-auto [&_.lv-chart-plot]:flex-1">
             <TrendChart
               points={series.points.map((p) => ({
                 label: dayLabelIn(locale, p.date),
@@ -214,7 +217,7 @@ export function useSaldoParts({
               format={(v) => formatEuroIn(locale, v)}
               ariaLabel={c.positiePerDagAria}
               readoutLabel={c.positieOpReadout}
-              height={96}
+              height={180}
               /* DE Y-AS AAN, op zijn verzoek. TrendChart kon dit al; hij stond hier
                * uit omdat de as in een SMALLE kaart de plot opeet. Dit blok staat
                * standaard op span 2, dus er is ruimte — maar iemand kan het op 1
@@ -237,7 +240,7 @@ export function useSaldoParts({
               : c.pasNDagenTransactiegeschiedenis(series.coverageDays, MIN_HISTORY_DAYS)}
           </p>
         )}
-      </>
+      </div>
     ),
   };
 }

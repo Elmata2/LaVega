@@ -1,0 +1,518 @@
+import { isRecommendation, type CardAdvice, type NetBenefit } from "@lavega/core";
+import type { OptimalisatieCopy } from "../../copy/optimise.js";
+import {
+  cashbackFact,
+  feeFact,
+  tilesFromAdvice,
+  type TileFact,
+  type TileFlag,
+  type TileFormat,
+} from "./cardTileModel.js";
+
+/* The model behind "Jouw beste opstelling" on Optimalisatie. Pure. It takes
+ * figures the engines already computed (card advice, interest analysis, account
+ * costs, cashback ranking) and decides only what to SHOW: one sentence and one
+ * column per product. The only arithmetic is `percentOf` (a rate on a base the
+ * engines measured) and adding the engines' own per-product figures. A fact that
+ * is not known stays `null` and becomes a flag, never a zero. */
+
+type Copy = OptimalisatieCopy;
+
+export type NetCell =
+  | { kind: "exact" | "atLeast" | "atMost"; cents: number; text: string; flag?: TileFlag }
+  | { kind: "unknown"; flag: TileFlag };
+
+export type SetupColumn = {
+  id: string;
+  name: string;
+  sub?: string;
+  tone: "held" | "recommended" | "placeholder";
+  tag: string;
+  accountKey?: string;
+  fee: TileFact;
+  fx: TileFact;
+  cashback: TileFact;
+  rate: TileFact;
+  net: NetCell;
+  marker?: string;
+  /** The source's own conditions, and where they come from, shown behind a fold. */
+  conditions?: string[];
+  /** Set for own accounts: the key the rate correction is saved under. */
+  rateKey?: string;
+  /** The user's own rate (source "manual"): the correction field starts from it. */
+  rateManualPct?: number;
+  issues: TileFlag[];
+};
+
+/** One connected account of the user, with what the engines hold about it. */
+export type OwnProduct = {
+  key: string;
+  name: string;
+  /** A credit card the plan's advice already covers is left out by the caller. */
+  balanceCents: number | null;
+  spendYearCents: number | null;
+  spendable: boolean;
+  feeYearlyCents: number | null;
+  cashbackPct: number | null;
+  cashbackAssumed: boolean;
+  ratePct: number | null;
+  /** Where the rate came from (`AccountRate.source`). */
+  rateSource: "manual" | "detected" | "benchmark" | "assumed" | "unknown";
+  /** The source's conditions for the account's price, e.g. an age limit. */
+  conditions: string | null;
+};
+
+export type StatedProduct = {
+  id: string;
+  label: string;
+  feeYearlyCents: number | null;
+  cashbackPct: number | null;
+};
+
+/** The savings account `analyzeInterest` recommends, with its own figures. */
+export type SavingsPick = {
+  bank: string;
+  product: string;
+  keptPct: number;
+  /** Sum of the balances the engine moves (its suggestions). */
+  movedBalanceCents: number;
+  /** What those balances earn today: the same balances at their own rates. */
+  ownInterestMovedCents: number;
+  /** `totalExtraPerYearCents` of the engine. */
+  extraPerYearCents: number;
+  /** `interest.net` of the engine. */
+  net: NetBenefit;
+  /** The moved balances' own rates are estimates (benchmark or assumed). */
+  ownRateEstimated: boolean;
+  /** The rate row's conditions (bands, caps), and its source. */
+  conditions: string | null;
+  sourceUrl: string | null;
+  asOf: string | null;
+  /** The key of a connected account that already is this product, if any. */
+  heldKey: string | null;
+};
+
+/** The best prepaid/crypto card of the cashback ranking, against his own best. */
+export type OfferPick = {
+  product: string;
+  bank: string;
+  pct: number;
+  conditions: string | null;
+  sourceUrl: string | null;
+  asOf: string | null;
+  /** What his own best rate earns on the measured spend. */
+  ownCashbackCents: number;
+  /** `cashbackSwitchGain().extraPerYearCents` of the engine. */
+  extraPerYearCents: number;
+  net: NetBenefit;
+};
+
+export type RoutingPick = { toKey: string; toBank: string; toPct: number };
+
+export type SetupInput = {
+  copy: Copy;
+  fmt: TileFormat;
+  own: readonly OwnProduct[];
+  /** Null: the plan's advice is not shown (business scope, still loading). */
+  advice: CardAdvice | null;
+  stated: readonly StatedProduct[];
+  savings: SavingsPick | null;
+  offer: OfferPick | null;
+  routing: RoutingPick | null;
+};
+
+export type BestSetup = {
+  sentences: string[];
+  columns: SetupColumn[];
+  /** The balance the interest figures rest on; null when no interest is counted. */
+  interestBaseCents: number | null;
+  /** "+€ X per jaar t.o.v. nu", from the engines' totals; null when not computable. */
+  gain: string | null;
+};
+
+/** A net in euros; a loss reads "-€ 204,00", not "€ -204,00". */
+const money = (fmt: TileFormat, cents: number): string =>
+  cents < 0 ? `-${fmt.eur(-cents)}` : fmt.eur(cents);
+
+/** A rate in percent on a base in cents. */
+export const percentOf = (cents: number, pct: number): number => Math.round((cents * pct) / 100);
+
+type Part = number | "unknown";
+/** A cost: known, unknown, or "at least this much" (a known part plus an unknown one). */
+type Cost = Part | { atLeast: number };
+
+/** Gains minus cost, in the honest state: exact, at least (a gain is unknown),
+ *  at most (the cost is unknown), or no figure (both unknown). */
+export function netCell(
+  gains: readonly Part[],
+  cost: Cost,
+  name: string,
+  copy: Copy,
+  fmt: TileFormat,
+  estimate = false,
+): NetCell {
+  const s = copy.setup;
+  const unknownGain = gains.includes("unknown");
+  const unknownCost = cost === "unknown" || typeof cost === "object";
+  const costKnownPart =
+    typeof cost === "number" ? cost : typeof cost === "object" ? cost.atLeast : 0;
+  const known =
+    gains.reduce<number>((sum, g) => sum + (g === "unknown" ? 0 : g), 0) - costKnownPart;
+  if (unknownGain && unknownCost) {
+    return {
+      kind: "unknown",
+      flag: { label: s.netUnknown, detail: s.netUnknownDetail(name), fix: "accounts" },
+    };
+  }
+  if (unknownCost) {
+    return {
+      kind: "atMost",
+      cents: known,
+      text: s.atMost(money(fmt, known)),
+      flag: { label: s.atMost(money(fmt, known)), detail: s.atMostDetail, fix: "accounts" },
+    };
+  }
+  if (unknownGain) {
+    return {
+      kind: "atLeast",
+      cents: known,
+      text: s.atLeast(money(fmt, known)),
+      flag: { label: s.atLeast(money(fmt, known)), detail: s.atLeastDetail, fix: "accounts" },
+    };
+  }
+  return {
+    kind: "exact",
+    cents: known,
+    text: estimate ? s.estimate(money(fmt, known)) : money(fmt, known),
+  };
+}
+
+/** Foreign spend is not priced: a known cost then only has a floor. */
+const withFx = (cost: Part, fxUnknown: boolean): Cost =>
+  cost !== "unknown" && fxUnknown ? { atLeast: cost } : cost;
+
+const costPart = (net: NetBenefit): Part =>
+  net.kind === "gross-cost-unknown" ? "unknown" : net.costCents;
+
+function rateFact(
+  copy: Copy,
+  fmt: TileFormat,
+  name: string,
+  pct: number | null,
+  dash: string,
+  applies: boolean,
+  source?: OwnProduct["rateSource"],
+): TileFact {
+  const lean = copy.lean;
+  const note = source === undefined || source === "unknown" ? "" : copy.setup.rateSource[source];
+  return {
+    key: "rate",
+    label: copy.setup.rowRate,
+    value: !applies ? dash : pct === null ? null : fmt.pct(pct),
+    ...(note === "" || pct === null || !applies ? {} : { note }),
+    flag: {
+      label: lean.interest.noRate,
+      detail: copy.setup.rateUnknownDetail(name),
+      fix: "accounts",
+    },
+  };
+}
+
+function ownColumn(
+  o: OwnProduct,
+  i: SetupInput,
+  recommended: boolean,
+  fxCostUnknown: boolean,
+): SetupColumn {
+  const { copy, fmt } = i;
+  const t = copy.lean.cards;
+  const s = copy.setup;
+  const dash = copy.common.dash;
+  const name = o.name || t.unknownCard;
+  const cashbackGain: Part = !o.spendable
+    ? 0
+    : o.cashbackPct === null
+      ? "unknown"
+      : o.cashbackPct === 0
+        ? 0
+        : o.spendYearCents === null
+          ? "unknown"
+          : percentOf(o.spendYearCents, o.cashbackPct);
+  const interestGain: Part =
+    o.ratePct === null
+      ? "unknown"
+      : o.ratePct === 0
+        ? 0
+        : o.balanceCents === null
+          ? "unknown"
+          : percentOf(o.balanceCents, o.ratePct);
+  const fee = feeFact(t, fmt, name, o.feeYearlyCents);
+  // Foreign spend is not priced per account: while it is positive or unknown, the
+  // FX cost of a payment account is an unknown cost, so its net is "at most".
+  const cost: Cost =
+    o.feeYearlyCents === null
+      ? "unknown"
+      : o.spendable && fxCostUnknown
+        ? { atLeast: o.feeYearlyCents }
+        : o.feeYearlyCents;
+  const estimatedRate =
+    (o.rateSource === "benchmark" || o.rateSource === "assumed") &&
+    o.ratePct !== null &&
+    o.ratePct > 0;
+  const terms = o.conditions === null ? [] : [o.conditions];
+  const cashback: TileFact = o.spendable
+    ? cashbackFact(t, fmt, name, o.cashbackPct, o.cashbackAssumed)
+    : { ...cashbackFact(t, fmt, name, 0), value: dash };
+  return {
+    id: `own:${o.key}`,
+    name,
+    ...(o.balanceCents !== null && o.balanceCents > 0
+      ? { sub: s.balanceSub(fmt.eur(o.balanceCents)) }
+      : {}),
+    tone: recommended ? "recommended" : "held",
+    tag: recommended ? t.recommended : t.yours,
+    fee,
+    fx: fxUnknown(t, name),
+    cashback,
+    rate: rateFact(copy, fmt, name, o.ratePct, dash, true, o.rateSource),
+    net: netCell([cashbackGain, interestGain], cost, name, copy, fmt, estimatedRate),
+    rateKey: o.key,
+    ...(o.rateSource === "manual" && o.ratePct !== null ? { rateManualPct: o.ratePct } : {}),
+    ...(terms.length > 0 ? { conditions: terms } : {}),
+    issues: [],
+  };
+}
+
+function fxUnknown(t: Copy["lean"]["cards"], name: string): TileFact {
+  return {
+    key: "fx",
+    label: t.fx,
+    value: null,
+    flag: { label: t.fxUnknown, detail: t.fxUnknownDetail(name), fix: "accounts" },
+  };
+}
+
+export function buildBestSetup(i: SetupInput): BestSetup {
+  const { copy, fmt, advice } = i;
+  const t = copy.lean.cards;
+  const s = copy.setup;
+  const dash = copy.common.dash;
+  const columns: SetupColumn[] = [];
+  const sentences: string[] = [];
+
+  // 1. The user's own products first.
+  const fxCostUnknown = advice === null || advice.spend.annualForeignCents > 0;
+  for (const o of i.own) columns.push(ownColumn(o, i, false, fxCostUnknown));
+
+  const adviceTiles = advice === null ? [] : tilesFromAdvice(advice, t, fmt);
+  const recId =
+    advice !== null && advice.verdict.kind === "switch"
+      ? `recommended:${advice.verdict.best.cardId}`
+      : null;
+  const cardColumn = (tile: (typeof adviceTiles)[number]): SetupColumn => {
+    const fact = (key: TileFact["key"]) => tile.facts.find((f) => f.key === key);
+    const name = tile.name;
+    return {
+      id: `card:${tile.id}`,
+      name,
+      tone: tile.tone,
+      tag: tile.tag,
+      ...(tile.accountKey === undefined ? {} : { accountKey: tile.accountKey }),
+      fee: fact("fee") ?? feeFact(t, fmt, name, null),
+      fx: fact("fx") ?? fxUnknown(t, name),
+      cashback: fact("cashback") ?? cashbackFact(t, fmt, name, null),
+      rate: rateFact(copy, fmt, name, null, dash, false),
+      net:
+        tile.netCents === undefined
+          ? {
+              kind: "unknown",
+              flag: { label: s.netUnknown, detail: s.netUnknownDetail(name), fix: "accounts" },
+            }
+          : { kind: "exact", cents: tile.netCents, text: money(fmt, tile.netCents) },
+      ...(tile.marker === undefined ? {} : { marker: tile.marker }),
+      issues: tile.issues,
+    };
+  };
+  const heldCards = adviceTiles.filter((x) => x.id !== recId);
+  const recCard = adviceTiles.find((x) => x.id === recId && x.tone === "recommended");
+  for (const tile of heldCards) columns.push(cardColumn(tile));
+
+  for (const r of i.stated) {
+    const name = r.label;
+    columns.push({
+      id: `stated:${r.id}`,
+      name,
+      tone: "placeholder",
+      tag: t.notConnected,
+      fee: feeFact(t, fmt, name, r.feeYearlyCents),
+      fx: fxUnknown(t, name),
+      cashback: cashbackFact(t, fmt, name, r.cashbackPct),
+      rate: rateFact(copy, fmt, name, null, dash, false),
+      net: {
+        kind: "unknown",
+        flag: { label: s.netUnknown, detail: s.netUnknownDetail(name), fix: "accounts" },
+      },
+      issues: [{ label: t.notConnectedFlag, detail: t.notConnectedDetail(name), fix: "accounts" }],
+    });
+  }
+
+  // 2. The pay role: one product, the engines' own pick, in this order.
+  let paid = false;
+  let gainParts: { gains: Part[]; cost: Cost[] } = { gains: [], cost: [] };
+  let gainEstimated = false;
+  const v = advice?.verdict;
+  if (advice !== null && v !== undefined && v.kind === "switch") {
+    const pointsOnly = v.parts.pointsCents > 0 && v.gainCents - v.parts.pointsCents <= 0;
+    if (pointsOnly) {
+      // The plan's own rule: a gain made of points only is not a recommendation, so
+      // this screen must not turn it into the reverse advice either.
+      sentences.push(s.pointsOnlyWins(v.best.name || t.unknownCard));
+      paid = true;
+    }
+  }
+  if (recCard !== undefined && advice !== null && advice.verdict.kind === "switch") {
+    const b = advice.verdict.best;
+    columns.push(cardColumn(recCard));
+    sentences.push(
+      s.payWith(recCard.name, [
+        ...(b.cashbackPct !== null && b.cashbackPct > 0
+          ? [s.cashbackWord(fmt.pct(b.cashbackPct))]
+          : []),
+        ...(b.feeCents === 0 ? [s.freeWord] : []),
+        ...(b.fxFeePct === 0 ? [s.noFxWord] : []),
+      ]),
+    );
+    paid = true;
+    if (v !== undefined && v.kind === "switch") {
+      // Points are an estimate: the gain line counts the rest and says "at least".
+      // pointsCents is new minus held points and can be negative (the held card
+      // earns more points): the points-free gain is then never above the plan's.
+      gainParts.gains.push(Math.min(v.gainCents, v.gainCents - v.parts.pointsCents));
+      if (v.parts.pointsCents > 0) gainParts.gains.push("unknown");
+    }
+  }
+  if (!paid && i.offer !== null && isRecommendation(i.offer.net)) {
+    const o = i.offer;
+    const name =
+      o.bank && !o.product.toLowerCase().startsWith(o.bank.toLowerCase())
+        ? `${o.bank} ${o.product}`
+        : o.product;
+    const feeCents = o.net.kind === "gross-cost-unknown" ? null : o.net.costCents;
+    const offerTerms = [
+      ...(o.conditions ? [o.conditions] : []),
+      ...(o.sourceUrl !== null && o.asOf !== null ? [s.sourceLine(o.sourceUrl, o.asOf)] : []),
+    ];
+    columns.push({
+      id: `offer:${o.product}`,
+      name,
+      tone: "recommended",
+      tag: t.recommended,
+      fee: feeFact(t, fmt, name, feeCents),
+      fx: fxUnknown(t, name),
+      cashback: cashbackFact(t, fmt, name, o.pct),
+      rate: rateFact(copy, fmt, name, null, dash, false),
+      net: netCell(
+        [o.ownCashbackCents + o.extraPerYearCents],
+        withFx(costPart(o.net), fxCostUnknown),
+        name,
+        copy,
+        fmt,
+      ),
+      ...(offerTerms.length > 0 ? { conditions: offerTerms } : {}),
+      issues: [],
+    });
+    sentences.push(s.payWith(name, [s.cashbackWord(fmt.pct(o.pct))]));
+    paid = true;
+    gainParts.gains.push(o.extraPerYearCents);
+    gainParts.cost.push(withFx(costPart(o.net), fxCostUnknown));
+  }
+  if (!paid && advice !== null && advice.baseline.kind === "best-held") {
+    sentences.push(s.keepPaying(advice.baseline.name));
+    paid = true;
+  }
+  if (!paid && i.routing !== null) {
+    const to = i.routing.toKey;
+    const idx = columns.findIndex((c) => c.id === `own:${to}`);
+    if (idx >= 0) {
+      columns[idx] = { ...columns[idx]!, tone: "recommended", tag: t.recommended };
+      sentences.push(s.payWith(i.routing.toBank, [s.cashbackWord(fmt.pct(i.routing.toPct))]));
+      paid = true;
+    }
+  }
+
+  // 3. The save role: the engine's best savings move, when it pays after cost.
+  let interestBase: number | null = null;
+  const sv = i.savings;
+  if (sv !== null && isRecommendation(sv.net)) {
+    const name = sv.bank;
+    const feeCents = sv.net.kind === "gross-cost-unknown" ? null : sv.net.costCents;
+    const savingsTerms = [
+      ...(sv.conditions ? [sv.conditions] : []),
+      ...(sv.sourceUrl !== null && sv.asOf !== null ? [s.sourceLine(sv.sourceUrl, sv.asOf)] : []),
+    ];
+    const heldIdx =
+      sv.heldKey === null ? -1 : columns.findIndex((c) => c.id === `own:${sv.heldKey}`);
+    if (heldIdx >= 0) {
+      // He already holds the winner: his own column carries the advice, once.
+      columns[heldIdx] = { ...columns[heldIdx]!, tone: "recommended", tag: t.recommended };
+    } else {
+      columns.push({
+        id: `save:${sv.bank}:${sv.product}`,
+        name,
+        sub: sv.product,
+        tone: "recommended",
+        tag: t.recommended,
+        fee: feeFact(t, fmt, name, feeCents),
+        fx: { ...fxUnknown(t, name), value: dash },
+        cashback: { ...cashbackFact(t, fmt, name, 0), value: dash },
+        rate: rateFact(copy, fmt, name, sv.keptPct, dash, true),
+        net: netCell(
+          [sv.ownInterestMovedCents + sv.extraPerYearCents],
+          costPart(sv.net),
+          name,
+          copy,
+          fmt,
+          sv.ownRateEstimated,
+        ),
+        ...(savingsTerms.length > 0 ? { conditions: savingsTerms } : {}),
+        issues: [],
+      });
+    }
+    sentences.push(s.saveAt(name, fmt.pct(sv.keptPct)));
+    interestBase = sv.movedBalanceCents;
+    gainParts.gains.push(sv.extraPerYearCents);
+    if (sv.ownRateEstimated) gainEstimated = true;
+    gainParts.cost.push(costPart(sv.net));
+  } else {
+    const base = i.own.reduce(
+      (sum, o) =>
+        o.ratePct !== null && o.ratePct > 0 && o.balanceCents !== null && o.balanceCents > 0
+          ? sum + o.balanceCents
+          : sum,
+      0,
+    );
+    interestBase = base > 0 ? base : null;
+  }
+
+  // One gain line from the engines' own totals: the card's gain, the cashback
+  // extra and the interest extra, minus the cost of what is opened.
+  let gain: string | null = null;
+  if (gainParts.gains.length > 0 && sentences.length > 0) {
+    const costs = gainParts.cost;
+    const floor = costs.reduce<number>(
+      (n, c) => n + (typeof c === "object" ? c.atLeast : c === "unknown" ? 0 : c),
+      0,
+    );
+    const total: Cost = costs.includes("unknown")
+      ? "unknown"
+      : costs.some((c) => typeof c === "object")
+        ? { atLeast: floor }
+        : floor;
+    const g = netCell(gainParts.gains, total, "", copy, fmt);
+    if (g.kind !== "unknown" && g.cents > 0) {
+      gain = s.gainLine(gainEstimated ? s.estimate(fmt.eur(g.cents)) : fmt.eur(g.cents), g.kind);
+    }
+  }
+
+  return { sentences, columns, interestBaseCents: interestBase, gain };
+}

@@ -1,0 +1,579 @@
+import { expect, test } from "vitest";
+import {
+  analyzeInterest,
+  computeCardAdvice,
+  emptyPlanPreferences,
+  netBenefit,
+  type Account,
+  type CardAdviceInput,
+  type CatalogueEntryLike,
+  type NetBenefit,
+  type RateBenchmark,
+} from "@lavega/core";
+import { optimiseCopy } from "../../copy/optimise.js";
+import {
+  buildBestSetup,
+  netCell,
+  percentOf,
+  type OwnProduct,
+  type SavingsPick,
+  type SetupInput,
+} from "./bestSetupModel.js";
+import type { TileFormat } from "./cardTileModel.js";
+
+const copy = optimiseCopy.nl.optimalisatie;
+const fmt: TileFormat = {
+  eur: (c) => `€ ${(c / 100).toFixed(2).replace(".", ",")}`,
+  pct: (p) => `${String(p).replace(".", ",")}%`,
+  num: (n) => String(n),
+};
+
+const cv = (value: number) => ({
+  value,
+  route: "provider-page" as const,
+  sourceUrl: "https://example.test/bron",
+  checkedAt: "2026-08-20",
+  conditions: null,
+  conditionsKnown: true,
+});
+const card = (id: string, fee: number, fx = 0, cb = 0): CatalogueEntryLike =>
+  ({
+    id,
+    product: id.toUpperCase(),
+    kind: "creditcard",
+    fields: {
+      accountFee: { ...cv(fee), period: "jaar" },
+      fxFeePct: cv(fx),
+      pointsPerEuro: cv(0),
+      cashbackPct: cv(cb),
+    },
+  }) as CatalogueEntryLike;
+const adviceInput: CardAdviceInput = {
+  spend: { windowCents: 600_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
+  catalogue: [card("held", 240, 2), card("best", 0, 0, 1.5)],
+  heldIds: ["held"],
+  hasOtherCard: false,
+  cardBalances: [],
+  cardRepayment: null,
+  rewards: [],
+  preferences: emptyPlanPreferences(),
+  rates: [],
+  buffer: { liquidSavingsCents: 1_000_000, fixedCostsMonthlyCents: 200_000, targetMonths: 3 },
+  asOf: "2026-10-27",
+};
+
+const own = (over: Partial<OwnProduct> = {}): OwnProduct => ({
+  key: "ing",
+  name: "ING betaalpas",
+  balanceCents: 1_000_000,
+  spendYearCents: 2_400_000,
+  spendable: true,
+  feeYearlyCents: 0,
+  cashbackPct: 0.5,
+  cashbackAssumed: false,
+  ratePct: 1,
+  rateSource: "manual",
+  conditions: null,
+  ...over,
+});
+const input = (over: Partial<SetupInput> = {}): SetupInput => ({
+  copy,
+  fmt,
+  own: [own()],
+  advice: null,
+  stated: [],
+  savings: null,
+  offer: null,
+  routing: null,
+  ...over,
+});
+
+const rate = (bank: string, ratePct: number, productId?: string): RateBenchmark =>
+  ({
+    bank,
+    product: `${bank} Sparen`,
+    ratePct,
+    freeWithdrawal: true,
+    asOf: "2026-08-03",
+    sourceUrl: "https://example.test",
+    ...(productId === undefined ? {} : { productId }),
+  }) as RateBenchmark;
+const account = (over: Partial<Account>): Account => ({
+  key: "sp",
+  iban: "",
+  name: "Spaar",
+  bank: "ING",
+  entity: "BV1",
+  currency: "EUR",
+  balance: 10_000,
+  ...over,
+});
+
+/* ── net per product: a unit of arithmetic and three honest states ───────── */
+
+test("percentOf is a rate on a measured base", () => {
+  expect(percentOf(2_400_000, 0.5)).toBe(12_000);
+  expect(percentOf(1_000_000, 1)).toBe(10_000);
+});
+
+test("net: exact, at most (cost unknown), at least (a gain unknown), none (both unknown)", () => {
+  expect(netCell([12_000, 10_000], 5_000, "X", copy, fmt)).toMatchObject({
+    kind: "exact",
+    cents: 17_000,
+    text: "€ 170,00",
+  });
+  expect(netCell([12_000], "unknown", "X", copy, fmt)).toMatchObject({
+    kind: "atMost",
+    cents: 12_000,
+    text: "≤ € 120,00",
+  });
+  expect(netCell([12_000, "unknown"], 2_000, "X", copy, fmt)).toMatchObject({
+    kind: "atLeast",
+    cents: 10_000,
+    text: "≥ € 100,00",
+  });
+  expect(netCell([12_000, "unknown"], "unknown", "X", copy, fmt).kind).toBe("unknown");
+});
+
+test("a loss reads with a leading minus", () => {
+  expect(netCell([0], 24_000, "X", copy, fmt)).toMatchObject({ text: "-€ 240,00" });
+});
+
+/* ── the recommendation sentence: each role present and absent ──────────── */
+
+test("nothing recommended: no sentence, so the view says so in one line", () => {
+  expect(buildBestSetup(input()).sentences).toEqual([]);
+});
+
+test("pay role from the plan's card advice, with cashback, no fee and no FX named", () => {
+  const advice = computeCardAdvice(adviceInput);
+  expect(advice.verdict.kind).toBe("switch");
+  const setup = buildBestSetup(input({ advice }));
+  expect(setup.sentences).toEqual([
+    "Betaal met BEST (1,5% cashback, geen jaarkosten, geen opslag buitenland).",
+  ]);
+});
+
+test("pay role from the cashback ranking when the plan has no switch", () => {
+  const net = netBenefit({
+    benefit: { kind: "recurring", cents: 6_000, period: "jaar" },
+    cost: {
+      kind: "known",
+      amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
+    },
+  } as never);
+  const setup = buildBestSetup(
+    input({
+      offer: {
+        product: "Card",
+        bank: "Bunq",
+        pct: 2,
+        conditions: "Staking vereist",
+        sourceUrl: "https://example.test/obs",
+        asOf: "2026-08-20",
+        ownCashbackCents: 12_000,
+        extraPerYearCents: 6_000,
+        net,
+      },
+    }),
+  );
+  expect(setup.sentences).toEqual(["Betaal met Bunq Card (2% cashback)."]);
+  const col = setup.columns.at(-1)!;
+  expect(col.tone).toBe("recommended");
+  expect(col.conditions).toEqual([
+    "Staking vereist",
+    "Bron: https://example.test/obs · peildatum 2026-08-20",
+  ]);
+  // His own best cashback plus the engine's extra, nothing else.
+  // re-pinned: exact -> at most: foreign spend is unknown here, so FX cost is an unknown cost.
+  expect(col.net).toMatchObject({ kind: "atMost", cents: 12_000 + 6_000 });
+});
+
+test("pay role from routing: the own account the engine routes spending to", () => {
+  const setup = buildBestSetup(input({ routing: { toKey: "ing", toBank: "ING", toPct: 0.5 } }));
+  expect(setup.sentences).toEqual(["Betaal met ING (0,5% cashback)."]);
+  expect(setup.columns[0]!.tone).toBe("recommended");
+});
+
+test("a keep verdict says to keep paying with the held card", () => {
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    catalogue: [card("held", 0, 0, 1), card("other", 100)],
+  });
+  expect(advice.baseline.kind).toBe("best-held");
+  expect(buildBestSetup(input({ advice })).sentences).toEqual(["Blijf betalen met HELD."]);
+});
+
+test("save role: the engine's best savings move, named with its kept rate", () => {
+  const accounts = [account({ balance: 10_000 })];
+  const rates = [rate("ING", 1), rate("Bunq", 2.5)];
+  const interest = analyzeInterest(accounts, [], rates, "2026-10-27", undefined, new Map());
+  expect(interest.best?.bank).toBe("Bunq");
+  const net = interest.net!;
+  const pick: SavingsPick = {
+    bank: interest.best!.bank,
+    product: interest.best!.product,
+    keptPct: 2.5,
+    movedBalanceCents: interest.suggestions.reduce((n, s) => n + s.balanceCents, 0),
+    ownInterestMovedCents: interest.suggestions.reduce(
+      (n, s) => n + percentOf(s.balanceCents, s.ratePct),
+      0,
+    ),
+    extraPerYearCents: interest.totalExtraPerYearCents,
+    net,
+    ownRateEstimated: false,
+    conditions: null,
+    sourceUrl: null,
+    asOf: null,
+    heldKey: null,
+  };
+  const setup = buildBestSetup(input({ own: [], savings: pick }));
+  expect(setup.sentences).toEqual(["Spaar op Bunq (2,5% rente)."]);
+  expect(setup.interestBaseCents).toBe(1_000_000);
+  const col = setup.columns[0]!;
+  expect(col.rate.value).toBe("2,5%");
+  // The engine said: extra = 1,5 points on 10.000 = 150 per year. His own 1% on
+  // the same balance is 100. The column adds the engine's figure to that base.
+  expect(interest.totalExtraPerYearCents).toBe(15_000);
+  expect(col.net.kind).toBe("atMost"); // the engine does not know the account's price
+  if (col.net.kind === "atMost") expect(col.net.cents).toBe(10_000 + 15_000);
+});
+
+test("a savings move that does not pay after its cost is not recommended: no role, no column", () => {
+  const loss: NetBenefit = netBenefit({
+    benefit: { kind: "recurring", cents: 1_000, period: "jaar" },
+    cost: {
+      kind: "known",
+      amount: { cents: 500, period: "maand", perYearCents: 6_000, perYearDerived: true },
+    },
+  } as never);
+  expect(loss.kind).toBe("no-recommendation");
+  const pick: SavingsPick = {
+    bank: "Bunq",
+    product: "Sparen",
+    keptPct: 2.5,
+    movedBalanceCents: 100_000,
+    ownInterestMovedCents: 1_000,
+    extraPerYearCents: 1_000,
+    net: loss,
+    ownRateEstimated: false,
+    conditions: null,
+    sourceUrl: null,
+    asOf: null,
+    heldKey: null,
+  };
+  const setup = buildBestSetup(input({ savings: pick }));
+  expect(setup.sentences).toEqual([]);
+  expect(setup.columns.map((c) => c.tone)).toEqual(["held"]);
+});
+
+test("both roles together: pay sentence first, then save", () => {
+  const advice = computeCardAdvice(adviceInput);
+  const accounts = [account({ balance: 10_000 })];
+  const interest = analyzeInterest(accounts, [], [rate("ING", 1), rate("Bunq", 2.5)], "2026-10-27");
+  const setup = buildBestSetup(
+    input({
+      advice,
+      savings: {
+        bank: "Bunq",
+        product: "Bunq Sparen",
+        keptPct: 2.5,
+        movedBalanceCents: 1_000_000,
+        ownInterestMovedCents: 10_000,
+        extraPerYearCents: interest.totalExtraPerYearCents,
+        net: interest.net!,
+        ownRateEstimated: false,
+        conditions: null,
+        sourceUrl: null,
+        asOf: null,
+        heldKey: null,
+      },
+    }),
+  );
+  expect(setup.sentences).toHaveLength(2);
+  expect(setup.sentences[0]).toMatch(/^Betaal met BEST/);
+  expect(setup.sentences[1]).toBe("Spaar op Bunq (2,5% rente).");
+});
+
+/* ── the table: own products first, recommended last, net per product ───── */
+
+test("own products come first, then the plan's held cards, then the recommendation", () => {
+  const advice = computeCardAdvice(adviceInput);
+  const setup = buildBestSetup(input({ advice }));
+  expect(setup.columns.map((c) => c.tone)).toEqual(["held", "held", "recommended"]);
+  expect(setup.columns.map((c) => c.name)).toEqual(["ING betaalpas", "HELD", "BEST"]);
+});
+
+test("a credit card's net is the plan's own net per year, fee included", () => {
+  const advice = computeCardAdvice(adviceInput);
+  const setup = buildBestSetup(input({ own: [], advice }));
+  const byName = (n: string) => setup.columns.find((c) => c.name === n)!;
+  const held = advice.options.find((o) => o.cardId === "held")!;
+  const best = advice.options.find((o) => o.cardId === "best")!;
+  expect(byName("HELD").net).toMatchObject({ kind: "exact", cents: held.netCents });
+  expect(byName("BEST").net).toMatchObject({ kind: "exact", cents: best.netCents });
+});
+
+// A plan advice that says: no foreign spend. FX cost is then a known zero.
+const noForeign = () => computeCardAdvice(adviceInput);
+
+test("an own account's net is cashback plus interest minus its cost, from the engines' figures", () => {
+  const setup = buildBestSetup(
+    input({ own: [own({ feeYearlyCents: 3_000 })], advice: noForeign() }),
+  );
+  const col = setup.columns.find((c) => c.id === "own:ing")!;
+  expect(col.net).toMatchObject({
+    kind: "exact",
+    cents: percentOf(2_400_000, 0.5) + percentOf(1_000_000, 1) - 3_000,
+  });
+});
+
+test("unknown facts are flags in their cell, never zeros", () => {
+  const setup = buildBestSetup(
+    input({ own: [own({ feeYearlyCents: null, cashbackPct: null, ratePct: null })] }),
+  );
+  const col = setup.columns[0]!;
+  expect(col.fee.value).toBeNull();
+  expect(col.fx.value).toBeNull(); // no per-account FX figure exists in the engines
+  expect(col.cashback.value).toBeNull();
+  expect(col.rate.value).toBeNull();
+  expect(col.fee.flag.label).toBe("Kosten onbekend");
+  expect(col.rate.flag.label).toBe("Rente ontbreekt");
+  expect(col.net.kind).toBe("unknown");
+});
+
+test("an unknown cost marks the net as at most, an unknown gain as at least", () => {
+  const at = (o: Partial<OwnProduct>) =>
+    buildBestSetup(input({ own: [own(o)], advice: noForeign() })).columns.find(
+      (c) => c.id === "own:ing",
+    )!;
+  expect(at({ feeYearlyCents: null }).net.kind).toBe("atMost");
+  expect(at({ cashbackPct: null }).net.kind).toBe("atLeast");
+});
+
+test("a card that earns no points keeps the plan's rule: a points-only gain is not 'Aanbevolen'", () => {
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    catalogue: [
+      card("held", 0),
+      {
+        ...card("pts", 0),
+        fields: { ...card("pts", 0).fields, pointsPerEuro: cv(1) },
+      } as CatalogueEntryLike,
+    ],
+    rewards: [],
+  });
+  const setup = buildBestSetup(input({ own: [], advice }));
+  expect(setup.columns.every((c) => c.tone !== "recommended")).toBe(true);
+});
+
+test("a stated card that is not connected is a placeholder column with a flag", () => {
+  const setup = buildBestSetup(
+    input({
+      own: [],
+      stated: [{ id: "x", label: "Amex Gold", feeYearlyCents: 24_000, cashbackPct: null }],
+    }),
+  );
+  const col = setup.columns[0]!;
+  expect(col.tone).toBe("placeholder");
+  expect(col.issues[0]!.label).toBe("Niet gekoppeld");
+  expect(col.cashback.value).toBeNull();
+  expect(col.net.kind).toBe("unknown");
+});
+
+test("the interest base is the balance the rates apply to, and absent without interest", () => {
+  expect(buildBestSetup(input()).interestBaseCents).toBe(1_000_000);
+  expect(buildBestSetup(input({ own: [own({ ratePct: 0 })] })).interestBaseCents).toBeNull();
+});
+
+/* ── review fixes ───────────────────────────────────────────────────────── */
+
+const pointsOnlyAdvice = () => {
+  const a = computeCardAdvice(adviceInput);
+  if (a.verdict.kind !== "switch") throw new Error("expected switch");
+  return {
+    ...a,
+    verdict: {
+      ...a.verdict,
+      gainCents: 20_000,
+      parts: { ...a.verdict.parts, pointsCents: 20_000 },
+    },
+  };
+};
+
+test("a points-only switch never turns into the reverse advice", () => {
+  const advice = pointsOnlyAdvice();
+  expect(advice.verdict.kind).toBe("switch");
+  const offer = {
+    product: "Card",
+    bank: "Bunq",
+    pct: 2,
+    conditions: null,
+    sourceUrl: null,
+    asOf: null,
+    ownCashbackCents: 0,
+    extraPerYearCents: 6_000,
+    net: netBenefit({
+      benefit: { kind: "recurring", cents: 6_000, period: "jaar" },
+      cost: {
+        kind: "known",
+        amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
+      },
+    } as never),
+  };
+  const setup = buildBestSetup(
+    input({ advice, offer, routing: { toKey: "ing", toBank: "ING", toPct: 1 } }),
+  );
+  expect(setup.sentences).toEqual(["BEST wint alleen op geschatte punten (zie Jouw plan)."]);
+  expect(setup.sentences.join(" ")).not.toMatch(/Betaal met|Blijf betalen/);
+});
+
+test("a rate is not a fact: the Rente cell names its source and the net says 'ca.'", () => {
+  const col = buildBestSetup(
+    input({
+      own: [own({ rateSource: "benchmark", feeYearlyCents: 0 })],
+      advice: noForeign(),
+    }),
+  ).columns.find((c) => c.id === "own:ing")!;
+  expect(col.rate.note).toBe("geschat via banktarief");
+  expect(col.net).toMatchObject({ kind: "exact" });
+  expect((col.net as { text: string }).text).toMatch(/^ca\. /);
+  expect(col.rateKey).toBe("ing");
+  const manual = buildBestSetup(
+    input({ own: [own({ feeYearlyCents: 0 })], advice: noForeign() }),
+  ).columns.find((c) => c.id === "own:ing")!;
+  expect((manual.net as { text: string }).text).not.toMatch(/^ca\./);
+});
+
+test("unknown foreign spend is an unknown cost: own account and offer nets are 'at most'", () => {
+  const unknown = buildBestSetup(input({ own: [own({ feeYearlyCents: 0 })] })).columns[0]!;
+  expect(unknown.net.kind).toBe("atMost");
+  const known = buildBestSetup(
+    input({ own: [own({ feeYearlyCents: 0 })], advice: noForeign() }),
+  ).columns.find((c) => c.id === "own:ing")!;
+  expect(known.net.kind).toBe("exact");
+});
+
+test("the savings column has a dash for FX, not a flag, and carries its conditions and source", () => {
+  const net = netBenefit({
+    benefit: { kind: "recurring", cents: 15_000, period: "jaar" },
+    cost: {
+      kind: "known",
+      amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
+    },
+  } as never);
+  const setup = buildBestSetup(
+    input({
+      own: [],
+      savings: {
+        bank: "Bunq",
+        product: "Sparen",
+        keptPct: 2.5,
+        movedBalanceCents: 1_000_000,
+        ownInterestMovedCents: 10_000,
+        extraPerYearCents: 15_000,
+        net,
+        ownRateEstimated: false,
+        conditions: "Maximaal € 100.000",
+        sourceUrl: "https://example.test/rente",
+        asOf: "2026-08-03",
+        heldKey: null,
+      },
+    }),
+  );
+  const col = setup.columns[0]!;
+  expect(col.fx.value).toBe("—");
+  expect(col.conditions).toEqual([
+    "Maximaal € 100.000",
+    "Bron: https://example.test/rente · peildatum 2026-08-03",
+  ]);
+});
+
+test("an own account's price conditions (an age limit) travel with its column", () => {
+  const col = buildBestSetup(input({ own: [own({ conditions: "Alleen voor 18 tot 30 jaar." })] }))
+    .columns[0]!;
+  expect(col.conditions).toEqual(["Alleen voor 18 tot 30 jaar."]);
+});
+
+test("a savings winner he already holds is not shown twice: his own column is recommended", () => {
+  const net = netBenefit({
+    benefit: { kind: "recurring", cents: 15_000, period: "jaar" },
+    cost: {
+      kind: "known",
+      amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
+    },
+  } as never);
+  const setup = buildBestSetup(
+    input({
+      own: [own({ key: "bunq", name: "Bunq Sparen", spendable: false })],
+      savings: {
+        bank: "Bunq",
+        product: "Bunq Sparen",
+        keptPct: 2.5,
+        movedBalanceCents: 1_000_000,
+        ownInterestMovedCents: 10_000,
+        extraPerYearCents: 15_000,
+        net,
+        ownRateEstimated: false,
+        conditions: null,
+        sourceUrl: null,
+        asOf: null,
+        heldKey: "bunq",
+      },
+    }),
+  );
+  expect(setup.columns).toHaveLength(1);
+  expect(setup.columns[0]!.tone).toBe("recommended");
+  expect(setup.sentences).toEqual(["Spaar op Bunq (2,5% rente)."]);
+});
+
+test("one gain line from the engines' totals, marked when an input is unknown", () => {
+  const advice = computeCardAdvice(adviceInput);
+  const v = advice.verdict;
+  if (v.kind !== "switch") throw new Error("expected switch");
+  const exact = buildBestSetup(input({ own: [], advice }));
+  expect(exact.gain).toBe(`+${fmt.eur(v.gainCents - v.parts.pointsCents)} per jaar t.o.v. nu`);
+  const none = buildBestSetup(input());
+  expect(none.gain).toBeNull();
+});
+
+test("the gain line never adds back points the held card earned: it is never above the plan's gain", () => {
+  const advice = computeCardAdvice(adviceInput);
+  const v = advice.verdict;
+  if (v.kind !== "switch") throw new Error("expected switch");
+  const heldEarnsMore = {
+    ...advice,
+    verdict: { ...v, parts: { ...v.parts, pointsCents: -15_000 } },
+  } as typeof advice;
+  const setup = buildBestSetup(input({ own: [], advice: heldEarnsMore }));
+  expect(setup.gain).toBe(`+${fmt.eur(v.gainCents)} per jaar t.o.v. nu`);
+});
+
+test("a savings gain that rests on an estimated own rate reads 'ca.' on the gain line", () => {
+  const net = netBenefit({
+    benefit: { kind: "recurring", cents: 15_000, period: "jaar" },
+    cost: {
+      kind: "known",
+      amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
+    },
+  } as never);
+  const setup = buildBestSetup(
+    input({
+      savings: {
+        bank: "Bunq",
+        product: "Bunq Sparen",
+        keptPct: 2.5,
+        movedBalanceCents: 1_000_000,
+        ownInterestMovedCents: 10_000,
+        extraPerYearCents: 15_000,
+        net,
+        ownRateEstimated: true,
+        conditions: null,
+        sourceUrl: null,
+        asOf: null,
+        heldKey: null,
+      },
+    }),
+  );
+  expect(setup.gain).toContain("ca. ");
+});

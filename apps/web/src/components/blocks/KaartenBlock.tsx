@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Account } from "@lavega/core";
-import { accountType, accountTypeKind, type AccountTypeKind } from "@lavega/core";
+import { accountType, accountTypeKind, isCardAccount, type AccountTypeKind } from "@lavega/core";
 import type { View } from "../../App";
 import { formatEuroIn } from "../../format.js";
 import { BANK_LOGOS, type BankLogo } from "../../assets/bank-logos.generated.js";
@@ -27,8 +27,8 @@ import { cardFileCopy } from "../../copy/cardFile.js";
  * never will (read-only PSD2 access does not carry one), so printing sixteen
  * digits would be inventing them. What it does have is the IBAN, and the last
  * four of the REAL IBAN go on the face where the reference puts the number.
- * An account with no IBAN — an Amex or Trading 212 file-import keyed by
- * filename — says "geen IBAN bekend" instead of showing a filler.
+ * A card account (Amex, Trading 212 card file-import) and an account with no
+ * IBAN show no number line at all: no filler and no "unknown" text.
  *
  * The "card holder" is the entity the account belongs to, which is the closest
  * thing to a holder LaVega knows. An account with no entity says so.
@@ -261,7 +261,7 @@ export default function KaartenBlock({
       ) : (
         <div className={CARD_STRIP_CLASS}>
           {cards.map(({ account, kind }, i) => {
-            const tail = ibanTail(account.iban);
+            const tail = isCardAccount(account) ? null : ibanTail(account.iban);
             const logo = bankLogo(account.bank);
             // De eigen huisstijl waar die bestaat, anders het tokenvlak.
             const face = (logo ? ramps[logo.slug]?.gradient : undefined) ?? FACES[i % FACES.length];
@@ -325,12 +325,10 @@ export default function KaartenBlock({
                 </header>
 
                 <div className="font-mono text-[0.95rem] tracking-[0.06em]">
-                  {tail ? (
+                  {tail && (
                     <>
                       <span aria-hidden="true">•••• •••• ••••</span> {tail}
                     </>
-                  ) : (
-                    <span className="opacity-70 italic">{c.geenIbanBekend}</span>
                   )}
                 </div>
 

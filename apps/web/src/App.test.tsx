@@ -392,7 +392,7 @@ test("device-only owner: no request to the agent settings or the feed", async ()
   expect(agentCalls("/api/agent/feed")).toHaveLength(0);
 });
 
-test("account with the agent on: one settings request and one feed request, the messages show", async () => {
+test("account with the agent on: one settings request and one feed request (the badge loads it), the panel shows no alerts", async () => {
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes("/api/agent/settings"))
@@ -420,9 +420,8 @@ test("account with the agent on: one settings request and one feed request, the 
   await act(async () => {});
   expect(agentCalls("/api/agent/settings")).toHaveLength(1);
   expect(agentCalls("/api/agent/feed")).toHaveLength(1);
-  expect(el.querySelector('[data-testid="instinct-section"]')?.textContent).toContain(
-    "Je huur komt eraan.",
-  );
+  expect(el.querySelector('[data-testid="instinct-section"]')).toBeNull();
+  expect(el.textContent).not.toContain("Je huur komt eraan.");
 });
 
 test("mid-load cross-tab lock cancels pending vault load so stale accounts never repopulate state", async () => {

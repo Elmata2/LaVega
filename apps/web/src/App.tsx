@@ -1821,7 +1821,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     plan: agentPlan,
     locale,
   });
-  // One shared read of the daily messages for the Assistent panel and the
+  // One shared read of the daily messages for the unread badge and the
   // meldingen view; a new account gets a new store.
   const feedStore = useMemo(
     () => (owner.kind === "account" ? createFeedStore(agentApi) : null),
@@ -2726,16 +2726,6 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
           <AssistantPanel
             storage={storage}
             asOf={asOf}
-            {...(feedStore
-              ? {
-                  instinct: {
-                    status: agent.status,
-                    store: feedStore,
-                    onOpenFeed: () => setView("meldingen"),
-                    onOpenSettings: () => setView("profiel"),
-                  },
-                }
-              : {})}
             key={owner.kind === "account" ? owner.id : "device"}
             {...(owner.kind === "account"
               ? {
@@ -2990,7 +2980,6 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               rules={rules}
               own={own}
               asOf={asOf}
-              busy={busy}
               facts={facts}
               stated={cardAnswersOf(profileRead)}
               onOpenAccounts={() => setView("accounts")}

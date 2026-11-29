@@ -13,7 +13,7 @@ export type TileFlag = {
 };
 
 export type TileFact = {
-  key: "fee" | "fx" | "cashback" | "points";
+  key: "fee" | "fx" | "cashback" | "points" | "rate";
   label: string;
   /** Null: not known. The tile then shows `flag` in its place. */
   value: string | null;
@@ -21,6 +21,8 @@ export type TileFact = {
   /** Shown as a title on the value: the source's own words, if any. */
   hint?: string;
   assumed?: boolean;
+  /** A short source marker shown after the value, e.g. "geschat via banktarief". */
+  note?: string;
 };
 
 export type CardTileModel = {
@@ -34,6 +36,8 @@ export type CardTileModel = {
   /** Flags that are not about one fact (not connected, card unknown). */
   issues: TileFlag[];
   net?: string;
+  /** The plan's net per year in cents (fee, FX and cashback in, points in when valued). */
+  netCents?: number;
   /** A short visible note, e.g. that points are part of the figure. */
   marker?: string;
 };
@@ -123,7 +127,7 @@ function optionTile(
       ...(points ? [points] : []),
     ],
     issues: [],
-    ...(o.netCents === null ? {} : { net: t.netPerYear(f.eur(o.netCents)) }),
+    ...(o.netCents === null ? {} : { net: t.netPerYear(f.eur(o.netCents)), netCents: o.netCents }),
   };
 }
 

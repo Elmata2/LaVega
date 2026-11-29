@@ -513,7 +513,6 @@ type KaartenCopy = {
   rekeningenArrow: string;
   geenRekeningenGekoppeld: string;
   onbekendeBank: string;
-  geenIbanBekend: string;
   opNaamVan: string;
   geenEntiteitIngesteld: string;
   saldoLabel: string;
@@ -1244,7 +1243,6 @@ const nl: MoneyCopy = {
     geenRekeningenGekoppeld:
       "Nog geen rekeningen gekoppeld. Importeer een bestand of koppel een bank.",
     onbekendeBank: "Onbekende bank",
-    geenIbanBekend: "geen IBAN bekend",
     opNaamVan: "Op naam van",
     geenEntiteitIngesteld: "geen entiteit ingesteld",
     saldoLabel: "Saldo",
@@ -1963,7 +1961,6 @@ const en: MoneyCopy = {
     rekeningenArrow: "Accounts →",
     geenRekeningenGekoppeld: "No accounts linked yet — import a file or link a bank.",
     onbekendeBank: "Unknown bank",
-    geenIbanBekend: "no IBAN known",
     opNaamVan: "In the name of",
     geenEntiteitIngesteld: "no entity set",
     saldoLabel: "Balance",

@@ -16,8 +16,8 @@ import {
 import Optimalisatie from "./views/Optimalisatie";
 import type { StatedAnswers } from "./plan/optimalisatieStated";
 
-/* The cards of Optimalisatie are tiles in the card art of the Kaarten block on
- * Home. A figure LaVega holds is printed; a figure it does not hold is a warning
+/* The cards of Optimalisatie are columns of the comparison table "Jouw beste
+ * opstelling" (one column per product, one row per fact). A figure LaVega holds is printed; a figure it does not hold is a warning
  * flag that goes to the place where it is filled in, and never a zero. */
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -122,7 +122,6 @@ const mount = (over: Partial<Props> = {}): HTMLElement => {
         rules={[]}
         own={ownAccounts(ACCOUNTS)}
         asOf="2026-01-15"
-        busy={false}
         entries={[]}
         facts={FACTS}
         onRateCommit={() => {}}
@@ -132,31 +131,71 @@ const mount = (over: Partial<Props> = {}): HTMLElement => {
   );
   return el;
 };
-const tiles = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>('[data-testid="card-tile"]')];
-const tileOf = (c: HTMLElement, name: string) => {
-  const t = tiles(c).find((x) => x.textContent?.includes(name));
-  if (!t) throw new Error(`no tile for ${name}`);
-  return t;
+const columns = (c: HTMLElement) => [
+  ...c.querySelectorAll<HTMLElement>('[data-testid="setup-col"]'),
+];
+/** One product of the table: its column header and the cells under it, by row. */
+type Col = {
+  head: HTMLElement;
+  tone: string | undefined;
+  cell: (row: string) => HTMLElement;
+  /** Header text plus every cell of the column. */
+  text: string;
+  /** The column's own flags, in the cells. */
+  flag: (id: string) => HTMLElement | null;
+};
+const colAt = (c: HTMLElement, index: number): Col => {
+  const head = columns(c)[index]!;
+  const cell = (row: string): HTMLElement =>
+    c
+      .querySelector<HTMLElement>(`[data-testid="setup-row-${row}"]`)!
+      .querySelectorAll<HTMLElement>("td")[index]!;
+  const rows = ["fee", "fx", "cashback", "rate", "net"];
+  return {
+    head,
+    tone: head.dataset.tone,
+    cell,
+    text: [head.textContent ?? "", ...rows.map((r) => cell(r).textContent ?? "")].join(" "),
+    flag: (id) => {
+      for (const r of rows) {
+        const f = cell(r).querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        if (f) return f;
+      }
+      return null;
+    },
+  };
+};
+const tileOf = (c: HTMLElement, name: string): Col => {
+  const i = columns(c).findIndex((x) => x.textContent?.includes(name));
+  if (i < 0) throw new Error(`no column for ${name}`);
+  return colAt(c, i);
 };
 
-test("the held credit card and the recommended one are tiles with their facts", () => {
+// re-pinned: tiles with facts -> columns of the setup table with the same facts in their cells
+test("the held credit card and the recommended one are columns with their facts", () => {
   const advice = computeCardAdvice(base);
   expect(advice.verdict.kind).toBe("switch");
   const c = mount({ cardAdvice: advice });
   const held = tileOf(c, GOLD.toUpperCase());
-  expect(held.dataset.tone).toBe("held");
-  expect(held.textContent).toContain("Jouw kaart");
-  expect(held.textContent).toContain("Jaarkosten");
-  expect(held.textContent).toContain("€ 240");
-  expect(held.textContent).toContain("Buitenland");
-  expect(held.textContent).toContain("2%");
-  expect(held.textContent).toContain("1 per euro");
+  expect(held.tone).toBe("held");
+  expect(held.head.textContent).toContain("Jouw kaart");
+  expect(c.querySelector('[data-testid="setup-row-fee"]')!.textContent).toContain("Jaarkosten");
+  expect(held.cell("fee").textContent).toMatch(/€\s240/);
+  expect(c.querySelector('[data-testid="setup-row-fx"]')!.textContent).toContain("Buitenland");
+  expect(held.cell("fx").textContent).toContain("2%");
+  // re-pinned: "1 per euro" points fact on the tile -> the table has no points row, so it is absent
+  expect(held.cell("cashback").textContent).toBe("0%");
+  expect(
+    c.querySelector('[data-testid="setup-table"], [data-testid="best-setup-table"]')!.textContent,
+  ).not.toContain("per euro");
   const best = tileOf(c, "CHEAP-CARD");
-  expect(best.dataset.tone).toBe("recommended");
-  expect(best.textContent).toContain("Aanbevolen");
-  expect(best.textContent).toContain("gratis");
-  // Everything on the tile is a figure LaVega holds: no flag here.
-  expect(held.querySelector('[data-testid^="tile-flag"]')).toBeNull();
+  expect(best.tone).toBe("recommended");
+  expect(best.head.textContent).toContain("Aanbevolen");
+  expect(best.cell("fee").textContent).toContain("gratis");
+  // Every fact of the held card is a figure LaVega holds: no flag in its cells.
+  for (const r of ["fee", "fx", "cashback"]) {
+    expect(held.cell(r).querySelector('[data-testid^="setup-flag"]')).toBeNull();
+  }
 });
 
 test("a fact LaVega does not hold is a flag, not a zero, and the click opens Rekeningen", () => {
@@ -167,11 +206,11 @@ test("a fact LaVega does not hold is a flag, not a zero, and the click opens Rek
   const open = vi.fn();
   const c = mount({ cardAdvice: advice, onOpenAccounts: open });
   const held = tileOf(c, GOLD.toUpperCase());
-  const flag = held.querySelector<HTMLButtonElement>('[data-testid="tile-flag-fx"]')!;
+  const flag = held.flag("setup-flag-fx") as HTMLButtonElement;
   expect(flag.tagName).toBe("BUTTON");
   expect(flag.textContent).toContain("Tarief onbekend");
   expect(flag.getAttribute("aria-label")).toContain("niet bekend");
-  expect(held.textContent).not.toContain("Buitenland0");
+  expect(held.cell("fx").textContent).not.toContain("0");
   act(() => flag.click());
   expect(open).toHaveBeenCalledTimes(1);
 });
@@ -182,24 +221,23 @@ test("without a place to fix it the flag opens its own sentence instead of going
     catalogue: [card(GOLD, 240, { fx: null }), card("cheap-card", 0)],
   });
   const c = mount({ cardAdvice: advice });
-  const flag = tileOf(c, GOLD.toUpperCase()).querySelector<HTMLElement>(
-    '[data-testid="tile-flag-fx"]',
-  )!;
+  const flag = tileOf(c, GOLD.toUpperCase()).flag("setup-flag-fx")!;
   expect(flag.getAttribute("aria-expanded")).toBe("false");
   act(() => flag.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   expect(flag.getAttribute("aria-expanded")).toBe("true");
-  expect(c.querySelector('[data-testid="tile-flag-fx-detail"]')?.textContent ?? "").not.toBe("");
+  expect(c.querySelector('[data-testid="setup-flag-fx-detail"]')?.textContent ?? "").not.toBe("");
 });
 
-test("a connected debit card is a tile too: the assumed cashback is marked, the unknown fee is a flag", () => {
+test("a connected debit card is a column too: the assumed cashback is marked, the unknown fee is a flag", () => {
   const c = mount({ cardAdvice: computeCardAdvice(base) });
   const ing = tileOf(c, "ING");
-  expect(ing.textContent).toContain("Cashback");
-  expect(ing.textContent).toContain("0%");
-  expect(ing.querySelector('[data-testid="tile-flag-fee"]')).not.toBeNull();
+  expect(c.querySelector('[data-testid="setup-row-cashback"]')!.textContent).toContain("Cashback");
+  expect(ing.cell("cashback").textContent).toContain("0%");
+  expect(ing.flag("setup-flag-fee")).not.toBeNull();
 });
 
-test("a stated card that is not connected is a dashed tile, once, with the invite flag below", () => {
+// re-pinned: dashed tile -> placeholder column, once; the invite flag is a card flag in the net row
+test("a stated card that is not connected is a placeholder column, once, with the invite flag in it", () => {
   const stated: StatedAnswers = {
     credit: [GOLD],
     debit: [],
@@ -215,16 +253,16 @@ test("a stated card that is not connected is a dashed tile, once, with the invit
     onOpenAccounts: open,
   });
   const tile = tileOf(c, "American Express Gold Card");
-  expect(tiles(c).filter((t) => t.dataset.tone === "placeholder")).toHaveLength(1);
-  expect(tile.dataset.tone).toBe("placeholder");
-  expect(tile.textContent).toContain("Niet gekoppeld");
-  const invite = c.querySelector<HTMLButtonElement>('[data-testid="cashback-stated-invite"]')!;
+  expect(columns(c).filter((t) => t.dataset.tone === "placeholder")).toHaveLength(1);
+  expect(tile.tone).toBe("placeholder");
+  expect(tile.head.textContent).toContain("Niet gekoppeld");
+  const invite = tile.flag("setup-flag-card") as HTMLButtonElement;
   expect(invite.tagName).toBe("BUTTON");
   act(() => invite.click());
   expect(open).toHaveBeenCalledTimes(1);
 });
 
-test("a connected card LaVega cannot identify is a tile with a flag that goes to the question", () => {
+test("a connected card LaVega cannot identify is a column with a flag that goes to the question", () => {
   const advice = computeCardAdvice({
     ...base,
     heldIds: [],
@@ -232,7 +270,7 @@ test("a connected card LaVega cannot identify is a tile with a flag that goes to
   });
   const c = mount({ cardAdvice: advice, onSaveStatedCard: async () => {} });
   const tile = tileOf(c, "Mijn mystery kaart");
-  const flag = tile.querySelector<HTMLButtonElement>('[data-testid="tile-flag-card"]')!;
+  const flag = tile.flag("setup-flag-card") as HTMLButtonElement;
   expect(flag.textContent).toContain("Kaart onbekend");
   const ask = c.querySelector<HTMLElement>('[data-testid="plan-card-identify"]')!;
   const focus = vi.spyOn(ask.querySelector<HTMLElement>("input")!, "focus");
@@ -240,13 +278,13 @@ test("a connected card LaVega cannot identify is a tile with a flag that goes to
   expect(focus).toHaveBeenCalled();
 });
 
-test("the business half shows no credit-card tiles and no card verdict", () => {
+test("the business half shows no credit-card columns and no card verdict", () => {
   const c = mount({ entityScope: "business", cardAdvice: computeCardAdvice(base) });
   expect(c.textContent).not.toContain(GOLD.toUpperCase());
   expect(c.querySelector('[data-testid="optimalisatie-card-verdict"]')).toBeNull();
 });
 
-test("a connected credit card with plan advice is one tile, not two", () => {
+test("a connected credit card with plan advice is one column, not two", () => {
   const amex = acc({
     key: "AMEX1",
     bank: "American Express",
@@ -261,8 +299,8 @@ test("a connected credit card with plan advice is one tile, not two", () => {
     own: ownAccounts(accounts),
     cardAdvice: computeCardAdvice(base),
   });
-  expect(tiles(c).filter((t) => t.textContent?.includes(GOLD.toUpperCase()))).toHaveLength(1);
-  expect(tiles(c).filter((t) => /American.Express/i.test(t.textContent ?? ""))).toHaveLength(1);
+  expect(columns(c).filter((t) => t.textContent?.includes(GOLD.toUpperCase()))).toHaveLength(1);
+  expect(columns(c).filter((t) => /American.Express/i.test(t.textContent ?? ""))).toHaveLength(1);
 });
 
 test("a switch verdict keeps one visible 'not checked' line", () => {
