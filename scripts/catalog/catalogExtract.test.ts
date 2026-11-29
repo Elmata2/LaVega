@@ -4,6 +4,7 @@ import {
   EXTRACT_TOOL,
   MAX_CONDITIONS_CHARS,
   parseExtractReply,
+  parseExtractReplyWithReason,
   type ExtractRequest,
 } from "./catalogExtract.js";
 
@@ -745,5 +746,76 @@ describe("capConditions", () => {
   });
   it("a text of exactly the cap is kept", () => {
     expect(capConditions("a".repeat(600))).toBe("a".repeat(600));
+  });
+});
+
+describe("parseExtractReplyWithReason", () => {
+  it("reports the exact rule that rejected a reply", () => {
+    const r: ExtractRequest = {
+      product: "ASN betaalpas",
+      sourceUrl: "https://asnbank.nl/tarieven",
+      text: "Tarieven buitenland\nKoersopslag bij betalen in vreemde valuta: 1,4%.\nTarieven creditcard",
+    };
+    expect(parseExtractReplyWithReason(null, r, SWEEP)).toEqual({
+      ok: false,
+      reason: "malformed reply (not an object)",
+    });
+    expect(parseExtractReplyWithReason({ fxFeePct: 150 }, r, SWEEP)).toEqual({
+      ok: false,
+      reason: "missing or invalid fxFeePct",
+    });
+    expect(
+      parseExtractReplyWithReason(
+        { fxFeePct: 1.4, quote: "niet op de pagina", section: "Tarieven buitenland" },
+        r,
+        SWEEP,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "quote not found verbatim in document",
+    });
+    expect(
+      parseExtractReplyWithReason(
+        {
+          fxFeePct: 2,
+          quote: "Koersopslag bij betalen in vreemde valuta: 1,4%.",
+          section: "Tarieven buitenland",
+        },
+        r,
+        SWEEP,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "reported percentage not found in quote",
+    });
+    expect(
+      parseExtractReplyWithReason(
+        {
+          fxFeePct: 1.4,
+          quote: "Koersopslag bij betalen in vreemde valuta: 1,4%.",
+          section: "Tarieven creditcard",
+        },
+        r,
+        SWEEP,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "section appears after quote",
+    });
+    expect(
+      parseExtractReplyWithReason(
+        {
+          fxFeePct: 1.4,
+          quote: "Koersopslag bij betalen in vreemde valuta: 1,4%.",
+          section: "Tarieven buitenland",
+          validUntil: "2026-08-01",
+        },
+        r,
+        SWEEP,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "promo expired (validUntil 2026-08-01 < 2026-08-18)",
+    });
   });
 });

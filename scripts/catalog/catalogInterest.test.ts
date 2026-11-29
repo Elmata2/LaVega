@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInterestReply } from "./catalogInterest.js";
+import { parseInterestReply, parseInterestReplyWithReason } from "./catalogInterest.js";
 
 /** Written the way the sweep sees these documents: an FID header, then rows. */
 const ABN = [
@@ -137,5 +137,24 @@ describe("parseInterestReply", () => {
     expect(parseInterestReply(reply({ conditionsKnown: false }), req(ABN))!.conditionsKnown).toBe(
       false,
     );
+  });
+
+  it("parseInterestReplyWithReason exposes the exact reject reason", () => {
+    expect(parseInterestReplyWithReason(null, req(ABN))).toEqual({
+      ok: false,
+      reason: "malformed reply (not an object)",
+    });
+    expect(parseInterestReplyWithReason(reply({ standardPct: 40 }), req(ABN))).toEqual({
+      ok: false,
+      reason: "missing or invalid standardPct",
+    });
+    expect(parseInterestReplyWithReason(reply({ quote: "not in document" }), req(ABN))).toEqual({
+      ok: false,
+      reason: "quote not found verbatim in document",
+    });
+    expect(parseInterestReplyWithReason(reply({ standardPct: 2.5 }), req(ABN))).toEqual({
+      ok: false,
+      reason: "reported percentage not found in quote",
+    });
   });
 });

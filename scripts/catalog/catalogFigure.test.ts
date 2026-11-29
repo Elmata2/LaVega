@@ -3,6 +3,7 @@ import {
   buildFigurePrompt,
   FIGURE_TOOL,
   parseFigureReply,
+  parseFigureReplyWithReason,
   type FigureRequest,
 } from "./catalogFigure.js";
 
@@ -209,5 +210,28 @@ describe("the neighbour product and the points rate", () => {
     };
     expect(parseFigureReply({ ...body, value: 1 }, r)).toBeNull();
     expect(parseFigureReply({ ...body, value: 0.5 }, r)).toMatchObject({ value: 0.5 });
+  });
+
+  it("parseFigureReplyWithReason exposes the exact reject reason", () => {
+    expect(parseFigureReplyWithReason(null, req())).toEqual({
+      ok: false,
+      reason: "malformed reply (not an object)",
+    });
+    expect(parseFigureReplyWithReason({ ...feeReply, value: -1 }, req())).toEqual({
+      ok: false,
+      reason: "missing or invalid numeric value",
+    });
+    expect(parseFigureReplyWithReason({ ...feeReply, period: "week" }, req())).toEqual({
+      ok: false,
+      reason: "invalid or missing fee period (week)",
+    });
+    expect(parseFigureReplyWithReason({ ...feeReply, quote: "not in document" }, req())).toEqual({
+      ok: false,
+      reason: "quote not found verbatim in document",
+    });
+    expect(parseFigureReplyWithReason({ ...feeReply, value: 4, period: "jaar" }, req())).toEqual({
+      ok: false,
+      reason: "the quote gives a different period",
+    });
   });
 });

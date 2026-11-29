@@ -176,23 +176,34 @@ function asRate(v: unknown): number | null {
   return v;
 }
 
-export function parseInterestReply(raw: unknown, req: InterestRequest): ExtractedRate | null {
+export type InterestParseResult = { ok: true; rate: ExtractedRate } | { ok: false; reason: string };
+
+export function parseInterestReplyWithReason(
+  raw: unknown,
+  req: InterestRequest,
+): InterestParseResult {
   const r = (
     raw && typeof raw === "object" && "input" in raw ? (raw as { input: unknown }).input : raw
   ) as Record<string, unknown> | null;
-  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  if (!r || typeof r !== "object" || Array.isArray(r)) {
+    return { ok: false, reason: "malformed reply (not an object)" };
+  }
 
   const standardPct = asRate(r.standardPct);
-  if (standardPct === null) return null;
+  if (standardPct === null) return { ok: false, reason: "missing or invalid standardPct" };
 
   const quote = typeof r.quote === "string" ? r.quote : "";
-  if (!quote.trim()) return null;
+  if (!quote.trim()) return { ok: false, reason: "missing or empty quote" };
   // THE ANTI-HALLUCINATION CHECK, unchanged in spirit from the FX side: a rate the
   // document does not contain cannot have been extracted from it.
-  if (!normalizeQuote(req.text).includes(normalizeQuote(quote))) return null;
+  if (!normalizeQuote(req.text).includes(normalizeQuote(quote))) {
+    return { ok: false, reason: "quote not found verbatim in document" };
+  }
   // ...and the rate must sit inside the sentence claimed as its source, so a
   // neighbouring row's number cannot be imported onto a correct quote.
-  if (!percentagesIn(quote).some((p) => Math.abs(p - standardPct) < 1e-9)) return null;
+  if (!percentagesIn(quote).some((p) => Math.abs(p - standardPct) < 1e-9)) {
+    return { ok: false, reason: "reported percentage not found in quote" };
+  }
 
   const conditions =
     typeof r.conditions === "string" && r.conditions.trim() ? r.conditions.trim() : null;
@@ -219,14 +230,22 @@ export function parseInterestReply(raw: unknown, req: InterestRequest): Extracte
   }
 
   return {
-    standardPct,
-    promoPct: asRate(r.promoPct),
-    promoUntil:
-      typeof r.promoUntil === "string" && r.promoUntil.trim() ? r.promoUntil.trim() : null,
-    conditions,
-    conditionsKnown,
-    freeWithdrawal: typeof r.freeWithdrawal === "boolean" ? r.freeWithdrawal : null,
-    quote,
-    documentScope,
+    ok: true,
+    rate: {
+      standardPct,
+      promoPct: asRate(r.promoPct),
+      promoUntil:
+        typeof r.promoUntil === "string" && r.promoUntil.trim() ? r.promoUntil.trim() : null,
+      conditions,
+      conditionsKnown,
+      freeWithdrawal: typeof r.freeWithdrawal === "boolean" ? r.freeWithdrawal : null,
+      quote,
+      documentScope,
+    },
   };
+}
+
+export function parseInterestReply(raw: unknown, req: InterestRequest): ExtractedRate | null {
+  const res = parseInterestReplyWithReason(raw, req);
+  return res.ok ? res.rate : null;
 }
