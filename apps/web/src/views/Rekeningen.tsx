@@ -926,7 +926,7 @@ function AccountPanel({
         }
       />
 
-      {account.iban ? (
+      {account.iban && !isCardAccount(account) ? (
         <p className="mt-3 mb-0 font-mono text-[0.8rem] text-muted">{account.iban}</p>
       ) : null}
 

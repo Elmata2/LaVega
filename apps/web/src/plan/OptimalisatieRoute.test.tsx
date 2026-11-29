@@ -59,7 +59,6 @@ test("mounting Optimalisatie performs no stored-state write (no snapshot)", asyn
         rules={[]}
         own={ownAccounts([])}
         asOf="2026-10-24"
-        busy={false}
         facts={[]}
         onRateCommit={() => {}}
       />,

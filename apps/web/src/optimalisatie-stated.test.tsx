@@ -10,6 +10,7 @@ import {
   TRAVEL_AGENT,
 } from "@lavega/core";
 import Optimalisatie from "./views/Optimalisatie";
+import { formatEuroIn } from "./format";
 import type { StatedAnswers } from "./plan/optimalisatieStated";
 
 /* Optimalisatie reads the intake wizard's card answers. Connected data always
@@ -120,7 +121,6 @@ const render = (props: Partial<Parameters<typeof Optimalisatie>[0]> = {}) => {
       rules={[]}
       own={ownAccounts(accounts)}
       asOf="2026-01-15"
-      busy={false}
       entries={ENTRIES}
       facts={FACTS}
       onRateCommit={() => {}}
@@ -129,80 +129,99 @@ const render = (props: Partial<Parameters<typeof Optimalisatie>[0]> = {}) => {
   );
 };
 
-const row = (html: string, testid: string): string => {
-  const m = html.match(new RegExp(`data-testid="${testid}"[^>]*>([\\s\\S]*?)</p>`));
-  if (!m) throw new Error(`no line with data-testid="${testid}"`);
-  return stripTags(m[1]!);
+/* "Jouw beste opstelling": one sentence, one table with a column per product. */
+const dom = (html: string): HTMLElement => {
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  return box;
 };
-
-/** Text of server-rendered test markup. Repeats until stable, so a tag that
- *  only forms after one pass is removed too. */
-const stripTags = (html: string): string => {
-  let text = html;
-  for (;;) {
-    const next = text.replace(/<[^>]+>/g, "");
-    if (next === text) return text;
-    text = next;
-  }
+const tid = (c: ParentNode, id: string) => c.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const sentence = (html: string): string =>
+  tid(dom(html), "setup-recommendation")?.textContent ?? "";
+const colIndex = (c: ParentNode, name: string): number =>
+  [...c.querySelectorAll('[data-testid="setup-col"]')].findIndex((h) =>
+    h.textContent!.includes(name),
+  );
+const colOf = (c: ParentNode, name: string): HTMLElement | null =>
+  [...c.querySelectorAll<HTMLElement>('[data-testid="setup-col"]')][colIndex(c, name)] ?? null;
+const cellOf = (c: ParentNode, row: string, name: string): HTMLElement | null => {
+  const i = colIndex(c, name);
+  return i < 0 ? null : (tid(c, `setup-row-${row}`)!.querySelectorAll("td")[i] as HTMLElement);
 };
+const placeholders = (c: ParentNode) => c.querySelectorAll('[data-tone="placeholder"]');
+const money = (cents: number): string =>
+  cents < 0 ? `-${formatEuroIn("nl", -cents / 100)}` : formatEuroIn("nl", cents / 100);
 
+// re-pinned: 'Betaal met Trading 212 in plaats van ING' -> the pay sentence names the best card, and the table prices Trading 212 (1,5%) against ING (0%)
 test("without the stated prop the page is as before, plus the disclaimer", () => {
   const html = render();
-  expect(html).not.toContain('data-testid="stated-badge"');
+  const box = dom(html);
+  expect(placeholders(box)).toHaveLength(0);
   expect(html).toContain('data-testid="optimalisatie-disclaimer"');
   expect(html).toContain("Het is geen financieel advies");
-  expect(html).toContain("Betaal met <strong>Trading 212</strong> in plaats van ING");
+  expect(sentence(html)).toContain("Betaal met Testbank Marktkaart (2% cashback)");
+  expect(cellOf(box, "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
+  expect(cellOf(box, "cashback", "ING betaalpas")!.textContent).toBe("0%");
 });
 
+// re-pinned: stated badge, cashback line and invite sentence -> a 'Niet gekoppeld' column with unknown flags and one 'not connected' flag
 test("a stated-only card: badge, unknown cashback, no gain figure, an invite line", () => {
   const html = render({
     accounts: [SAVINGS],
     txs: [],
     stated: answers(),
   });
-  expect(html).toContain('data-testid="stated-badge"');
-  expect(html).toContain("volgens je antwoorden");
-  expect(html).toContain("opgegeven op");
-  expect(html).toContain("American Express Gold Card");
-  expect(html).toContain("cashback onbekend");
-  expect(html).not.toContain('data-testid="cashback-antwoord"');
+  const box = dom(html);
+  expect(tid(box, "stated-badge")).toBeNull();
+  const col = colOf(box, "American Express Gold Card")!;
+  expect(col.dataset.tone).toBe("placeholder");
+  expect(col.textContent).toContain("Niet gekoppeld");
+  // The catalogue's own fee is a fact about the card; cashback and net stay unknown flags.
+  expect(cellOf(box, "fee", "American Express Gold Card")!.textContent).toContain("100,00");
+  expect(
+    cellOf(box, "cashback", "American Express Gold Card")!.querySelector(
+      '[data-testid="setup-flag-cashback"]',
+    ),
+  ).not.toBeNull();
+  const net = cellOf(box, "net", "American Express Gold Card")!;
+  expect(net.querySelector('[data-testid="setup-flag-net"]')).not.toBeNull();
+  expect(net.textContent).not.toMatch(/€/);
+  expect(tid(box, "cashback-antwoord")).toBeNull();
   expect(html).not.toContain("per jaar meer");
-  expect(html).not.toMatch(/American Express Gold Card<\/strong> — [^<]*0%/);
-  // De zin zit achter het teken (aria-label), niet meer als alinea.
-  const invite = html.match(/data-testid="cashback-stated-invite"[^>]*aria-label="([^"]*)"/);
-  expect(invite?.[1]).toContain("kent LaVega je uitgaven niet");
-  expect(invite?.[1]).toContain("American Express Gold Card");
-  const block = html.match(/<section[^>]*aria-label="Cashback en kaarten"[\s\S]*?<\/section>/)![0];
-  // Geen winstbedrag. De kaarttegels noemen wel de jaarkosten uit de catalogus:
-  // dat is een feit over de kaart, geen claim over wat hij oplevert.
-  const probe = document.createElement("div");
-  probe.innerHTML = block;
-  probe.querySelector('[data-testid="optimalisatie-card-tiles"]')?.remove();
-  expect(probe.textContent).not.toMatch(/€/);
-  // The market options are still there, without a gain figure.
-  expect(html).toContain("Marktkaart");
+  // The invite sentence is now the card's 'not connected' flag.
+  expect(tid(net, "setup-flag-card")!.getAttribute("aria-label")).toContain(
+    "Je noemde American Express Gold Card, maar die kaart is niet gekoppeld",
+  );
+  // re-pinned: the market options still shown without a gain -> no spend means no pay advice and no market card
+  expect(sentence(html)).not.toContain("Betaal met");
+  expect(html).not.toContain("Marktkaart");
 });
 
+// re-pinned: 'beste kaart die LaVega ziet' answer wording and the invite under it -> the pay sentence is built from connected products only; the stated card is a placeholder column with one flag, outside any fold
 test("mixed: the comparison is limited to what LaVega sees, and the invite sits under it, outside any fold", () => {
   const html = render({ stated: answers() });
-  const line = html.match(/data-testid="cashback-antwoord"[^>]*>([^<]*)</)![1]!;
-  expect(line).toContain("op de beste kaart die LaVega in je rekeningen ziet");
-  expect(line).not.toContain("op je beste eigen kaart");
-  expect(html).toContain("Betaal met <strong>Trading 212</strong> in plaats van ING");
-  const box = document.createElement("div");
-  box.innerHTML = html;
-  const invite = box.querySelector('[data-testid="cashback-stated-invite"]')!;
-  expect(invite).not.toBeNull();
-  expect(invite.closest("details")).toBeNull();
-  const answerEl = box.querySelector('[data-testid="cashback-antwoord"]')!;
-  expect(answerEl.compareDocumentPosition(invite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(box.querySelectorAll('[data-testid="cashback-stated-invite"]')).toHaveLength(1);
-  expect(html).toContain('data-testid="stated-badge"');
+  const box = dom(html);
+  const line = sentence(html);
+  expect(line).toContain("Betaal met Testbank Marktkaart");
+  expect(line).not.toContain("American Express");
+  expect(cellOf(box, "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
+  expect(placeholders(box)).toHaveLength(1);
+  const invite = box.querySelectorAll('[data-testid="setup-flag-card"]');
+  expect(invite).toHaveLength(1);
+  expect(invite[0]!.closest("details")).toBeNull();
+  expect(
+    tid(box, "setup-recommendation")!.compareDocumentPosition(invite[0]!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(tid(box, "stated-badge")).toBeNull();
 });
 
+// re-pinned: 'op je beste eigen kaart' answer wording -> that wording is gone; without a stated card there is no placeholder column
 test("without a stated card the answer keeps its wording", () => {
   const html = render({ stated: answers({ credit: [] }) });
-  expect(html).toContain("op je beste eigen kaart");
+  expect(html).not.toContain("op je beste eigen kaart");
+  expect(placeholders(dom(html))).toHaveLength(0);
+  expect(sentence(html)).toContain("Betaal met Testbank Marktkaart");
 });
 
 test("once the card is connected it is a normal held row: no badge", () => {
@@ -278,6 +297,7 @@ const adviceOf = (
     ...over,
   });
 
+// re-pinned: pay-off advice above the verdict sentence and offers beside it -> pay-off advice below the recommendation and table; the plan's card is the pay advice
 test("card debt: the plan's pay-off advice leads, the verdict follows and the offer stays visible", () => {
   const advice = adviceOf(6, [CREDIT, HELD_CREDIT], {
     heldIds: [HELD_CREDIT.id],
@@ -289,19 +309,21 @@ test("card debt: the plan's pay-off advice leads, the verdict follows and the of
   });
   expect(advice.ignoresInterest).toBe(true);
   const html = render({ stated: answers({ repayment: "sometimes" }), cardAdvice: advice });
-  const box = document.createElement("div");
-  box.innerHTML = html;
-  const interest = box.querySelector('[data-testid="plan-card-interest"]')!;
-  const verdict = box.querySelector('[data-testid="plan-card-verdict"]')!;
+  const box = dom(html);
+  const interest = tid(box, "plan-card-interest")!;
   expect(interest).not.toBeNull();
-  expect(interest.compareDocumentPosition(verdict) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(box.querySelector('[data-testid="plan-card-interest-ignored"]')).not.toBeNull();
-  // The old hide-on-debt note is gone, and the screen's own offers are not hidden.
+  expect(tid(box, "plan-card-verdict")).toBeNull();
+  expect(
+    tid(box, "best-setup-table")!.compareDocumentPosition(interest) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(tid(box, "plan-card-interest-ignored")).not.toBeNull();
   expect(html).not.toContain('data-testid="cashback-debt"');
-  expect(html).toContain('data-testid="cashback-antwoord"');
-  expect(html).toContain("Marktkaart");
+  expect(tid(box, "cashback-antwoord")).toBeNull();
+  expect(sentence(html)).toContain("Betaal met Marktkaart Credit");
 });
 
+// re-pinned: 'Betaal met Trading 212 in plaats van ING' -> the pay sentence still follows the plan/engines and shows no debt text
 test("stated debt answers alone no longer hide anything: the screen follows the plan's advice", () => {
   const html = render({
     stated: answers({
@@ -311,9 +333,11 @@ test("stated debt answers alone no longer hide anything: the screen follows the 
   });
   expect(html).not.toContain('data-testid="cashback-debt"');
   expect(html).not.toContain("Je gaf aan dat je je creditcard niet altijd volledig aflost.");
-  expect(html).toContain("Betaal met <strong>Trading 212</strong> in plaats van ING");
+  expect(sentence(html)).toContain("Betaal met Testbank Marktkaart");
+  expect(cellOf(dom(html), "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
 });
 
+// re-pinned: the invite sign (cashback-stated-invite) -> the card's 'not connected' flag is the button that opens Rekeningen
 test("the invite links to Rekeningen when the app can navigate", () => {
   const html = render({
     accounts: [SAVINGS],
@@ -321,11 +345,10 @@ test("the invite links to Rekeningen when the app can navigate", () => {
     stated: answers(),
     onOpenAccounts: () => {},
   });
-  const box = document.createElement("div");
-  box.innerHTML = html;
-  const invite = box.querySelector('[data-testid="cashback-stated-invite"]')!;
-  // Het teken zelf is de knop, en het opent Rekeningen.
+  const invite = tid(dom(html), "setup-flag-card")!;
+  expect(invite).not.toBeNull();
   expect(invite.tagName).toBe("BUTTON");
+  expect(tid(dom(html), "cashback-stated-invite")).toBeNull();
 });
 
 /* ── G: scope, debit, euro-free ───────────────────────────────────────── */
@@ -349,14 +372,16 @@ test("the business half reads none of it: no rows, invite, first-card or debt no
   expect(none).not.toContain("plan-card-verdict");
 });
 
+// re-pinned: stated badge -> a 'Niet gekoppeld' placeholder column
 test("a stated debit card shows a badge, and is gone once a live bank link carries it", () => {
   const ENT = [...ENTRIES, ING_DEBIT];
   const stated = answers({ credit: [], debit: [ING_DEBIT.id] });
-  const before = render({ accounts: [SAVINGS], txs: [], entries: ENT, stated });
-  expect(before).toContain('data-testid="stated-badge"');
+  const before = dom(render({ accounts: [SAVINGS], txs: [], entries: ENT, stated }));
+  expect(placeholders(before)).toHaveLength(1);
+  expect(colOf(before, "ING betaalpas")!.textContent).toContain("Niet gekoppeld");
   const linked = acc({ key: "ing", bank: "ING", name: "Betaalrekening", linkedAt: "2026-11-01" });
-  const after = render({ accounts: [SAVINGS, linked], txs: [], entries: ENT, stated });
-  expect(after).not.toContain('data-testid="stated-badge"');
+  const after = dom(render({ accounts: [SAVINGS, linked], txs: [], entries: ENT, stated }));
+  expect(placeholders(after)).toHaveLength(0);
 });
 
 /* ── B, C: a first CREDIT card ─────────────────────────────────────────── */
@@ -387,6 +412,7 @@ const noProvider = (over: Partial<Account> = {}) =>
   });
 const noCredit = answers({ credit: [], noCards: true });
 
+// re-pinned: the plan's not-enough-data sentence -> that sentence is not on Optimalisatie: no pay advice, no card column
 test("no credit card and no spend at all: the plan's not-enough-data line, never 'geen kaart'", () => {
   const html = render({
     accounts: [SAVINGS],
@@ -394,12 +420,15 @@ test("no credit card and no spend at all: the plan's not-enough-data line, never
     stated: noCredit,
     cardAdvice: adviceOf(0),
   });
-  const line = row(html, "plan-card-verdict");
-  expect(line).toContain("minder dan 3 volle maanden");
-  expect(line).not.toContain("geen kaart");
+  expect(tid(dom(html), "plan-card-verdict")).toBeNull();
+  expect(html).not.toContain("minder dan 3 volle maanden");
+  expect(sentence(html)).not.toContain("Betaal met");
+  expect(colIndex(dom(html), "Marktkaart Credit")).toBe(-1);
+  expect(html).not.toContain("geen kaart");
   expect(html).not.toContain("even goed of beter");
 });
 
+// re-pinned: honest too-little sentence with no euro figure -> no card column and no pay advice (the sentence stays on Jouw plan)
 test("two full months: no euro figure and no verdict, an honest too-little line", () => {
   const html = render({
     accounts: [noProvider()],
@@ -407,26 +436,34 @@ test("two full months: no euro figure and no verdict, an honest too-little line"
     stated: noCredit,
     cardAdvice: adviceOf(2),
   });
-  const line = row(html, "plan-card-verdict");
-  expect(line).toContain("minder dan 3 volle maanden");
-  expect(line).toContain("Voor een jaarcijfer is dat te weinig.");
-  expect(line).not.toMatch(/€|loont nu niet|kan lonen/);
+  const box = dom(html);
+  expect(tid(box, "plan-card-verdict")).toBeNull();
+  expect(html).not.toContain("Voor een jaarcijfer is dat te weinig.");
+  expect(html).not.toContain("Marktkaart Credit");
+  expect(sentence(html)).not.toContain("Betaal met");
+  expect(sentence(html)).not.toMatch(/€|loont nu niet|kan lonen/);
 });
 
+// re-pinned: 'Aanbeveling: Marktkaart Credit' sentence with a euro figure -> pay sentence and recommended column, priced with the plan's net of fee
 test("three full months: the first credit card is the plan's verdict, priced net of its fee", () => {
   const advice = adviceOf(3);
   expect(advice.verdict.kind).toBe("switch");
+  const best = advice.verdict.kind === "switch" ? advice.verdict.best : null!;
+  expect(best.netCents).not.toBeNull();
   const html = render({
     accounts: [noProvider()],
     txs: monthsOfSpend("geen", 3),
     stated: noCredit,
     cardAdvice: advice,
   });
-  const line = row(html, "plan-card-verdict");
-  expect(line).toContain("Aanbeveling: Marktkaart Credit");
-  expect(line).toMatch(/€/);
+  const box = dom(html);
+  expect(tid(box, "plan-card-verdict")).toBeNull();
+  expect(sentence(html)).toContain("Betaal met Marktkaart Credit");
+  expect(colOf(box, "Marktkaart Credit")!.dataset.tone).toBe("recommended");
+  expect(cellOf(box, "net", "Marktkaart Credit")!.textContent).toBe(money(best.netCents!));
 });
 
+// re-pinned: 'een creditcard nemen loont nu niet' sentence with the threshold -> no card is recommended: no column and no pay advice for it
 test("a card that cannot clear the plan's threshold: says so plainly", () => {
   const dear: CatalogueEntryLike = {
     ...CREDIT,
@@ -440,11 +477,13 @@ test("a card that cannot clear the plan's threshold: says so plainly", () => {
     stated: noCredit,
     cardAdvice: advice,
   });
-  const line = row(html, "plan-card-verdict");
-  expect(line).toContain("een creditcard nemen loont nu niet");
-  expect(line).toContain("€\u00a020,00");
+  expect(tid(dom(html), "plan-card-verdict")).toBeNull();
+  expect(html).not.toContain("een creditcard nemen loont nu niet");
+  expect(html).not.toContain("Marktkaart Credit");
+  expect(sentence(html)).not.toContain("Betaal met");
 });
 
+// re-pinned: the plan's not-enough-data sentence -> not on Optimalisatie; the stated debit card is a placeholder column
 test("a debit card only, and 'geen creditcard': the verdict still reads from the plan", () => {
   const html = render({
     accounts: [SAVINGS],
@@ -453,10 +492,15 @@ test("a debit card only, and 'geen creditcard': the verdict still reads from the
     stated: answers({ credit: [], debit: [ING_DEBIT.id], noCards: true }),
     cardAdvice: adviceOf(1),
   });
-  expect(row(html, "plan-card-verdict")).toContain("minder dan 3 volle maanden");
+  const box = dom(html);
+  expect(tid(box, "plan-card-verdict")).toBeNull();
+  expect(html).not.toContain("minder dan 3 volle maanden");
+  expect(colOf(box, "ING betaalpas")!.dataset.tone).toBe("placeholder");
+  expect(sentence(html)).not.toContain("Betaal met");
   expect(html).not.toContain("geen kaart");
 });
 
+// re-pinned: 'Aanbeveling: Marktkaart Credit' sentence -> the pay sentence names it
 test("a connected current account does not make the generic 'already best' line appear for a first card", () => {
   const html = render({
     accounts: [ING, T212],
@@ -464,7 +508,8 @@ test("a connected current account does not make the generic 'already best' line 
     stated: noCredit,
     cardAdvice: adviceOf(6),
   });
-  expect(row(html, "plan-card-verdict")).toContain("Aanbeveling: Marktkaart Credit");
+  expect(tid(dom(html), "plan-card-verdict")).toBeNull();
+  expect(sentence(html)).toContain("Betaal met Marktkaart Credit");
   expect(html).not.toContain("even goed of beter");
 });
 

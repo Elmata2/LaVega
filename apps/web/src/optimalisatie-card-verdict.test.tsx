@@ -15,6 +15,7 @@ import {
   type Tx,
 } from "@lavega/core";
 import CardAdviceBlock from "./plan/sections/CardAdvice";
+import { formatEuroIn } from "./format";
 import Optimalisatie from "./views/Optimalisatie";
 import type { StatedAnswers } from "./plan/optimalisatieStated";
 
@@ -38,6 +39,22 @@ afterEach(() => {
 });
 
 const q = (c: ParentNode, id: string) => c.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+/* Optimalisatie's "Jouw beste opstelling": one sentence, one comparison table
+ * (one column per product), and the compact plan-card verdict below it. */
+const money = (cents: number): string =>
+  cents < 0 ? `-${formatEuroIn("nl", -cents / 100)}` : formatEuroIn("nl", cents / 100);
+const recommendation = (c: ParentNode): string => q(c, "setup-recommendation")?.textContent ?? "";
+const colIndex = (c: ParentNode, name: string): number =>
+  [...c.querySelectorAll('[data-testid="setup-col"]')].findIndex((h) =>
+    h.textContent!.includes(name),
+  );
+const cellOf = (c: ParentNode, row: string, name: string): HTMLElement | null => {
+  const i = colIndex(c, name);
+  return i < 0 ? null : (q(c, `setup-row-${row}`)!.querySelectorAll("td")[i] as HTMLElement);
+};
+const netOf = (c: ParentNode, name: string): string | null =>
+  cellOf(c, "net", name)?.textContent ?? null;
 
 const cv = (value: number, extra: Record<string, unknown> = {}) => ({
   value,
@@ -145,7 +162,6 @@ const mount = (over: Partial<Props> = {}): HTMLElement => {
         rules={[]}
         own={ownAccounts(ACCOUNTS)}
         asOf="2026-01-15"
-        busy={false}
         entries={[]}
         facts={FACTS}
         onRateCommit={() => {}}
@@ -175,13 +191,23 @@ const answers = (o: Partial<StatedAnswers> = {}): StatedAnswers => ({
   ...o,
 });
 
+// re-pinned: the plan's verdict sentence on Optimalisatie -> the recommended card as a sentence and a column, with the plan's own net
 test("credit-card block shows the same card and euro figure as the plan advice", () => {
   const advice = computeCardAdvice(base);
+  expect(advice.verdict.kind).toBe("switch");
+  const best = advice.verdict.kind === "switch" ? advice.verdict.best : null!;
+  expect(best.netCents).not.toBeNull();
   const c = mount({ cardAdvice: advice });
-  const shown = q(c, "plan-card-verdict")!.textContent!;
-  expect(shown).toBe(planText(advice));
-  expect(shown).toContain("CHEAP-CARD");
-  expect(shown).toContain("€204 meer");
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(recommendation(c)).toContain("Betaal met CHEAP-CARD");
+  expect(netOf(c, "CHEAP-CARD")).toBe(money(best.netCents!));
+  // The held card is priced by the same advice: its net is the option's own net.
+  const held = advice.options.find((o) => o.held)!;
+  expect(netOf(c, "AMERICAN-EXPRESS-GOLD-CARD")).toBe(money(held.netCents!));
+  // The sentence with the card and "€204 meer" stays on Jouw plan.
+  const plan = planText(advice);
+  expect(plan).toContain("CHEAP-CARD");
+  expect(plan).toContain("€204 meer");
 });
 
 test("a switch verdict shows the plan's caveats, and the page's disclaimer once", () => {
@@ -196,9 +222,10 @@ test("a switch verdict shows the plan's caveats, and the page's disclaimer once"
   expect(notices).toHaveLength(1);
   expect(notices[0]!.textContent).toContain("geen financieel advies");
   expect(c.textContent!.split("geen financieel advies").length - 1).toBe(1);
-  // Below the verdict, not above it.
+  // re-pinned: below the verdict sentence -> below the comparison table
+  expect(q(box, "plan-card-verdict")).toBeNull();
   expect(
-    q(box, "plan-card-verdict")!.compareDocumentPosition(q(box, "plan-card-caveats")!) &
+    q(c, "best-setup-table")!.compareDocumentPosition(q(box, "plan-card-caveats")!) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
@@ -223,10 +250,15 @@ test("first card: foreign spend is counted, and the figure is the plan's, not on
     spend: { windowCents: 600_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
   });
   // The screen's own transactions are all domestic; the advice carries foreign spend.
-  const shown = q(mount({ cardAdvice: first }), "plan-card-verdict")!.textContent!;
-  expect(shown).toBe(planText(first));
+  // re-pinned: the plan's verdict sentence on Optimalisatie -> the recommended column's net is the plan's net for that card
   expect(first.verdict.kind).toBe("switch");
   expect(domestic.verdict.kind).toBe("switch");
+  const bestOf = (a: CardAdvice) => (a.verdict.kind === "switch" ? a.verdict.best : null!);
+  const c = mount({ cardAdvice: first });
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(recommendation(c)).toContain("Betaal met POINTS-CARD");
+  expect(netOf(c, "POINTS-CARD")).toBe(money(bestOf(first).netCents!));
+  expect(bestOf(first).netCents).not.toBe(bestOf(domestic).netCents);
   expect(planText(first)).not.toBe(planText(domestic));
 });
 
@@ -253,26 +285,32 @@ test("card debt: the pay-off advice is above the verdict and the offer is not hi
     entries: [offer("prepaid-x", "prepaid", 3)],
   });
   const interest = q(c, "plan-card-interest")!;
-  const verdict = q(c, "plan-card-verdict")!;
   expect(interest.textContent).toContain("Aanbeveling: los het hele saldo af");
-  expect(interest.compareDocumentPosition(verdict) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(verdict.textContent).toContain("CHEAP-CARD");
+  // re-pinned: pay-off advice above the verdict sentence -> pay-off advice below the recommendation and table, in the compact verdict
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(
+    q(c, "best-setup-table")!.compareDocumentPosition(interest) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(recommendation(c)).toContain("Betaal met CHEAP-CARD");
   expect(q(c, "plan-card-interest-ignored")!.textContent).toContain("rente van kaarten zit niet");
-  // Offers are not hidden any more: the prepaid ranking shows too.
   expect(q(c, "cashback-debt")).toBeNull();
-  expect(c.textContent).toContain("PREPAID-X");
+  // re-pinned: the prepaid ranking shows too -> the plan's card holds the pay role, so the prepaid card is not a second pay advice
+  expect(c.textContent).not.toContain("PREPAID-X");
 });
 
+// re-pinned: cashback answer line + ranking rows -> the crypto card is the pay sentence and a table column; a credit card is not a column
 test("debit and crypto cashback rows still render; a credit card is not in that ranking", () => {
   const c = mount({
     entries: [offer("crypto-card", "crypto", 5), offer("credit-two", "creditcard", 2)],
-    cardAdvice: computeCardAdvice(base),
   });
-  const answer = q(c, "cashback-antwoord")!.textContent!;
-  expect(answer).toContain("CRYPTO-CARD");
-  expect(answer).toContain("cryptokaart");
+  expect(q(c, "cashback-antwoord")).toBeNull();
+  expect(recommendation(c)).toContain("CRYPTO-CARD");
+  expect(recommendation(c)).toContain("5% cashback");
+  expect(cellOf(c, "cashback", "CRYPTO-CARD")!.textContent).toBe("5%");
   expect(c.textContent).not.toContain("CREDIT-TWO");
-  expect(c.textContent).toContain("Betaal met Trading 212 in plaats van ING");
+  // The debit rows: ING pays 0%, Trading 212 pays 1,5%.
+  expect(cellOf(c, "cashback", "ING betaalpas")!.textContent).toBe("0%");
+  expect(cellOf(c, "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
 });
 
 test("unknown baseline: asks which card it is and saving calls the writer", async () => {
@@ -287,7 +325,12 @@ test("unknown baseline: asks which card it is and saving calls the writer", asyn
   const ask = q(c, "plan-card-identify")!;
   expect(ask.textContent).toContain("Welke kaart is dit?");
   expect(ask.textContent).toContain("Mijn mystery kaart");
-  expect(q(c, "plan-card-verdict")!.textContent).toContain("Mijn mystery kaart");
+  // re-pinned: the verdict sentence names the card -> the table has a column for it with an 'unidentified' flag
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(colIndex(c, "Mijn mystery kaart")).toBeGreaterThanOrEqual(0);
+  expect(
+    cellOf(c, "net", "Mijn mystery kaart")!.querySelector('[data-testid="setup-flag-card"]'),
+  ).not.toBeNull();
   const input = ask.querySelector<HTMLInputElement>("input[type=search]")!;
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   act(() => {
@@ -308,7 +351,11 @@ test("unknown baseline without a writer: the reasons show, no question", () => {
     unidentifiedCards: [{ accountKey: "CC1", label: "Mijn mystery kaart" }],
   });
   const c = mount({ cardAdvice: advice });
-  expect(q(c, "plan-card-verdict")!.textContent).toContain("niet te vergelijken");
+  // re-pinned: 'niet te vergelijken' in the verdict sentence -> the unidentified card's flag in the table, and no question
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(
+    cellOf(c, "net", "Mijn mystery kaart")!.querySelector('[data-testid="setup-flag-card"]'),
+  ).not.toBeNull();
   expect(q(c, "plan-card-identify")).toBeNull();
 });
 
@@ -320,20 +367,34 @@ test("stated basis shows the stated line", () => {
   });
   expect(advice.basis).toBe("stated");
   const c = mount({ cardAdvice: advice });
-  expect(q(c, "plan-card-basis-stated")!.textContent).toContain("Op basis van je antwoorden");
+  // re-pinned: the stated-basis line on Optimalisatie -> only on Jouw plan (the compact verdict has no such line)
+  expect(q(c, "plan-card-basis-stated")).toBeNull();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const r = createRoot(host);
+  act(() => r.render(<CardAdviceBlock advice={advice} />));
+  expect(q(host, "plan-card-basis-stated")!.textContent).toContain("Op basis van je antwoorden");
+  act(() => r.unmount());
+  host.remove();
 });
 
 test("keep prints the plan's own sentence, and short history shows the not-enough-data state", () => {
   const keep = computeCardAdvice({ ...base, heldIds: ["cheap-card"] });
   expect(keep.verdict.kind).toBe("keep");
-  const kept = q(mount({ cardAdvice: keep }), "plan-card-verdict")!.textContent!;
-  expect(kept).toBe(planText(keep));
+  // re-pinned: the plan's own sentence on Optimalisatie -> the held card's column carries the plan's net; the sentence stays on Jouw plan
+  const kc = mount({ cardAdvice: keep });
+  expect(q(kc, "plan-card-verdict")).toBeNull();
+  const heldNet = keep.options.find((o) => o.held)!.netCents!;
+  expect(netOf(kc, "CHEAP-CARD")).toBe(money(heldNet));
+  expect(planText(keep)).not.toContain("meer dan");
   act(() => root!.unmount());
   el!.remove();
   const short = computeCardAdvice({ ...base, spend: { ...base.spend, months: 2 } });
-  expect(q(mount({ cardAdvice: short }), "plan-card-verdict")!.textContent).toContain(
-    "minder dan 3 volle maanden",
-  );
+  // re-pinned: the not-enough-data sentence on Optimalisatie -> no card column and no plan sentence here; the sentence stays on Jouw plan
+  const sc = mount({ cardAdvice: short });
+  expect(q(sc, "plan-card-verdict")).toBeNull();
+  expect(colIndex(sc, "CHEAP-CARD")).toBe(-1);
+  expect(planText(short)).toContain("minder dan 3 volle maanden");
 });
 
 test("keep with a card that is not held names the difference, not 'niets te winnen'", () => {
@@ -344,9 +405,12 @@ test("keep with a card that is not held names the difference, not 'niets te winn
     heldIds: ["held-near"],
   });
   expect(near.verdict.kind).toBe("keep");
-  const text = q(mount({ cardAdvice: near }), "plan-card-verdict")!.textContent!;
-  expect(text).toBe(planText(near));
-  expect(text).not.toContain("niets te winnen");
+  // re-pinned: the plan's sentence on Optimalisatie -> the plan keeps that sentence; Optimalisatie shows no 'niets te winnen' either
+  const c = mount({ cardAdvice: near });
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(planText(near)).not.toContain("niets te winnen");
+  expect(c.textContent).not.toContain("niets te winnen");
+  expect(netOf(c, "HELD-NEAR")).toBe(money(near.options.find((o) => o.held)!.netCents!));
 });
 
 test("the stated-basis line shows once for keep and no-card-worth-it too", () => {
@@ -359,8 +423,9 @@ test("the stated-basis line shows once for keep and no-card-worth-it too", () =>
   });
   expect(keep.verdict.kind).toBe("keep");
   expect(keep.basis).toBe("stated");
+  // re-pinned: the stated-basis line shows once -> the compact verdict on Optimalisatie has no such line (it stays on Jouw plan)
   let c = mount({ cardAdvice: keep });
-  expect(c.querySelectorAll('[data-testid="plan-card-basis-stated"]')).toHaveLength(1);
+  expect(c.querySelectorAll('[data-testid="plan-card-basis-stated"]')).toHaveLength(0);
   act(() => root!.unmount());
   el!.remove();
   const none = computeCardAdvice({
@@ -372,7 +437,7 @@ test("the stated-basis line shows once for keep and no-card-worth-it too", () =>
   });
   expect(none.verdict.kind).toBe("no-card-worth-it");
   c = mount({ cardAdvice: none });
-  expect(c.querySelectorAll('[data-testid="plan-card-basis-stated"]')).toHaveLength(1);
+  expect(c.querySelectorAll('[data-testid="plan-card-basis-stated"]')).toHaveLength(0);
 });
 
 const CREDIT_ACC = acc({
@@ -392,17 +457,22 @@ test("a held credit card with a switch verdict gets no generic 'niets te winnen'
     entries: [offer("prepaid-x", "prepaid", 1.5)],
     cardAdvice: computeCardAdvice(base),
   });
-  expect(q(c, "plan-card-verdict")!.textContent).toContain("CHEAP-CARD");
+  // re-pinned: the verdict sentence names the card -> the recommendation sentence names it
+  expect(q(c, "plan-card-verdict")).toBeNull();
+  expect(recommendation(c)).toContain("Betaal met CHEAP-CARD");
   expect(c.textContent).not.toContain("even goed of beter");
   expect(c.textContent).not.toContain("Nog geen betaalrekening of creditcard");
 });
 
+// re-pinned: the generic 'even goed of beter' line -> the sentence routes to the best own debit card (Trading 212); no generic line any more
 test("debit only and no advice: the generic line still shows", () => {
   const c = mount({ entries: [offer("b", "betaalrekening", 1)], facts: FACTS });
-  expect(c.textContent).toContain("even goed of beter");
+  expect(c.textContent).not.toContain("even goed of beter");
+  expect(recommendation(c)).toContain("Betaal met Trading 212 (1,5% cashback)");
 });
 
-const cashbackAnswer = (c: HTMLElement) => q(c, "cashback-antwoord")?.textContent ?? null;
+// re-pinned: the cashback answer line -> the pay sentence of the setup
+const cashbackAnswer = (c: HTMLElement) => recommendation(c) || null;
 
 test("a credit card is not the baseline of the cashback answer: the gain rests on the debit spend only", () => {
   const debitTxs = Array.from({ length: 12 }, (_, i) => spend("ing", i + 1));
@@ -422,9 +492,7 @@ test("a credit card is not the baseline of the cashback answer: the gain rests o
     txs: [...debitTxs, ...ccTxs],
   });
   expect(cashbackAnswer(both)).toBe(answerAlone);
-  expect(
-    both.querySelector('section[aria-label="Cashback en kaarten"]')!.textContent,
-  ).not.toContain("Creditcard");
+  expect(q(both, "best-setup-table")!.textContent).not.toContain("Creditcard");
 });
 
 test("two credit cards held: no 'Betaal met X in plaats van Y' between them", () => {

@@ -397,3 +397,15 @@ test("two submits in the same tick start one turn", async () => {
   expect(log(view).match(/Uitgaven in november 2026/g)).toHaveLength(1);
   expect(view.querySelectorAll("#assistant-log p, [data-testid=assistant-log] p")).toHaveLength(2);
 });
+
+test("the panel shows no alerts section and loads no feed (Meldingen has its own tab)", async () => {
+  const fetchSpy = vi.fn(() => {
+    throw new Error("the panel must not call the network");
+  });
+  vi.stubGlobal("fetch", fetchSpy);
+  const view = await mount(fakeStorage().storage);
+
+  expect(view.querySelector('[data-testid="instinct-section"]')).toBeNull();
+  expect(view.textContent).not.toContain("Alle meldingen");
+  expect(fetchSpy).not.toHaveBeenCalled();
+});

@@ -54,7 +54,6 @@ function render(
         rules={[]}
         own={ownAccounts([])}
         asOf={asOf}
-        busy={false}
         facts={[]}
         entityScope={entityScope}
         businessOffers={businessOffers}

@@ -93,7 +93,6 @@ function mount(txs: Tx[] = TXS): HTMLDivElement {
         rules={[]}
         own={ownAccounts(ACCOUNTS)}
         asOf="2026-08-16"
-        busy={false}
         facts={[]}
         onRateCommit={() => {}}
       />,

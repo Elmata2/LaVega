@@ -555,3 +555,19 @@ test("a complete set of accounts shows no flag and a 'Rekeningen' link instead",
   expect(html).not.toContain('data-testid="issue-flag"');
   expect(html).toContain("Rekeningen →");
 });
+
+test("the Totale positie plot grows into the card with a 180px floor, like Cashflow", () => {
+  const html = renderToStaticMarkup(
+    <SaldoBlock
+      accounts={accounts}
+      txs={txs}
+      scheduledFlows={scheduledFlows}
+      asOf={ASOF}
+      onNavigate={() => {}}
+      {...SEPARATE}
+    />,
+  );
+  expect(html).toContain("[&amp;_.lv-chart-plot]:flex-1");
+  expect(html).toContain("[&amp;_.lv-chart-plot]:min-h-[180px]");
+  expect(html).toContain("[&amp;_.lv-chart-plot]:!h-auto");
+});
