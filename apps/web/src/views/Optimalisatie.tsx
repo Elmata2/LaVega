@@ -80,6 +80,16 @@ import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated"
 import Button from "../components/ui/Button.js";
 import CardLink from "../components/ui/CardLink.js";
 import OptimalisatieCardVerdict from "../plan/OptimalisatieCardVerdict.js";
+import IssueFlag from "../components/ui/IssueFlag.js";
+import CardTiles from "../components/optimise/CardTiles.js";
+import {
+  cashbackFact,
+  feeFact,
+  tilesFromAdvice,
+  type CardTileModel,
+  type TileFormat,
+} from "../components/optimise/cardTileModel.js";
+import { nextChargeDate } from "../components/optimise/subscriptionRows.js";
 import SaldoInput from "../components/ui/SaldoInput.js";
 import { Table, TableWrap, Th, Td } from "../components/ui/Table.js";
 import "../styles/views.css";
@@ -172,6 +182,7 @@ type OptimalisatieProps = {
   onRateCommit: (key: string, value: string) => void;
 };
 
+const withHint = (detail: string, hint: string | null) => (hint ? `${detail} ${hint}` : detail);
 const euro = (locale: Locale, cents: number) => formatEuroIn(locale, cents / 100);
 const signedEuro = (locale: Locale, cents: number) => formatSignedEuroIn(locale, cents / 100);
 const pct = (locale: Locale, p: number) => formatPercentIn(locale, p);
@@ -579,12 +590,20 @@ function Productkosten({
   if (net.kind === "gross-cost-unknown") {
     return (
       <p className="cell-sub" data-testid={`${id}-kosten`}>
-        <strong>{pc.unknownCost.heading(noun)}</strong>{" "}
-        {net.cost.reason === "needs-another-product"
-          ? pc.unknownCost.reasonNeedsAnotherProduct(noun)
-          : pc.unknownCost.reasonNoSource}{" "}
-        {pc.unknownCost.footnote}
-        {unknownTail ? ` ${unknownTail}` : ""}
+        <IssueFlag
+          data-testid={`${id}-kosten-flag`}
+          label={pc.unknownCost.flag}
+          detail={[
+            pc.unknownCost.heading(noun),
+            net.cost.reason === "needs-another-product"
+              ? pc.unknownCost.reasonNeedsAnotherProduct(noun)
+              : pc.unknownCost.reasonNoSource,
+            pc.unknownCost.footnote,
+            unknownTail ?? "",
+          ]
+            .filter((x) => x.length > 0)
+            .join(" ")}
+        />
       </p>
     );
   }
@@ -771,20 +790,6 @@ export default function Optimalisatie({
   }, [subs]);
 
   const subTotal = useMemo(() => subsTotalIn(subs, subPeriod), [subs, subPeriod]);
-  /* Eén keer opgezocht, want dit label staat op TWEE plekken: in de kolomkop én
-     in `data-label`. Op een smal scherm klapt de tabel om in kaarten en is
-     `data-label` het énige dat de cel nog benoemt (base.css, `.table-cards
-     td::before`) — daar "Bedrag" neerzetten laat de eenheid op mobiel alsnog
-     achter de schakelaar verdwijnen, en dat is precies wat hier niet mag. */
-  const subPeriodLabel = c.subscriptions.periods[subPeriod] ?? c.subscriptions.periodLabelFallback;
-  const [
-    subTableDienstH,
-    subTableFunctieH,
-    ,
-    subTableAfschriftH,
-    subTableVeranderingH,
-    subTableLaatstH,
-  ] = c.subscriptions.tableHeaders(subPeriodLabel);
   /* Hoeveel rijen er in DEZE stand een rekensom onder zich hebben staan. Dat
      getal hoort in het label van de opgevouwen regel: wie hem dichtlaat moet
      nog steeds weten dat er is omgerekend. */
@@ -809,6 +814,98 @@ export default function Optimalisatie({
   // can carry at all (`subscriptionCoverage`) — this view only says it out loud,
   // so an empty list is a stated limit rather than a shrug.
   const coverage = useMemo(() => subscriptionCoverage(txs), [txs]);
+
+  /* De chips per abonnement: een prijsstijging of een dubbele dienst, kort op het
+     scherm en met de hele zin als `detail`. De zinnen volgen de eenheid van het
+     TOTAAL en niet de stand "zoals afgeschreven": ze tellen op en vergelijken, en
+     daar heb je een gedeelde noemer voor nodig. Het verschil wordt NIET × 12
+     gerekend: een stijging op een jaarabonnement is een jaarbedrag. */
+  const rowChips = useMemo(() => {
+    const map = new Map<string, { kind: "price" | "duplicate"; label: string; detail: string }[]>();
+    const push = (
+      key: string,
+      chip: { kind: "price" | "duplicate"; label: string; detail: string },
+    ) => map.set(key, [...(map.get(key) ?? []), chip]);
+    const unit = subTotal.unit;
+    const perUnit = c.common.perUnit(unit);
+    for (const p of increases) {
+      const extra = amountInPeriod(p.toCents - p.fromCents, p.sub.cadenceDays, unit, locale);
+      const base = {
+        name: p.sub.name,
+        fromAmount: euro(locale, p.fromCents),
+        toAmount: euro(locale, p.toCents),
+        changePct: Math.round(p.changePct * 100),
+        unit: perUnit,
+      };
+      push(p.sub.key, {
+        kind: "price",
+        label: c.lean.subs.priceUp(Math.round(p.changePct * 100)),
+        detail: c.subscriptions.increaseSentence(
+          extra.kind === "bedrag"
+            ? { ...base, extra: { amount: euro(locale, extra.cents), sum: extra.sum ?? undefined } }
+            : { ...base, cadence: cadenceName(p.sub.cadenceDays, locale) },
+        ),
+      });
+    }
+    for (const o of overlaps) {
+      const samen = subsTotalIn(o.subs, unit);
+      const grootste = o.subs.reduce((best, x) => {
+        const a = subAmountIn(x, unit);
+        const b = subAmountIn(best, unit);
+        return (a.kind === "bedrag" ? a.cents : -1) > (b.kind === "bedrag" ? b.cents : -1)
+          ? x
+          : best;
+      }, o.subs[0]!);
+      const opzegbaar = subAmountIn(grootste, unit, locale);
+      const detail = c.subscriptions.overlapSentence({
+        count: o.subs.length,
+        functionName: o.function,
+        names: o.subs.map((x) => x.name).join(" + "),
+        total: euro(locale, samen.cents),
+        unit: c.common.perUnit(samen.unit),
+        cancelAmount: opzegbaar.kind === "bedrag" ? euro(locale, opzegbaar.cents) : undefined,
+      });
+      for (const x of o.subs)
+        push(x.key, { kind: "duplicate", label: c.lean.subs.duplicate, detail });
+    }
+    return map;
+  }, [increases, overlaps, subTotal.unit, c, locale]);
+
+  /* Wat de afschriften wel en niet kunnen laten zien, als één teken. De volledige
+     zin staat erachter; zonder geschiedenis of met een ritme dat nog niet te zien
+     is, is "niets gevonden" iets anders dan "kon niets vinden". */
+  const coverageFlag = (() => {
+    const cc = c.subscriptions.coverage;
+    if (coverage.historyDays > 0 && coverage.hiddenCadences.length === 0) return null;
+    const detail =
+      coverage.historyDays === 0
+        ? cc.noHistory
+        : cc
+            .withHistory({
+              days: coverage.historyDays,
+              first: coverage.firstDate,
+              last: coverage.lastDate,
+              cadences:
+                coverage.visibleCadences.map((d) => cadenceName(d, locale)).join(", ") ||
+                cc.cadencesFallback,
+            })
+            .map((x) => (typeof x === "string" ? x : x.bold))
+            .join("") +
+          cc.hiddenSuffix(
+            coverage.hiddenCadences
+              .map((h) => cc.hiddenCadenceItem(cadenceName(h.cadenceDays, locale), h.needsDays))
+              .join(", "),
+          );
+    return (
+      <div className="mb-[var(--sp-2)]">
+        <IssueFlag
+          data-testid="subscription-coverage"
+          label={c.lean.subs.limited}
+          detail={detail}
+        />
+      </div>
+    );
+  })();
 
   // WOONLASTEN REMOVED 20 Aug (app review 2). The derivation was right — core's
   // `resolveHousingCost` read the rent off his own transactions — and it still
@@ -1150,13 +1247,14 @@ export default function Optimalisatie({
      act on it. */
   const invite =
     statedRows.length > 0 ? (
-      <p
-        className="cell-sub"
-        data-testid="cashback-stated-invite"
-        style={{ marginTop: "var(--sp-3)" }}
-      >
-        {c.cashback.stated.invite(statedRows.map((r) => r.label).join(", "))} {accountsLink}
-      </p>
+      <div style={{ marginTop: "var(--sp-3)" }}>
+        <IssueFlag
+          data-testid="cashback-stated-invite"
+          label={c.lean.cards.notConnectedFlag}
+          detail={c.cashback.stated.invite(statedRows.map((r) => r.label).join(", "))}
+          {...(onOpenAccounts ? { onFix: onOpenAccounts } : {})}
+        />
+      </div>
     ) : null;
   // How the base was measured, so the figure can be checked against the same
   // afschrift it was read from rather than taken on trust.
@@ -1260,6 +1358,64 @@ export default function Optimalisatie({
     };
   }, [lastFull, cashbackUpgrade, bestHeldCashback, fees]);
 
+  /** The tile flag for a card LaVega cannot identify scrolls to the question. */
+  const focusIdentify = () => {
+    const ask = document.querySelector<HTMLElement>('[data-testid="plan-card-identify"]');
+    ask?.scrollIntoView?.({ block: "center" });
+    ask?.querySelector<HTMLElement>("input, button, select")?.focus();
+  };
+
+  /* ── DE KAARTEN ALS TEGELS ────────────────────────────────────────────────
+   * Wat LaVega van elke kaart weet, in dezelfde kaartvorm als het Kaarten-blok op
+   * Home. Een feit dat we niet hebben is `null` en wordt een teken dat naar de
+   * plek leidt waar het in te vullen is; het is nooit een nul. De cijfers komen
+   * uit core en uit het plan, niets wordt hier opnieuw gerekend. */
+  const tileFmt = useMemo<TileFormat>(
+    () => ({
+      eur: (cents) => euro(locale, cents),
+      pct: (p) => pct(locale, p),
+      num: (n) => String(n).replace(".", locale === "nl" ? "," : "."),
+    }),
+    [locale],
+  );
+  const cardTiles = useMemo<CardTileModel[]>(() => {
+    const t = c.lean.cards;
+    const out: CardTileModel[] = [];
+    if (showCardAdvice) out.push(...tilesFromAdvice(cardAdvice, t, tileFmt));
+    for (const h of heldCashback) {
+      // One card, one tile: the plan's advice already carries a credit card.
+      if (showCardAdvice && accountType(h.account) === "Creditcard") continue;
+      const name = h.product || h.account.bank || h.account.name || t.unknownCard;
+      const cost = costRows.find((r) => r.account.key === h.account.key)?.cost;
+      out.push({
+        id: `held:${h.account.key}`,
+        name,
+        tone: "held",
+        tag: t.yours,
+        facts: [
+          feeFact(t, tileFmt, name, cost?.kind === "known" ? cost.amount.perYearCents : null),
+          cashbackFact(t, tileFmt, name, cashbackPctOf(h.k), h.k.tier === "aangenomen"),
+        ],
+        issues: [],
+      });
+    }
+    for (const r of statedRows) {
+      if (r.kind === "credit" && showCardAdvice) continue;
+      out.push({
+        id: `stated:${r.id}`,
+        name: r.label,
+        tone: "placeholder",
+        tag: t.notConnected,
+        facts: [
+          feeFact(t, tileFmt, r.label, r.card.fee === null ? null : r.card.fee.amount.perYearCents),
+          cashbackFact(t, tileFmt, r.label, cashbackPctOf(r.card.cashback)),
+        ],
+        issues: [],
+      });
+    }
+    return out;
+  }, [showCardAdvice, cardAdvice, heldCashback, costRows, statedRows, c, tileFmt]);
+
   return (
     <>
       <div className="flex items-baseline justify-between gap-[var(--sp-4)] flex-wrap pb-[var(--sp-2)] mt-[var(--sp-5)] mb-[var(--sp-4)] border-b border-b-line first:mt-0">
@@ -1325,7 +1481,7 @@ export default function Optimalisatie({
         className="grid-2 grid-cols-2 [@container(max-width:900px)]:grid-cols-1"
         label={c.header.gridLabel}
       >
-        {/* ── Abonnementen: de grote helft ──────────────────────────────── */}
+        {/* ── Abonnementen: een lijst, geen tabel ───────────────────────── */}
         <Module
           title={c.subscriptions.title}
           height="tall"
@@ -1342,61 +1498,12 @@ export default function Optimalisatie({
               />
             ) : undefined
           }
-          footer={
-            subs.length > 0 ? (
-              <span>
-                {/* Eén eenheid en niet meer twee. Hier stond "samen X per maand,
-                    Y per jaar", waarbij Y werd berekend als X × 12 — en X was
-                    bij een jaarabonnement zelf al een deling, dus Y miste het
-                    bedrag dat werkelijk is afgeschreven. Nu noemt de voet de
-                    eenheid die hij heeft gekozen, gerekend vanaf de
-                    afschrijvingen. */}
-                {c.subscriptions.footerWithSubs({
-                  count: subs.length,
-                  total: euro(locale, subTotal.cents),
-                  unit: c.common.perUnit(subTotal.unit),
-                  unknownCount: subTotal.onbekend,
-                  noChanges: increases.length === 0 && overlaps.length === 0,
-                })}
-              </span>
-            ) : (
-              <span>{c.subscriptions.footerEmpty}</span>
-            )
-          }
         >
-          {/* What the history can and cannot show, before anything is counted.
-              A quarterly charge needs one full gap before there is a pattern at
-              all, so with a short import "niets gevonden" and "kon niets vinden"
-              are different answers — and only core knows which one this is. */}
-          <p className="py-[var(--sp-3)] px-[var(--sp-4)] border border-line rounded-sm bg-surface-2 leading-[1.5]">
-            {coverage.historyDays === 0 ? (
-              c.subscriptions.coverage.noHistory
-            ) : (
-              <>
-                {renderSegments(
-                  c.subscriptions.coverage.withHistory({
-                    days: coverage.historyDays,
-                    first: coverage.firstDate,
-                    last: coverage.lastDate,
-                    cadences:
-                      coverage.visibleCadences.map((d) => cadenceName(d, locale)).join(", ") ||
-                      c.subscriptions.coverage.cadencesFallback,
-                  }),
-                )}
-                {coverage.hiddenCadences.length > 0 &&
-                  c.subscriptions.coverage.hiddenSuffix(
-                    coverage.hiddenCadences
-                      .map((h) =>
-                        c.subscriptions.coverage.hiddenCadenceItem(
-                          cadenceName(h.cadenceDays, locale),
-                          h.needsDays,
-                        ),
-                      )
-                      .join(", "),
-                  )}
-              </>
-            )}
-          </p>
+          {/* Wat het zicht beperkt, als teken met de hele zin erachter. Eén ritme
+              dat de afschriften nog niet kunnen dragen (een kwartaalbedrag heeft
+              een volle periode nodig) is geen fout in de lijst maar een grens van
+              het zicht, en dat blijft zo te lezen. */}
+          {coverageFlag}
 
           {subs.length === 0 ? (
             <div className="border border-dashed border-line rounded-[var(--r)] bg-surface-2 p-[var(--sp-4)]">
@@ -1416,29 +1523,23 @@ export default function Optimalisatie({
                       }),
                     )}
               </p>
-              <p className="cell-sub m-0 mb-[var(--sp-3)] last:mb-0">
-                {c.subscriptions.empty.rulesIntro}
-              </p>
-              <ul className="m-0 mb-[var(--sp-3)] pl-[1.1rem] text-muted text-[0.88rem] last:mb-0">
-                {/* DRIE EN NIET TWEE, en dat is een correctie. Hier stond "minstens
-                    twee betalingen" terwijl de maandband minstens DRIE afschrijvingen
-                    eist (CADENCE_BANDS in subscriptions.ts: minOcc 3 voor 30 dagen,
-                    2 voor kwartaal, halfjaar en jaar). Wie twee maandbedragen zag
-                    staan en dit las, zocht de fout op de verkeerde plek. */}
-                {c.subscriptions.empty.rules.map((rule) => (
-                  <li className="mb-[var(--sp-1)]" key={rule}>
-                    {rule}
-                  </li>
-                ))}
-              </ul>
+              {/* DRIE EN NIET TWEE: de maandband eist minstens DRIE afschrijvingen
+                  (CADENCE_BANDS in subscriptions.ts: minOcc 3 voor 30 dagen, 2 voor
+                  kwartaal, halfjaar en jaar). De regels staan achter een plooi:
+                  het zijn de eisen van de detector, geen nieuws. */}
+              <ToonMeer summary={c.subscriptions.empty.rulesIntro}>
+                <ul className="m-0 pl-[1.1rem] text-muted text-[0.88rem]">
+                  {c.subscriptions.empty.rules.map((rule) => (
+                    <li className="mb-[var(--sp-1)]" key={rule}>
+                      {rule}
+                    </li>
+                  ))}
+                </ul>
+              </ToonMeer>
 
-              {/* WAT DE DETECTOR ZELF ZAG, per ontvanger. De regels hierboven zijn een
-                  samenvatting; dit is de meting. Aanleiding: hij las "85 ontvangers
-                  minstens twee keer betaald, nul abonnementen" en kon niets met dat
-                  getal — en het was ook op een ANDERE grondslag geteld dan de
-                  detector gebruikt (ruwe tegenpartijtekst tegenover merchantKey na
-                  uitsluitingen). Deze tabel deelt de grondslag met de detector, dus
-                  wat hier staat is wat hij zag. */}
+              {/* WAT DE DETECTOR ZELF ZAG, per ontvanger: de meting achter "nul
+                  abonnementen". Deelt de grondslag met de detector, dus wat hier
+                  staat is wat hij zag. */}
               {tallies.length > 0 && (
                 <ToonMeer summary={c.subscriptions.empty.talliesSummary(tallies.length)}>
                   <TableWrap>
@@ -1475,12 +1576,6 @@ export default function Optimalisatie({
                                   ? c.subscriptions.empty.excludedTransferOrPerson
                                   : c.subscriptions.empty.excludedNoName}
                             </Td>
-                            {/* WAAROM NIET, in de eigen woorden van de detector, niet
-                                in een samenvatting ernaast. `t.reason` is al leeg (null)
-                                voor de twee andere gevallen — een uitgesloten regel legt de
-                                "Meegenomen?"-cel al uit, en een regel die wél een abonnement
-                                werd heeft niets te verklaren — dus deze cel toont precies
-                                één ding: de poort die een geaccepteerde naam alsnog tegenhield. */}
                             <Td>{t.reason ?? c.subscriptions.empty.reasonFallback}</Td>
                           </tr>
                         ))}
@@ -1501,9 +1596,16 @@ export default function Optimalisatie({
                   </p>
                 </ToonMeer>
               )}
-              <p className="cell-sub m-0 mb-[var(--sp-3)] last:mb-0">
-                {c.subscriptions.empty.missingAccountNote}
-              </p>
+              {/* De stap die hier echt iets oplost: de rekening waar ze vanaf gaan
+                  ontbreekt meestal. Het teken opent Rekeningen. */}
+              <div className="mt-[var(--sp-3)]">
+                <IssueFlag
+                  data-testid="subscriptions-missing-account"
+                  label={c.lean.subs.missingAccount}
+                  detail={c.subscriptions.empty.missingAccountNote}
+                  {...(onOpenAccounts ? { onFix: onOpenAccounts } : {})}
+                />
+              </div>
               <details className="mt-[var(--sp-3)] p-[var(--sp-3)] border border-dashed border-line rounded-sm">
                 <summary className="cursor-pointer text-muted text-[0.85rem]">
                   {c.subscriptions.empty.demoDisclosureSummary}
@@ -1556,171 +1658,104 @@ export default function Optimalisatie({
             </div>
           ) : (
             <>
-              {increases.length > 0 || overlaps.length > 0 ? (
-                <div className="flex flex-col gap-[var(--sp-3)] mb-[var(--sp-4)]">
-                  {/* HET VERSCHIL WORDT NIET MEER × 12 GEREKEND. `fromCents` en
-                      `toCents` zijn de afgeschreven bedragen in het ritme van dát
-                      abonnement, dus × 12 maakte van een verhoging van € 10,00 op
-                      een JAARabonnement "€ 120,00 per jaar extra" — twaalf keer te
-                      veel, op precies de regel die hem moet laten opzeggen. Nu
-                      gaat het verschil door dezelfde omrekening als de tabel, en
-                      staat de eenheid erbij.
-                      Deze zinnen volgen de eenheid van het TOTAAL en niet de stand
-                      "zoals afgeschreven": ze tellen op en vergelijken, en daar
-                      heb je een gedeelde noemer voor nodig. */}
-                  {increases.map((p) => {
-                    const extra = amountInPeriod(
-                      p.toCents - p.fromCents,
-                      p.sub.cadenceDays,
-                      subTotal.unit,
-                      locale,
-                    );
-                    return (
-                      <p
-                        key={`inc-${p.sub.key}`}
-                        data-testid="subscription-change"
-                        className="py-[var(--sp-3)] px-[var(--sp-4)] border border-line rounded-sm bg-surface-2 leading-[1.5]"
-                      >
-                        {c.subscriptions.increaseSentence(
-                          extra.kind === "bedrag"
-                            ? {
-                                name: p.sub.name,
-                                fromAmount: euro(locale, p.fromCents),
-                                toAmount: euro(locale, p.toCents),
-                                changePct: Math.round(p.changePct * 100),
-                                unit: c.common.perUnit(subTotal.unit),
-                                extra: {
-                                  amount: euro(locale, extra.cents),
-                                  sum: extra.sum ?? undefined,
-                                },
-                              }
-                            : {
-                                name: p.sub.name,
-                                fromAmount: euro(locale, p.fromCents),
-                                toAmount: euro(locale, p.toCents),
-                                changePct: Math.round(p.changePct * 100),
-                                unit: c.common.perUnit(subTotal.unit),
-                                cadence: cadenceName(p.sub.cadenceDays, locale),
-                              },
-                        )}
-                      </p>
-                    );
-                  })}
-                  {overlaps.map((o) => {
-                    const samen = subsTotalIn(o.subs, subTotal.unit);
-                    const grootste = o.subs.reduce((best, x) => {
-                      const a = subAmountIn(x, subTotal.unit);
-                      const b = subAmountIn(best, subTotal.unit);
-                      const av = a.kind === "bedrag" ? a.cents : -1;
-                      const bv = b.kind === "bedrag" ? b.cents : -1;
-                      return av > bv ? x : best;
-                    }, o.subs[0]);
-                    const opzegbaar = subAmountIn(grootste, subTotal.unit, locale);
-                    return (
-                      <p
-                        key={`ov-${o.function}`}
-                        data-testid="subscription-change"
-                        className="py-[var(--sp-3)] px-[var(--sp-4)] border border-line rounded-sm bg-surface-2 leading-[1.5]"
-                      >
-                        {c.subscriptions.overlapSentence({
-                          count: o.subs.length,
-                          functionName: o.function,
-                          names: o.subs.map((s) => s.name).join(" + "),
-                          total: euro(locale, samen.cents),
-                          unit: c.common.perUnit(samen.unit),
-                          cancelAmount:
-                            opzegbaar.kind === "bedrag" ? euro(locale, opzegbaar.cents) : undefined,
-                        })}
-                      </p>
-                    );
-                  })}
-                </div>
-              ) : null}
-              {/* TWEE KOLOMMEN WAAR ER DRIE STONDEN, en de tweede is de reden
-                  dat deze schakelaar mag bestaan.
-                    - de eerste is het bedrag in de eenheid die HIJ koos, met de
-                      rekensom eronder zodra het onze deling of vermenigvuldiging
-                      is (dezelfde vorm als `perYearDerived` in de kostentabel
-                      verderop);
-                    - de tweede is "Op je afschrift", en die staat er in ELKE
-                      stand: het bedrag zoals het is afgeschreven, met het ritme
-                      erbij. De eenheid van de afschrijving mag niet achter een
-                      schakelaar verdwijnen, want dat is precies wat "Per maand"
-                      als vaste kolomkop deed met zijn jaarabonnementen.
-                  De oude kolommen "Per maand" en "Per jaar" stonden er samen, en
-                  de tweede was de eerste × 12 — een jaarbedrag dat in geen enkel
-                  afschrift staat. */}
-              <TableWrap>
-                <Table cards>
-                  <thead>
-                    <tr>
-                      <Th>{subTableDienstH}</Th>
-                      <Th>{subTableFunctieH}</Th>
-                      <Th numeric>{subPeriodLabel}</Th>
-                      <Th numeric>{subTableAfschriftH}</Th>
-                      <Th numeric>{subTableVeranderingH}</Th>
-                      <Th>{subTableLaatstH}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {subRows.map((s) => {
-                      const bedrag = subAmountIn(s, subPeriod, locale);
-                      return (
-                        <tr key={s.key}>
-                          <Td data-label={subTableDienstH} style={{ fontWeight: 600 }}>
+              {/* HET TOTAAL IN DE KOP, in de eenheid die hij koos. Eén eenheid en
+                  niet twee: "samen X per maand, Y per jaar" met Y = X × 12 miste het
+                  bedrag dat werkelijk is afgeschreven. */}
+              <div className="flex items-baseline justify-between gap-[var(--sp-3)] flex-wrap mb-[var(--sp-2)]">
+                <p
+                  className="m-0 font-body text-[1.25rem] text-ink"
+                  data-testid="subscription-total"
+                >
+                  {c.lean.subs.total(
+                    subs.length,
+                    euro(locale, subTotal.cents),
+                    c.common.perUnit(subTotal.unit),
+                  )}
+                </p>
+                <span className="flex items-center gap-2 flex-wrap">
+                  {subTotal.onbekend > 0 && (
+                    <IssueFlag
+                      data-testid="subscription-unknown-rhythm"
+                      label={c.lean.subs.unknownRhythm(subTotal.onbekend)}
+                      detail={c.lean.subs.unknownRhythmDetail(subTotal.onbekend)}
+                    />
+                  )}
+                  {increases.length === 0 && overlaps.length === 0 && (
+                    <span className="cell-sub">{c.lean.subs.noChanges}</span>
+                  )}
+                </span>
+              </div>
+
+              {/* GEEN TABEL MEER. Per rij: de dienst, wat er werkelijk is
+                  afgeschreven (met het ritme erbij, in élke stand: de eenheid van
+                  de afschrijving mag niet achter de schakelaar verdwijnen), en
+                  het bedrag in de gekozen eenheid met de rekensom eronder zodra
+                  het onze deling of vermenigvuldiging is. Een prijsstijging en
+                  een dubbele dienst zijn een korte chip; de hele zin, met het
+                  verschil in dezelfde eenheid als het totaal, zit erachter. */}
+              <ul className="m-0 p-0 list-none" data-testid="subscription-list">
+                {subRows.map((s) => {
+                  const bedrag = subAmountIn(s, subPeriod, locale);
+                  const next = nextChargeDate(s.lastDate, s.cadenceDays, asOf);
+                  const chips = rowChips.get(s.key) ?? [];
+                  return (
+                    <li
+                      key={s.key}
+                      data-testid="sub-row"
+                      className="flex items-start justify-between gap-[var(--sp-3)] py-[var(--sp-3)] border-t border-line first:border-t-0"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span data-testid="sub-name" className="font-semibold">
                             {s.name}
-                          </Td>
-                          <Td data-label={subTableFunctieH}>
-                            <Badge>{s.function}</Badge>
-                          </Td>
-                          <Td numeric data-label={subPeriodLabel}>
-                            {bedrag.kind === "bedrag" ? (
-                              <>
-                                {euro(locale, bedrag.cents)}
-                                {bedrag.sum && <div className="cell-sub">{bedrag.sum}</div>}
-                              </>
-                            ) : (
-                              /* Geen streepje: een em dash naast euro's leest als
-                                 nul. Zelfde keuze als bij een onbekende
-                                 rekeningprijs in de kostentabel. */
-                              <span className="cell-sub">{c.subscriptions.unrekenbaarCell}</span>
-                            )}
-                          </Td>
-                          <Td numeric data-label={subTableAfschriftH}>
-                            {euro(locale, s.lastAmountCents)}
-                            <div className="cell-sub">{cadenceName(s.cadenceDays, locale)}</div>
-                          </Td>
-                          <Td
-                            numeric
-                            data-label={subTableVeranderingH}
-                            className={
-                              s.changePct > 0
-                                ? "text-neg"
-                                : s.changePct < 0
-                                  ? "text-pos"
-                                  : undefined
-                            }
-                          >
-                            {s.changePct === 0
-                              ? c.common.dash
-                              : `${s.changePct > 0 ? "+" : ""}${Math.round(s.changePct * 100)}%`}
-                          </Td>
-                          <Td className="cell-sub" data-label={subTableLaatstH}>
-                            {s.lastDate}
-                          </Td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </Table>
-              </TableWrap>
+                          </span>
+                          {chips.map((chip) => (
+                            <Badge
+                              key={chip.kind}
+                              tone="warning"
+                              role="note"
+                              data-testid="subscription-change"
+                              aria-label={chip.detail}
+                              title={chip.detail}
+                            >
+                              {chip.label}
+                            </Badge>
+                          ))}
+                        </div>
+                        {chips.length > 0 && (
+                          <div className="cell-sub" data-testid="sub-change-detail">
+                            {chips.map((chip) => chip.detail).join(" ")}
+                          </div>
+                        )}
+                        <div className="cell-sub" data-testid="sub-statement">
+                          {s.function} ·{" "}
+                          {c.lean.subs.fromStatement(
+                            euro(locale, s.lastAmountCents),
+                            cadenceName(s.cadenceDays, locale),
+                          )}
+                          {next !== null && (
+                            <> · {c.lean.subs.next(formatIsoDateIn(locale, next))}</>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex-none text-right tabular-nums" data-testid="sub-amount">
+                        {bedrag.kind === "bedrag" ? (
+                          <>
+                            {euro(locale, bedrag.cents)}
+                            {bedrag.sum && <div className="cell-sub">{bedrag.sum}</div>}
+                          </>
+                        ) : (
+                          /* Geen streepje: een em dash naast euro's leest als nul. */
+                          <span className="cell-sub">{c.subscriptions.unrekenbaarCell}</span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
               {/* WAT ER IS OMGEREKEND, geteld in het label en per rij uitgeschreven
-                  in het paneel. De telling hoort vooraan en niet erin: wie de regel
-                  dichtlaat moet nog steeds weten dát er onder deze bedragen een
-                  deling zit. Staat er niets omgerekend — de stand "zoals
-                  afgeschreven", of alleen maandabonnementen op "per maand" — dan
-                  staat er ook geen regel die iets belooft wat het paneel niet
-                  levert. */}
+                  in het paneel. Staat er niets omgerekend, dan staat er ook geen
+                  regel die iets belooft wat het paneel niet levert. */}
               {omgerekend > 0 && omgerekendUnit !== null && (
                 <ToonMeer
                   summary={c.subscriptions.convertedPanel.summary(omgerekend, subRows.length)}
@@ -1753,30 +1788,7 @@ export default function Optimalisatie({
         </Module>
 
         {/* ── Rente: de kleinere helft, maar met de redenering uitgeschreven ── */}
-        <Module
-          title={c.interest.title}
-          height="tall"
-          footer={
-            interest.best ? (
-              <span>
-                {c.interest.footerWithBest({
-                  bank: interest.best.bank,
-                  keptLabel: keptLabel(locale, interest.best),
-                  promo: interest.bestPromo
-                    ? {
-                        bank: interest.bestPromo.bank,
-                        pct: pct(locale, interest.bestPromo.ratePct),
-                      }
-                    : undefined,
-                  sourceLabel: c.interest.ratesSourceLabels[rates.source],
-                  asOf: rates.asOf,
-                })}
-              </span>
-            ) : (
-              <span>{c.interest.footerNone}</span>
-            )
-          }
-        >
+        <Module title={c.interest.title} height="tall">
           {interest.suggestions.length > 0 && interest.best ? (
             <>
               {/* BRUTO, en dat staat er nu bij. Zonder dat woord las deze regel als
@@ -1839,35 +1851,43 @@ export default function Optimalisatie({
             </>
           ) : (
             <div className="border border-dashed border-line rounded-[var(--r)] bg-surface-2 p-[var(--sp-4)]">
+              {/* De kop is het antwoord; wat ontbreekt is een teken, de uitleg zit
+                  erachter. "Al op de beste plek" was een CONCLUSIE uit een gebrek
+                  aan suggesties, en dat gebrek heeft twee oorzaken: niets te winnen,
+                  of niets berekend. Daarom zegt dit welke, met de getallen. */}
               <p className="m-0 mb-[var(--sp-3)] last:mb-0">
-                <strong>{c.interest.empty.heading}</strong> {c.interest.empty.explanation}
+                <strong>{c.interest.empty.heading}</strong>
               </p>
-              <ul className="m-0 mb-[var(--sp-3)] pl-[1.1rem] text-muted text-[0.88rem] last:mb-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 {noSaldo > 0 && (
-                  <li className="mb-[var(--sp-1)]">{c.interest.empty.noSaldoItem(noSaldo)}</li>
+                  <IssueFlag
+                    data-testid="rente-geen-saldo"
+                    label={c.lean.interest.noSaldo}
+                    detail={`${c.interest.empty.explanation} ${c.interest.empty.noSaldoItem(noSaldo)}`}
+                    {...(onOpenAccounts ? { onFix: onOpenAccounts } : {})}
+                  />
                 )}
                 {unknownRate > 0 && (
-                  <li className="mb-[var(--sp-1)]">{c.interest.empty.noRateItem(unknownRate)}</li>
+                  <IssueFlag
+                    data-testid="rente-geen-tarief"
+                    label={c.lean.interest.noRate}
+                    detail={`${c.interest.empty.explanation} ${c.interest.empty.noRateItem(unknownRate)}`}
+                  />
                 )}
-                {/* "Al op de beste plek" was a CONCLUSION drawn from an absence
-                    of suggestions, and an absence has two causes: nothing to gain,
-                    or nothing computed. He hit the second and was told the first.
-                    So say which, with the numbers, and never claim a comparison
-                    that was not made. */}
-                {noSaldo === 0 &&
-                  unknownRate === 0 &&
-                  (interest.best && keptBest !== null ? (
-                    <li className="mb-[var(--sp-1)]">
-                      {c.interest.empty.bestKnown({
-                        keptPct: pct(locale, keptBest),
-                        bank: interest.best.bank,
-                        marginPct: pct(locale, MARGIN_PCT),
-                      })}
-                    </li>
-                  ) : (
-                    <li className="mb-[var(--sp-1)]">{c.interest.empty.noRatesKnown}</li>
-                  ))}
-              </ul>
+              </div>
+              {noSaldo === 0 &&
+                unknownRate === 0 &&
+                (interest.best && keptBest !== null ? (
+                  <p className="cell-sub m-0">
+                    {c.interest.empty.bestKnown({
+                      keptPct: pct(locale, keptBest),
+                      bank: interest.best.bank,
+                      marginPct: pct(locale, MARGIN_PCT),
+                    })}
+                  </p>
+                ) : (
+                  <p className="cell-sub m-0">{c.interest.empty.noRatesKnown}</p>
+                ))}
             </div>
           )}
 
@@ -1943,11 +1963,12 @@ export default function Optimalisatie({
                         <RateCell ar={ar} busy={busy} onCommit={onRateCommit} locale={locale} />
                       </Td>
                       <Td className="cell-sub" data-label={c.interest.tableHeaders.bron}>
-                        {c.interest.sourceLabels[ar.source]}
-                        {/* Name the tariff, its bank and its date. "Geschat via
-                            banktarief" asks to be believed; this can be checked. */}
+                        {/* Het tarief, zijn bank en zijn datum staan zichtbaar eronder:
+                            "Geschat via banktarief" vraagt om geloofd te worden, dit
+                            is na te gaan. */}
+                        <span>{c.interest.sourceLabels[ar.source]}</span>
                         {ar.source === "benchmark" && bankRow && bankKept !== null && (
-                          <div className="cell-sub">
+                          <div className="cell-sub" data-testid="rente-bron">
                             {c.interest.benchmarkSourceNote({
                               bank: bankRow.bank,
                               product: bankRow.product,
@@ -1956,26 +1977,29 @@ export default function Optimalisatie({
                             })}
                           </div>
                         )}
-                        {/* HIS "that ING is 0% that's bullshit". A CSV import names
-                            the account after its IBAN, so nothing in it reads as
-                            savings and the type heuristic calls it a
-                            betaalrekening — 0% before any rate is looked up. It may
-                            be right; only he knows which of two ING IBANs is the
-                            Oranje Spaarrekening. So the row states what the bank
-                            does pay, and asks once, instead of printing a
-                            measurement it never made. */}
+                        {/* "Dat ING 0% is, is onzin": een CSV-import noemt de rekening
+                            naar het IBAN, dus niets leest als sparen en de heuristiek
+                            zegt betaalrekening, 0% nog voor er een tarief is opgezocht.
+                            Het kan kloppen; alleen hij weet welke van twee ING-IBAN's
+                            de Oranje Spaarrekening is. Dus de rij zegt wat de bank wel
+                            betaalt, en vraagt het één keer, in plaats van een meting
+                            te tonen die nooit is gedaan. */}
                         {ar.source === "assumed" &&
                           accountType(ar.account) === "Betaalrekening" &&
                           bankRow &&
                           bankKept !== null &&
                           bankKept > 0.1 && (
-                            <div className="cell-sub">
-                              {c.interest.assumedZeroNote({
-                                bank: bankRow.bank,
-                                pct: pct(locale, bankKept),
-                                product: bankRow.product,
-                                asOf: bankRow.asOf ?? rates.asOf,
-                              })}
+                            <div>
+                              <IssueFlag
+                                data-testid="rente-aangenomen"
+                                label={c.lean.interest.assumedZero}
+                                detail={c.interest.assumedZeroNote({
+                                  bank: bankRow.bank,
+                                  pct: pct(locale, bankKept),
+                                  product: bankRow.product,
+                                  asOf: bankRow.asOf ?? rates.asOf,
+                                })}
+                              />
                             </div>
                           )}
                       </Td>
@@ -2078,18 +2102,14 @@ export default function Optimalisatie({
                 </p>
               ) : null}
             </TableWrap>
-            <p className="eyebrow">
-              {c.interest.benchmarkDetails.explanation({
-                sourceLabel: c.interest.ratesSourceLabels[rates.source],
-                asOf: rates.asOf,
-              })}{" "}
+            <p className="eyebrow" title={c.interest.benchmarkDetails.refreshNote}>
+              {c.interest.ratesSourceLabels[rates.source]} · {rates.asOf}{" "}
               <CardLink onClick={() => void refreshRates()} disabled={refreshing}>
                 {refreshing
                   ? c.interest.benchmarkDetails.refreshingButton
                   : c.interest.benchmarkDetails.refreshButton}
               </CardLink>
-              . {c.interest.benchmarkDetails.refreshNote}{" "}
-              {rates.source !== "live" && c.interest.benchmarkDetails.offlineNote}
+              {rates.source !== "live" && <> · {c.interest.benchmarkDetails.offlineNote}</>}
             </p>
           </details>
         </Module>
@@ -2117,11 +2137,13 @@ export default function Optimalisatie({
                       : c.businessSavings.planRatesOnly({ range })}
                   </p>
                   <p className="cell-sub">
-                    {c.businessSavings.access} {c.businessSavings.variableNote}
-                  </p>
-                  <p className="cell-sub">
                     {c.businessSavings.deposit(c.businessSavings.depositSchemes[o.depositScheme])}
                   </p>
+                  <ToonMeer summary={c.lean.business.terms}>
+                    <p className="cell-sub m-0">
+                      {c.businessSavings.access} {c.businessSavings.variableNote}
+                    </p>
+                  </ToonMeer>
                   <p className="cell-sub">
                     {o.sourceUrls.map((u, i) => (
                       <Fragment key={u}>
@@ -2176,7 +2198,15 @@ export default function Optimalisatie({
             Al het andere gaat de plooi in: de bron en de peildatum van elk cijfer,
             de uitleg over de catalogus, de opsomming van alle kandidaten en de zin
             over wat er niet is meegerekend. */}
-        <Module span={2} title={c.cashback.title} footer={<span>{c.cashback.footer}</span>}>
+        <Module span={2} title={c.cashback.title}>
+          <CardTiles
+            cards={cardTiles}
+            label={c.lean.cards.stripLabel}
+            assumedLabel={c.lean.cards.assumed}
+            {...(onOpenAccounts ? { onOpenAccounts } : {})}
+            onIdentify={focusIdentify}
+          />
+
           {/* First, the cards he ALREADY holds — a switch he can make today
               beats one that needs an application.
 
@@ -2288,38 +2318,31 @@ export default function Optimalisatie({
                he is already in the best place, because an absence of a
                comparison is not a comparison. Dit is een weigering en dus de
                uitkomst zelf — hij staat vooraan en vouwt nooit op. */
-            !suppressEmpty && (
+            !suppressEmpty &&
+            (inviteOnly ? (
+              invite
+            ) : (
               <p
                 className="block-empty"
-                data-testid={inviteOnly ? "cashback-stated-invite" : undefined}
                 style={{ marginTop: routingShown.length > 0 ? "var(--sp-4)" : undefined }}
               >
-                {spendable.length === 0 ? (
-                  inviteOnly ? (
-                    <>
-                      {c.cashback.stated.invite(statedRows.map((r) => r.label).join(", "))}{" "}
-                      {accountsLink}
-                    </>
-                  ) : (
-                    c.cashback.emptyReasons.noAccounts
-                  )
-                ) : bestHeldCashback === null ? (
-                  /* WAAROM DE AANNAME HIER NIET GELDT, en niet alleen dat er iets
+                {spendable.length === 0
+                  ? c.cashback.emptyReasons.noAccounts
+                  : bestHeldCashback === null
+                    ? /* WAAROM DE AANNAME HIER NIET GELDT, en niet alleen dat er iets
                      ontbreekt. Deze tak haalt het sinds review 4 alleen nog bij
                      kaarten die buiten de aanname vallen — een prepaidkaart, een
                      Amex, een neobank — of als hij de aanname zelf heeft
                      uitgezet. De lijst in de plooi noemt per kaart welke van die
                      redenen het is. */
-                  c.cashback.emptyReasons.cannotAssume
-                ) : monthlyBaseCents === null ? (
-                  c.cashback.emptyReasons.tooLittleHistory(MIN_SPEND_DAYS)
-                ) : cashbackOffers.length === 0 ? (
-                  c.cashback.emptyReasons.noCatalogueCards
-                ) : (
-                  c.cashback.emptyReasons.alreadyBest
-                )}
+                      c.cashback.emptyReasons.cannotAssume
+                    : monthlyBaseCents === null
+                      ? c.cashback.emptyReasons.tooLittleHistory(MIN_SPEND_DAYS)
+                      : cashbackOffers.length === 0
+                        ? c.cashback.emptyReasons.noCatalogueCards
+                        : c.cashback.emptyReasons.alreadyBest}
               </p>
-            )
+            ))
           )}
 
           {waitsForWizard && (
@@ -2345,25 +2368,22 @@ export default function Optimalisatie({
               hen. Wie dat opvouwt laat een afwezigheid een conclusie dragen. */}
           {statedRows.length > 0 && spendable.length > 0 && !answerShown && invite}
 
+          {/* De openstaande vraag is geen uitleg maar een weigering: over deze
+              kaarten mag niets worden ingevuld, dus het bedrag hierboven gaat niet
+              over hen. Een teken met de hele zin erachter; het percentage is ook
+              zelf in te vullen (Profiel, Cashback corrigeren), en dat is bron
+              "user" en verslaat elke agent. */}
           {openCashbackGaps.length > 0 && (
-            <p
-              className="cell-sub"
-              data-testid="cashback-open"
-              style={{ marginTop: "var(--sp-3)" }}
-            >
-              {/* Name a way to close the gap that EXISTS. Sinds review 4 zijn er
-                  TWEE die bestaan, en de tweede is nieuw: het percentage is nu
-                  ook zelf in te vullen, bij Profiel → Cashback corrigeren. Dat
-                  veld bestond niet toen deze zin geschreven werd — daarom vroeg
-                  hij alleen om de reisagent, die een bestemming nodig heeft
-                  voordat hij iets opzoekt. Wat jij invult is een LearnedFact met
-                  bron "user", en die verslaat elke agent.
-
-                  De opsomming gaat over `openCashbackGaps` en niet over alle
-                  gaten: over een kaart waarvan LaVega net zelf heeft opgeschreven
-                  dat het antwoord nul is, staat hier geen vraag meer. */}
-              {c.cashback.openGapsSentence(openCashbackGaps.map((g) => g.product).join(", "))}
-            </p>
+            <div style={{ marginTop: "var(--sp-3)" }}>
+              <IssueFlag
+                data-testid="cashback-open"
+                label={c.lean.cards.cashbackUnknown}
+                detail={c.cashback.openGapsSentence(
+                  openCashbackGaps.map((g) => g.product).join(", "),
+                )}
+                {...(onOpenAccounts ? { onFix: onOpenAccounts } : {})}
+              />
+            </div>
           )}
 
           {/* ── DE ONDERBOUWING, IN ÉÉN PLOOI ───────────────────────────────
@@ -2669,7 +2689,7 @@ export default function Optimalisatie({
             tarief én geen enkel pakket om te tonen is een leeg blok, en die
             worden niet gerenderd. */}
         {hasCostsToShow(costs) && (
-          <Module span={2} title={c.costs.title} footer={<span>{c.costs.footer}</span>}>
+          <Module span={2} title={c.costs.title}>
             {/* HET ANTWOORD: wat het je per jaar kost om te houden wat je hebt.
                 Core levert drie varianten en dit zijn ze alle drie — een som met
                 onbekende rekeningen erin is geen totaal, en zonder één bekend
@@ -2768,21 +2788,34 @@ export default function Optimalisatie({
               const free = row.candidates.filter((f) => f.amount.cents === 0);
               return (
                 <div key={`onbekend-${row.account.key}`}>
-                  <p
-                    className="py-[var(--sp-3)] px-[var(--sp-4)] border border-line rounded-sm bg-surface-2 leading-[1.5]"
-                    data-testid={`kosten-onbekend-${row.account.key}`}
-                  >
-                    {c.costs.unknownAccountLead(bank, row.account.name)}{" "}
-                    {cost.reason === "no-bank"
-                      ? c.costs.unknownReasons.noBank
-                      : cost.reason === "stated-card-unknown"
-                        ? c.costs.unknownReasons.statedCardNoFee
-                        : cost.reason === "provider-unknown"
-                          ? c.costs.unknownReasons.providerUnknown(bank)
-                          : row.candidates.length === 0
-                            ? c.costs.unknownReasons.noCandidates(bank)
-                            : c.costs.unknownReasons.unclearProduct(bank)}
-                  </p>
+                  {/* De bank en de rekening staan zichtbaar; de oorzaak, de hele zin,
+                      zit achter het teken. Een weigering is de uitkomst zelf en blijft
+                      dus zichtbaar, maar hoeft er geen alinea voor te zijn. */}
+                  <div className="flex items-center gap-2 flex-wrap py-[var(--sp-2)]">
+                    <span className="font-semibold">
+                      {bank} <span className="cell-sub">{row.account.name}</span>
+                    </span>
+                    <IssueFlag
+                      data-testid={`kosten-onbekend-${row.account.key}`}
+                      label={c.lean.costs.unknown}
+                      detail={withHint(
+                        c.lean.costs.unknownDetail(
+                          c.costs.unknownAccountLead(bank, row.account.name),
+                          cost.reason === "no-bank"
+                            ? c.costs.unknownReasons.noBank
+                            : cost.reason === "stated-card-unknown"
+                              ? c.costs.unknownReasons.statedCardNoFee
+                              : cost.reason === "provider-unknown"
+                                ? c.costs.unknownReasons.providerUnknown(bank)
+                                : row.candidates.length === 0
+                                  ? c.costs.unknownReasons.noCandidates(bank)
+                                  : c.costs.unknownReasons.unclearProduct(bank),
+                        ),
+                        free.length > 0 ? c.costs.freeAtBank.matchHint : null,
+                      )}
+                      {...(onOpenAccounts ? { onFix: onOpenAccounts } : {})}
+                    />
+                  </div>
                   {free.length > 0 && (
                     <div className="cell-sub" data-testid={`gratis-bij-${row.account.key}`}>
                       <strong>{c.costs.freeAtBank.heading(bank)}</strong>
@@ -2797,7 +2830,6 @@ export default function Optimalisatie({
                           </li>
                         ))}
                       </ul>
-                      <p style={{ margin: ".2rem 0 0" }}>{c.costs.freeAtBank.matchHint}</p>
                       {/* BRON EN PEILDATUM ACHTER DE PLOOI, op zijn verzoek van 22
                           augustus. Ze stonden per regel achter het bedrag, en dat
                           maakte van een lijstje van drie een muur.

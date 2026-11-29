@@ -10,6 +10,7 @@ import {
   Identify,
   Ranked,
 } from "./sections/CardAdvice.js";
+import ToonMeer from "../components/ToonMeer.js";
 import { useSectionCopy } from "./sections/common.js";
 
 /** The credit-card part of Optimalisatie. It prints the plan's own card advice
@@ -104,7 +105,16 @@ export default function OptimalisatieCardVerdict({
       )}
       {/* The "geen financieel advies" line is the page's own footer (Optimalisatie.tsx,
           `optimalisatie-disclaimer`); it is not repeated here. */}
-      {hasOptions && !showsRanking && <CardCaveats />}
+      {v.kind === "switch" && hasOptions && (
+        <p className="cell-sub" data-testid="plan-card-not-checked">
+          {optimiseCopy[locale].optimalisatie.lean.notChecked}
+        </p>
+      )}
+      {hasOptions && !showsRanking && (
+        <ToonMeer summary={optimiseCopy[locale].optimalisatie.lean.caveats}>
+          <CardCaveats />
+        </ToonMeer>
+      )}
       {toIdentify.map((u) => (
         <Identify key={u.accountKey} {...u} onIdentify={onIdentify!} />
       ))}

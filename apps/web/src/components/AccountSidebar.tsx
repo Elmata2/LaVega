@@ -4,6 +4,7 @@ import { useAppLocale } from "../appLocale.js";
 import { shellCopy } from "../copy/shell.js";
 import { moneyCopy } from "../copy/money.js";
 import { formatSignedCurrencyIn, formatSignedEuroIn } from "../format.js";
+import IssueFlag from "./ui/IssueFlag.js";
 import { groupAccountsByBank } from "../views/Rekeningen";
 
 /* The account sidebar BODY (spec 5.2). Pure content: no width, no collapse, no
@@ -139,7 +140,17 @@ export function AccountSidebar({
                     </span>
                   )}
                   {g.undatedCount > 0 && (
-                    <span className="shell2-acc-partial">{money.dagOnbekend}</span>
+                    <>
+                      <IssueFlag
+                        label={money.dagOnbekend}
+                        detail={money.dagOnbekendDetail}
+                        data-testid="issue-day-unknown"
+                        marker
+                      />
+                      {/* A summary's name comes from its text: the flag's detail
+                          would not be read from inside it. */}
+                      <span className="sr-only">{money.dagOnbekendDetail}</span>
+                    </>
                   )}
                 </span>
               )}

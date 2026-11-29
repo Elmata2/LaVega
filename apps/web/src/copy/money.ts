@@ -124,6 +124,15 @@ type RekeningenCopy = {
   /** Shown under the saldo field when the write failed (the field is reset to what is stored). */
   saldoNietOpgeslagen: string;
   dagOnbekend: string;
+  dagOnbekendDetail: string;
+  issueNieuwAfschrift: string;
+  issueNieuwAfschriftDetail: (name: string, canPick: boolean) => string;
+  issueSaldoOntbreekt: string;
+  issueSaldoOud: string;
+  issueWaardeOntbreekt: string;
+  issueWaardeOud: string;
+  issueOngeldig: string;
+  waardeToevoegen: string;
   tabelBank: string;
   tabelType: string;
   tabelEntiteit: string;
@@ -185,9 +194,7 @@ type RekeningenCopy = {
   waarderingVerwijderen: (datum: string) => string;
   waarderingDatumVanLabel: (naam: string) => string;
   waarderingBedragVanLabel: (naam: string) => string;
-  waarderingGeen: string;
   waarderingGap: string;
-  waarderingActueel: (datum: string) => string;
   waarderingVerouderd: (datum: string, dagen: number) => string;
   waarderingOngeldig: string;
 };
@@ -311,6 +318,8 @@ type ForecastCopy = {
   positieAsOfLabel: string;
   verwachteKaspositieAria: string;
   krapsteWeekLabel: string;
+  prognoseArrow: string;
+  geenTekortKort: string;
   krapsteWeekDetail: (week: number, balance: string) => string;
   positieOnbekendKort: string;
   onvoldoendeHistorieVoorPrognose: string;
@@ -336,17 +345,19 @@ type ForecastCopy = {
 };
 
 type SaldoCopy = {
-  /** De kop draagt het voorbehoud zelf: "deels" alleen zegt niet WAAROM, en
-   *  dat was precies de vraag die het opriep. Het aantal niet-meegetelde
-   *  rekeningen staat erbij, met de reden eronder in de kaart. */
-  title: (excluded: number) => string;
+  /** De kop is kaal: wat de kaart niet weet staat in het teken (`flagLabel`),
+   *  met de volledige zin en de namen in de detailtekst ervan. */
+  title: string;
   rekeningenArrow: string;
-  rekeningenEntiteiten: (rekeningen: number, entiteiten: number) => string;
   beschikbaarNaBtw: (amount: string) => string;
-  tOvVorigeWeek: string;
+  /** The sign for "this card does not know everything": one or two words on
+   *  screen, the full sentence in its detail. */
+  flagLabel: string;
+  periodeAria: string;
   importeerOfVulSaldos: string;
-  rekeningNogZonderSaldo: (n: number) => string;
-  compleetElkeRekeningHeeftSaldo: string;
+  rekeningNogZonderSaldo: (n: number, names: string) => string;
+  /** Shown in place of the % when history is shorter than the chosen period. */
+  pasNDagen: (days: number) => string;
   vreemdeValutaConvert: (n: number, names: string) => string;
   vreemdeValutaSeparate: (n: number, names: string) => string;
   omgerekendViaEcb: string;
@@ -360,10 +371,6 @@ type SaldoCopy = {
   geenTransactiesOpRekeningenMetSaldo: string;
   heeftNogGeenTransacties: (label: string) => string;
   pasNDagenTransactiegeschiedenis: (days: number, min: number) => string;
-  vorigeWeek: string;
-  vorigeMaand: string;
-  nogGeenWeekGeschiedenis: string;
-  nogGeenMaandGeschiedenis: string;
 };
 
 type PositieCopy = {
@@ -382,6 +389,8 @@ type PositieCopy = {
 type StatistiekCopy = {
   title: string;
   periodeAria: string;
+  categoriserenFlag: string;
+  categoriserenDetail: string;
   weergaveAria: string;
   begindatumAria: string;
   einddatumAria: string;
@@ -628,12 +637,16 @@ type RecenteTransactiesCopy = {
 type TopUitgavenCopy = {
   title: string;
   nogGeenUitgavenDezeMaand: string;
+  periodeAria: string;
+  categoriserenFlag: string;
+  categoriserenDetail: string;
   nietVergelijkbaar: (month: string, prev: string) => string;
   erStaatWelUitgaven: (amount: string) => string;
   importeerBeideMaanden: string;
   maandTOvPrev: (month: string, prev: string) => string;
   aandeelEnDeltaTOv: (month: string, prev: string) => string;
   telDagenTotNuToe: (month: string, observed: number, inMonth: number) => string;
+  vorigeMaarGemeten: (prev: string, observed: number, total: number) => string;
   rekeningenBuitenVergelijking: (n: number, amount: string) => string;
   bekijkTransactiesIn: (categorie: string) => string;
   nieuwDelta: string;
@@ -710,7 +723,18 @@ const nl: MoneyCopy = {
     saldoOnbekend: "saldo onbekend",
     saldoInvullen: "Saldo invullen",
     saldoNietOpgeslagen: "Opslaan lukte niet. Probeer het opnieuw.",
-    dagOnbekend: "dag onbekend",
+    dagOnbekend: "Dag onbekend",
+    dagOnbekendDetail:
+      "Van minstens één opgeteld saldo is de dag onbekend. Open de rekening om het bij te werken.",
+    issueNieuwAfschrift: "Nieuw afschrift",
+    issueNieuwAfschriftDetail: (name, canPick) =>
+      `${name}: upload elke maand een nieuw afschrift. Zonder bankkoppeling ververst deze kaart alleen zo.${canPick ? " Klik om een bestand te kiezen." : ""}`,
+    issueSaldoOntbreekt: "Saldo ontbreekt",
+    issueSaldoOud: "Saldo oud",
+    issueWaardeOntbreekt: "Waarde ontbreekt",
+    issueWaardeOud: "Waarde oud",
+    issueOngeldig: "Ongeldig",
+    waardeToevoegen: "Waarde toevoegen",
     tabelBank: "Bank",
     tabelType: "Type",
     tabelEntiteit: "Entiteit",
@@ -768,9 +792,9 @@ const nl: MoneyCopy = {
     transferLinksDropped: (n) =>
       `${n} overboekingskoppeling${n === 1 ? "" : "en"} losgelaten: een van de twee transacties` +
       ` bestaat niet meer na het samenvoegen of verwijderen.`,
-    waarderingen: "Waarderingen",
+    waarderingen: "Waarde",
     waarderingenUitleg:
-      "Een waardering is een bedrag op een datum. Tot het eerste bedrag is het vermogen onbekend.",
+      "Een bedrag op een datum, voor een rekening zonder alle transacties, zoals een huis of pensioen.",
     begintotaal: "Beginsaldo",
     begindatum: "Begindatum",
     begintotaalVanLabel: (naam) => `Beginsaldo van ${naam}`,
@@ -781,9 +805,7 @@ const nl: MoneyCopy = {
     waarderingVerwijderen: (datum) => `Waardering van ${datum} verwijderen`,
     waarderingDatumVanLabel: (naam) => `Waarderingsdatum van ${naam}`,
     waarderingBedragVanLabel: (naam) => `Waarderingsbedrag van ${naam}`,
-    waarderingGeen: "Nog geen waardering.",
     waarderingGap: "Geen waardering: het vermogen is onbekend, en onbekend is geen nul.",
-    waarderingActueel: (datum) => `Laatste waardering: ${datum}.`,
     waarderingVerouderd: (datum, dagen) =>
       `Laatste waardering: ${datum} (${dagen} dagen oud). Het bedrag is meegenomen, niet opnieuw vastgesteld.`,
     waarderingOngeldig: "Vul een geldige datum en een bedrag in.",
@@ -820,7 +842,7 @@ const nl: MoneyCopy = {
         what: "De export gaf geen tegenpartij en geen omschrijving mee. Geef deze zelf een categorie.",
       },
     },
-    onbekendLabel: "onbekend",
+    onbekendLabel: "Ongecategoriseerd",
     toonAlles: "Toon alles",
     toonAlleenOnbekend: "Toon alleen onbekend",
     laatDeAiZeLezen: "Laat de AI ze lezen",
@@ -884,7 +906,7 @@ const nl: MoneyCopy = {
     tableBedrag: "Bedrag",
     tableEntiteit: "Entiteit",
     tableCategorie: "Categorie",
-    transferBadge: "Transfer",
+    transferBadge: "Overboeking",
     possibleTransferBadge: "Mogelijk",
     transferKinds: {
       funds_movement: "eigen overboeking",
@@ -943,6 +965,8 @@ const nl: MoneyCopy = {
     positieAsOfLabel: "nu",
     verwachteKaspositieAria: "Verwachte kaspositie komende 13 weken",
     krapsteWeekLabel: "Krapste week:",
+    prognoseArrow: "Prognose →",
+    geenTekortKort: "Geen tekort verwacht",
     krapsteWeekDetail: (week, balance) => `week ${week} — ${balance}`,
     positieOnbekendKort: "Positie onbekend: nog geen betrouwbare prognose mogelijk.",
     onvoldoendeHistorieVoorPrognose: "Onvoldoende historie voor een prognose.",
@@ -985,17 +1009,15 @@ const nl: MoneyCopy = {
     },
   },
   saldo: {
-    title: (excluded) =>
-      `Totale positie${excluded > 0 ? ` — ${excluded} rekening${excluded === 1 ? "" : "en"} niet meegeteld` : ""}`,
+    title: "Totale positie",
     rekeningenArrow: "Rekeningen →",
-    rekeningenEntiteiten: (rekeningen, entiteiten) =>
-      `${rekeningen} rekening${rekeningen === 1 ? "" : "en"} · ${entiteiten} entiteit${entiteiten === 1 ? "" : "en"}`,
-    beschikbaarNaBtw: (amount) => ` · beschikbaar na BTW-reservering: ${amount}`,
-    tOvVorigeWeek: "t.o.v. vorige week",
+    beschikbaarNaBtw: (amount) => `beschikbaar na BTW-reservering: ${amount}`,
+    flagLabel: "Ontbreekt",
+    periodeAria: "Periode totale positie",
     importeerOfVulSaldos: "Importeer een bestand of vul saldo's in.",
-    rekeningNogZonderSaldo: (n) =>
-      `${n} rekening${n > 1 ? "en" : ""} nog zonder saldo: niet meegeteld. Vul in bij Rekeningen.`,
-    compleetElkeRekeningHeeftSaldo: "Compleet: elke rekening heeft een saldo.",
+    rekeningNogZonderSaldo: (n, names) =>
+      `${n} rekening${n > 1 ? "en" : ""} nog zonder saldo${names ? ` (${names})` : ""}: niet meegeteld. Vul in bij Rekeningen.`,
+    pasNDagen: (days) => `Pas ${days} dag${days === 1 ? "" : "en"}`,
     vreemdeValutaConvert: (n, names) =>
       `${n} rekening${n > 1 ? "en" : ""} in vreemde valuta${names ? ` (${names})` : ""} niet meegeteld: nog geen koers.`,
     vreemdeValutaSeparate: (n, names) =>
@@ -1013,10 +1035,6 @@ const nl: MoneyCopy = {
       `${label} heeft nog geen transacties, dus geen vergelijking met vorige week of maand. Importeer die rekening.`,
     pasNDagenTransactiegeschiedenis: (days, min) =>
       `Pas ${days} dag${days === 1 ? "" : "en"} transactiegeschiedenis: te weinig voor een lijn. Vanaf ${min} dagen tekent LaVega hem.`,
-    vorigeWeek: "Vorige week",
-    vorigeMaand: "Vorige maand",
-    nogGeenWeekGeschiedenis: "Nog geen week geschiedenis",
-    nogGeenMaandGeschiedenis: "Nog geen maand geschiedenis",
   },
   positie: {
     rekeningenArrow: "Rekeningen →",
@@ -1036,6 +1054,9 @@ const nl: MoneyCopy = {
   statistiek: {
     title: "Statistieken",
     periodeAria: "Periode van de statistieken",
+    categoriserenFlag: "Categoriseren",
+    categoriserenDetail:
+      "Een deel van je uitgaven heeft nog geen categorie. Klik om die transacties te bekijken en een categorie te kiezen.",
     weergaveAria: "Weergave van de statistieken",
     begindatumAria: "Begindatum",
     einddatumAria: "Einddatum",
@@ -1366,17 +1387,23 @@ const nl: MoneyCopy = {
   },
   topUitgaven: {
     title: "Top uitgaven",
-    nogGeenUitgavenDezeMaand: "Nog geen uitgaven deze maand.",
+    nogGeenUitgavenDezeMaand: "Nog geen uitgaven in deze periode.",
+    periodeAria: "Periode van de top uitgaven",
+    categoriserenFlag: "Categoriseren",
+    categoriserenDetail:
+      "Een deel van je uitgaven heeft nog geen categorie. Klik om die transacties te bekijken en een categorie te kiezen.",
     nietVergelijkbaar: (month, prev) =>
-      `${month} en ${prev} zijn niet vergelijkbaar: geen enkele rekening heeft gegevens in beide maanden.`,
-    erStaatWelUitgaven: (amount) => ` Er staat wel ${amount} aan uitgaven in deze twee maanden.`,
-    importeerBeideMaanden: "Importeer beide maanden van dezelfde rekeningen.",
+      `${month} en ${prev} zijn niet vergelijkbaar: geen enkele rekening heeft gegevens in beide periodes.`,
+    erStaatWelUitgaven: (amount) => ` Er staat wel ${amount} aan uitgaven in deze twee periodes.`,
+    importeerBeideMaanden: "Importeer beide periodes van dezelfde rekeningen.",
     maandTOvPrev: (month, prev) => `${month} t.o.v. ${prev}`,
     aandeelEnDeltaTOv: (month, prev) => `${month} · aandeel & Δ t.o.v. ${prev}`,
+    vorigeMaarGemeten: (prev, observed, total) =>
+      `${prev} is maar ${observed} van ${total} dagen gemeten.`,
     telDagenTotNuToe: (month, observed, inMonth) =>
       `${month} telt tot nu toe ${observed} van ${inMonth} dagen.`,
     rekeningenBuitenVergelijking: (n, amount) =>
-      `${n} rekening${n === 1 ? "" : "en"} blijft buiten de vergelijking: die heeft geen gegevens in beide maanden (${amount} aan uitgaven).`,
+      `${n} rekening${n === 1 ? "" : "en"} blijft buiten de vergelijking: die heeft geen gegevens in beide periodes (${amount} aan uitgaven).`,
     bekijkTransactiesIn: (categorie) => `Bekijk transacties in ${categorie}`,
     nieuwDelta: "nieuw",
   },
@@ -1417,7 +1444,18 @@ const en: MoneyCopy = {
     saldoOnbekend: "balance unknown",
     saldoInvullen: "Enter balance",
     saldoNietOpgeslagen: "Saving failed. Try again.",
-    dagOnbekend: "day unknown",
+    dagOnbekend: "Day unknown",
+    dagOnbekendDetail:
+      "The day is unknown for at least one balance in this total. Open the account to update it.",
+    issueNieuwAfschrift: "New statement",
+    issueNieuwAfschriftDetail: (name, canPick) =>
+      `${name}: upload a new statement every month. Without a bank link this card only updates that way.${canPick ? " Click to pick a file." : ""}`,
+    issueSaldoOntbreekt: "No balance",
+    issueSaldoOud: "Balance old",
+    issueWaardeOntbreekt: "No value",
+    issueWaardeOud: "Value old",
+    issueOngeldig: "Invalid",
+    waardeToevoegen: "Add value",
     tabelBank: "Bank",
     tabelType: "Type",
     tabelEntiteit: "Entity",
@@ -1474,9 +1512,9 @@ const en: MoneyCopy = {
     transferLinksDropped: (n) =>
       `${n} transfer link${n === 1 ? "" : "s"} dropped: one of the two transactions no longer` +
       ` exists after the merge or delete.`,
-    waarderingen: "Valuations",
+    waarderingen: "Value",
     waarderingenUitleg:
-      "A valuation is an amount on a date. Before the first one the account's value is unknown.",
+      "An amount on a date, for an account without all its transactions, like a house or a pension.",
     begintotaal: "Opening balance",
     begindatum: "Opening date",
     begintotaalVanLabel: (naam) => `Opening balance of ${naam}`,
@@ -1487,9 +1525,7 @@ const en: MoneyCopy = {
     waarderingVerwijderen: (datum) => `Remove the ${datum} valuation`,
     waarderingDatumVanLabel: (naam) => `Valuation date of ${naam}`,
     waarderingBedragVanLabel: (naam) => `Valuation amount of ${naam}`,
-    waarderingGeen: "No valuation yet.",
     waarderingGap: "No valuation: the value is unknown, and unknown is not zero.",
-    waarderingActueel: (datum) => `Last valuation: ${datum}.`,
     waarderingVerouderd: (datum, dagen) =>
       `Last valuation: ${datum} (${dagen} days old). The amount is carried, not re-established.`,
     waarderingOngeldig: "Enter a valid date and amount.",
@@ -1648,6 +1684,8 @@ const en: MoneyCopy = {
     positieAsOfLabel: "now",
     verwachteKaspositieAria: "Expected cash position over the next 13 weeks",
     krapsteWeekLabel: "Tightest week:",
+    prognoseArrow: "Forecast →",
+    geenTekortKort: "No shortfall expected",
     krapsteWeekDetail: (week, balance) => `week ${week} — ${balance}`,
     positieOnbekendKort: "Position unknown — no reliable forecast possible yet.",
     onvoldoendeHistorieVoorPrognose: "Not enough history for a forecast.",
@@ -1692,17 +1730,15 @@ const en: MoneyCopy = {
     },
   },
   saldo: {
-    title: (excluded) =>
-      `Total position${excluded > 0 ? ` — ${excluded} account${excluded === 1 ? "" : "s"} not counted` : ""}`,
+    title: "Total position",
     rekeningenArrow: "Accounts →",
-    rekeningenEntiteiten: (rekeningen, entiteiten) =>
-      `${rekeningen} account${rekeningen === 1 ? "" : "s"} · ${entiteiten} entit${entiteiten === 1 ? "y" : "ies"}`,
-    beschikbaarNaBtw: (amount) => ` · available after VAT (BTW) set-aside: ${amount}`,
-    tOvVorigeWeek: "vs. last week",
+    beschikbaarNaBtw: (amount) => `available after VAT (BTW) set-aside: ${amount}`,
+    flagLabel: "Missing",
+    periodeAria: "Total position period",
     importeerOfVulSaldos: "Import a file or fill in balances.",
-    rekeningNogZonderSaldo: (n) =>
-      `${n} account${n > 1 ? "s" : ""} still without a balance — not counted, fill it in under Accounts.`,
-    compleetElkeRekeningHeeftSaldo: "Complete: every account has a balance.",
+    rekeningNogZonderSaldo: (n, names) =>
+      `${n} account${n > 1 ? "s" : ""} still without a balance${names ? ` (${names})` : ""} — not counted, fill it in under Accounts.`,
+    pasNDagen: (days) => `Only ${days} day${days === 1 ? "" : "s"}`,
     vreemdeValutaConvert: (n, names) =>
       `${n} account${n > 1 ? "s" : ""} in a foreign currency${names ? ` (${names})` : ""} not counted — no rate yet.`,
     vreemdeValutaSeparate: (n, names) =>
@@ -1720,10 +1756,6 @@ const en: MoneyCopy = {
       `${label} has no transactions yet, so no comparison with last week or month. Import that account.`,
     pasNDagenTransactiegeschiedenis: (days, min) =>
       `Only ${days} day${days === 1 ? "" : "s"} of transaction history — too little for a line. From ${min} days LaVega draws it.`,
-    vorigeWeek: "Last week",
-    vorigeMaand: "Last month",
-    nogGeenWeekGeschiedenis: "No week of history yet",
-    nogGeenMaandGeschiedenis: "No month of history yet",
   },
   positie: {
     rekeningenArrow: "Accounts →",
@@ -1743,6 +1775,9 @@ const en: MoneyCopy = {
   statistiek: {
     title: "Statistics",
     periodeAria: "Statistics period",
+    categoriserenFlag: "Categorise",
+    categoriserenDetail:
+      "Some of your spending has no category yet. Click to review those transactions and pick a category.",
     weergaveAria: "Statistics view",
     begindatumAria: "Start date",
     einddatumAria: "End date",
@@ -2061,18 +2096,24 @@ const en: MoneyCopy = {
   },
   topUitgaven: {
     title: "Top spending",
-    nogGeenUitgavenDezeMaand: "No spending yet this month.",
+    nogGeenUitgavenDezeMaand: "No spending in this period.",
+    periodeAria: "Top spending period",
+    categoriserenFlag: "Categorise",
+    categoriserenDetail:
+      "Some of your spending has no category yet. Click to review those transactions and pick a category.",
     nietVergelijkbaar: (month, prev) =>
-      `${month} and ${prev} cannot be compared: no account has data in both months.`,
+      `${month} and ${prev} cannot be compared: no account has data in both periods.`,
     erStaatWelUitgaven: (amount) =>
-      ` There is, however, ${amount} of spending in these two months.`,
-    importeerBeideMaanden: "Import both months for the same accounts.",
+      ` There is, however, ${amount} of spending in these two periods.`,
+    importeerBeideMaanden: "Import both periods for the same accounts.",
     maandTOvPrev: (month, prev) => `${month} vs. ${prev}`,
     aandeelEnDeltaTOv: (month, prev) => `${month} · share & Δ vs. ${prev}`,
+    vorigeMaarGemeten: (prev, observed, total) =>
+      `${prev} is measured for only ${observed} of ${total} days.`,
     telDagenTotNuToe: (month, observed, inMonth) =>
       `${month} counts ${observed} of ${inMonth} days so far.`,
     rekeningenBuitenVergelijking: (n, amount) =>
-      `${n} account${n === 1 ? "" : "s"} ${n === 1 ? "stays" : "stay"} outside the comparison — ${n === 1 ? "it has" : "they have"} no data in both months (${amount} of spending).`,
+      `${n} account${n === 1 ? "" : "s"} ${n === 1 ? "stays" : "stay"} outside the comparison — ${n === 1 ? "it has" : "they have"} no data in both periods (${amount} of spending).`,
     bekijkTransactiesIn: (categorie) => `View transactions in ${categorie}`,
     nieuwDelta: "new",
   },
@@ -2085,9 +2126,8 @@ export const moneyCopy: Record<Locale, MoneyCopy> = { nl, en };
  *  strings cannot change: Tx.category/Rule.category store them verbatim, the
  *  rules engine matches on them, and the AI-categorize contract
  *  (apps/server/.../categorize.md) both returns and validates against them.
- *  This table is DISPLAY ONLY. `nl` is byte-identical to the key on purpose,
- *  so a stored value and its Dutch label can never drift apart by a typo
- *  here. A category outside this table (a hand-edited import, data from
+ *  This table is DISPLAY ONLY. `nl` equals the key, except where the stored
+ *  value is English ("Online shopping", "Entertainment"): those show Dutch. A category outside this table (a hand-edited import, data from
  *  before a taxonomy change) is shown as typed rather than blanked. */
 export const CATEGORY_LABELS: Record<string, { nl: string; en: string }> = {
   Boodschappen: { nl: "Boodschappen", en: "Groceries" },
@@ -2099,9 +2139,9 @@ export const CATEGORY_LABELS: Record<string, { nl: string; en: string }> = {
   Verzekeringen: { nl: "Verzekeringen", en: "Insurance" },
   Gezondheid: { nl: "Gezondheid", en: "Health" },
   "Kleding & winkelen": { nl: "Kleding & winkelen", en: "Clothing & shopping" },
-  "Online shopping": { nl: "Online shopping", en: "Online shopping" },
+  "Online shopping": { nl: "Online winkelen", en: "Online shopping" },
   Elektronica: { nl: "Elektronica", en: "Electronics" },
-  Entertainment: { nl: "Entertainment", en: "Entertainment" },
+  Entertainment: { nl: "Uitgaan & vermaak", en: "Entertainment" },
   "Huis & tuin": { nl: "Huis & tuin", en: "Home & garden" },
   Huisdieren: { nl: "Huisdieren", en: "Pets" },
   "Goede doelen": { nl: "Goede doelen", en: "Charity" },

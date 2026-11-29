@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ScheduledFlow, Tx } from "@lavega/core";
 import {
   availableBalanceCents,
@@ -9,15 +9,21 @@ import {
 } from "@lavega/core";
 import type { View } from "../../App";
 import { formatEuroIn, formatSignedEuroIn } from "../../format.js";
-import Module, { type ModuleParts } from "../Module.js";
+import Module, { ModulePeriod, type ModuleParts } from "../Module.js";
 import TrendChart from "../TrendChart.js";
 import CardLink from "../ui/CardLink.js";
+import IssueFlag from "../ui/IssueFlag.js";
 import DeltaPill from "./DeltaPill.js";
-import type { Locale } from "../../locale.js";
 import { useAppLocale } from "../../appLocale.js";
 import { moneyCopy, dayLabelIn } from "../../copy/money.js";
 import { accountGaps } from "@lavega/core";
-import { POSITION_WINDOW_DAYS, positionSeries } from "../../totalePositie.js";
+import { PERIOD_DAYS, positionDaysAgo, positionSeries } from "../../totalePositie.js";
+import {
+  HOME_PERIODS,
+  readHomePeriod,
+  writeHomePeriod,
+  type HomePeriod,
+} from "../../lib/homePeriod.js";
 
 export {
   POSITION_WINDOW_DAYS,
@@ -36,38 +42,6 @@ export const MIN_HISTORY_DAYS = 7;
 export function changePct(now: number, then: number | null): number | null {
   if (then === null || then === 0) return null;
   return ((now - then) / Math.abs(then)) * 100;
-}
-
-/** One "vs. vorige week" cell: the earlier figure and the move since, or the
- *  reason there is nothing to compare with. */
-function Comparison({
-  locale,
-  label,
-  now,
-  then,
-  missing,
-}: {
-  locale: Locale;
-  label: string;
-  now: number;
-  then: number | null;
-  missing: string;
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="eyebrow">{label}</div>
-      {then === null ? (
-        <div className="mt-[2px] text-muted text-[0.9rem]">{missing}</div>
-      ) : (
-        <div className="flex items-baseline gap-2 flex-wrap mt-[2px]">
-          <span className="font-semibold text-[1.05rem] tabular-nums">
-            {formatEuroIn(locale, then)}
-          </span>
-          <DeltaPill pct={changePct(now, then)} upIsGood={true} />
-        </div>
-      )}
-    </div>
-  );
 }
 
 export type SaldoBlockProps = {
@@ -90,6 +64,10 @@ function joinUnique(names: string[]): string {
   return [...new Set(names)].join(", ");
 }
 
+/** What `useSaldoParts` hands over besides the module pieces: the period control
+ *  for the header, which the Home chart slot places beside its switch. */
+export type SaldoParts = ModuleParts & { periodControl: ReactNode };
+
 export function useSaldoParts({
   accounts,
   txs,
@@ -99,15 +77,28 @@ export function useSaldoParts({
   span = 2,
   fxHistory,
   mode,
-}: Omit<SaldoBlockProps, "headerControl">): ModuleParts {
+}: Omit<SaldoBlockProps, "headerControl">): SaldoParts {
   const [locale] = useAppLocale();
   const c = moneyCopy[locale].saldo;
+  const periodNames = moneyCopy[locale].statistiek.periods;
+  const [period, setPeriod] = useState<HomePeriod>(readHomePeriod);
+  const periodDays = PERIOD_DAYS[period];
   const series = useMemo(
-    () => positionSeries(accounts, txs, asOf, POSITION_WINDOW_DAYS, { fxHistory, mode }),
-    [accounts, txs, asOf, fxHistory, mode],
+    () => positionSeries(accounts, txs, asOf, periodDays, { fxHistory, mode }),
+    [accounts, txs, asOf, periodDays, fxHistory, mode],
+  );
+  const periodControl = (
+    <ModulePeriod
+      value={period}
+      options={HOME_PERIODS.map((value, i) => ({ value, label: periodNames[i].label }))}
+      onChange={(v) => {
+        setPeriod(v as HomePeriod);
+        writeHomePeriod(v as HomePeriod);
+      }}
+      label={c.periodeAria}
+    />
   );
 
-  const entities = Array.from(new Set(accounts.map((a) => a.entity).filter((e) => e.length > 0)));
   const unknownCount = series.excluded;
   const currencyCount = series.excludedCurrencyKeys.length;
   const noBalanceCount = unknownCount - currencyCount;
@@ -116,6 +107,9 @@ export function useSaldoParts({
       .map((key) => accounts.find((a) => a.key === key))
       .filter((a): a is NonNullable<typeof a> => a != null)
       .map((a) => a.bank || a.name || a.key),
+  );
+  const noBalanceNames = joinUnique(
+    accounts.filter((a) => a.balance === null).map((a) => a.bank || a.name || a.key),
   );
   const knownSum = series.current;
   // Something WAS actually converted: a non-EUR account with a balance that
@@ -126,11 +120,10 @@ export function useSaldoParts({
     accounts.some(
       (a) => a.balance !== null && !isEurCurrency(a.currency) && !excludedKeys.has(a.key),
     );
-  /* WAT DE REKENINGEN NOG NIET HEBBEN VERTELD. Zijn vraag bij de UI-ronde:
-   * vraag het in plaats van stilzwijgend minder te kunnen. Hier en niet in een
-   * eigen kaart, omdat dit dezelfde vraag is als de saldoregel hierboven —
-   * "deze kaart weet nog niet alles, en dit is wat eraan ontbreekt". De
-   * saldo-gaten zitten er met opzet niet in: die staan al in de regel erboven. */
+  /* WAT DE REKENINGEN NOG NIET HEBBEN VERTELD staat in één teken (IssueFlag)
+   * in de kop, niet in losse regels: de zinnen met de namen zitten in de
+   * detailtekst. De saldo-gaten horen daar ook bij; de totaal blijft dan eerlijk,
+   * want de zin zegt dat die rekeningen niet zijn meegeteld. */
   const gaps = useMemo(() => accountGaps(accounts), [accounts]);
   const missingIban = gaps.filter((g) => g.gaps.includes("iban"));
   const missingType = gaps.filter((g) => g.gaps.includes("type"));
@@ -149,65 +142,66 @@ export function useSaldoParts({
       .map((a) => a.bank || a.name || a.key),
   );
   const hasGraph = series.coverageDays >= MIN_HISTORY_DAYS && series.points.length >= 2;
-  /** The pill beside the big number: the move against ONE WEEK AGO. Null when
-   *  the history does not reach back a week — then nothing is shown. */
-  const weekPct = changePct(knownSum, series.weekAgo);
+  /** The pill beside the big number: the move against the start of the chosen
+   *  period. Null when the history does not reach back that far. */
+  const periodPct = changePct(knownSum, positionDaysAgo(series, asOf, periodDays));
+  const shortHistory =
+    accounts.length > 0 && series.coverageDays > 0 && series.coverageDays < periodDays;
+  const issues = [
+    noBalanceCount > 0 && accounts.length > 0
+      ? c.rekeningNogZonderSaldo(noBalanceCount, noBalanceNames)
+      : "",
+    currencyCount > 0
+      ? mode === "convert"
+        ? c.vreemdeValutaConvert(currencyCount, currencyNames)
+        : c.vreemdeValutaSeparate(currencyCount, currencyNames)
+      : "",
+    missingIban.length > 0 ? c.ibanOntbreekt(missingIban.length, nameList(missingIban)) : "",
+    missingType.length > 0 ? c.typeOntbreekt(missingType.length, nameList(missingType)) : "",
+  ].filter((t) => t.length > 0);
+
+  const flag =
+    issues.length > 0 ? (
+      <IssueFlag
+        label={c.flagLabel}
+        detail={issues.join(" ")}
+        onFix={() => onNavigate("accounts")}
+      />
+    ) : null;
+  const footerLines = [
+    accounts.length > 0 && reserved > 0
+      ? c.beschikbaarNaBtw(
+          formatEuroIn(locale, availableBalanceCents(knownSum, scheduledFlows, asOf) / 100),
+        )
+      : "",
+    anyConverted ? c.omgerekendViaEcb : "",
+  ].filter((t) => t.length > 0);
 
   return {
-    title: c.title(unknownCount),
-    menu: <CardLink onClick={() => onNavigate("accounts")}>{c.rekeningenArrow}</CardLink>,
-    footer: (
-      <>
-        {c.rekeningenEntiteiten(accounts.length, entities.length)}
-        {accounts.length > 0 && reserved > 0 && (
-          <>
-            {c.beschikbaarNaBtw(
-              formatEuroIn(locale, availableBalanceCents(knownSum, scheduledFlows, asOf) / 100),
-            )}
-          </>
-        )}
-      </>
-    ),
+    title: c.title,
+    periodControl,
+    menu: flag ?? <CardLink onClick={() => onNavigate("accounts")}>{c.rekeningenArrow}</CardLink>,
+    footer: footerLines.length > 0 ? footerLines.join(" · ") : undefined,
     body: (
       <>
         <div className="module-figure">
-          <span
-            className={`module-figure-value ${accounts.length === 0 ? "" : knownSum >= 0 ? "text-pos" : "text-neg"}`}
-          >
-            {accounts.length === 0 ? "—" : formatSignedEuroIn(locale, knownSum)}
-          </span>
-          <DeltaPill pct={weekPct} upIsGood={true} />
-          {/* A bare "▲ 3%" is unreadable: three percent since WHEN? The pill is
-            the move against the position one week ago, so the card says so
-            next to it — and says nothing at all when there is no week to
-            compare against. */}
-          {weekPct !== null && <span className="text-muted text-[0.8rem]">{c.tOvVorigeWeek}</span>}
+          {/* With a graph, the graph's readout IS the amount (and follows the
+           * pointer); a second figure above it said the same number twice. */}
+          {!hasGraph && (
+            <span
+              className={`module-figure-value ${accounts.length === 0 ? "" : knownSum >= 0 ? "text-pos" : "text-neg"}`}
+            >
+              {accounts.length === 0 ? "—" : formatSignedEuroIn(locale, knownSum)}
+            </span>
+          )}
+          <DeltaPill pct={periodPct} upIsGood={true} />
+          {periodPct === null && shortHistory && (
+            <span data-testid="short-history" className="text-muted text-[0.8rem]">
+              {c.pasNDagen(series.coverageDays)}
+            </span>
+          )}
         </div>
-        <p className="module-figure-label">
-          {accounts.length === 0
-            ? c.importeerOfVulSaldos
-            : noBalanceCount > 0
-              ? c.rekeningNogZonderSaldo(noBalanceCount)
-              : c.compleetElkeRekeningHeeftSaldo}
-        </p>
-        {currencyCount > 0 && (
-          <p className="module-figure-label">
-            {mode === "convert"
-              ? c.vreemdeValutaConvert(currencyCount, currencyNames)
-              : c.vreemdeValutaSeparate(currencyCount, currencyNames)}
-          </p>
-        )}
-        {anyConverted && <p className="module-figure-label">{c.omgerekendViaEcb}</p>}
-        {missingIban.length > 0 && (
-          <p className="module-figure-label">
-            {c.ibanOntbreekt(missingIban.length, nameList(missingIban))}
-          </p>
-        )}
-        {missingType.length > 0 && (
-          <p className="module-figure-label">
-            {c.typeOntbreekt(missingType.length, nameList(missingType))}
-          </p>
-        )}
+        {accounts.length === 0 && <p className="module-figure-label">{c.importeerOfVulSaldos}</p>}
 
         {hasGraph ? (
           <div className="position-graph">
@@ -243,23 +237,6 @@ export function useSaldoParts({
               : c.pasNDagenTransactiegeschiedenis(series.coverageDays, MIN_HISTORY_DAYS)}
           </p>
         )}
-
-        <div className="flex flex-wrap gap-8 mt-4 pt-3 border-t border-line">
-          <Comparison
-            locale={locale}
-            label={c.vorigeWeek}
-            now={knownSum}
-            then={series.weekAgo}
-            missing={c.nogGeenWeekGeschiedenis}
-          />
-          <Comparison
-            locale={locale}
-            label={c.vorigeMaand}
-            now={knownSum}
-            then={series.monthAgo}
-            missing={c.nogGeenMaandGeschiedenis}
-          />
-        </div>
       </>
     ),
   };
@@ -267,12 +244,13 @@ export function useSaldoParts({
 
 export default function SaldoBlock({ span = 2, headerControl, ...rest }: SaldoBlockProps) {
   const parts = useSaldoParts({ ...rest, span });
+  const period = headerControl ?? parts.periodControl;
   return (
     <Module
       title={parts.title}
       span={span}
       height="tall"
-      period={headerControl}
+      period={period}
       menu={parts.menu}
       footer={parts.footer}
     >

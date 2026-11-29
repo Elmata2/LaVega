@@ -9,6 +9,8 @@ import {
   categorize,
   categoryTotals,
   categoryComparison,
+  categoryComparisonForWindow,
+  previousWindow,
   foreignTerminalCategory,
   ownAccounts,
   mergeImportedAccounts,
@@ -922,4 +924,163 @@ test("mergeImportedAccounts: a stated card survives a live bank sync; an import'
   expect(kept!.name).toBe("Bank naam"); // bank name is not overwritten by the stored one
   const [won] = mergeImportedAccounts([prev], [{ ...fresh, statedCardId: "other-card" }]);
   expect(won!.statedCardId).toBe("other-card");
+});
+
+/* ── Category comparison over a chosen period vs the period before it ─────── */
+
+describe("previousWindow", () => {
+  test("is the same number of days, ending the day before the window starts", () => {
+    expect(previousWindow({ start: "2026-08-01", end: "2026-08-30" })).toEqual({
+      start: "2026-07-02",
+      end: "2026-07-31",
+    });
+    // one week, across a year boundary
+    expect(previousWindow({ start: "2026-01-01", end: "2026-01-07" })).toEqual({
+      start: "2025-12-25",
+      end: "2025-12-31",
+    });
+  });
+});
+
+describe("categoryComparisonForWindow", () => {
+  const w = { start: "2026-08-01", end: "2026-08-30" };
+
+  test("compares the chosen window with the previous one of the same length", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "p0", "2026-07-02", -10, "Albert Heijn"), // first day of previous window
+      cmpTx("ABN", "p1", "2026-07-20", -90, "Albert Heijn"),
+      cmpTx("ABN", "o1", "2026-07-01", -999, "Albert Heijn"), // one day before: outside
+      cmpTx("ABN", "c1", "2026-08-05", -120, "Albert Heijn"),
+      cmpTx("ABN", "c2", "2026-08-30", -30, "Kledingzaak"),
+      cmpTx("ABN", "i1", "2026-08-01", 3000, "Salaris"), // income ignored
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.window).toEqual(w);
+    expect(cmp.prevWindow).toEqual({ start: "2026-07-02", end: "2026-07-31" });
+    expect(cmp.coverage.comparable).toBe(true);
+    const by = Object.fromEntries(cmp.rows.map((r) => [r.category, r]));
+    expect(by["Boodschappen"]!.out).toBeCloseTo(120, 5);
+    expect(by["Boodschappen"]!.prevOut).toBeCloseTo(100, 5);
+    expect(by["Boodschappen"]!.changePct).toBeCloseTo(20, 5);
+    expect(by["Kleding"]!.changePct).toBeNull();
+    expect(cmp.rows[0]!.category).toBe("Boodschappen");
+  });
+
+  test("a longer window (3 months) draws on the three months before it", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "a", "2026-03-10", -50, "Albert Heijn"),
+      cmpTx("ABN", "b", "2026-06-10", -100, "Albert Heijn"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, {
+      start: "2026-06-01",
+      end: "2026-08-30",
+    });
+    expect(cmp.coverage.comparable).toBe(true);
+    expect(cmp.rows[0]!.out).toBeCloseTo(100, 5);
+    expect(cmp.rows[0]!.prevOut).toBeCloseTo(50, 5);
+    expect(cmp.rows[0]!.changePct).toBeCloseTo(100, 5);
+  });
+
+  test("refuses the whole comparison when no account covers both periods", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "a1", "2026-08-05", -100, "Albert Heijn"),
+      cmpTx("AMEX", "x1", "2026-08-09", -24_000, "Kledingzaak"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.coverage.comparable).toBe(false);
+    expect(cmp.coverage.excludedAccountKeys).toEqual(["ABN", "AMEX"]);
+    expect(cmp.coverage.excludedOut.current).toBeCloseTo(24_100, 5);
+    expect(cmp.rows).toEqual([]);
+  });
+
+  test("a card seen in the current period only is left out of both sides", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "a1", "2026-07-10", -100, "Albert Heijn"),
+      cmpTx("ABN", "a2", "2026-08-10", -110, "Albert Heijn"),
+      cmpTx("AMEX", "x1", "2026-08-09", -24_000, "Kledingzaak"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.coverage.comparedAccountKeys).toEqual(["ABN"]);
+    expect(cmp.coverage.excludedAccountKeys).toEqual(["AMEX"]);
+    expect(cmp.rows.map((r) => r.category)).toEqual(["Boodschappen"]);
+  });
+
+  test("an account unused in the previous period still counts as covered", () => {
+    const rows: Tx[] = [
+      cmpTx("AMEX", "x0", "2026-06-09", -50, "Kledingzaak"),
+      cmpTx("AMEX", "x1", "2026-08-09", -80, "Kledingzaak"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.coverage.comparedAccountKeys).toEqual(["AMEX"]);
+    expect(cmp.rows[0]!.prevOut).toBeCloseTo(0, 5);
+    expect(cmp.rows[0]!.changePct).toBeNull();
+  });
+
+  test("flags the window PARTIAL when data stops before its end, with days observed", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "a1", "2026-07-05", -100, "Albert Heijn"),
+      cmpTx("ABN", "a3", "2026-08-11", -110, "Albert Heijn"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.current.partial).toBe(true);
+    expect(cmp.current.daysObserved).toBe(11);
+    expect(cmp.current.daysTotal).toBe(30);
+    const full = categoryComparisonForWindow(rows, shopRules, undefined, {
+      start: "2026-07-13",
+      end: "2026-08-11",
+    });
+    expect(full.current.partial).toBe(false);
+    expect(full.previous.partial).toBe(true); // history starts 5 Jul, window starts 13 Jun
+  });
+
+  test("the PREVIOUS window is flagged when history starts in the middle of it", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "a1", "2026-07-20", -100, "Albert Heijn"),
+      cmpTx("ABN", "a2", "2026-08-30", -110, "Albert Heijn"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.coverage.comparable).toBe(true);
+    expect(cmp.current.partial).toBe(false);
+    expect(cmp.previous.partial).toBe(true);
+    expect(cmp.previous.daysObserved).toBe(12); // 20 to 31 July
+    expect(cmp.previous.daysTotal).toBe(30);
+  });
+
+  test("a quiet first day is not a gap: coverage follows the account span", () => {
+    const rows: Tx[] = [
+      cmpTx("ABN", "a0", "2026-06-15", -10, "Albert Heijn"),
+      cmpTx("ABN", "a1", "2026-07-20", -100, "Albert Heijn"),
+      cmpTx("ABN", "a2", "2026-08-30", -110, "Albert Heijn"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, undefined, w);
+    expect(cmp.previous.partial).toBe(false);
+    expect(cmp.current.partial).toBe(false);
+  });
+
+  test("empty input yields an empty, non-comparable result", () => {
+    const cmp = categoryComparisonForWindow([], [], undefined, w);
+    expect(cmp.rows).toEqual([]);
+    expect(cmp.coverage.comparable).toBe(false);
+  });
+
+  test("own transfers are excluded, like in categoryComparison", () => {
+    const own = ownAccounts([
+      {
+        key: "NL01INGB0001",
+        iban: "NL01INGB0001",
+        name: "ING",
+        bank: "ING",
+        entity: "BV1",
+        currency: "EUR",
+        balance: null,
+      },
+    ]);
+    const rows: Tx[] = [
+      cmpTx("ABN", "a1", "2026-07-10", -100, "Albert Heijn"),
+      cmpTx("ABN", "a2", "2026-08-10", -100, "Albert Heijn"),
+      cmpTx("ABN", "t1", "2026-08-15", -500, "NL01INGB0001 eigen"),
+    ];
+    const cmp = categoryComparisonForWindow(rows, shopRules, own, w);
+    expect(cmp.rows.map((r) => r.category)).toEqual(["Boodschappen"]);
+  });
 });

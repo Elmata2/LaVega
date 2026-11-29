@@ -214,9 +214,10 @@ test("het paneel van een saldo van vandaag claimt niet het tegendeel", () => {
   mount(<Rekeningen {...rekProps()} accounts={[today]} txs={[]} />);
   click(byText("[data-testid=bank-group-head]", "ING"));
   const panel = container!.querySelector("[data-testid=bank-panel]")!;
-  expect(panel.querySelector("[data-testid=bank-panel-age]")!.textContent).not.toContain(
-    "niet van vandaag",
-  );
+  // Niets aan de hand: geen alinea, geen vlag, en zeker geen "niet van vandaag".
+  expect(panel.querySelector("[data-testid=bank-panel-age]")).toBeNull();
+  expect(panel.querySelector("[data-testid=issue-saldo]")).toBeNull();
+  expect(panel.textContent).not.toContain("niet van vandaag");
 });
 
 test("een transactie op de saldodatum zelf is geen latere transactie", () => {
@@ -295,9 +296,12 @@ test("het paneel van een gekoppelde rekening zegt 'datum onbekend' en vult geen 
   click(byText('[role="tab"]', "Gekoppelde rekening"));
   const panel = container!.querySelector("[data-testid=bank-panel]")!;
   expect(panel.textContent).toContain("datum onbekend");
-  // Er staat geen dag bij het bedrag. De enige datum in het blok is die van de
+  // Er staat geen alinea meer: één vlag, de zin zit in zijn detail. Er staat
+  // geen dag bij het bedrag. De enige datum in het detail is die van de
   // nieuwste transactie, en die zin gaat ook over de transacties.
-  const age = panel.querySelector("[data-testid=bank-panel-age]")!;
+  expect(panel.querySelector("[data-testid=bank-panel-age]")).toBeNull();
+  const age = panel.querySelector<HTMLElement>("[data-testid=issue-saldo]")!;
+  expect(age.textContent).toBe("Dag onbekend");
   // Het veld van het SALDO, opgezocht aan het invoerveld dat erin staat en niet
   // aan zijn plek in de rij: er staat nu ook een veld "Gekoppeld" met een datum
   // erin, en dat is een ander gegeven. Op volgorde selecteren zou deze test op
@@ -306,11 +310,12 @@ test("het paneel van een gekoppelde rekening zegt 'datum onbekend' en vult geen 
     (f) => f.querySelector('[data-testid="saldo-input"]'),
   )!;
   expect(saldoField.querySelector(".cell-sub")!.textContent).not.toMatch(/\d/);
-  const dated = datedSentences(age.textContent ?? "");
+  const detail = age.getAttribute("aria-label") ?? "";
+  const dated = datedSentences(detail);
   expect(dated).toHaveLength(1);
   expect(dated[0]).toContain("Nieuwste transactie");
   expect(dated[0]).toContain("zegt niets over dit bedrag");
-  expect(age.textContent).toContain("vernieuwt zichzelf niet");
+  expect(detail).toContain("vernieuwt zichzelf niet");
 });
 
 test("het advies in de melding wijst naar een veld dat op dezelfde pagina staat", () => {
@@ -318,8 +323,12 @@ test("het advies in de melding wijst naar een veld dat op dezelfde pagina staat"
   click(byText("[data-testid=bank-group-head]", "ING"));
   click(byText('[role="tab"]', "Gekoppelde rekening"));
   const panel = container!.querySelector<HTMLElement>("[data-testid=bank-panel]")!;
-  expect(panel.querySelector("[data-testid=bank-panel-age]")!.textContent).toContain(
-    "in het veld hierboven",
+  const flag = panel.querySelector<HTMLElement>("[data-testid=issue-saldo]")!;
+  expect(flag.getAttribute("aria-label")).toContain("in het veld hierboven");
+  // De vlag brengt je naar dat veld.
+  click(flag);
+  expect(document.activeElement).toBe(
+    panel.querySelector('[aria-label="Saldo Gekoppelde rekening"]'),
   );
   // En dat veld bestaat hier echt — dit is het hele punt van regel 3.
   expect(panel.querySelector('[aria-label="Saldo Gekoppelde rekening"]')).toBeTruthy();
@@ -334,9 +343,9 @@ test("een geïmporteerd saldo zegt van welke dag het is, en dat er nieuwere tran
   click(byText("[data-testid=bank-group-head]", "ING"));
   const panel = container!.querySelector("[data-testid=bank-panel]")!; // eerste tab = Afschrift
   expect(panel.textContent).toContain("stand van 31 juli 2026");
-  expect(panel.querySelector("[data-testid=bank-panel-age]")!.textContent).toContain(
-    "Nieuwste transactie: 12 augustus 2026",
-  );
+  const flag = panel.querySelector<HTMLElement>("[data-testid=issue-saldo]")!;
+  expect(flag.textContent).toBe("Saldo oud");
+  expect(flag.getAttribute("aria-label")).toContain("Nieuwste transactie: 12 augustus 2026");
 });
 
 test("de platte tabel zegt per rij hetzelfde, en vult ook daar geen dag in", () => {
@@ -348,12 +357,12 @@ test("de platte tabel zegt per rij hetzelfde, en vult ook daar geen dag in", () 
   expect(texts).toContain("datum onbekend");
 });
 
-test("de dichtgeklapte bankkop zegt 'dag onbekend' zodra een opgeteld saldo geen dag heeft", () => {
+test("de dichtgeklapte bankkop zegt 'Dag onbekend' zodra een opgeteld saldo geen dag heeft", () => {
   // Dichtgeklapt is de stand waarin hij de pagina opent: daar staat een
   // euro-totaal en niets anders, en dat leest als "nu".
   mount(<Rekeningen {...rekProps()} />);
   const head = byText("[data-testid=bank-group-head]", "ING");
-  expect(head.textContent).toContain("dag onbekend");
+  expect(head.textContent).toContain("Dag onbekend");
   // Het totaal blijft staan — het is wél de som van wat we hebben (843,21 +
   // 1.200,50), alleen niet de som van één dag.
   expect(head.textContent).toContain("2.043,71");
@@ -362,7 +371,7 @@ test("de dichtgeklapte bankkop zegt 'dag onbekend' zodra een opgeteld saldo geen
 test("een bank waarvan elk saldo een dag heeft krijgt die melding niet", () => {
   mount(<Rekeningen {...rekProps()} accounts={[IMPORTED]} />);
   const head = byText("[data-testid=bank-group-head]", "ING");
-  expect(head.textContent).not.toContain("dag onbekend");
+  expect(head.textContent).not.toContain("Dag onbekend");
 });
 
 test("undatedCount telt alleen de saldi die worden opgeteld", () => {
@@ -696,25 +705,24 @@ test("het paneel toont beide data, uit elkaar gehouden", () => {
   click(byText("[data-testid=bank-group-head]", "ING"));
   click(byText('[role="tab"]', "Nieuwe rekening"));
   const panel = container!.querySelector<HTMLElement>("[data-testid=bank-panel]")!;
-  expect(panel.querySelector("[data-testid=bank-panel-linked]")!.textContent).toContain(
-    "gekoppeld op 21 augustus 2026",
-  );
-  // Twee aparte alinea's, niet één zin met twee datums erin.
-  expect(panel.querySelector("[data-testid=bank-panel-age]")!.textContent).not.toContain(
-    "gekoppeld op",
-  );
-  expect(panel.querySelector("[data-testid=bank-panel-linked]")!.textContent).not.toContain(
-    "stand van",
-  );
+  // Twee aparte velden, niet één zin met twee datums erin.
+  const fields = [...panel.querySelectorAll<HTMLElement>("[data-testid=bank-field]")];
+  const linkedField = fields.find((f) => f.textContent?.includes("gekoppeld op 21 augustus 2026"))!;
+  expect(linkedField).toBeTruthy();
+  expect(linkedField.textContent).not.toContain("stand van");
+  const saldoField = fields.find((f) => f.querySelector('[data-testid="saldo-input"]'))!;
+  expect(saldoField.textContent).not.toContain("gekoppeld op");
 });
 
 test("een rekening van vóór dit veld zegt het eerlijk in het paneel", () => {
   mount(<Rekeningen {...rekProps()} />);
   click(byText("[data-testid=bank-group-head]", "ING"));
   const panel = container!.querySelector<HTMLElement>("[data-testid=bank-panel]")!;
-  const linked = panel.querySelector("[data-testid=bank-panel-linked]")!;
-  expect(linked.textContent).toContain("koppelmoment onbekend");
-  expect(linked.textContent).not.toMatch(/\d{4}/);
+  // Onbekend krijgt geen veld en geen alinea: er valt niets aan te vullen, en
+  // er wordt ook niets beweerd. De zin blijft in de tekstfunctie.
+  expect(panel.querySelector("[data-testid=bank-panel-linked]")).toBeNull();
+  expect(panel.textContent).not.toContain("koppelmoment onbekend");
+  expect(panel.textContent).not.toContain("Gekoppeld");
 });
 
 /* "EEN GETAL ZONDER DATUM LEEST ALS EEN GETAL VAN NU." Zijn woorden, en de helft

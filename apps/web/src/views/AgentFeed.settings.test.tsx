@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { AgentApi } from "../api.js";
+import { instinctCopy } from "../copy/instinct.js";
+
+vi.mock("../authClient.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../authClient.js")>()),
+  useAuthState: () => ({
+    state: { kind: "signed-in", id: "u1", email: "a@example.nl" },
+    refresh: () => {},
+  }),
+}));
+import AgentFeed from "./AgentFeed";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let container: HTMLElement | null = null;
+beforeEach(() => {
+  document.cookie = "lavega_locale=nl";
+});
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  container?.remove();
+  root = null;
+});
+
+function fakeApi(): AgentApi {
+  return {
+    getSettings: vi.fn(async () => ({
+      kind: "ok" as const,
+      settings: null,
+      bankConnected: true,
+      consentVersion: "v1",
+      vapidPublicKey: null,
+    })),
+    putSettings: vi.fn(),
+    turnOff: vi.fn(),
+    putPush: vi.fn(),
+    deletePush: vi.fn(),
+    listFeed: vi.fn(async () => ({ kind: "ok" as const, events: [], next: null })),
+    deleteEvent: vi.fn(async () => true),
+    getWhatsapp: vi.fn(async () => ({ kind: "ok" as const, state: { status: "unlinked" } })),
+    createLinkCode: vi.fn(),
+    unlinkWhatsapp: vi.fn(),
+    deleteConversation: vi.fn(async () => true),
+  } as unknown as AgentApi;
+}
+
+async function render(agentOff: boolean) {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => {
+    root!.render(<AgentFeed locale="nl" api={fakeApi()} agentOff={agentOff} />);
+  });
+  await act(async () => {});
+  return container;
+}
+
+const c = instinctCopy.nl;
+
+test("Meldingen renders the messages and, below them, the daily message settings", async () => {
+  const el = await render(false);
+  const text = el.textContent ?? "";
+  expect(text).toContain(c.feed.title);
+  expect(text).toContain(c.consent);
+  expect(text).toContain(c.consentCheckbox);
+  expect(text.indexOf(c.feed.title)).toBeLessThan(text.indexOf(c.consent));
+  expect(text).not.toContain("Naar Profiel voor de instellingen");
+});
+
+test("agent off: Meldingen shows the setup only, no empty message list", async () => {
+  const el = await render(true);
+  const text = el.textContent ?? "";
+  expect(text).toContain(c.consent);
+  expect(el.querySelector(`[aria-label="${c.feed.title}"]`)).toBeNull();
+});
+
+test("turning the agent on keeps the settings mounted, so the saved notice stays", async () => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const api = fakeApi();
+  const draw = (agentOff: boolean) =>
+    act(async () => {
+      root!.render(<AgentFeed locale="nl" api={api} agentOff={agentOff} />);
+    });
+  await draw(true);
+  await act(async () => {});
+  const before = container.querySelector(`section[aria-label="${c.title}"]`);
+  expect(before).not.toBeNull();
+  // Mark the settings node: a remount would drop the mark.
+  before!.setAttribute("data-mark", "kept");
+  await draw(false);
+  await act(async () => {});
+  const after = container.querySelector(`section[aria-label="${c.title}"]`);
+  expect(after?.getAttribute("data-mark")).toBe("kept");
+  expect(container.querySelector(`[aria-label="${c.feed.title}"]`)).not.toBeNull();
+});
+
+test("the stored-events list is not shown twice in Meldingen", async () => {
+  const el = await render(false);
+  expect(el.textContent).not.toContain(c.storedHeading);
+});

@@ -278,19 +278,29 @@ test("a liability kind is offered, read as the amount owed, and carries a valuat
     '[aria-label="Openstaand bedrag Hypotheek"]',
   )!;
   expect(saldo.value).toBe("180000");
+  // Hidden until asked for: no editor, no status paragraph, no flag (the
+  // balance is dated, so nothing is wrong).
+  expect(container!.querySelector('[data-testid="account-valuations"]')).toBeNull();
+  expect(container!.querySelector('[data-testid="valuation-status"]')).toBeNull();
+  click(byText("button", "Waarde toevoegen"));
   expect(container!.querySelector('[data-testid="account-valuations"]')).not.toBeNull();
-  expect(container!.querySelector('[data-testid="valuation-status"]')!.textContent).toContain(
-    "Laatste waardering",
-  );
 });
 
 test("an account with no anchor at all says its value is unknown, not zero", () => {
   const car = acc({ key: "C", name: "Auto", bank: "ING", type: "Voertuig" });
   render({ accounts: [car] });
   click(byText("[data-testid=bank-group-head]", "ING"));
-  const status = container!.querySelector('[data-testid="valuation-status"]')!.textContent ?? "";
-  expect(status).toContain("onbekend");
-  expect(status).toContain("onbekend is geen nul");
+  // An asset with no value is an issue: one flag, the sentence in its detail,
+  // and the editor stays closed until the flag is clicked.
+  const flag = container!.querySelector<HTMLElement>('[data-testid="valuation-status"]')!;
+  expect(flag.textContent).toContain("Waarde ontbreekt");
+  expect(flag.getAttribute("aria-label")).toContain("onbekend is geen nul");
+  expect(container!.querySelector('[data-testid="account-valuations"]')).toBeNull();
+  click(flag);
+  expect(container!.querySelector('[data-testid="account-valuations"]')).not.toBeNull();
+  expect(document.activeElement).toBe(
+    container!.querySelector('[aria-label="Waarderingsbedrag van Auto"]'),
+  );
   expect(container!.querySelector('[data-testid="valuation-list"]')).toBeNull();
 });
 
@@ -302,6 +312,10 @@ test("adding a valuation commits the account, the date and integer cents", () =>
     onValuationCommit: (key, date, cents) => commits.push([key, date, cents]),
   });
   click(byText("[data-testid=bank-group-head]", "ING"));
+  click(byText("button", "Waarde toevoegen"));
+  expect(document.activeElement).toBe(
+    container!.querySelector('[aria-label="Waarderingsbedrag van Woning"]'),
+  );
   type(
     container!.querySelector<HTMLInputElement>('[aria-label="Waarderingsdatum van Woning"]')!,
     "2026-11-05",
@@ -349,6 +363,7 @@ test("an opening balance commits both halves of the anchor", () => {
     onOpeningCommit: (key, field, value) => commits.push([key, field, value]),
   });
   click(byText("[data-testid=bank-group-head]", "ING"));
+  click(byText("button", "Waarde toevoegen"));
   const amount = container!.querySelector<HTMLInputElement>(
     '[aria-label="Beginsaldo van Woning"]',
   )!;
@@ -542,4 +557,43 @@ test("a bank group with a USD account shows a partial euro total, never the USD 
   expect(head.textContent).toContain("100,00");
   expect(head.textContent).not.toContain("600");
   expect(head.textContent).toContain("1 van 2");
+});
+
+test("an account that already has a valuation shows the editor open, without a link", () => {
+  const house = acc({ key: "W", name: "Woning", bank: "ING", type: "Woning" });
+  render({
+    accounts: [house],
+    valuations: [
+      {
+        id: "W|2026-11-05",
+        accountKey: "W",
+        date: "2026-11-05",
+        amountCents: 42_000_000,
+        currency: "EUR",
+        kind: "reconciliation",
+        source: "manual",
+        createdAt: "2026-11-11",
+      },
+    ],
+  });
+  click(byText("[data-testid=bank-group-head]", "ING"));
+  expect(container!.querySelector('[data-testid="account-valuations"]')).not.toBeNull();
+  expect(container!.textContent).not.toContain("Waarde toevoegen");
+  // Fresh and valid: no explanation and no flag.
+  expect(container!.querySelector('[data-testid="valuation-status"]')).toBeNull();
+});
+
+test("an invalid valuation shows one flag that focuses the date", () => {
+  const house = acc({ key: "W", name: "Woning", bank: "ING", type: "Woning" });
+  render({ accounts: [house] });
+  click(byText("[data-testid=bank-group-head]", "ING"));
+  click(byText("button", "Waarde toevoegen"));
+  click(container!.querySelector<HTMLElement>('[data-testid="valuation-add"]')!);
+  const flag = container!.querySelector<HTMLElement>('[data-testid="valuation-status"]')!;
+  expect(flag.textContent).toContain("Ongeldig");
+  expect(flag.getAttribute("aria-label")).toMatch(/Vul een geldige datum en een bedrag in\./);
+  click(flag);
+  expect(document.activeElement).toBe(
+    container!.querySelector('[aria-label="Waarderingsdatum van Woning"]'),
+  );
 });

@@ -58,6 +58,60 @@ export type OptimalisatieCopy = {
     interest: { label: string; eyebrowNoNet: string; eyebrowWithNet: string };
   };
 
+  /** The lean surface: short labels for rows, tiles and flags. The full
+   *  sentences stay in the older groups and travel as `detail` of an IssueFlag. */
+  lean: {
+    subs: {
+      total: (count: number, amount: string, unit: string) => string;
+      noChanges: string;
+      unknownRhythm: (n: number) => string;
+      unknownRhythmDetail: (n: number) => string;
+      limited: string;
+      missingAccount: string;
+      next: (date: string) => string;
+      priceUp: (pct: number) => string;
+      duplicate: string;
+      fromStatement: (amount: string, cadence: string) => string;
+    };
+    cards: {
+      yours: string;
+      recommended: string;
+      notConnected: string;
+      fee: string;
+      fx: string;
+      cashback: string;
+      points: string;
+      free: string;
+      perYear: string;
+      pointsPerEuro: (n: string) => string;
+      assumed: string;
+      netPerYear: (amount: string) => string;
+      feeUnknown: string;
+      feeUnknownDetail: (name: string) => string;
+      fxUnknown: string;
+      fxUnknownDetail: (name: string) => string;
+      cashbackUnknown: string;
+      cashbackUnknownDetail: (name: string) => string;
+      notConnectedFlag: string;
+      notConnectedDetail: (name: string) => string;
+      unidentified: string;
+      unidentifiedDetail: (name: string) => string;
+      stripLabel: string;
+      unknownCard: string;
+      inclPoints: string;
+      pointsOnly: string;
+    };
+    interest: {
+      noSaldo: string;
+      noRate: string;
+      assumedZero: string;
+    };
+    costs: { unknown: string; unknownDetail: (lead: string, reason: string) => string };
+    business: { terms: string };
+    caveats: string;
+    notChecked: string;
+  };
+
   /** Small pieces reused across two or more modules. */
   common: {
     perUnit: (unit: "maand" | "jaar") => string;
@@ -88,15 +142,6 @@ export type OptimalisatieCopy = {
     periodAriaLabel: string;
     periods: { eigen: string; maand: string; jaar: string };
     periodLabelFallback: string;
-
-    footerEmpty: string;
-    footerWithSubs: (p: {
-      count: number;
-      total: string;
-      unit: string;
-      unknownCount: number;
-      noChanges: boolean;
-    }) => string;
 
     coverage: {
       noHistory: string;
@@ -163,7 +208,6 @@ export type OptimalisatieCopy = {
       cancelAmount?: string;
     }) => string;
 
-    tableHeaders: (periodLabel: string) => [string, string, string, string, string, string];
     unrekenbaarCell: string;
 
     /** Het ritme in woorden. `elkeNDagen` is de terugval die een onbekend ritme
@@ -211,14 +255,6 @@ export type OptimalisatieCopy = {
   };
   interest: {
     title: string;
-    footerNone: string;
-    footerWithBest: (p: {
-      bank: string;
-      keptLabel: string;
-      promo?: { bank: string; pct: string };
-      sourceLabel: string;
-      asOf: string;
-    }) => string;
 
     leadSentence: (p: { amount: string; showNetSuffix: boolean }) => Segment[];
     toonMeerSummary: string;
@@ -296,7 +332,6 @@ export type OptimalisatieCopy = {
 
   cashback: {
     title: string;
-    footer: string;
 
     /** Appended after `productCost.unknownCost.footnote` for the cashback card
      *  whose own cost is unknown, pointing at the Kosten module. */
@@ -426,7 +461,6 @@ export type OptimalisatieCopy = {
 
   costs: {
     title: string;
-    footer: string;
 
     totalComplete: (amount: string, accountCount: number) => string;
     totalIncomplete: (p: {
@@ -498,6 +532,8 @@ export type OptimalisatieCopy = {
       reasonNeedsAnotherProduct: (noun: string) => string;
       reasonNoSource: string;
       footnote: string;
+      /** One or two words on the flag; the sentences above are its detail. */
+      flag: string;
     };
     costLine: {
       heading: (noun: string) => string;
@@ -534,6 +570,68 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     title: "Wat je geld laat liggen",
     eyebrow: "abonnementen & rente",
     gridLabel: "Optimalisatie",
+  },
+
+  lean: {
+    subs: {
+      total: (count, amount, unit) =>
+        `${count} ${count === 1 ? "abonnement" : "abonnementen"} · ${amount} ${unit}`,
+      noChanges: "Geen prijsstijging en geen dubbele dienst gezien.",
+      unknownRhythm: (n) => `${n} zonder ritme`,
+      unknownRhythmDetail: (n) =>
+        `${n} ${n === 1 ? "abonnement zit" : "abonnementen zitten"} niet in het totaal: het ritme is niet om te rekenen.`,
+      limited: "Beperkt zicht",
+      missingAccount: "Rekening ontbreekt",
+      next: (date) => `volgende ${date}`,
+      priceUp: (pct) => `Prijs +${pct}%`,
+      duplicate: "Dubbel",
+      fromStatement: (amount, cadence) => `${amount} ${cadence}`,
+    },
+    cards: {
+      yours: "Jouw kaart",
+      recommended: "Aanbevolen",
+      notConnected: "Niet gekoppeld",
+      fee: "Jaarkosten",
+      fx: "Buitenland",
+      cashback: "Cashback",
+      points: "Punten",
+      free: "gratis",
+      perYear: "per jaar",
+      pointsPerEuro: (n) => `${n} per euro`,
+      assumed: "aangenomen",
+      netPerYear: (amount) => `${amount} netto per jaar`,
+      feeUnknown: "Kosten onbekend",
+      feeUnknownDetail: (name) =>
+        `De jaarkosten van ${name} zijn niet bekend. Klik om de kaart bij Rekeningen aan te vullen.`,
+      fxUnknown: "Tarief onbekend",
+      fxUnknownDetail: (name) =>
+        `De opslag op betalingen buiten de euro van ${name} is niet bekend. Klik om de kaart bij Rekeningen aan te vullen.`,
+      cashbackUnknown: "Cashback onbekend",
+      cashbackUnknownDetail: (name) =>
+        `Wat ${name} aan cashback geeft is niet bekend, dus LaVega rekent er niet mee. Klik om het in te vullen.`,
+      notConnectedFlag: "Niet gekoppeld",
+      notConnectedDetail: (name) =>
+        `Je noemde ${name}, maar die kaart is niet gekoppeld. Klik om haar bij Rekeningen te koppelen.`,
+      unidentified: "Kaart onbekend",
+      unidentifiedDetail: (name) =>
+        `LaVega weet niet welke kaart ${name} is. Klik om haar te kiezen.`,
+      stripLabel: "Jouw kaarten",
+      unknownCard: "Onbekende kaart",
+      inclPoints: "incl. punten (geschat)",
+      pointsOnly: "Alleen winst uit punten",
+    },
+    interest: {
+      noSaldo: "Saldo ontbreekt",
+      noRate: "Rente ontbreekt",
+      assumedZero: "Rente aangenomen",
+    },
+    costs: {
+      unknown: "Kosten onbekend",
+      unknownDetail: (lead, reason) => `${lead} ${reason}`,
+    },
+    business: { terms: "Voorwaarden" },
+    caveats: "Wat niet is meegerekend",
+    notChecked: "Niet gecontroleerd: acceptatie en voorwaarden.",
   },
 
   kpis: {
@@ -585,15 +683,6 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     periodAriaLabel: "Eenheid van de abonnementsbedragen",
     periods: { eigen: "Zoals afgeschreven", maand: "Per maand", jaar: "Per jaar" },
     periodLabelFallback: "Bedrag",
-
-    footerEmpty: "Herkend uit je eigen transacties.",
-    footerWithSubs: ({ count, total, unit, unknownCount, noChanges }) =>
-      `${count} ${count === 1 ? "abonnement" : "abonnementen"} · samen ${total} ${unit}` +
-      (unknownCount > 0
-        ? ` · ${unknownCount} ${unknownCount === 1 ? "abonnement zit" : "abonnementen zitten"} hier niet in: ritme niet om te rekenen`
-        : "") +
-      "." +
-      (noChanges ? " Geen prijsstijging en geen dubbele dienst gezien." : ""),
 
     coverage: {
       noHistory: "Nog geen uitgaande transacties, dus nog geen ritme om te herkennen.",
@@ -672,14 +761,6 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       `${count} × ${functionName}: ${names} — samen ${total} ${unit}.` +
       (cancelAmount ? ` Eén opzeggen scheelt tot ${cancelAmount} ${unit}.` : ""),
 
-    tableHeaders: (periodLabel) => [
-      "Dienst",
-      "Functie",
-      periodLabel,
-      "Op je afschrift",
-      "Verandering",
-      "Laatst",
-    ],
     unrekenbaarCell: "niet om te rekenen",
 
     cadence: {
@@ -718,11 +799,6 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
   },
   interest: {
     title: "Rente",
-    footerNone: "Geen vergelijkingsrente beschikbaar.",
-    footerWithBest: ({ bank, keptLabel, promo, sourceLabel, asOf }) =>
-      `Beste rente die je houdt: ${bank} ${keptLabel}` +
-      (promo ? ` · hoogste actietarief nu: ${promo.bank} ${promo.pct}` : "") +
-      ` · ${sourceLabel}, peildatum ${asOf}.`,
     leadSentence: ({ amount, showNetSuffix }) => [
       "Verplaatsen levert je ",
       { bold: amount },
@@ -816,8 +892,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
   },
 
   cashback: {
-    title: "Cashback",
-    footer: "Percentages gelden op wat je uitgeeft, niet op je saldo.",
+    title: "Cashback en kaarten",
     unknownTail: "Bij de kaarten die de catalogus wél prijst, staat dat bedrag onder “Kosten”.",
 
     routingSentence: ({ toBank, fromBank, toPct, fromPct, approximate, amount }) => ({
@@ -830,13 +905,9 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     }),
 
     answerLine: ({ product, bank, pct, ownPct, assumed, altKind, extra, limited }) =>
-      `${product}${bank ? ` bij ${bank}` : ""} geeft ${pct} terug op wat je uitgeeft, tegen ${ownPct} ` +
-      // Limited: the markers go in brackets, or "ziet aangenomen prepaidkaart"
-      // reads as one verb phrase.
-      (limited
-        ? `${assumed ? "(aangenomen) " : ""}bij de beste van de kaarten die LaVega in je rekeningen ziet${altKind ? ` (${altKind})` : ""}`
-        : `op je beste eigen kaart${assumed ? " aangenomen" : ""}${altKind ? ` ${altKind}` : ""}`) +
-      ` — ${extra} per jaar meer, vóór kaartkosten.`,
+      `${product}${bank ? ` (${bank})` : ""}: ${pct} terug, tegen ${ownPct}${assumed ? " (aangenomen)" : ""} ` +
+      (limited ? "op de beste kaart die LaVega in je rekeningen ziet" : "op je beste eigen kaart") +
+      `${altKind ? ` (${altKind})` : ""}. ${extra} per jaar meer, vóór kaartkosten.`,
 
     conditions: {
       summary: "Aan dit tarief hangen voorwaarden: lees ze voordat je hierop rekent",
@@ -947,8 +1018,6 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
 
   costs: {
     title: "Kosten",
-    footer:
-      "Bedragen uit de kostendocumenten van de aanbieders zelf, met de datum die dat document noemt. Alleen betaalrekeningen en creditcards; nergens is tussen maand en jaar omgerekend.",
 
     totalComplete: (amount, accountCount) =>
       `Je betaalt ${amount} per jaar om deze ${accountCount} ${accountCount === 1 ? "rekening" : "rekeningen"} aan te houden.`,
@@ -1016,6 +1085,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
         `De prijs die onze bron noemt geldt bovenop een ander product, dus wat deze ${noun} los kost staat er niet.`,
       reasonNoSource: "Geen van onze bronnen noemt een maand- of jaarprijs voor dit product.",
       footnote: "Dat is geen nul: het gaat van het bedrag hierboven af, dat dus bruto is.",
+      flag: "Kosten onbekend",
     },
     costLine: {
       heading: (noun) => `Wat de ${noun} zelf kost`,
@@ -1047,6 +1117,67 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     title: "Money you're leaving on the table",
     eyebrow: "subscriptions & interest",
     gridLabel: "Optimise",
+  },
+
+  lean: {
+    subs: {
+      total: (count, amount, unit) =>
+        `${count} ${count === 1 ? "subscription" : "subscriptions"} · ${amount} ${unit}`,
+      noChanges: "No price rise and no duplicate service seen.",
+      unknownRhythm: (n) => `${n} without a cycle`,
+      unknownRhythmDetail: (n) =>
+        `${n} ${n === 1 ? "subscription is" : "subscriptions are"} not in the total: the cycle cannot be converted.`,
+      limited: "Limited view",
+      missingAccount: "Account missing",
+      next: (date) => `next ${date}`,
+      priceUp: (pct) => `Price +${pct}%`,
+      duplicate: "Duplicate",
+      fromStatement: (amount, cadence) => `${amount} ${cadence}`,
+    },
+    cards: {
+      yours: "Your card",
+      recommended: "Recommended",
+      notConnected: "Not connected",
+      fee: "Annual fee",
+      fx: "Abroad",
+      cashback: "Cashback",
+      points: "Points",
+      free: "free",
+      perYear: "per year",
+      pointsPerEuro: (n) => `${n} per euro`,
+      assumed: "assumed",
+      netPerYear: (amount) => `${amount} net per year`,
+      feeUnknown: "Fee unknown",
+      feeUnknownDetail: (name) =>
+        `The annual fee of ${name} is not known. Click to complete the card under Accounts.`,
+      fxUnknown: "Rate unknown",
+      fxUnknownDetail: (name) =>
+        `The foreign-currency fee of ${name} is not known. Click to complete the card under Accounts.`,
+      cashbackUnknown: "Cashback unknown",
+      cashbackUnknownDetail: (name) =>
+        `What ${name} pays in cashback is not known, so LaVega does not count it. Click to fill it in.`,
+      notConnectedFlag: "Not connected",
+      notConnectedDetail: (name) =>
+        `You named ${name}, but that card is not connected. Click to connect it under Accounts.`,
+      unidentified: "Card unknown",
+      unidentifiedDetail: (name) => `LaVega does not know which card ${name} is. Click to pick it.`,
+      stripLabel: "Your cards",
+      unknownCard: "Unknown card",
+      inclPoints: "incl. points (estimated)",
+      pointsOnly: "Gain from points only",
+    },
+    interest: {
+      noSaldo: "Balance missing",
+      noRate: "Rate missing",
+      assumedZero: "Rate assumed",
+    },
+    costs: {
+      unknown: "Fee unknown",
+      unknownDetail: (lead, reason) => `${lead} ${reason}`,
+    },
+    business: { terms: "Terms" },
+    caveats: "What is not counted",
+    notChecked: "Not checked: acceptance and terms.",
   },
 
   kpis: {
@@ -1098,15 +1229,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     periodAriaLabel: "Unit for the subscription amounts",
     periods: { eigen: "As charged", maand: "Per month", jaar: "Per year" },
     periodLabelFallback: "Amount",
-
-    footerEmpty: "Detected from your own transactions.",
-    footerWithSubs: ({ count, total, unit, unknownCount, noChanges }) =>
-      `${count} ${count === 1 ? "subscription" : "subscriptions"} · totalling ${total} ${unit}` +
-      (unknownCount > 0
-        ? ` · ${unknownCount} ${unknownCount === 1 ? "subscription isn't" : "subscriptions aren't"} included: no fixed cadence to convert`
-        : "") +
-      "." +
-      (noChanges ? " No price increase and no overlapping service found." : ""),
 
     coverage: {
       noHistory: "No outgoing transactions yet, so no cadence to recognise yet.",
@@ -1185,14 +1307,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
       `${count} × ${functionName}: ${names} — ${total} ${unit} combined.` +
       (cancelAmount ? ` Cancelling one saves up to ${cancelAmount} ${unit}.` : ""),
 
-    tableHeaders: (periodLabel) => [
-      "Service",
-      "Category",
-      periodLabel,
-      "On your statement",
-      "Change",
-      "Last",
-    ],
     unrekenbaarCell: "can't be converted",
 
     cadence: {
@@ -1231,11 +1345,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
   },
   interest: {
     title: "Interest",
-    footerNone: "No comparison rate available.",
-    footerWithBest: ({ bank, keptLabel, promo, sourceLabel, asOf }) =>
-      `Best rate you're keeping: ${bank} ${keptLabel}` +
-      (promo ? ` · highest promo rate now: ${promo.bank} ${promo.pct}` : "") +
-      ` · ${sourceLabel}, as of ${asOf}.`,
     leadSentence: ({ amount, showNetSuffix }) => [
       "Moving your money earns you ",
       { bold: amount },
@@ -1328,8 +1437,7 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
   },
 
   cashback: {
-    title: "Cashback",
-    footer: "Percentages apply to what you spend, not to your balance.",
+    title: "Cashback and cards",
     unknownTail: "For cards the catalogue does price, that amount is listed under “Costs”.",
 
     routingSentence: ({ toBank, fromBank, toPct, fromPct, approximate, amount }) => ({
@@ -1342,11 +1450,9 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     }),
 
     answerLine: ({ product, bank, pct, ownPct, assumed, altKind, extra, limited }) =>
-      `${product}${bank ? ` at ${bank}` : ""} gives ${pct} back on what you spend, against ${ownPct} ` +
-      (limited
-        ? `${assumed ? "(assumed) " : ""}on the best of the cards LaVega sees in your accounts${altKind ? ` (${altKind})` : ""}`
-        : `on your best own card${assumed ? " assumed" : ""}${altKind ? ` ${altKind}` : ""}`) +
-      ` — ${extra} more per year, before card costs.`,
+      `${product}${bank ? ` (${bank})` : ""}: ${pct} back, against ${ownPct}${assumed ? " (assumed)" : ""} ` +
+      (limited ? "on the best card LaVega sees in your accounts" : "on your best own card") +
+      `${altKind ? ` (${altKind})` : ""}. ${extra} more per year, before card costs.`,
 
     conditions: {
       summary: "This rate comes with conditions — read them before you count on it",
@@ -1451,8 +1557,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
 
   costs: {
     title: "Costs",
-    footer:
-      "Amounts from the providers' own fee documents, with the date that document states. Current accounts and credit cards only; nothing here is converted between month and year.",
 
     totalComplete: (amount, accountCount) =>
       `You pay ${amount} per year to keep ${accountCount} ${accountCount === 1 ? "account" : "accounts"} open.`,
@@ -1520,6 +1624,7 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
         `The price our source states applies on top of another product, so what this ${noun} costs on its own isn't stated.`,
       reasonNoSource: "None of our sources state a monthly or yearly price for this product.",
       footnote: "That's not zero: it comes off the amount above, which is therefore gross.",
+      flag: "Cost unknown",
     },
     costLine: {
       heading: (noun) => `What the ${noun} itself costs`,

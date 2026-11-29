@@ -5,6 +5,7 @@ import { pathForView } from "../appRoutes";
 import { INVESTING_URL } from "../investing.js";
 import { useAppLocale } from "../appLocale.js";
 import { shellCopy } from "../copy/shell.js";
+import { badgeText } from "../agent/unread.js";
 
 /* Navigation of the shell: the 84px rail at >= 1024px. At < 1024 `BottomBar` and
  * `PhoneTopBar` take over; Shell picks one, so there is only ever one <nav>. */
@@ -19,6 +20,8 @@ export type ShellNavProps = {
   onOpenMenu?: () => void;
   /** Phone "Meer" slot; Shell opens the drawer and also calls this. */
   onOpenMore?: () => void;
+  /** Unread Meldingen; the badge shows on that item only, and only above 0. */
+  unread?: number;
 };
 
 /** Jouw plan has no nav item; Profiel's card opens it, so Profiel stays current there. */
@@ -49,6 +52,28 @@ export function LineIcon({ children }: { children: ReactNode }) {
       {children}
     </svg>
   );
+}
+
+/** Apple-style count badge: a solid pill with the number, "9+" from ten. Purely
+ *  visual; the nav item carries the accessible name (`navItemLabel`). */
+export function NavBadge({ count, className = "" }: { count: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span className={`shell2-badge ${className}`.trim()} aria-hidden="true">
+      {badgeText(count)}
+    </span>
+  );
+}
+
+/** `aria-label` of a nav item: the label, or "Meldingen, 3 nieuw" with unread. */
+export function navItemLabel(
+  c: (typeof shellCopy)["nl"],
+  id: ModuleDef["id"],
+  unread: number,
+): string | undefined {
+  return id === "meldingen" && unread > 0
+    ? c.nav.unreadLabel(c.nav.moduleLabels[id], unread)
+    : undefined;
 }
 
 export function ProfileGlyph() {
@@ -82,15 +107,20 @@ export function InvestingGlyph() {
   );
 }
 
-export function Rail({ view, modules, onNavigate, onOpenProfile }: ShellNavProps) {
+export function Rail({ view, modules, onNavigate, onOpenProfile, unread = 0 }: ShellNavProps) {
   const [locale] = useAppLocale();
   const c = shellCopy[locale];
   const investing = investingLinkProps();
   return (
     <nav className="shell2-rail" aria-label={c.nav.ariaLabel}>
-      <span className="shell2-rail-brand" role="img" aria-label="LaVega">
-        LV
-      </span>
+      <a
+        href={pathForView("overview")}
+        className="shell2-rail-brand"
+        aria-label={c.nav.homeLabel}
+        onClick={(e) => navClick(e, () => onNavigate("overview"))}
+      >
+        LaVega
+      </a>
       <div className="shell2-rail-list">
         {modules.map((m) => (
           <a
@@ -98,10 +128,12 @@ export function Rail({ view, modules, onNavigate, onOpenProfile }: ShellNavProps
             href={pathForView(m.id)}
             className="shell2-rail-item"
             aria-current={view === m.id ? "page" : undefined}
+            aria-label={navItemLabel(c, m.id, unread)}
             onClick={(e) => navClick(e, () => onNavigate(m.id))}
           >
             <span className="shell2-rail-icon" aria-hidden="true">
               {m.icon}
+              {m.id === "meldingen" && <NavBadge count={unread} />}
             </span>
             <span className="shell2-rail-label">{c.nav.moduleLabels[m.id]}</span>
           </a>

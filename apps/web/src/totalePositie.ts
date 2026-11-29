@@ -30,6 +30,18 @@ import { daysBetween, shiftDate } from "./components/blocks/dates.js";
  *  the card makes, so there is nothing to gain from a longer line. */
 export const POSITION_WINDOW_DAYS = 30;
 
+/** The days each Home period reaches back. Rolling days, not calendar months:
+ *  a position is compared with "the same day, N days ago". */
+export const PERIOD_DAYS = { "1w": 7, "1m": 30, "3m": 91, "6m": 182, "12m": 365 } as const;
+
+/** The position `days` days before `asOf`, or null when the history does not
+ *  reach that far back. Never 0 as a stand-in. */
+export function positionDaysAgo(series: PositionSeries, asOf: string, days: number): number | null {
+  if (series.coverageDays < days) return null;
+  const date = shiftDate(asOf, -days);
+  return series.points.find((p) => p.date === date)?.value ?? null;
+}
+
 export type PositionPoint = { date: string; value: number };
 
 export type PositionSeries = {

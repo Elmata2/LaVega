@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { agentApi, type AgentApi, type AgentFeedEvent } from "../api.js";
 import { instinctCopy } from "../copy/instinct.js";
 import type { Locale } from "../locale.js";
@@ -7,6 +7,8 @@ import Button from "../components/ui/Button.js";
 import Card, { CardHeader } from "../components/ui/Card.js";
 import { AgentEventItem, eventDateFormat } from "../components/AgentEventItem.js";
 import type { FeedStore } from "../agent/feedStore.js";
+import { useAuthState } from "../authClient.js";
+import AgentSettings from "./AgentSettings.js";
 
 /* Meldingen — what the daily message has sent, newest first. The same list
  * (AgentEventList) also sits in the settings under "what LaVega keeps", so
@@ -246,38 +248,85 @@ export function WhatsappConversation({ locale, api }: { locale: Locale; api: Age
   );
 }
 
+/* The daily message settings: only for a signed-in account, because the server
+ * keeps them per account. Nothing renders while the session is loading, so a
+ * signed-out card never flashes. */
+function AgentSettingsBlock({
+  locale,
+  api,
+  onEnabledChange,
+  onNavigate,
+}: {
+  locale: Locale;
+  api: AgentApi;
+  onEnabledChange: ((enabled: boolean) => void) | undefined;
+  onNavigate: ((view: View) => void) | undefined;
+}) {
+  const { state } = useAuthState();
+  if (state.kind !== "signed-in") return null;
+  return (
+    <AgentSettings
+      locale={locale}
+      accountEmail={state.email}
+      api={api}
+      hideStored
+      {...(onEnabledChange ? { onEnabledChange } : {})}
+      {...(onNavigate ? { onNavigate } : {})}
+    />
+  );
+}
+
+/* Meldingen: the messages, then their settings. While the daily message is off
+ * there is nothing to list, so the setup comes alone. */
 export default function AgentFeed({
   locale,
   api = agentApi,
   onNavigate,
   feedStore,
+  agentOff = false,
+  onAgentEnabledChange,
 }: {
   locale: Locale;
   api?: AgentApi;
   onNavigate?: (view: View) => void;
   /** Shared with the Assistent panel so the feed is read once. */
   feedStore?: FeedStore;
+  /** The daily message is known to be off: show the setup, not the empty list. */
+  agentOff?: boolean;
+  /** The daily message was turned on or off here; the browser mirror follows. */
+  onAgentEnabledChange?: (enabled: boolean) => void;
 }) {
   const c = instinctCopy[locale];
+  const settings = (
+    <AgentSettingsBlock
+      locale={locale}
+      api={api}
+      onEnabledChange={onAgentEnabledChange}
+      onNavigate={onNavigate}
+    />
+  );
+  /* One tree shape: the settings block keeps its place whether or not the feed
+   * card is there, so turning the agent on or off never remounts it (and never
+   * loses its "saved" notice). */
   return (
-    <Card as="section" aria-label={c.feed.title}>
-      <CardHeader>
-        <h2>{c.feed.title}</h2>
-      </CardHeader>
-      <p className="cell-sub">{c.feed.intro}</p>
-      <AgentEventList
-        locale={locale}
-        api={api}
-        channel="feed"
-        emptyText={c.feed.empty}
-        {...(feedStore ? { store: feedStore } : {})}
-      />
-      <WhatsappConversation locale={locale} api={api} />
-      {onNavigate && (
-        <p>
-          <Button onClick={() => onNavigate("profiel")}>{c.feed.settingsLink}</Button>
-        </p>
+    <>
+      {!agentOff && (
+        <Card key="feed" as="section" aria-label={c.feed.title}>
+          <CardHeader>
+            <h2>{c.feed.title}</h2>
+          </CardHeader>
+          <p className="cell-sub">{c.feed.intro}</p>
+          <AgentEventList
+            locale={locale}
+            api={api}
+            channel="feed"
+            emptyText={c.feed.empty}
+            {...(feedStore ? { store: feedStore } : {})}
+          />
+          <WhatsappConversation locale={locale} api={api} />
+        </Card>
       )}
-    </Card>
+      <Fragment key="settings">{settings}</Fragment>
+    </>
   );
 }

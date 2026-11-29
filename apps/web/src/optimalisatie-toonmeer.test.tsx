@@ -186,6 +186,11 @@ async function mount(
 
 /* ── De drie eisen, als drie hulpjes ───────────────────────────────────────── */
 
+/** Wat een lezer kan krijgen van een element: de zichtbare tekst plus de hele
+ *  zin achter een IssueFlag (aria-label). Sinds de opschoning staat de zin van
+ *  een weigering achter het teken en niet meer als alinea op het scherm. */
+const said = (e: Element): string => `${e.textContent ?? ""} ${e.getAttribute("aria-label") ?? ""}`;
+
 function byTestId(el: HTMLElement, id: string): HTMLElement {
   const n = el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   if (!n) throw new Error(`niet op het scherm: [data-testid="${id}"]`);
@@ -260,8 +265,12 @@ test("cashback: een onbekende kaartprijs is de UITKOMST en staat vooraan, niet i
   const el = await mount();
   const kosten = byTestId(el, "cashback-kosten");
   staatVooraan(kosten, "kaartprijs onbekend");
-  expect(kosten.textContent).toContain("Wat deze kaart zelf kost, weten we niet");
-  expect(kosten.textContent).toContain("geen nul");
+  expect(kosten.textContent).toContain("Kosten onbekend");
+  const kostenNaam = kosten
+    .querySelector('[data-testid="cashback-kosten-flag"]')!
+    .getAttribute("aria-label")!;
+  expect(kostenNaam).toContain("Wat deze kaart zelf kost, weten we niet");
+  expect(kostenNaam).toContain("geen nul");
   // Er is geen netto zolang de ene helft ontbreekt, dus die regel bestaat niet.
   expect(el.querySelector('[data-testid="cashback-netto"]')).toBeNull();
 });
@@ -290,8 +299,8 @@ test("cashback: de openstaande vraag is een weigering en staat vooraan", async (
   const el = await mount({ facts: [] });
   const open = byTestId(el, "cashback-open");
   staatVooraan(open, "de openstaande vraag");
-  expect(open.textContent).toContain("Cashback onbekend voor");
-  expect(open.textContent).toContain("Trading 212 betaalpas");
+  expect(said(open)).toContain("Cashback onbekend voor");
+  expect(said(open)).toContain("Trading 212 betaalpas");
 });
 
 /* ══════════════ CASHBACK — de onderbouwing achter de plooi ════════════════ */
@@ -372,8 +381,12 @@ test("cashback: op de echte catalogus is de onbekende kaartprijs het antwoord, e
 
   const kosten = byTestId(el, "cashback-kosten");
   staatVooraan(kosten, "kaartprijs onbekend op de echte catalogus");
-  expect(kosten.textContent).toContain("Wat deze kaart zelf kost, weten we niet");
-  expect(kosten.textContent).toContain("geen nul");
+  expect(kosten.textContent).toContain("Kosten onbekend");
+  const kostenNaam = kosten
+    .querySelector('[data-testid="cashback-kosten-flag"]')!
+    .getAttribute("aria-label")!;
+  expect(kostenNaam).toContain("Wat deze kaart zelf kost, weten we niet");
+  expect(kostenNaam).toContain("geen nul");
   // Zolang die helft ontbreekt is er geen netto en ook geen afwijzing: allebei
   // zouden een conclusie zijn op een afwezigheid.
   expect(el.querySelector('[data-testid="cashback-netto"]')).toBeNull();
@@ -465,10 +478,10 @@ test("kosten: 'we weten niet wat deze rekening kost' staat vooraan, met de echte
   const el = await mount({ accounts: ING("Betaalrekening"), entries: undefined, txs: [] });
   const onbekend = byTestId(el, "kosten-onbekend-B1");
   staatVooraan(onbekend, "de onbekende rekening");
-  expect(onbekend.textContent).toContain("kosten onbekend, en dat is geen nul");
+  expect(said(onbekend)).toContain("kosten onbekend, en dat is geen nul");
   // De oorzaak, niet alleen de melding: ING staat in de catalogus, maar welk van
   // zijn pakketten dit is valt uit de naam niet af te leiden.
-  expect(onbekend.textContent).toContain("niet welk van deze producten dit is");
+  expect(said(onbekend)).toContain("niet welk van deze producten dit is");
 
   // En de gratis pakketten die er bij deze bank zijn, staan er ook vooraan —
   // met hun eis en hun bron.
@@ -541,7 +554,7 @@ test("kosten: een kaart die de gebruiker heeft benoemd toont de kosten van die k
 
 test("kosten: een onbenoemde kaart van dezelfde bank stelt de vraag nog", async () => {
   const el = await amexCosts();
-  expect(byTestId(el, "kosten-onbekend-AMEX-33333").textContent).toContain(
+  expect(said(byTestId(el, "kosten-onbekend-AMEX-33333"))).toContain(
     "niet welk van deze producten dit is",
   );
 });
@@ -560,7 +573,7 @@ test("kosten: 'een andere kaart' wordt nooit als kaartnaam of catalogus-id getoo
 
 test("kosten: een benoemde kaart zonder prijs zegt dat die kaart onbekend is, niet 'welk product dit is'", async () => {
   const el = await amexCosts("american-express-green-card");
-  const onbekend = byTestId(el, "kosten-onbekend-AMEX-33333").textContent!;
+  const onbekend = said(byTestId(el, "kosten-onbekend-AMEX-33333"));
   expect(onbekend).toContain("kosten van de kaart die je hebt gekozen niet");
   expect(onbekend).not.toContain("niet welk van deze producten dit is");
 });

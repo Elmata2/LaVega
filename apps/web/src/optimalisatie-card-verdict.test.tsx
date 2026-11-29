@@ -422,9 +422,9 @@ test("a credit card is not the baseline of the cashback answer: the gain rests o
     txs: [...debitTxs, ...ccTxs],
   });
   expect(cashbackAnswer(both)).toBe(answerAlone);
-  expect(both.querySelector('section[aria-label="Cashback"]')!.textContent).not.toContain(
-    "Creditcard",
-  );
+  expect(
+    both.querySelector('section[aria-label="Cashback en kaarten"]')!.textContent,
+  ).not.toContain("Creditcard");
 });
 
 test("two credit cards held: no 'Betaal met X in plaats van Y' between them", () => {

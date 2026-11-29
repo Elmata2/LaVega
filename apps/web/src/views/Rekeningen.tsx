@@ -4,6 +4,7 @@ import {
   accountSummaries,
   accountIsLiability,
   isEurCurrency,
+  isCardAccount,
   accountType,
   accountTypeKind,
   accountTypeKindOf,
@@ -34,7 +35,11 @@ import { statedCardPlaceholders } from "../plan/statedPlaceholders";
 import { useOpenCardFile } from "../components/import/CardFileContext.js";
 import { cardFileCopy } from "../copy/cardFile.js";
 import { Table, TableWrap, Th, Td } from "../components/ui/Table.js";
-import StatusLine, { StatusIcon } from "../components/ui/StatusLine.js";
+import { StatusIcon } from "../components/ui/StatusLine.js";
+import IssueFlag from "../components/ui/IssueFlag.js";
+import { isOlderThan, needsNewStatement, STATEMENT_STALE_DAYS } from "../lib/statementStale.js";
+import { brandOfCardId, cardLabel } from "../intake/wizard/cardOptions";
+import type { CardTarget } from "../lib/cardFileImport.js";
 import "../styles/views.css";
 
 type RekeningenProps = {
@@ -478,12 +483,16 @@ function parseEurosCents(input: string): number | null {
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 }
 
+/** Account kinds whose value is a typed amount on a date rather than a stream of
+ *  transactions: without one the value is unknown, and that is worth a flag. */
+const VALUE_KINDS: readonly AccountTypeKind[] = ["property", "vehicle", "otherAsset"];
+
 /** WS3.1: the opening anchor and the dated absolute valuations of one account.
  *
- *  A valuation is a HARD RESET, never an interpolation, so this editor only asks
- *  for a date and an absolute amount. Before the first anchor the account's
- *  value is unknown and the text says so; a carried anchor older than the stale
- *  window is labelled rather than presented as today's value. */
+ *  Hidden behind "Waarde toevoegen" until the account has a valuation or an
+ *  opening anchor. A valuation is a HARD RESET, never an interpolation, so the
+ *  editor only asks for a date and an absolute amount. Nothing is explained on
+ *  screen: a missing or old value is one flag, with the sentence as its detail. */
 function ValuationsEditor({
   account,
   valuations,
@@ -512,15 +521,31 @@ function ValuationsEditor({
   const status = valuationStatus(account, valuations, asOf);
   const liability = accountIsLiability(account);
   const shown = (cents: number) => (liability ? Math.abs(cents) : cents);
+  const hasData = mine.length > 0 || account.openingBalanceCents != null;
+  const [open, setOpen] = useState(hasData);
+  const [wantFocus, setWantFocus] = useState(false);
   const [date, setDate] = useState(asOf);
   const [amount, setAmount] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const openingShown =
     account.openingBalanceCents == null
       ? ""
       : String(
           (liability ? Math.abs(account.openingBalanceCents) : account.openingBalanceCents) / 100,
         );
+
+  const focusAmount = () => amountRef.current?.focus();
+  const focusDate = () => dateRef.current?.focus();
+  /* Closed: open it, and the amount field takes focus as it mounts. Open: focus. */
+  const openAndFocus = () => {
+    if (open) focusAmount();
+    else {
+      setWantFocus(true);
+      setOpen(true);
+    }
+  };
 
   function add() {
     const cents = parseEurosCents(amount);
@@ -533,10 +558,60 @@ function ValuationsEditor({
     setAmount("");
   }
 
+  const tracked = VALUE_KINDS.includes(accountTypeKind(account)) || mine.length > 0;
+  const issue =
+    invalid && open
+      ? {
+          label: c.issueOngeldig,
+          detail: c.waarderingOngeldig,
+          invalid: true,
+        }
+      : tracked && status.kind === "unknown"
+        ? { label: c.issueWaardeOntbreekt, detail: c.waarderingGap, invalid: false }
+        : tracked &&
+            status.kind === "stale" &&
+            status.lastAnchorDate != null &&
+            status.ageDays != null
+          ? {
+              label: c.issueWaardeOud,
+              detail: c.waarderingVerouderd(
+                dayFullIn(locale, status.lastAnchorDate),
+                status.ageDays,
+              ),
+              invalid: false,
+            }
+          : null;
+  const flag = issue && (
+    <IssueFlag
+      data-testid="valuation-status"
+      label={issue.label}
+      detail={issue.detail}
+      onFix={() => (issue.invalid ? focusDate() : openAndFocus())}
+    />
+  );
+
+  if (!open) {
+    return (
+      <div
+        className="mt-4 pt-3 border-t border-t-line flex flex-wrap items-center gap-3"
+        data-testid="account-valuations-closed"
+      >
+        <CardLink onClick={openAndFocus} disabled={busy} title={c.waarderingenUitleg}>
+          {c.waardeToevoegen}
+        </CardLink>
+        {flag}
+      </div>
+    );
+  }
+
   return (
     <div className="mt-4 pt-3 border-t border-t-line" data-testid="account-valuations">
-      <span className="eyebrow">{c.waarderingen}</span>
-      <p className="cell-sub mt-1">{c.waarderingenUitleg}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="eyebrow" title={c.waarderingenUitleg}>
+          {c.waarderingen}
+        </span>
+        {flag}
+      </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 mt-2">
         <label className="flex flex-col gap-1 min-w-0">
           <span className="text-muted">{c.begintotaal}</span>
@@ -560,19 +635,8 @@ function ValuationsEditor({
           />
         </label>
       </div>
-      <p className="m-0 mt-2 cell-sub" data-testid="valuation-status">
-        {status.kind === "unknown"
-          ? c.waarderingGap
-          : status.kind === "stale" && status.lastAnchorDate != null && status.ageDays != null
-            ? c.waarderingVerouderd(dayFullIn(locale, status.lastAnchorDate), status.ageDays)
-            : status.lastAnchorDate != null
-              ? c.waarderingActueel(dayFullIn(locale, status.lastAnchorDate))
-              : ""}
-      </p>
-      {mine.length === 0 ? (
-        <p className="m-0 mt-1 cell-sub">{c.waarderingGeen}</p>
-      ) : (
-        <ul className="m-0 mt-1 list-none p-0" data-testid="valuation-list">
+      {mine.length > 0 && (
+        <ul className="m-0 mt-2 list-none p-0" data-testid="valuation-list">
           {mine.map((v) => (
             <li
               key={v.id}
@@ -597,6 +661,7 @@ function ValuationsEditor({
         <label className="flex flex-col gap-1">
           <span className="text-muted">{c.waarderingDatum}</span>
           <input
+            ref={dateRef}
             type="date"
             value={date}
             aria-label={c.waarderingDatumVanLabel(account.name || account.key)}
@@ -607,6 +672,8 @@ function ValuationsEditor({
         <label className="flex flex-col gap-1">
           <span className="text-muted">{c.waarderingBedrag}</span>
           <input
+            ref={amountRef}
+            autoFocus={wantFocus}
             inputMode="decimal"
             value={amount}
             aria-label={c.waarderingBedragVanLabel(account.name || account.key)}
@@ -618,11 +685,6 @@ function ValuationsEditor({
           {c.waarderingToevoegen}
         </Button>
       </div>
-      {invalid && (
-        <StatusLine tone="problem" className="m-0 mt-1" role="alert">
-          {c.waarderingOngeldig}
-        </StatusLine>
-      )}
     </div>
   );
 }
@@ -745,7 +807,7 @@ function AccountPanel({
   row: AccountSummary;
   busy: boolean;
   labelledBy?: string;
-  /** Nieuwste transactiedatum van deze rekening, of null. Zie SaldoAgeNote. */
+  /** Nieuwste transactiedatum van deze rekening, of null. Zie saldoAge. */
   latestTx: string | null;
   onRenameOpen: (account: Account, editing: boolean) => void;
   locale: Locale;
@@ -768,6 +830,10 @@ function AccountPanel({
   const { account, txCount } = row;
   const age = saldoAge(account, latestTx);
   const linked = linkedMoment(account);
+  const openCardFile = useOpenCardFile();
+  const saldoFieldRef = useRef<HTMLDivElement>(null);
+  const focusSaldo = () =>
+    saldoFieldRef.current?.querySelector<HTMLInputElement>('[data-testid="saldo-input"]')?.focus();
   return (
     <div
       className="border border-line rounded-sm bg-surface p-4"
@@ -820,6 +886,7 @@ function AccountPanel({
           </div>
         )}
         <div
+          ref={saldoFieldRef}
           className="flex flex-col gap-1 min-w-0 [&_input]:max-w-full [&_select]:max-w-full"
           data-testid="bank-field"
         >
@@ -832,18 +899,32 @@ function AccountPanel({
         {/* NA het saldoveld, en dat is geen volgorde-toeval: het bedrag is waar
             hij voor komt, het koppelmoment is de context eromheen. Een veld met
             een datum vóór het saldo zou als de datum van dat saldo lezen — de
-            verwisseling die dit veld juist moet opheffen. */}
-        <div
-          className="flex flex-col gap-1 min-w-0 [&_input]:max-w-full [&_select]:max-w-full"
-          data-testid="bank-field"
-        >
-          <span className="eyebrow">{c.gekoppeld}</span>
-          <div className="cell-sub">{linkedShort(linked, locale)}</div>
-        </div>
+            verwisseling die dit veld juist moet opheffen. Een onbekend moment
+            krijgt geen veld: er valt niets aan te vullen. */}
+        {linked.kind === "known" && (
+          <div
+            className="flex flex-col gap-1 min-w-0 [&_input]:max-w-full [&_select]:max-w-full"
+            data-testid="bank-field"
+          >
+            <span className="eyebrow">{c.gekoppeld}</span>
+            <div className="cell-sub" title={linkedNote(linked, locale)}>
+              {linkedShort(linked, locale)}
+              <span className="sr-only"> {linkedNote(linked, locale)}</span>
+            </div>
+          </div>
+        )}
       </div>
 
-      <SaldoAgeNote age={age} locale={locale} today={asOf} />
-      <LinkedNote moment={linked} locale={locale} />
+      <AccountIssueFlags
+        account={account}
+        latestTx={latestTx}
+        today={asOf}
+        locale={locale}
+        onFixSaldo={focusSaldo}
+        onFixStatement={
+          openCardFile ? () => openCardFile(cardTargetOf(account, locale)) : undefined
+        }
+      />
 
       {account.iban ? (
         <p className="mt-3 mb-0 font-mono text-[0.8rem] text-muted">{account.iban}</p>
@@ -1072,21 +1153,6 @@ export function saldoAgeNote(age: SaldoAge, locale: Locale, today: string | null
   return c.saldoAgeNoneIntro + tx + c.saldoAgeNoneInvite;
 }
 
-/** Het blokje onder het saldoveld. Eén korte regel bij het bedrag en de uitleg
- *  eronder — de uitleg staat er altijd, want de misleiding (een oude stand die
- *  als de huidige leest) zit in élk saldo, niet alleen in een oud saldo. */
-function SaldoAgeNote({ age, locale, today }: { age: SaldoAge; locale: Locale; today: string }) {
-  return (
-    <p
-      className="mt-3 mb-0 py-3 px-4 border-t border-r border-b border-t-line border-r-line border-b-line border-l-[3px] border-l-accent rounded-sm bg-surface-2 text-muted text-[0.85rem]"
-      data-testid="bank-panel-age"
-    >
-      <strong className="text-ink">{saldoAgeShort(age, locale)}</strong> —{" "}
-      {saldoAgeNote(age, locale, today)}
-    </p>
-  );
-}
-
 /* ---------------------------------------------------------------------------
  * HOE OUD IS DE KOPPELING — de tweede vraag, en niet dezelfde als hierboven.
  *
@@ -1141,17 +1207,138 @@ export function linkedNote(m: LinkedMoment, locale: Locale): string {
   return m.kind === "known" ? c.linkedNoteKnown(dayFullIn(locale, m.date)) : c.linkedNoteUnknown;
 }
 
-/** Eén regel plus uitleg, in dezelfde vorm als `SaldoAgeNote` en er bewust naast
- *  in plaats van erin: twee vragen, twee alinea's. */
-function LinkedNote({ moment, locale }: { moment: LinkedMoment; locale: Locale }) {
+/** What the owner can fix on one account. Nothing in the list = nothing to show.
+ *  A new statement is asked of file-fed cards only; a saldo that is missing,
+ *  has no day, or is old/behind its transactions is flagged on every account.
+ *  A file-fed card that already asks for a statement does not also get "old". */
+export type AccountIssue =
+  | { kind: "statement" }
+  | { kind: "saldo"; why: "none" | "undated" | "old" };
+
+export function accountIssues(
+  account: Account,
+  latestTx: string | null,
+  today: string,
+): AccountIssue[] {
+  const out: AccountIssue[] = [];
+  const statement = needsNewStatement(account, latestTx, today);
+  if (statement) out.push({ kind: "statement" });
+  const age = saldoAge(account, latestTx);
+  if (age.kind === "none") out.push({ kind: "saldo", why: "none" });
+  else if (age.kind === "undated") out.push({ kind: "saldo", why: "undated" });
+  else if (
+    !statement &&
+    age.date !== today &&
+    (age.laterTx !== null || isOlderThan(age.date, today, STATEMENT_STALE_DAYS))
+  )
+    out.push({ kind: "saldo", why: "old" });
+  return out;
+}
+
+/** The card to hand the file dialog for a file-fed account: the card the
+ *  owner named when there is one, else null (the dialog lets them choose). */
+export function cardTargetOf(account: Account, locale: Locale): CardTarget | null {
+  const id = account.statedCardId;
+  if (!id || id === "other") return null;
+  const kind = isCardAccount(account) ? "credit" : "debit";
+  return {
+    id,
+    name: cardLabel(id, wizardCopy[locale].otherCard, kind),
+    brand: brandOfCardId(id, kind),
+    kind,
+  };
+}
+
+/** The signs for one account: one flag per thing to fix, nothing when all is
+ *  fine. The sentence lives in the flag's detail; a click goes to the fix. */
+function AccountIssueFlags({
+  account,
+  latestTx,
+  today,
+  locale,
+  onFixSaldo,
+  onFixStatement,
+}: {
+  account: Account;
+  latestTx: string | null;
+  today: string;
+  locale: Locale;
+  onFixSaldo: () => void;
+  onFixStatement?: () => void;
+}) {
+  const c = moneyCopy[locale].rekeningen;
+  const issues = accountIssues(account, latestTx, today);
+  if (issues.length === 0) return null;
+  const age = saldoAge(account, latestTx);
+  const name = account.name || account.key;
   return (
-    <p
-      className="mt-3 mb-0 py-3 px-4 border-t border-r border-b border-t-line border-r-line border-b-line border-l-[3px] border-l-accent rounded-sm bg-surface-2 text-muted text-[0.85rem]"
-      data-testid="bank-panel-linked"
-    >
-      <strong className="text-ink">{linkedShort(moment, locale)}</strong> —{" "}
-      {linkedNote(moment, locale)}
-    </p>
+    <div className="mt-3 flex flex-wrap gap-2" data-testid="account-issues">
+      {issues.map((i) =>
+        i.kind === "statement" ? (
+          <IssueFlag
+            key="statement"
+            data-testid="issue-statement"
+            label={c.issueNieuwAfschrift}
+            detail={c.issueNieuwAfschriftDetail(name, onFixStatement !== undefined)}
+            onFix={onFixStatement}
+          />
+        ) : (
+          <IssueFlag
+            key={`saldo-${i.why}`}
+            data-testid="issue-saldo"
+            label={
+              i.why === "none"
+                ? c.issueSaldoOntbreekt
+                : i.why === "undated"
+                  ? c.dagOnbekend
+                  : c.issueSaldoOud
+            }
+            detail={saldoAgeNote(age, locale, today)}
+            onFix={onFixSaldo}
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
+/** The flat table's saldo cell: the field, the short age line, and the same
+ *  flags as the panel. The table has no room for sentences; those are the
+ *  flags' details. */
+function TableSaldoCell({
+  account,
+  busy,
+  onCommit,
+  latestTx,
+  today,
+  locale,
+}: {
+  account: Account;
+  busy: boolean;
+  onCommit: (key: string, value: string) => unknown;
+  latestTx: string | null;
+  today: string;
+  locale: Locale;
+}) {
+  const openCardFile = useOpenCardFile();
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={ref}>
+      <SaldoCell account={account} busy={busy} onCommit={onCommit} locale={locale} />
+      <div className="cell-sub">{saldoAgeShort(saldoAge(account, latestTx), locale)}</div>
+      <AccountIssueFlags
+        account={account}
+        latestTx={latestTx}
+        today={today}
+        locale={locale}
+        onFixSaldo={() =>
+          ref.current?.querySelector<HTMLInputElement>('[data-testid="saldo-input"]')?.focus()
+        }
+        onFixStatement={
+          openCardFile ? () => openCardFile(cardTargetOf(account, locale)) : undefined
+        }
+      />
+    </div>
   );
 }
 
@@ -1185,9 +1372,15 @@ function GroupSaldo({ group, locale }: { group: BankGroup; locale: Locale }) {
         <Badge>{c.vanKnownVanTotal(group.knownCount, group.rows.length)}</Badge>
       )}
       {/* Niet "verouderd" en geen datum: we weten van deze bedragen niet op welke
-          dag ze gelden. Zie SaldoAgeNote — het totaal blijft staan, want het is
+          dag ze gelden. Zie saldoAge — het totaal blijft staan, want het is
           wél de som van wat we hebben. */}
-      {group.undatedCount > 0 && <Badge>{c.dagOnbekend}</Badge>}
+      {group.undatedCount > 0 && (
+        <IssueFlag
+          label={c.dagOnbekend}
+          detail={c.dagOnbekendDetail}
+          data-testid="issue-day-unknown"
+        />
+      )}
     </span>
   );
 }
@@ -1559,20 +1752,14 @@ export default function Rekeningen({
                     </Td>
                   )}
                   <Td numeric data-label={c.tabelSaldo}>
-                    <SaldoCell
+                    <TableSaldoCell
                       account={account}
                       busy={busy}
                       onCommit={onSaldoCommit}
+                      latestTx={latest.get(account.key) ?? null}
+                      today={asOf}
                       locale={locale}
                     />
-                    {/* Dezelfde waarschuwing als in het paneel, maar de tabel
-                        heeft geen ruimte voor de uitleg: hier alleen de dag (of
-                        het woord "onbekend"), de uitleg staat per rekening in
-                        "Per bank". Een datum verzinnen om de kolom te vullen is
-                        het probleem dat deze regel juist oplost. */}
-                    <div className="cell-sub">
-                      {saldoAgeShort(saldoAge(account, latest.get(account.key) ?? null), locale)}
-                    </div>
                   </Td>
                   <Td numeric data-label={c.tabelTransacties}>
                     <CardLink

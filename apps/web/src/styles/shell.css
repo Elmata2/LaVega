@@ -30,7 +30,14 @@
     font-weight: 600;
     line-height: 1;
     letter-spacing: -0.02em;
+    white-space: nowrap;
     color: var(--ink);
+    text-decoration: none;
+  }
+  .shell2-rail-brand:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: var(--r-sm);
   }
   /* The list scrolls when it overflows; brand and bottom group stay put. */
   .shell2-rail-list {
@@ -76,9 +83,42 @@
       color 120ms ease-out;
   }
   .shell2-rail-icon {
+    position: relative;
     display: inline-flex;
     width: 20px;
     height: 20px;
+  }
+  /* Count badge, like an app icon: solid cantaloupe pill, dark ink (both
+   * themes pass contrast with --on-cta). Sits on the icon's top right corner;
+   * "9+" is the widest it gets and still fits the 84px rail. Appears once, 160ms
+   * ease-out from 0.8 scale, never from nothing. */
+  .shell2-badge {
+    position: absolute;
+    top: -6px;
+    left: 11px;
+    box-sizing: border-box;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--cta);
+    color: var(--on-cta);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    animation: shell2-badge-in 160ms ease-out;
+  }
+  .shell2-badge-row {
+    position: static;
+    margin-left: auto;
+  }
+  @keyframes shell2-badge-in {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
   }
   .shell2-rail-icon svg {
     width: 20px;
@@ -803,6 +843,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .shell2-badge {
+      animation: none;
+    }
     .shell2-drawer-root,
     .shell2-sheet-root,
     .shell2-scrim,

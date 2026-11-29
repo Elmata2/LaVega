@@ -34,6 +34,7 @@ function renderWeekdayView(list = txs): string {
     root = createRoot(el);
     root.render(
       <StatistiekBlock
+        initialPeriod="12m"
         txs={list}
         rules={rules}
         own={own}

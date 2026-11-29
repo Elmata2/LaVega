@@ -1,6 +1,7 @@
 import type { Account, Tx } from "./model.js";
 import { findIban } from "./parsers/primitives.js";
 import { norm, txBase, txId } from "./hash.js";
+import { accountTypeKind, isCardAccount } from "./balance.js";
 
 /** Strip the suffix a browser appends when you download a file you already have
  *  ("activity.csv" → "activity (1).csv"). Statements from Amex/Revolut/Trading
@@ -193,6 +194,23 @@ export function mergeAccounts(
  */
 export type AccountGap = "iban" | "type";
 
+/** Brokers that LaVega reads from a file: they have no IBAN to give. Matched on
+ *  name, like `isCardAccount`, so an account imported without a type is still
+ *  recognised. */
+const READS_AS_BROKER = /\b(trading 212|degiro|interactive brokers|etoro)\b/i;
+
+/** An account whose kind needs no IBAN: a card (credit card, or a card that
+ *  hangs on a broker) or an investment/broker account. */
+function hasNoIban(a: Account): boolean {
+  return isCardAccount(a) || accountTypeKind(a) === "investment" || readsAsBroker(a);
+}
+
+/** The name match counts only while the owner has not set a type: a typed
+ *  account is what he says it is. */
+function readsAsBroker(a: Account): boolean {
+  return !a.type && READS_AS_BROKER.test(`${a.bank ?? ""} ${a.name ?? ""}`);
+}
+
 export type AccountGaps = { key: string; name: string; gaps: AccountGap[] };
 
 /** One entry per account that is missing something, worst first. Accounts that
@@ -202,8 +220,11 @@ export function accountGaps(accounts: readonly Account[]): AccountGaps[] {
   const out: AccountGaps[] = [];
   for (const a of accounts) {
     const gaps: AccountGap[] = [];
-    if (!findIban(a.iban)) gaps.push("iban");
-    if (!a.type || a.type.length === 0) gaps.push("type");
+    if (!findIban(a.iban) && !hasNoIban(a)) gaps.push("iban");
+    /* The kind is asked only when nothing can tell it: an explicit type, or a
+     * card / broker the name gives away. `accountType()` itself never comes back
+     * empty (it falls back to "Betaalrekening"), so it cannot be the test. */
+    if (!a.type && !isCardAccount(a) && !readsAsBroker(a)) gaps.push("type");
     if (gaps.length > 0) out.push({ key: a.key, name: a.bank || a.name || a.key, gaps });
   }
   return out.sort((x, y) => y.gaps.length - x.gaps.length || x.key.localeCompare(y.key));

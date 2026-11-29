@@ -1,5 +1,5 @@
 import type { ModuleId } from "./moduleRegistry";
-import { isProfileView, navClick, ProfileGlyph, type ShellNavProps } from "./Rail";
+import { isProfileView, NavBadge, navClick, ProfileGlyph, type ShellNavProps } from "./Rail";
 import { pathForView } from "../appRoutes";
 import { useAppLocale } from "../appLocale.js";
 import { shellCopy } from "../copy/shell.js";
@@ -70,6 +70,7 @@ export function BottomBar({
   behind = false,
   onOpenAssistant,
   assistantExpanded = false,
+  unread = 0,
 }: ShellNavProps & {
   expanded?: boolean;
   behind?: boolean;
@@ -81,6 +82,8 @@ export function BottomBar({
   const c = shellCopy[locale];
   const items = modules.filter((m) => BAR_IDS.has(m.id));
   const hasMore = modules.some((m) => !BAR_IDS.has(m.id));
+  /* Meldingen sits behind Meer on the phone, so Meer carries its count. */
+  const moreUnread = modules.some((m) => m.id === "meldingen" && !BAR_IDS.has(m.id)) ? unread : 0;
   return (
     <nav className="shell2-bottombar" aria-label={c.nav.ariaLabel} inert={behind}>
       {items.map((m) => (
@@ -129,9 +132,15 @@ export function BottomBar({
           className="shell2-bar-item shell2-bar-more"
           aria-haspopup="dialog"
           aria-expanded={expanded}
+          aria-label={
+            moreUnread > 0
+              ? `${c.frame.more}, ${c.nav.unreadLabel(c.nav.moduleLabels.meldingen, moreUnread)}`
+              : undefined
+          }
           onClick={() => onOpenMore?.()}
         >
           <span className="shell2-rail-icon" aria-hidden="true">
+            <NavBadge count={moreUnread} />
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
               <circle cx="5.5" cy="12" r="1.6" />
               <circle cx="12" cy="12" r="1.6" />

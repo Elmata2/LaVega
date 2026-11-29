@@ -12,6 +12,7 @@ const SEPARATE = { fxHistory: {}, mode: "separate" as const };
 const render = (t = txs) =>
   renderToStaticMarkup(
     <StatistiekBlock
+      initialPeriod="12m"
       txs={t}
       rules={rules}
       own={own}
@@ -146,6 +147,7 @@ const HUF_RATE = { HUF: { "2026-08-05": 400 } };
 test("StatistiekBlock: convert mode with 300.000 HUF at 400 HUF/EUR drops the 'vreemde valuta' line and shows the one-time ECB note", () => {
   const html = renderToStaticMarkup(
     <StatistiekBlock
+      initialPeriod="12m"
       txs={[...txs, hufSpend]}
       rules={rules}
       own={own}
@@ -163,6 +165,7 @@ test("StatistiekBlock: convert mode with 300.000 HUF at 400 HUF/EUR drops the 'v
 test("StatistiekBlock: convert mode with no known rate keeps the row out, worded 'nog geen koers' rather than the separate-mode wording", () => {
   const html = renderToStaticMarkup(
     <StatistiekBlock
+      initialPeriod="12m"
       txs={[...txs, hufSpend]}
       rules={rules}
       own={own}
@@ -179,6 +182,7 @@ test("StatistiekBlock: convert mode with no known rate keeps the row out, worded
 test("StatistiekBlock: separate mode reproduces exactly today's wording even when a rate is available", () => {
   const html = renderToStaticMarkup(
     <StatistiekBlock
+      initialPeriod="12m"
       txs={[...txs, hufSpend]}
       rules={rules}
       own={own}

@@ -69,6 +69,7 @@ export default function AgentSettings({
   onNavigate,
   api = agentApi,
   browser = browserPush,
+  hideStored = false,
 }: {
   locale: Locale;
   /** Prefills the email box; the user can change it. */
@@ -77,6 +78,8 @@ export default function AgentSettings({
   onNavigate?: (view: View) => void;
   api?: AgentApi;
   browser?: PushBrowser;
+  /** Meldingen lists the messages itself; skip the "what LaVega keeps" list there. */
+  hideStored?: boolean;
 }) {
   const c = instinctCopy[locale];
   const ids = useId();
@@ -184,9 +187,7 @@ export default function AgentSettings({
       polls += 1;
       if (polls >= MAX_POLLS) {
         clearInterval(id);
-        setWa((cur) =>
-          cur.status === "linking" ? { ...cur, status: "timed-out" } : cur,
-        );
+        setWa((cur) => (cur.status === "linking" ? { ...cur, status: "timed-out" } : cur));
         return;
       }
       if (inFlight || document.hidden) return;
@@ -658,11 +659,15 @@ export default function AgentSettings({
       )}
       <p className="cell-sub">{c.offNote}</p>
 
-      <h3>{c.storedHeading}</h3>
-      {enabled ? (
-        <AgentEventList locale={locale} api={api} emptyText={c.storedEmpty} />
-      ) : (
-        <p className="cell-sub">{c.storedEmpty}</p>
+      {!hideStored && (
+        <>
+          <h3>{c.storedHeading}</h3>
+          {enabled ? (
+            <AgentEventList locale={locale} api={api} emptyText={c.storedEmpty} />
+          ) : (
+            <p className="cell-sub">{c.storedEmpty}</p>
+          )}
+        </>
       )}
     </Shell>
   );

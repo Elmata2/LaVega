@@ -74,7 +74,7 @@ export function useCashflowParts({
 
   return {
     title: "Cashflow",
-    menu: <CardLink onClick={() => onNavigate("forecast")}>Forecast →</CardLink>,
+    menu: <CardLink onClick={() => onNavigate("forecast")}>{c.prognoseArrow}</CardLink>,
     footer: hasChart ? (
       forecast.shortfall && shortfallWeek !== null ? (
         <>
@@ -88,7 +88,10 @@ export function useCashflowParts({
           </strong>
         </>
       ) : (
-        c.noneSentence
+        <span title={c.noneSentence}>
+          <StatusIcon tone="success" />
+          {c.geenTekortKort}
+        </span>
       )
     ) : undefined,
     body: (
@@ -98,17 +101,24 @@ export function useCashflowParts({
         ) : !hasChart ? (
           <p className="block-empty">{c.onvoldoendeHistorieVoorPrognose}</p>
         ) : (
-          <TrendChart
-            points={points}
-            band={band}
-            reference={{ value: bufferCents / 100, label: c.bufferReferenceLabel }}
-            color={color}
-            format={(v) => formatEuroAxisIn(locale, v)}
-            ariaLabel={c.verwachteKaspositieAria}
-            readoutLabel={c.verwacht}
-            mark={shortfallWeek !== null ? { index: shortfallWeek, color: "var(--neg)" } : null}
-            height={112}
-          />
+          /* The card is stretched to the height of its neighbour in the Home
+           * grid, so the chart takes the free height instead of leaving it
+           * blank: the plot keeps 160px as a floor and grows from there. The
+           * readout above the plot is the key number (expected balance in
+           * week 13, or the week under the pointer). */
+          <div className="flex h-full min-h-0 flex-col [&_.lv-chart]:flex [&_.lv-chart]:min-h-0 [&_.lv-chart]:flex-1 [&_.lv-chart]:flex-col [&_.lv-chart-plot]:min-h-[160px] [&_.lv-chart-plot]:!h-auto [&_.lv-chart-plot]:flex-1">
+            <TrendChart
+              points={points}
+              band={band}
+              reference={{ value: bufferCents / 100, label: c.bufferReferenceLabel }}
+              color={color}
+              format={(v) => formatEuroAxisIn(locale, v)}
+              ariaLabel={c.verwachteKaspositieAria}
+              readoutLabel={c.verwacht}
+              mark={shortfallWeek !== null ? { index: shortfallWeek, color: "var(--neg)" } : null}
+              height={160}
+            />
+          </div>
         )}
       </>
     ),

@@ -51,17 +51,18 @@ test("SaldoBlock renders the summed known balances and what the number covers", 
   );
   // A3 has no saldo, so the title names how many accounts are left out and the figure is the
   // sum of the two known balances.
-  expect(html).toContain("Totale positie — 1 rekening niet meegeteld");
+  // The title stays bare; what is left out is one flag with the full sentence in it.
+  expect(html).toContain('aria-label="Totale positie"');
   expect(html).toContain(formatEuro(KNOWN_SUM));
+  expect(html).toContain('data-testid="issue-flag"');
   expect(html).toContain("1 rekening nog zonder saldo");
-  expect(html).toContain("Rekeningen");
-  expect(html).toContain("3 rekeningen · 3 entiteiten");
+  expect(html).not.toContain("3 rekeningen · 3 entiteiten");
   // Two unpaid VAT outflows are reserved, so "beschikbaar" is the net figure.
   expect(html).toContain("beschikbaar na BTW-reservering");
   expect(html).toContain(formatEuro(KNOWN_SUM - (412_500 + 380_000) / 100));
 });
 
-test("SaldoBlock draws the position graph and both comparisons when history allows", () => {
+test("SaldoBlock draws the position graph and no comparison rows", () => {
   const html = renderToStaticMarkup(
     <SaldoBlock
       accounts={accounts}
@@ -74,17 +75,14 @@ test("SaldoBlock draws the position graph and both comparisons when history allo
   );
   expect(html).toContain("lv-chart-svg");
   expect(html).toContain("Totale positie per dag");
-  expect(html).toContain("Vorige week");
-  expect(html).toContain("Vorige maand");
-  // A week ago the only later movement was t6 (-1.100 on 11 aug), so the
-  // position then was higher by exactly that.
-  expect(html).toContain(formatEuro(KNOWN_SUM + 1_100));
-  // A month ago, t5 (-250) and t6 (-1.100) had not landed yet.
-  expect(html).toContain(formatEuro(KNOWN_SUM + 1_350));
-  expect(html).not.toContain("Nog geen week geschiedenis");
+  // The "Vorige week" / "Vorige maand" rows are gone; the period % replaces them.
+  expect(html).not.toContain("Vorige week");
+  expect(html).not.toContain("Vorige maand");
+  expect(html).not.toContain(formatEuro(KNOWN_SUM + 1_100));
+  expect(html).not.toContain(formatEuro(KNOWN_SUM + 1_350));
 });
 
-test("the percentage beside the big number says what it is measured against", () => {
+test("the percentage beside the big number is there, and the period control names what it is measured against", () => {
   const html = renderToStaticMarkup(
     <SaldoBlock
       accounts={accounts}
@@ -95,10 +93,9 @@ test("the percentage beside the big number says what it is measured against", ()
       {...SEPARATE}
     />,
   );
-  // "▲ 1%" on its own is unreadable — one percent since when? The pill is the
-  // move against the position one week ago, and the card now says so.
   expect(html).toContain('data-testid="delta-pill"');
-  expect(html).toContain("t.o.v. vorige week");
+  expect(html).not.toContain("t.o.v. vorige week");
+  expect(html).toContain('aria-label="Periode totale positie"');
 });
 
 test("with no week of history there is neither a pill nor a claim about one", () => {
@@ -113,7 +110,6 @@ test("with no week of history there is neither a pill nor a claim about one", ()
     />,
   );
   expect(html).not.toContain('data-testid="delta-pill"');
-  expect(html).not.toContain("t.o.v. vorige week");
 });
 
 test("SaldoBlock refuses to draw a line it cannot back with history", () => {
@@ -131,8 +127,6 @@ test("SaldoBlock refuses to draw a line it cannot back with history", () => {
   // flat line that would read as "your position did not move".
   expect(html).not.toContain("lv-chart-svg");
   expect(html).toContain("2 dagen transactiegeschiedenis");
-  expect(html).toContain("Nog geen week geschiedenis");
-  expect(html).toContain("Nog geen maand geschiedenis");
   // And no 0% pill anywhere.
   expect(html).not.toContain('data-delta="flat"');
 });
@@ -514,6 +508,8 @@ test("the card asks for a missing IBAN and a missing kind, by name and with the 
     { ...BASE, key: "g1", iban: "", bank: "Knab" },
     { ...BASE, key: "g2", type: undefined, bank: "ING" },
   ]);
+  // The sentences live in the one flag's detail, not in lines on the card.
+  expect(html).toContain('data-testid="issue-flag"');
   expect(html).toMatch(/zonder IBAN \(Knab\)|without an IBAN \(Knab\)/);
   expect(html).toContain("factuur"); // waarom een IBAN uitmaakt
   expect(html).toMatch(/zonder soort \(ING\)/);
@@ -522,18 +518,40 @@ test("the card asks for a missing IBAN and a missing kind, by name and with the 
 
 test("accounts with the same name are listed once, the count carries the number", () => {
   const html = gapRender([
-    { ...BASE, key: "a1", iban: "", bank: "American Express", name: "American Express" },
-    { ...BASE, key: "a2", iban: "", bank: "American Express", name: "American Express" },
-    { ...BASE, key: "a3", iban: "", bank: "American Express", name: "American Express" },
+    { ...BASE, key: "a1", iban: "", bank: "Knab", name: "Knab" },
+    { ...BASE, key: "a2", iban: "", bank: "Knab", name: "Knab" },
+    { ...BASE, key: "a3", iban: "", bank: "Knab", name: "Knab" },
   ]);
-  expect(html).toMatch(
-    /3 rekeningen zonder IBAN \(American Express\)|3 accounts without an IBAN \(American Express\)/,
-  );
-  expect(html).not.toContain("American Express, American Express");
+  expect(html).toMatch(/3 rekeningen zonder IBAN \(Knab\)|3 accounts without an IBAN \(Knab\)/);
+  expect(html).not.toContain("Knab, Knab");
 });
 
 test("a complete set of accounts is asked nothing at all", () => {
   const html = gapRender([BASE]);
   expect(html).not.toContain("zonder IBAN");
   expect(html).not.toContain("zonder soort");
+});
+
+test("a card and a broker are not asked for an IBAN: no flag", () => {
+  const html = gapRender([
+    BASE,
+    {
+      ...BASE,
+      key: "x1",
+      iban: "",
+      type: undefined,
+      bank: "American Express",
+      name: "American Express",
+    },
+    { ...BASE, key: "x2", iban: "", type: undefined, bank: "Trading 212", name: "Trading 212" },
+  ]);
+  expect(html).not.toContain("zonder IBAN");
+  expect(html).not.toContain("zonder soort");
+  expect(html).not.toContain('data-testid="issue-flag"');
+});
+
+test("a complete set of accounts shows no flag and a 'Rekeningen' link instead", () => {
+  const html = gapRender([BASE]);
+  expect(html).not.toContain('data-testid="issue-flag"');
+  expect(html).toContain("Rekeningen →");
 });

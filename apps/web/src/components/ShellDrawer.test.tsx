@@ -225,7 +225,7 @@ test("menu mode has an Investing row below the modules; Meer mode does not", () 
   render(frame());
   click(menuBtn());
   const row = dialog().querySelector<HTMLAnchorElement>("a.shell2-drawer-investing")!;
-  expect(row.textContent).toBe("Investing");
+  expect(row.textContent).toBe("Beleggen");
   expect(row.getAttribute("href")).toBe(INVESTING_URL);
   if (INVESTING_URL!.startsWith("http"))
     expect(row.getAttribute("rel")).toBe("noopener noreferrer");
@@ -280,4 +280,45 @@ test("English copy", () => {
   const label = document.getElementById(dialog().getAttribute("aria-labelledby")!)!;
   expect(label.textContent).toBe("Menu");
   expect(host.querySelector(".shell2-drawer-close")!.getAttribute("aria-label")).toBe("Close menu");
+});
+
+function frameWithAlerts(unread: number) {
+  return (
+    <Shell
+      title="Overzicht"
+      nav={{
+        view: "overview",
+        modules: navModules(enabledModulesFor([...CORE, "meldingen"])),
+        onNavigate: () => {},
+        onOpenProfile: () => {},
+        unread,
+      }}
+    >
+      <div className="content-container">body</div>
+    </Shell>
+  );
+}
+const enabledModulesFor = (ids: ModuleId[]) => ids;
+
+test("Meldingen sits behind Meer, directly below Rekeningen, and Meer and the item carry the count", () => {
+  render(frameWithAlerts(4));
+  expect(moreBtn().getAttribute("aria-label")).toBe("Meer, Meldingen, 4 nieuw");
+  expect(moreBtn().querySelector(".shell2-badge")?.textContent).toBe("4");
+  click(moreBtn());
+  const item = [...dialog().querySelectorAll<HTMLElement>(".shell2-drawer-modules a")].find((a) =>
+    a.textContent?.includes("Meldingen"),
+  )!;
+  expect(item.getAttribute("aria-label")).toBe("Meldingen, 4 nieuw");
+  expect(item.querySelector(".shell2-badge")?.textContent).toBe("4");
+});
+
+test("menu drawer: Meldingen follows Rekeningen; zero unread shows no badge", () => {
+  render(frameWithAlerts(0));
+  expect(host.querySelector(".shell2-badge")).toBeNull();
+  expect(moreBtn().getAttribute("aria-label")).toBeNull();
+  click(menuBtn());
+  const items = [...dialog().querySelectorAll(".shell2-drawer-modules a")].map((a) =>
+    a.textContent?.trim(),
+  );
+  expect(items.indexOf("Meldingen")).toBe(items.indexOf("Rekeningen") + 1);
 });

@@ -29,7 +29,14 @@ const SEPARATE = { fxHistory: {}, mode: "separate" as const };
 
 const render = (t: Tx[] = txs) =>
   renderToStaticMarkup(
-    <StatistiekBlock txs={t} rules={rules} own={own} onSelectCategory={() => {}} {...SEPARATE} />,
+    <StatistiekBlock
+      initialPeriod="12m"
+      txs={t}
+      rules={rules}
+      own={own}
+      onSelectCategory={() => {}}
+      {...SEPARATE}
+    />,
   );
 
 const tx = (id: string, date: string, amount: number, counterparty: string, category = ""): Tx => ({

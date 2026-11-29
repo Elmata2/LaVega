@@ -5,7 +5,7 @@ import { useAppLocale } from "../appLocale.js";
 import { shellCopy } from "../copy/shell.js";
 import type { ModuleDef } from "./moduleRegistry";
 import { trapTab } from "./focusTrap.js";
-import { InvestingGlyph, investingLinkProps, navClick } from "./Rail.js";
+import { InvestingGlyph, investingLinkProps, NavBadge, navClick, navItemLabel } from "./Rail.js";
 
 /* The phone drawer (< 1024px): a left sheet with the module list on
  * top (the rail is gone) and the account sidebar body below it. Shell-local on
@@ -30,6 +30,8 @@ export type ShellDrawerProps = {
   view: View;
   onNavigate: (view: View) => void;
   onClose: () => void;
+  /** Unread Meldingen, shown as a badge on that item. */
+  unread?: number;
   /** Account sidebar body (AccountSidebar), given the close seam to call after
    *  it navigates. */
   children?: (onNavigate: () => void) => ReactNode;
@@ -42,6 +44,7 @@ export function ShellDrawer({
   view,
   onNavigate,
   onClose,
+  unread = 0,
   children,
 }: ShellDrawerProps) {
   const [locale] = useAppLocale();
@@ -117,6 +120,7 @@ export function ShellDrawer({
                   href={pathForView(m.id)}
                   className="shell2-drawer-item"
                   aria-current={view === m.id ? "page" : undefined}
+                  aria-label={navItemLabel(c, m.id, unread)}
                   onClick={(e) =>
                     navClick(e, () => {
                       onNavigate(m.id);
@@ -128,6 +132,7 @@ export function ShellDrawer({
                     {m.icon}
                   </span>
                   <span>{c.nav.moduleLabels[m.id]}</span>
+                  {m.id === "meldingen" && <NavBadge count={unread} className="shell2-badge-row" />}
                 </a>
               </li>
             ))}

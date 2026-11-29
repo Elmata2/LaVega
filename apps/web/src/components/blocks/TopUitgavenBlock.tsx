@@ -1,18 +1,22 @@
-import { useMemo } from "react";
-import type { CategoryComparison, OwnAccounts, Rule, Tx } from "@lavega/core";
-import { categoryComparison } from "@lavega/core";
-import { formatEuroIn, formatSignedPercentIn, monthLabel } from "../../format.js";
-import Module from "../Module.js";
+import { useMemo, useState, type ReactNode } from "react";
+import type { OwnAccounts, PeriodComparison, Rule, Tx } from "@lavega/core";
+import { categoryComparisonForWindow } from "@lavega/core";
+import { formatEuroIn, formatSignedPercentIn } from "../../format.js";
+import Module, { ModulePeriod } from "../Module.js";
 import type { ModuleSpan } from "../../module-grid.js";
 import { useWidgetEnabled } from "../moduleRegistry";
 import WidgetHideButton from "../WidgetHideButton";
 import CardLink from "../ui/CardLink.js";
+import IssueFlag from "../ui/IssueFlag.js";
 import { useAppLocale } from "../../appLocale.js";
-import { moneyCopy, categoryLabel } from "../../copy/money.js";
+import { moneyCopy, categoryLabel, rangeLabelIn } from "../../copy/money.js";
+import { newestTxDate, presetWindow, type StatPreset } from "./statistics";
 
-/* Top uitgaven — where the latest month's money went, biggest category first:
- * its share of the month's spend, the amount, and — only when the two months
- * can honestly be compared — the change vs. the month before. Own transfers are
+/* Top uitgaven — where the chosen period's money went (1 week … 12 months,
+ * default 1 maand, the same control as Statistieken), biggest category first:
+ * its share of the period's spend, the amount, and — only when the two periods
+ * can honestly be compared — the change vs. the period of the same length right
+ * before it. Own transfers are
  * excluded by categoryComparison (moving money between your own accounts isn't
  * spending).
  *
@@ -55,33 +59,47 @@ function CategoryDelta({ changePct }: { changePct: number | null }) {
 }
 
 type TopUitgavenViewProps = {
-  comparison: CategoryComparison;
+  /** Null when nothing with a date is imported at all. */
+  comparison: PeriodComparison | null;
   onSelectCategory: (category: string) => void;
   span?: ModuleSpan;
+  /** The period pill for the Module header, set by the block. */
+  periodControl?: ReactNode;
 };
 
 /** The block's rendering, given a comparison. Split out so core's verdict can
  *  be handed straight in — including the verdict "these two months cannot be
  *  compared", which is the case the block exists to get right. */
-export function TopUitgavenView({ comparison, onSelectCategory, span }: TopUitgavenViewProps) {
+export function TopUitgavenView({
+  comparison,
+  onSelectCategory,
+  span,
+  periodControl,
+}: TopUitgavenViewProps) {
   const [locale] = useAppLocale();
   const c = moneyCopy[locale].topUitgaven;
   const hide = <WidgetHideButton id="top-uitgaven" />;
-  const { coverage, current } = comparison;
-  const rows = comparison.rows.slice(0, ROWS);
-  const month = monthLabel(locale, comparison.month);
-  const prev = monthLabel(locale, comparison.prevMonth);
-  const excluded = coverage.excludedAccountKeys.length;
-  const excludedOut = coverage.excludedOut.current + coverage.excludedOut.previous;
-
   // Nothing imported at all — not a comparison problem, an empty vault.
-  if (comparison.month === "") {
+  if (comparison === null) {
     return (
-      <Module title={c.title} widgetId="top-uitgaven" span={span} height="tall" menu={hide}>
+      <Module
+        title={c.title}
+        widgetId="top-uitgaven"
+        span={span}
+        height="tall"
+        period={periodControl}
+        menu={hide}
+      >
         <p className="block-empty">{c.nogGeenUitgavenDezeMaand}</p>
       </Module>
     );
   }
+  const { coverage, current } = comparison;
+  const rows = comparison.rows.slice(0, ROWS);
+  const month = rangeLabelIn(locale, comparison.window.start, comparison.window.end);
+  const prev = rangeLabelIn(locale, comparison.prevWindow.start, comparison.prevWindow.end);
+  const excluded = coverage.excludedAccountKeys.length;
+  const excludedOut = coverage.excludedOut.current + coverage.excludedOut.previous;
 
   if (!coverage.comparable) {
     // Core found no account with data in both months, so it returned no rows:
@@ -93,6 +111,7 @@ export function TopUitgavenView({ comparison, onSelectCategory, span }: TopUitga
         widgetId="top-uitgaven"
         span={span}
         height="tall"
+        period={periodControl}
         menu={hide}
         footer={<>{c.maandTOvPrev(month, prev)}</>}
       >
@@ -111,6 +130,7 @@ export function TopUitgavenView({ comparison, onSelectCategory, span }: TopUitga
       widgetId="top-uitgaven"
       span={span}
       height="tall"
+      period={periodControl}
       menu={hide}
       footer={rows.length > 0 ? <>{c.aandeelEnDeltaTOv(month, prev)}</> : undefined}
     >
@@ -118,14 +138,24 @@ export function TopUitgavenView({ comparison, onSelectCategory, span }: TopUitga
         <p className="block-empty">{c.nogGeenUitgavenDezeMaand}</p>
       ) : (
         <>
-          {(current.partial || excluded > 0) && (
+          {(current.partial || comparison.previous.partial || excluded > 0) && (
             // The comparison holds, but not without qualification — and the
             // qualification is stated next to it, not left for him to guess.
             <p className="mt-0 mx-0 mb-3 py-2 px-3 border border-dashed border-line rounded bg-surface-2 text-muted text-[0.8rem]">
               {current.partial && (
-                <>{c.telDagenTotNuToe(month, current.daysObserved, current.daysInMonth)}</>
+                <>{c.telDagenTotNuToe(month, current.daysObserved, current.daysTotal)}</>
               )}
-              {current.partial && excluded > 0 && " "}
+              {current.partial && comparison.previous.partial && " "}
+              {comparison.previous.partial && (
+                <>
+                  {c.vorigeMaarGemeten(
+                    prev,
+                    comparison.previous.daysObserved,
+                    comparison.previous.daysTotal,
+                  )}
+                </>
+              )}
+              {(current.partial || comparison.previous.partial) && excluded > 0 && " "}
               {excluded > 0 && (
                 <>{c.rekeningenBuitenVergelijking(excluded, formatEuroIn(locale, excludedOut))}</>
               )}
@@ -135,12 +165,21 @@ export function TopUitgavenView({ comparison, onSelectCategory, span }: TopUitga
             {rows.map((r) => (
               <div className="cat-row" key={r.category}>
                 <div className="cat-row-top">
-                  <CardLink
-                    onClick={() => onSelectCategory(r.category)}
-                    title={c.bekijkTransactiesIn(categoryLabel(locale, r.category))}
-                  >
-                    {categoryLabel(locale, r.category)}
-                  </CardLink>
+                  <span className="inline-flex min-w-0 items-center gap-2">
+                    <CardLink
+                      onClick={() => onSelectCategory(r.category)}
+                      title={c.bekijkTransactiesIn(categoryLabel(locale, r.category))}
+                    >
+                      {categoryLabel(locale, r.category)}
+                    </CardLink>
+                    {r.category === "onbekend" && (
+                      <IssueFlag
+                        label={c.categoriserenFlag}
+                        detail={c.categoriserenDetail}
+                        onFix={() => onSelectCategory("onbekend")}
+                      />
+                    )}
+                  </span>
                   <span className="cat-fig">
                     <span className="cat-share">{r.sharePct.toFixed(0)}%</span>
                     <span className="cat-amt">{formatEuroIn(locale, r.out)}</span>
@@ -178,10 +217,31 @@ export function TopUitgavenBlock({
   onSelectCategory,
   span,
 }: TopUitgavenBlockProps) {
-  const comparison = useMemo(() => categoryComparison(txs, rules, own), [txs, rules, own]);
+  const [locale] = useAppLocale();
+  const c = moneyCopy[locale].topUitgaven;
+  const [period, setPeriod] = useState<StatPreset>("1m");
+  // Same options as Statistieken minus "Aangepast": a free date range has no
+  // place in a small ranking card.
+  const options = moneyCopy[locale].statistiek.periods.filter((p) => p.value !== "aangepast");
+  // The window ends at the newest transaction, never at the clock, exactly as
+  // in Statistieken: an imported historical statement ranks itself.
+  const comparison = useMemo(() => {
+    const anchor = newestTxDate(txs);
+    return anchor === null
+      ? null
+      : categoryComparisonForWindow(txs, rules, own, presetWindow(period, anchor));
+  }, [txs, rules, own, period]);
   return (
     <TopUitgavenView
       comparison={comparison}
+      periodControl={
+        <ModulePeriod
+          value={period}
+          options={options}
+          onChange={(v) => setPeriod(v as StatPreset)}
+          label={c.periodeAria}
+        />
+      }
       onSelectCategory={onSelectCategory}
       {...(span ? { span } : {})}
     />
