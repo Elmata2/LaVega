@@ -83,7 +83,7 @@ test.each([
     const client = clientWith();
     expect(await sendWhatsAppDaily("u", rendered, locale, repo, { client })).toBe("sent");
     expect(client.sendTemplate).toHaveBeenCalledWith("31612345678", "lavega_daily", locale, []);
-    const event = repo.appendEvent.mock.calls[0]![0] as { body: { text: string } };
+    const event = repo.appendEvent.mock.calls[0]![0] as unknown as { body: { text: string } };
     expect(event.body.text).toBe(notice);
     for (const serialized of [
       JSON.stringify(client.sendTemplate.mock.calls[0]),
