@@ -235,7 +235,7 @@ test("met de GESCOPEERDE lijsten ziet de module maar één kant — daarom krijg
 test("ingedeeld maar geen transacties is geen nul", () => {
   const html = markup({ allTxs: [] });
   expect(html).toContain('data-testid="grens-geen-transacties"');
-  expect(html).toContain("Dat is geen nul — er is niets om te meten.");
+  expect(html).toContain("Dat is geen nul: er is niets om te meten.");
   expect(html).not.toContain("€&nbsp;0,00");
 });
 

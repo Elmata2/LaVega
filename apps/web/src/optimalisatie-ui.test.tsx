@@ -122,7 +122,7 @@ test("the thin subscriptions half reports what was actually measured, and seeds 
   expect(html).toContain("een vast ritme");
 
   // The worked example is behind a disclosure and labelled as an example.
-  expect(html).toContain("Voorbeeld — niet jouw data, en nergens opgeslagen");
+  expect(html).toContain("Voorbeeld: niet jouw data, en nergens opgeslagen");
   expect(html).toContain("<details");
 });
 
@@ -171,7 +171,7 @@ test("a detected subscription is priced in the chosen unit, next to what was act
   expect(html).toContain("per maand extra");
   expect(html).toContain("2,00");
   // No example rows leak into a filled block.
-  expect(html).not.toContain("Voorbeeld — niet jouw data");
+  expect(html).not.toContain("Voorbeeld: niet jouw data");
 });
 
 /* --- What the core lane exposes, consumed here (never re-derived) --------- */

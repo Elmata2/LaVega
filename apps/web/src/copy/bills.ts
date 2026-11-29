@@ -218,7 +218,7 @@ const nl: BillsCopy = {
       "Elke periode tussen twee inkomsten: wat erin valt, wat je nu al opzij zet voor een latere rekening, en wat overblijft.",
     empty:
       "Geen inkomensreeks: voeg je salaris toe als verplichting met verwacht inkomen, dan knipt dit scherm je maand in periodes.",
-    bridge: "Brugperiode tot je salaris — betaal uit je saldo",
+    bridge: "Brugperiode tot je salaris: betaal uit je saldo",
     noIncome: "Geen inkomen in deze periode",
     incomeFrom: (sources) => `Inkomen van ${sources}`,
     period: (from, to) => `${from} t/m ${to}`,

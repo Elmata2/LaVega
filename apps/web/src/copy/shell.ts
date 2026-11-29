@@ -390,7 +390,7 @@ const nl: ShellCopy = {
     },
   },
   modulePicker: {
-    homeNote: "Home — staat altijd in de navigatie.",
+    homeNote: "Home: staat altijd in de navigatie.",
     moduleSwitchLabel: (label) => `${label} in de navigatie`,
     widgetSwitchLabel: (label) => `${label} op Home`,
     modules: {
@@ -490,7 +490,7 @@ const nl: ShellCopy = {
         case "recognised-but-empty":
           return `Formaat herkend (${p.source}), maar er stonden geen transacties in.`;
         case "unrecognised":
-          return "Onbekend of leeg bestand — geen transacties herkend.";
+          return "Onbekend of leeg bestand: geen transacties herkend.";
       }
     },
   },
@@ -618,7 +618,7 @@ const nl: ShellCopy = {
       heading: "Modules",
       countSuffix: "in je navigatie",
       description:
-        "Zet aan wat jij gebruikt. Wat aan staat verschijnt in de balk bovenin; wat uit staat verdwijnt daaruit — je gegevens blijven staan en je kunt het hier altijd weer aanzetten.",
+        "Zet aan wat jij gebruikt. Wat aan staat verschijnt in de balk bovenin; wat uit staat verdwijnt daaruit. Je gegevens blijven staan en je kunt het hier altijd weer aanzetten.",
     },
     widgets: {
       ariaLabel: "Widgets",
@@ -627,7 +627,7 @@ const nl: ShellCopy = {
       on: "aan",
       reset: "Standaard herstellen",
       description:
-        "Deze kaarten staan uit tot je ze hier aanzet. Wat uit staat verschijnt niet op Home — je gegevens blijven staan en je kunt het hier altijd weer aanzetten.",
+        "Deze kaarten staan uit tot je ze hier aanzet. Wat uit staat verschijnt niet op Home. Je gegevens blijven staan en je kunt het hier altijd weer aanzetten.",
     },
     scopeSection: {
       ariaLabel: "Persoonlijk of zakelijk",
@@ -656,7 +656,7 @@ const nl: ShellCopy = {
       knownListNoteSuffix: "; je mag ook zelf iets intypen.",
       noListNotePrefix: "Voor ",
       noListNoteSuffix:
-        " heeft LaVega geen geverifieerde regiolijst — typ hem zelf, of laat hem leeg.",
+        " heeft LaVega geen geverifieerde regiolijst: typ hem zelf, of laat hem leeg.",
     },
     fx: {
       ariaLabel: "Vreemde valuta",
@@ -689,7 +689,7 @@ const nl: ShellCopy = {
         " in. Dat is geen aanname meer maar jouw eigen vaststelling, en die blijft staan ook als je de aanname hieronder uitzet.",
       assumptionLabel: "Neem aan dat een gewone kaart geen cashback geeft",
       assumptionOnStatus:
-        "Staat aan. Zet hem uit om te zien wat er overblijft als LaVega alleen toont wat het echt gelezen heeft — dan staat er bij deze kaarten weer “onbekend”.",
+        "Staat aan. Zet hem uit om te zien wat er overblijft als LaVega alleen toont wat het echt gelezen heeft. Dan staat er bij deze kaarten weer “onbekend”.",
       assumptionOffStatus:
         "Staat uit. Bij kaarten zonder gelezen cijfer staat nu “onbekend” in plaats van nul, en de vergelijking op Optimalisatie kan daar geen bedrag bij noemen.",
       loadProblemPrefix: "LaVega kon je rekeningen niet uit de kluis lezen: ",
@@ -719,7 +719,7 @@ const nl: ShellCopy = {
       perDeviceNote:
         "Geldt per apparaat. Eerder gedeelde bedragen blijven staan tot je het uitzet op een apparaat waar het aanstaat.",
       toggleLabel: "Deel mijn Totale positie met LaVega Investing",
-      pendingDeleteStatus: "Kon je gedeelde bedragen niet verwijderen — we proberen het opnieuw.",
+      pendingDeleteStatus: "Kon je gedeelde bedragen niet verwijderen. We proberen het opnieuw.",
     },
   },
 };
