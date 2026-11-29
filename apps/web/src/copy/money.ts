@@ -749,7 +749,7 @@ const nl: MoneyCopy = {
     saldoAgeDatedLater: (laterDate) => ` Nieuwste transactie: ${laterDate}.`,
     saldoAgeDatedInvite: ` Overschrijf het bedrag hierboven met wat je bankapp nu toont.`,
     saldoAgeUndatedLinked: `Bij dit bedrag staat geen dag, en de koppeling vernieuwt zichzelf niet. De regel hieronder is de ouderdom van de koppeling, niet van het bedrag.`,
-    saldoAgeUndatedUnlinked: `Bij dit bedrag staat geen dag, en geen koppelmoment is vastgelegd. De koppeling vernieuwt zichzelf niet: dit is de stand van het moment waarop je autoriseerde.`,
+    saldoAgeUndatedUnlinked: `Bij dit bedrag staat geen dag en geen koppelmoment. De koppeling vernieuwt zichzelf niet: dit is de stand van het moment waarop je autoriseerde.`,
     saldoAgeUndatedTx: (date) => ` Nieuwste transactie: ${date} (zegt niets over dit bedrag).`,
     saldoAgeUndatedInvite: ` Overschrijf het bedrag in het veld hierboven met wat je bankapp nu toont.`,
     saldoAgeNoneIntro: "Geen saldo bekend: geen bedrag, en dus ook geen nul.",
@@ -896,31 +896,31 @@ const nl: MoneyCopy = {
     possibleTransfersIntro:
       "Twee kanten van hetzelfde geld: hetzelfde bedrag, dicht bij elkaar in datum, op twee verschillende rekeningen." +
       " Bevestigen telt ze als overboeking en haalt ze uit je uitgaven; afwijzen onthoudt dat het geen overboeking is.",
-    possibleTransfersFootnote: "LaVega bevestigt dit niet vanzelf — jij beslist.",
+    possibleTransfersFootnote: "LaVega bevestigt dit niet vanzelf. Jij beslist.",
     possibleTransferConfirm: "Bevestig",
     possibleTransferReject: "Afwijzen",
     possibleTransferConfirmAria: (from, to) => `Bevestig overboeking ${from} naar ${to}`,
     possibleTransferRejectAria: (from, to) => `Wijs overboeking ${from} naar ${to} af`,
-    possibleTransferAmbiguous: "Meerdere kandidaten voor dezelfde kant — kies zelf",
+    possibleTransferAmbiguous: "Meerdere kandidaten voor dezelfde kant: kies zelf",
     possibleTransferDayGap: (days) =>
       days === 0 ? "zelfde dag" : `${days} dag${days === 1 ? "" : "en"} ertussen`,
   },
   forecast: {
     tekortSignaleringAria: "Tekort-signalering",
     shortfallSentence: (date, balance, buffer) =>
-      `Tekort verwacht rond ${date} — laagste saldo ~${balance} (buffer €${buffer}).`,
+      `Tekort verwacht rond ${date}: laagste saldo ~${balance} (buffer €${buffer}).`,
     unknownSentence:
-      "Positie onbekend (alleen CSV-rekeningen zonder saldo) — we tonen de verwachte stromen, geen saldo-lijn.",
-    insufficientSentence: "Nog geen prognose te maken — er is niets om op te projecteren.",
+      "Positie onbekend (alleen CSV-rekeningen zonder saldo). We tonen de verwachte stromen, geen saldo-lijn.",
+    insufficientSentence: "Nog geen prognose te maken: er is niets om op te projecteren.",
     noneSentence: "Geen tekort verwacht in de komende 13 weken.",
     krapstePuntBanner: (week, closing, lowerSuffix, buffer) =>
-      `Krapste punt: week ${week} — verwacht €${closing}${lowerSuffix}, boven je buffer van €${buffer}.`,
+      `Krapste punt: week ${week}, verwacht €${closing}${lowerSuffix}, boven je buffer van €${buffer}.`,
     lowerSuffix: (lower) => ` (ondergrens €${lower})`,
     wellRisico: (date, balance, buffer) =>
-      `Wel een risico: binnen de gemeten bandbreedte kan het saldo rond ${date} tot ${balance} zakken — onder je buffer van €${buffer}.`,
+      `Wel een risico: binnen de gemeten bandbreedte kan het saldo rond ${date} tot ${balance} zakken, onder je buffer van €${buffer}.`,
     geenLopendeStromenNote:
-      "Geen lopende terugkerende stromen herkend — de prognose leunt volledig op losse uitgaven en ingeplande posten.",
-    positieOnbekendAlleenStromen: "Positie onbekend — alleen stromen.",
+      "Geen lopende terugkerende stromen herkend. De prognose leunt volledig op losse uitgaven en ingeplande posten.",
+    positieOnbekendAlleenStromen: "Positie onbekend: alleen stromen.",
     onvoldoendeDataGrafiek: "Onvoldoende data voor een grafiek.",
     verwacht: "Verwacht",
     gemetenBandbreedte: "Gemeten bandbreedte",
@@ -944,7 +944,7 @@ const nl: MoneyCopy = {
     verwachteKaspositieAria: "Verwachte kaspositie komende 13 weken",
     krapsteWeekLabel: "Krapste week:",
     krapsteWeekDetail: (week, balance) => `week ${week} — ${balance}`,
-    positieOnbekendKort: "Positie onbekend — nog geen betrouwbare prognose mogelijk.",
+    positieOnbekendKort: "Positie onbekend: nog geen betrouwbare prognose mogelijk.",
     onvoldoendeHistorieVoorPrognose: "Onvoldoende historie voor een prognose.",
     weekNLabel: (n) => `week ${n}`,
     bufferReferenceLabel: "buffer",
@@ -957,9 +957,9 @@ const nl: MoneyCopy = {
       },
       noEvidence:
         "Er is niets om op te projecteren: geen lopende terugkerende stromen, te weinig historie voor een uitgavenpatroon en geen ingeplande posten. " +
-        "De lijn is je huidige saldo, doorgetrokken — geen prognose.",
+        "De lijn is je huidige saldo, doorgetrokken, geen prognose.",
       flowsOnly: (n) =>
-        `Geen transactiehistorie in deze weergave — alleen ${n} ingeplande post(en) zijn meegeteld.`,
+        `Geen transactiehistorie in deze weergave. Alleen ${n} ingeplande post(en) zijn meegeteld.`,
       historyWindow: (days, from, to) => `${days} dagen historie (${from} t/m ${to})`,
       liveStreams: (n) =>
         n === 1 ? "1 lopende terugkerende stroom" : `${n} lopende terugkerende stromen`,
@@ -969,7 +969,7 @@ const nl: MoneyCopy = {
         `${missing} van je ${total} rekeningen leverde geen transacties. ` +
         "Het saldo telt mee in de startpositie, maar wat daar in- en uitgaat is hier onzichtbaar.",
       shortAccount: (days) =>
-        `De kortst geïmporteerde rekening heeft ${days} dagen historie — wat daarop terugkeert is nog niet te zien.`,
+        `De kortst geïmporteerde rekening heeft ${days} dagen historie. Wat daarop terugkeert is nog niet te zien.`,
       noIncidental:
         "Te weinig historie voor een uitgavenpatroon: losse uitgaven buiten de herkende stromen zijn niet meegeprojecteerd.",
       noBand: "Geen bandbreedte: er is nog niets gemeten waaruit spreiding af te leiden valt.",
@@ -994,25 +994,25 @@ const nl: MoneyCopy = {
     tOvVorigeWeek: "t.o.v. vorige week",
     importeerOfVulSaldos: "Importeer een bestand of vul saldo's in.",
     rekeningNogZonderSaldo: (n) =>
-      `${n} rekening${n > 1 ? "en" : ""} nog zonder saldo — niet meegeteld, vul in bij Rekeningen.`,
+      `${n} rekening${n > 1 ? "en" : ""} nog zonder saldo: niet meegeteld. Vul in bij Rekeningen.`,
     compleetElkeRekeningHeeftSaldo: "Compleet: elke rekening heeft een saldo.",
     vreemdeValutaConvert: (n, names) =>
-      `${n} rekening${n > 1 ? "en" : ""} in vreemde valuta${names ? ` (${names})` : ""} niet meegeteld — nog geen koers.`,
+      `${n} rekening${n > 1 ? "en" : ""} in vreemde valuta${names ? ` (${names})` : ""} niet meegeteld: nog geen koers.`,
     vreemdeValutaSeparate: (n, names) =>
-      `${n} rekening${n > 1 ? "en" : ""} in vreemde valuta${names ? ` (${names})` : ""} niet meegeteld — LaVega rekent nog niet om naar euro's.`,
+      `${n} rekening${n > 1 ? "en" : ""} in vreemde valuta${names ? ` (${names})` : ""} niet meegeteld: LaVega rekent nog niet om naar euro's.`,
     omgerekendViaEcb: "Omgerekend via ECB.",
     ibanOntbreekt: (n, names) =>
-      `${n} rekening${n > 1 ? "en" : ""} zonder IBAN (${names}) — zonder IBAN koppelt LaVega geen factuur aan deze rekening. Vul het aan bij Rekeningen.`,
+      `${n} rekening${n > 1 ? "en" : ""} zonder IBAN (${names}). Zonder IBAN koppelt LaVega geen factuur aan deze rekening. Vul het aan bij Rekeningen.`,
     typeOntbreekt: (n, names) =>
-      `${n} rekening${n > 1 ? "en" : ""} zonder soort (${names}) — betaal- of spaarrekening? Zonder soort blijven kosten en rente buiten beeld. Vul het in bij Rekeningen.`,
+      `${n} rekening${n > 1 ? "en" : ""} zonder soort (${names}): betaal- of spaarrekening? Zonder soort blijven kosten en rente buiten beeld. Vul het in bij Rekeningen.`,
     positiePerDagAria: "Totale positie per dag",
     positieOpReadout: "Positie op",
     geenTransactiesOpRekeningenMetSaldo:
-      "Nog geen transacties op de rekeningen met een saldo — daaruit wordt de grafiek opgebouwd.",
+      "Nog geen transacties op de rekeningen met een saldo: daaruit wordt de grafiek opgebouwd.",
     heeftNogGeenTransacties: (label) =>
       `${label} heeft nog geen transacties, dus geen vergelijking met vorige week of maand. Importeer die rekening.`,
     pasNDagenTransactiegeschiedenis: (days, min) =>
-      `Pas ${days} dag${days === 1 ? "" : "en"} transactiegeschiedenis — te weinig voor een lijn. Vanaf ${min} dagen tekent LaVega hem.`,
+      `Pas ${days} dag${days === 1 ? "" : "en"} transactiegeschiedenis: te weinig voor een lijn. Vanaf ${min} dagen tekent LaVega hem.`,
     vorigeWeek: "Vorige week",
     vorigeMaand: "Vorige maand",
     nogGeenWeekGeschiedenis: "Nog geen week geschiedenis",
@@ -1053,15 +1053,15 @@ const nl: MoneyCopy = {
       { value: "gegroeid", label: "Gegroeid" },
       { value: "weekdag", label: "Weekdagen" },
     ],
-    nogGeenTransactiesImporteer: "Nog geen transacties — importeer een bestand of koppel een bank.",
+    nogGeenTransactiesImporteer: "Nog geen transacties. Importeer een bestand of koppel een bank.",
     nogGeenTransactieMetDatum: "Nog geen transactie met een datum om een periode uit te halen.",
-    einddatumVoorBegindatum: "De einddatum ligt vóór de begindatum — draai ze om.",
+    einddatumVoorBegindatum: "De einddatum ligt vóór de begindatum. Draai ze om.",
     kiesBegindatumEnEinddatum: "Kies een begindatum en een einddatum.",
     gegevensVanaf: (date) => ` · gegevens vanaf ${date}`,
     alleenKleineUitgaven: (n, small, threshold, days) =>
       `Alleen kleine uitgaven: ${n} categorie${n === 1 ? "" : "ën"}, samen ${small} (elk onder ${threshold} in ${days} dagen). Kies een kortere periode.`,
     geenUitgavenLangerePeriodeOfImport:
-      "Geen uitgaven in deze periode — kies een langere periode of importeer meer transacties.",
+      "Geen uitgaven in deze periode. Kies een langere periode of importeer meer transacties.",
     bekijkTransactiesIn: (categorie) => `Bekijk transacties in ${categorie}`,
     uitgavenPerCategoriePer: (unit) => `Uitgaven per categorie per ${unit}`,
     weekVan: (date) => `Week van ${date}`,
@@ -1071,7 +1071,7 @@ const nl: MoneyCopy = {
     weggelatenKlein: (n) => `${n} kleinere categorie${n === 1 ? "" : "ën"}`,
     weggelatenGecapt: (n) => `${n} categorie${n === 1 ? "" : "ën"} buiten de grafiek`,
     nietGetoondMaanden: (list) =>
-      `Niet getoond: ${list} — daar is geen afschrift van geïmporteerd. Een lege maand is geen maand zonder uitgaven.`,
+      `Niet getoond: ${list}. Daar is geen afschrift van geïmporteerd. Een lege maand is geen maand zonder uitgaven.`,
     kleinereCategorieenNietGetoond: (n, range, small, threshold, days) =>
       `${n} kleinere categorie${n === 1 ? "" : "ën"} niet getoond in ${range}: samen ${small}, elk onder ${threshold} in ${days} dagen.`,
     nogNCategorieenBuitenGrafiek: (n, list) =>
@@ -1082,9 +1082,9 @@ const nl: MoneyCopy = {
     deelmaandNaast: (range, days, n) =>
       `Deze maand loopt nog: ${range} (${days} dagen), naast de eerste ${days} dagen van de ${n} maanden ervoor.`,
     kortePeriodesTellenNiet: (n, days) =>
-      ` ${n} ${n === 1 ? "maand telt" : "maanden tellen"} niet mee — korter dan ${days} dagen.`,
+      ` ${n} ${n === 1 ? "maand telt" : "maanden tellen"} niet mee: korter dan ${days} dagen.`,
     nogGeenVergelijkingGeenTx: (month) =>
-      `Nog geen vergelijking met je eigen maanden — er staat nog geen transactie in ${month}.`,
+      `Nog geen vergelijking met je eigen maanden: er staat nog geen transactie in ${month}.`,
     volledigeMaandenCount: (n, month) =>
       n === 0
         ? `er is geen volledige maand vóór ${month}`
@@ -1096,7 +1096,7 @@ const nl: MoneyCopy = {
     position: {
       geenGegevens: "deze maand is nog niet gemeten",
       teWeinigGeschiedenis: "te weinig eerdere maanden om in te plaatsen",
-      nieuweCategorie: "nieuw — geen eerdere maand met deze categorie",
+      nieuweCategorie: "nieuw: geen eerdere maand met deze categorie",
       teKortBekend: (n) =>
         `pas ${n} ${n === 1 ? "maand" : "maanden"} bekend, te weinig om in te plaatsen`,
       geenVerschilZero: (n) => `hier geen uitgaven, in je laatste ${n} maanden ook niet`,
@@ -1106,8 +1106,8 @@ const nl: MoneyCopy = {
       hogerDanN: (higher, n) => `hoger dan ${higher} van je laatste ${n} maanden`,
       lagerDanN: (lower, n) => `lager dan ${lower} van je laatste ${n} maanden`,
     },
-    verdelingGeenUitgaven: "Geen uitgaven in deze periode — kies een langere periode.",
-    gegroeidGeenNietsOmTeVergelijken: "Nog niets om te vergelijken — kies een langere periode.",
+    verdelingGeenUitgaven: "Geen uitgaven in deze periode. Kies een langere periode.",
+    gegroeidGeenNietsOmTeVergelijken: "Nog niets om te vergelijken. Kies een langere periode.",
     steegHetHardst: (delta, days) => `steeg het hardst: ${delta} meer dan de ${days} dagen ervoor`,
     pctDeel: (pct) => ` (${pct}%)`,
     nieuwDeel: " (nieuw)",
@@ -1122,14 +1122,14 @@ const nl: MoneyCopy = {
     pasNDagenGeschiedenisWeekdag: (days, min) =>
       `Pas ${days} dag${days === 1 ? "" : "en"} geschiedenis: een weekdagpatroon vraagt minstens ${min} dagen.`,
     geenWeekdagSpringtEruit:
-      "Geen enkele weekdag springt eruit — er zijn nog geen uitgaven gemeten.",
+      "Geen enkele weekdag springt eruit: er zijn nog geen uitgaven gemeten.",
     kostGemiddeldSuffix: " kost je gemiddeld ",
     pctMeerDanGewoneDag: (pct) => ` — ${pct}% meer dan een gewone dag`,
     gemiddeldeUitgavenPerWeekdagAria: "Gemiddelde uitgaven per weekdag",
     gewoneDagLabel: "gewone dag",
     waaropDitGemiddeldeRust: (days) => `Waarop dit gemiddelde rust: ${days} dagen`,
     gemetenOverNDagen: (days) =>
-      `Gemeten over ${days} dagen — elk voorkomen van die weekdag telt mee, ook de dagen zonder transactie.`,
+      `Gemeten over ${days} dagen. Elk voorkomen van die weekdag telt mee, ook de dagen zonder transactie.`,
     buitenDezeCijfersGehouden: (amount) => `Buiten deze cijfers gehouden: ${amount}`,
     movedRow: (amount, categorie, why, inAmountSuffix) =>
       `${amount} aan ${categorie} — ${why}${inAmountSuffix}`,
@@ -1148,7 +1148,7 @@ const nl: MoneyCopy = {
     gedeeldDoor: (units, unitPlural, range) =>
       `Gedeeld door ${units} hele ${unitPlural}: ${range}. Geld dat alleen van plaats veranderde telt niet mee.`,
     restDagenTellenNiet: (days, unit) =>
-      `${days} dag${days === 1 ? "" : "en"} aan de randen tellen niet mee — een aangebroken ${unit} is geen ${unit}.`,
+      `${days} dag${days === 1 ? "" : "en"} aan de randen tellen niet mee: een aangebroken ${unit} is geen ${unit}.`,
     nietPerAskedUnit: (askedUnit, min) =>
       `Niet per ${askedUnit}: deze periode bevat er geen ${min} hele.`,
     gemiddeldeDagFallback: "gemiddelde dag",
@@ -1187,11 +1187,11 @@ const nl: MoneyCopy = {
           case "missed-stream":
             return `Verwachte ${b.sign === 1 ? "inkomst" : "betaling"} niet gezien`;
           case "vat-due":
-            return `${b.label} — betaal vóór ${b.dueDate}`;
+            return `${b.label}: betaal vóór ${b.dueDate}`;
           case "tax-prepayment-due":
-            return `${b.label} — betaal vóór ${b.dueDate}`;
+            return `${b.label}: betaal vóór ${b.dueDate}`;
           case "tracking-stale":
-            return `${b.label} — saldo bijwerken`;
+            return `${b.label}: saldo bijwerken`;
           case "no-balance":
             return "Onbekend saldo";
         }
@@ -1199,7 +1199,7 @@ const nl: MoneyCopy = {
       detail: (b) => {
         switch (b.kind) {
           case "shortfall":
-            return `Rond ${b.date} zakt je saldo naar ${formatEuroIn("nl", b.balanceCents / 100)} — onder je buffer van ${formatEuroIn("nl", b.bufferCents / 100)}.`;
+            return `Rond ${b.date} zakt je saldo naar ${formatEuroIn("nl", b.balanceCents / 100)}, onder je buffer van ${formatEuroIn("nl", b.bufferCents / 100)}.`;
           case "missed-stream": {
             const noun = b.sign === 1 ? "inkomst" : "betaling";
             const prep = b.sign === 1 ? "van" : "aan";
@@ -1212,7 +1212,7 @@ const nl: MoneyCopy = {
           case "tracking-stale":
             return `Laatst bijgewerkt op ${b.updatedAt} (${b.ageDays} dagen geleden). ${nl.betaalschema.trackingQuestion(b)}`;
           case "no-balance":
-            return `${b.count} rekening${b.count > 1 ? "en" : ""} zonder saldo — vul het in bij Rekeningen.`;
+            return `${b.count} rekening${b.count > 1 ? "en" : ""} zonder saldo. Vul het in bij Rekeningen.`;
         }
       },
     },
@@ -1221,7 +1221,7 @@ const nl: MoneyCopy = {
     title: "Kaarten",
     rekeningenArrow: "Rekeningen →",
     geenRekeningenGekoppeld:
-      "Nog geen rekeningen gekoppeld — importeer een bestand of koppel een bank.",
+      "Nog geen rekeningen gekoppeld. Importeer een bestand of koppel een bank.",
     onbekendeBank: "Onbekende bank",
     geenIbanBekend: "geen IBAN bekend",
     opNaamVan: "Op naam van",
@@ -1238,7 +1238,7 @@ const nl: MoneyCopy = {
     vanNFacturenBedragOnbekend: (n) =>
       `Van ${n} factu${n === 1 ? "ur" : "ren"} is het bedrag niet in euro's bekend; ${n === 1 ? "die zit" : "die zitten"} niet in de bedragen hierboven.`,
     nietsStaatOpen: (total) =>
-      `Niets staat open — alle ${total} factu${total === 1 ? "ur" : "ren"} die LaVega kent zijn betaald of vervallen.`,
+      `Niets staat open: alle ${total} factu${total === 1 ? "ur" : "ren"} die LaVega kent zijn betaald of vervallen.`,
     openstaand: "openstaand",
     geenEnkeleOpenstaandeFactuurOverVervaldatum:
       "Geen enkele openstaande factuur is over zijn vervaldatum.",
@@ -1376,7 +1376,7 @@ const nl: MoneyCopy = {
     telDagenTotNuToe: (month, observed, inMonth) =>
       `${month} telt tot nu toe ${observed} van ${inMonth} dagen.`,
     rekeningenBuitenVergelijking: (n, amount) =>
-      `${n} rekening${n === 1 ? "" : "en"} blijft buiten de vergelijking — die heeft geen gegevens in beide maanden (${amount} aan uitgaven).`,
+      `${n} rekening${n === 1 ? "" : "en"} blijft buiten de vergelijking: die heeft geen gegevens in beide maanden (${amount} aan uitgaven).`,
     bekijkTransactiesIn: (categorie) => `Bekijk transacties in ${categorie}`,
     nieuwDelta: "nieuw",
   },
@@ -1454,8 +1454,8 @@ const en: MoneyCopy = {
     saldoAgeDatedToday: "Balance as of today.",
     saldoAgeDatedLater: (laterDate) => ` Newest transaction: ${laterDate}.`,
     saldoAgeDatedInvite: ` Overwrite the amount above with what your banking app shows now.`,
-    saldoAgeUndatedLinked: `This amount has no date, and the link does not update itself. The line below is the age of the link, not of the amount.`,
-    saldoAgeUndatedUnlinked: `This amount has no date and no link moment is recorded. The link does not update itself: this is the balance from the moment you authorised it.`,
+    saldoAgeUndatedLinked: `No date on this amount, and the link does not update itself. The line below is the age of the link, not of the amount.`,
+    saldoAgeUndatedUnlinked: `No date on this amount and no link moment recorded. The link does not update itself: this is the balance at authorisation.`,
     saldoAgeUndatedTx: (date) => ` Newest transaction: ${date} (says nothing about this amount).`,
     saldoAgeUndatedInvite: ` Overwrite the amount in the field above with what your banking app shows now.`,
     saldoAgeNoneIntro: "No balance known: no amount, and not a zero either.",

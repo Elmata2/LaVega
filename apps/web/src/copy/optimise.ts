@@ -10,7 +10,7 @@ import type {
   WithdrawalComponent,
 } from "@lavega/core";
 import { formatEuroIn, localeTag } from "../format.js";
-import { SHOW_CASHBACK_CORRECTION } from "../archive.js";
+import { SHOW_CASHBACK_CORRECTION, SHOW_ENTITY_CLASSIFIER } from "../archive.js";
 
 /**
  * Copy for the Optimalisatie screen (apps/web/src/views/Optimalisatie.tsx).
@@ -620,7 +620,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
         { bold: `${merchants}` },
         " ontvangers. Daarvan betaalde je er ",
         { bold: `${repeated}` },
-        " minstens twee keer — en geen daarvan voldeed aan het patroon.",
+        " minstens twee keer, en geen daarvan voldeed aan het patroon.",
       ],
       dateRange: (first, last) => ` tussen ${first} en ${last}`,
       rulesIntro: "Wat LaVega een abonnement noemt:",
@@ -644,8 +644,8 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       noNameFallback: "(geen naam)",
       gapDaysSuffix: (days) => `${days} dg`,
       includedYes: "ja",
-      excludedTransferOrPerson: "nee — gelezen als overboeking of persoon",
-      excludedNoName: "nee — geen naam op de regel",
+      excludedTransferOrPerson: "nee: gelezen als overboeking of persoon",
+      excludedNoName: "nee: geen naam op de regel",
       reasonFallback: "—",
       talliesFootnote:
         "Een ritme rond 30, 61, 91, 182 of 365 dagen is bruikbaar; een spreiding boven 0,35 betekent dat het bedrag te wild springt. Staat een abonnement hier met een goed ritme maar niet in de lijst hierboven, dan is dat onze fout: stuur deze regel door.",
@@ -656,7 +656,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       missingAccountNote:
         "Meestal ontbreekt de rekening waar ze vanaf gaan. Importeer je creditcard of privérekening.",
       demoDisclosureSummary: "Bekijk hoe dit eruitziet met gevulde data",
-      demoBadge: "Voorbeeld — niet jouw data, en nergens opgeslagen",
+      demoBadge: "Voorbeeld: niet jouw data, en nergens opgeslagen",
       demoTableHeaders: ["Dienst", "Functie", "Per maand", "Verandering"],
       demoCategories: ["Videostreaming", "Muziekstreaming", "Software", "Telecom"],
       demoNoChange: "—",
@@ -738,16 +738,16 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       diffPct,
       extra,
     }) =>
-      `Je houdt ${balance} aan bij ${accountLabel} tegen ${ratePct}; ${bestBank} betaalt ${bestKeptLabel}, ook als een actie afloopt — dat verschil van ${diffPct} is ${extra} per jaar.`,
+      `Je houdt ${balance} aan bij ${accountLabel} tegen ${ratePct}; ${bestBank} betaalt ${bestKeptLabel}, ook als een actie afloopt. Dat verschil van ${diffPct} is ${extra} per jaar.`,
 
     empty: {
       heading: "Nog geen rentewinst berekend.",
       explanation:
         "Per rekening zijn saldo én rente nodig. Ontbreekt er een, dan is er geen bedrag.",
       noSaldoItem: (count) =>
-        `${count} rekening${count > 1 ? "en" : ""} zonder saldo — vul dat in bij Rekeningen.`,
+        `${count} rekening${count > 1 ? "en" : ""} zonder saldo. Vul dat in bij Rekeningen.`,
       noRateItem: (count) =>
-        `${count} rekening${count > 1 ? "en" : ""} zonder rente — zet de Rente % hieronder.`,
+        `${count} rekening${count > 1 ? "en" : ""} zonder rente. Zet de Rente % hieronder.`,
       bestKnown: ({ keptPct, bank, marginPct }) =>
         `Beste rente die LaVega kan aantonen: ${keptPct} bij ${bank}. Elke rekening hier haalt dat al, of het verschil is kleiner dan ${marginPct} per jaar.`,
       noRatesKnown: "LaVega kent nog geen spaarrente om mee te vergelijken.",
@@ -839,7 +839,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       ` — ${extra} per jaar meer, vóór kaartkosten.`,
 
     conditions: {
-      summary: "Aan dit tarief hangen voorwaarden — lees ze voordat je hierop rekent",
+      summary: "Aan dit tarief hangen voorwaarden: lees ze voordat je hierop rekent",
       sourceLine: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
     },
 
@@ -883,7 +883,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       bestCardMeta: (product, asOf) => `(${product}, peildatum ${asOf})`,
       perMonthSuffix: " per maand",
       assumedNote: ({ bankOrProduct, checkedNote, dueForReview }) =>
-        `Aangenomen: geen cashback — niet gevonden in de voorwaarden van dit product. Een gewone Nederlandse betaalpas of grootbankcreditcard geeft geen cashback, dus LaVega vult hier nul in in plaats van je met “onbekend” te laten zitten — maar het blijft een aanname van ons en geen zin uit een document van ${bankOrProduct}. ${checkedNote}${dueForReview ? " Dat is een jaar of langer geleden, dus deze aanname is toe aan een nieuwe blik." : ""}${SHOW_CASHBACK_CORRECTION ? " Klopt het niet? Zet het juiste percentage bij Profiel → Cashback corrigeren; wat jij invult gaat vóór alles wat LaVega zelf vindt." : ""}`,
+        `Aangenomen: geen cashback, niet gevonden in de voorwaarden van dit product. Een gewone Nederlandse betaalpas of grootbankcreditcard geeft geen cashback, dus LaVega vult nul in. Dat is een aanname van ons, geen tekst van ${bankOrProduct}. ${checkedNote}${dueForReview ? " Dat is een jaar of langer geleden: tijd voor een nieuwe blik." : ""}${SHOW_CASHBACK_CORRECTION ? " Klopt het niet? Zet het juiste percentage bij Profiel → Cashback corrigeren; wat jij invult gaat vóór alles wat LaVega zelf vindt." : ""}`,
       assumedCheckedNote: (issuerFamily, date) =>
         `De voorwaarden van ${issuerFamily} zijn voor het laatst gelezen op ${date}.`,
       assumedNeverCheckedNote: (issuerFamily) =>
@@ -892,11 +892,11 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       diffSub: " — wat dezelfde uitgaven daar extra opleveren, vóór kaartkosten",
       diffAmount: (perMonth, perYear) => `${perMonth} per maand · ${perYear} per jaar`,
       baseSentence: ({ upperBound, amount, days }) =>
-        `Gerekend over ${upperBound ? "maximaal " : ""}${amount} aan kaartuitgaven gemiddeld per maand, gemeten over ${days} dagen afschrift.`,
+        `Gerekend over ${upperBound ? "maximaal " : ""}${amount} kaartuitgaven, gemiddeld per maand over ${days} dagen afschrift.`,
       explanation:
         "Beide regels zijn dezelfde uitgaven op een andere kaart: een vergelijking van tarieven, niet wat er nu op je rekening komt. Het verschil is een ondergrens.",
       upperBoundNote:
-        ' Je bank zegt er niet bij of een afschrijving een kaartbetaling of een incasso was, dus huur en incasso\'s zitten nog in die basis — vandaar "maximaal".',
+        ' Huur en incasso\'s zitten er nog in: je bank meldt niet of een afschrijving een kaartbetaling was. Daarom "maximaal".',
     },
 
     routingBasis: {
@@ -904,7 +904,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       sentence: ({ toBank, fromBank, upperBound, amount, measuredDays }) =>
         `${toBank} in plaats van ${fromBank}: gerekend over ${upperBound ? "maximaal " : ""}${amount} aan uitgaven per jaar${measuredDays !== undefined ? `, gemeten over ${measuredDays} dagen afschrift` : ""}.`,
       approxNote:
-        " Je bank zegt er niet bij of een afschrijving een kaartbetaling of een incasso was — huur en incasso's zitten er dus nog in.",
+        " Je bank zegt er niet bij of een afschrijving een kaartbetaling of een incasso was. Huur en incasso's zitten er dus nog in.",
     },
 
     lastMonthCompare: {
@@ -937,11 +937,11 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       measuredByUser: (pct, date) => `${pct}, door jou ingesteld op ${date}`,
       measuredByAgent: (pct, date) => `${pct}, gevonden door de reisagent op ${date}`,
       assumptionOff: SHOW_CASHBACK_CORRECTION
-        ? "onbekend — je hebt de aanname “geen cashback” uitgezet bij Profiel → Cashback corrigeren."
-        : "onbekend — de aanname “geen cashback” staat uit.",
+        ? "onbekend: je hebt de aanname “geen cashback” uitgezet bij Profiel → Cashback corrigeren."
+        : "onbekend: de aanname “geen cashback” staat uit.",
       assumedNoCashback:
-        "aangenomen: geen cashback — niet gevonden in de voorwaarden van dit product",
-      unknown: (reason) => `onbekend — ${reason}`,
+        "aangenomen: geen cashback, niet gevonden in de voorwaarden van dit product",
+      unknown: (reason) => `onbekend: ${reason}`,
     },
   },
 
@@ -984,7 +984,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
 
     tips: {
       sentence: ({ label, heldLabel, currentFee, altProduct, altFee, saving }) =>
-        `${label} — je betaalt ${currentFee} voor ${heldLabel}; ${altProduct} kost ${altFee}. Dat scheelt ${saving} per jaar.`,
+        `${label}: je betaalt ${currentFee} voor ${heldLabel}; ${altProduct} kost ${altFee}. Dat scheelt ${saving} per jaar.`,
       atProviderLabel: "Bij dezelfde aanbieder",
       elsewhereLabel: "Bij een andere aanbieder",
       conditionalNote: (conditions) => `Voorwaarde volgens de bron: ${conditions}`,
@@ -1392,7 +1392,7 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
       bestCardMeta: (product, asOf) => `(${product}, as of ${asOf})`,
       perMonthSuffix: " per month",
       assumedNote: ({ bankOrProduct, checkedNote, dueForReview }) =>
-        `Assumed: no cashback — not found in this product's terms. An ordinary Dutch debit card or big-bank credit card pays no cashback, so LaVega fills in zero here rather than leaving you with "unknown" — but it stays an assumption of ours, not a line from a document from ${bankOrProduct}. ${checkedNote}${dueForReview ? " That was a year or more ago, so this assumption is due another look." : ""}${SHOW_CASHBACK_CORRECTION ? " Not right? Set the correct percentage under Profile → Correct cashback; whatever you enter overrides anything LaVega finds itself." : ""}`,
+        `Assumed: no cashback, not found in this product's terms. An ordinary Dutch debit card or big-bank credit card pays no cashback, so LaVega fills in zero. That is an assumption of ours, not text from ${bankOrProduct}. ${checkedNote}${dueForReview ? " That was a year or more ago: time for another look." : ""}${SHOW_CASHBACK_CORRECTION ? " Not right? Set the correct percentage under Profile → Correct cashback; whatever you enter overrides anything LaVega finds itself." : ""}`,
       assumedCheckedNote: (issuerFamily, date) =>
         `The terms for ${issuerFamily} were last read on ${date}.`,
       assumedNeverCheckedNote: (issuerFamily) =>
@@ -1401,11 +1401,11 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
       diffSub: " — what the same spending would earn extra there, before card costs",
       diffAmount: (perMonth, perYear) => `${perMonth} per month · ${perYear} per year`,
       baseSentence: ({ upperBound, amount, days }) =>
-        `Calculated over ${upperBound ? "at most " : ""}${amount} of card spending on average per month, measured over ${days} days of statements.`,
+        `Based on ${upperBound ? "at most " : ""}${amount} of card spending, averaged per month over ${days} days of statements.`,
       explanation:
         "Both lines are the same spending on a different card: a comparison of rates, not what lands on your account now. The difference is a minimum.",
       upperBoundNote:
-        ' Your bank doesn\'t say whether a charge was a card payment or a direct debit, so rent and direct debits are still in that base — hence "at most".',
+        ' Rent and direct debits are still in there: your bank doesn\'t say whether a charge was a card payment. Hence "at most".',
     },
 
     routingBasis: {
@@ -1845,18 +1845,18 @@ const valutaCopy_nl: ValutaCopy = {
       costUnknown: `kosten onbekend`,
       sourceNote: (asOf) => `(bron: ${asOf})`,
       why: {
-        termsUnknownHeld: `Voorwaarden van deze bank nog onbekend — en onbekend is geen 0%.`,
+        termsUnknownHeld: `Voorwaarden van deze bank nog onbekend, en onbekend is geen 0%.`,
         noRate: `Geen tarief dat LaVega kan onderbouwen.`,
         mineOnly: (pct, product) => `${pct} koersopslag op ${product}.`,
         mineCheaperElsewhere: (pct, product, cheaperProduct, cheaperPct) =>
-          `${pct} koersopslag op ${product} — bij dezelfde bank rekent ${cheaperProduct} ${cheaperPct}.`,
+          `${pct} koersopslag op ${product}. Bij dezelfde bank rekent ${cheaperProduct} ${cheaperPct}.`,
         uniformHeld: (pct, collapsed, bank) =>
-          `${pct} koersopslag — hetzelfde bij alle ${collapsed} ${bank}-producten die LaVega kent.`,
+          `${pct} koersopslag, hetzelfde bij alle ${collapsed} ${bank}-producten die LaVega kent.`,
         uniformNotHeld: (pct, collapsed, bank) =>
-          `${pct} koersopslag — hetzelfde bij alle ${collapsed} ${bank}-producten die LaVega kent. Deze bank heb je niet.`,
+          `${pct} koersopslag, hetzelfde bij alle ${collapsed} ${bank}-producten die LaVega kent. Deze bank heb je niet.`,
         heldUncertain: (pct, product) =>
-          `${pct} koersopslag op ${product} — of jouw pakket bij deze bank hetzelfde rekent, weet LaVega niet.`,
-        notHeld: (pct, product) => `${pct} koersopslag op ${product} — deze bank heb je niet.`,
+          `${pct} koersopslag op ${product}: of jouw pakket bij deze bank hetzelfde rekent, weet LaVega niet.`,
+        notHeld: (pct, product) => `${pct} koersopslag op ${product}. Deze bank heb je niet.`,
       },
     },
     delta: {
@@ -1892,7 +1892,7 @@ const valutaCopy_nl: ValutaCopy = {
     },
     noRouteReason: {
       noAccounts: `Er staat nog geen rekening in LaVega, dus er is geen bank om via te wisselen.`,
-      noBankOnAccounts: `Geen van je rekeningen hangt aan een bank die LaVega kan opzoeken — vul de bank in bij Rekeningen.`,
+      noBankOnAccounts: `Geen van je rekeningen hangt aan een bank die LaVega kan opzoeken. Vul de bank in bij Rekeningen.`,
       unknownFee: (banks) =>
         `Van ${banks} kent LaVega de koersopslag niet, en een onbekend tarief is geen 0%.`,
     },
@@ -1911,22 +1911,22 @@ const valutaCopy_nl: ValutaCopy = {
     },
     chosenRoute: {
       yours: (product) => `Gerekend met ${product}, het product dat je hier hebt.`,
-      heldElsewhere: (product) => `Gerekend met ${product} — controleer of dat jouw pakket is.`,
-      notHeld: (product) => `Gerekend met ${product} — deze bank heb je nog niet.`,
+      heldElsewhere: (product) => `Gerekend met ${product}: controleer of dat jouw pakket is.`,
+      notHeld: (product) => `Gerekend met ${product}: deze bank heb je nog niet.`,
     },
     recommendation: {
       headingNet: `Goedkoper kan.`,
       headingNoRecommendation: `Lagere opslag, maar niet goedkoper.`,
-      headingUnknown: `Lagere opslag — of dat goedkoper uitpakt, weet LaVega niet.`,
+      headingUnknown: `Lagere opslag: of dat goedkoper uitpakt, weet LaVega niet.`,
       body: (bank, pct, saving) =>
-        `${bank} rekent ${pct} — dat is ${saving} minder aan koersopslag op dit bedrag.`,
+        `${bank} rekent ${pct}: dat is ${saving} minder aan koersopslag op dit bedrag.`,
       alreadyHeld: `Die bank heb je al; kies hem in de lijst.`,
-      notHeld: `Die bank heb je niet — je zou er eerst rekening bij moeten openen.`,
+      notHeld: `Die bank heb je niet. Je zou er eerst rekening bij moeten openen.`,
     },
     emptyGuide: {
       heading: `Nog geen bank om te rangschikken.`,
       catalogueNote: `De catalogus levert de tarieven; die zit in de app en wordt niet opgehaald.`,
-      requirementsNote: `Een tarief telt alleen mee met waarde, bron, datum én voorwaarden — anders wordt het geweigerd.`,
+      requirementsNote: `Een tarief telt alleen mee met waarde, bron, datum én voorwaarden, anders wordt het geweigerd.`,
       noBankNote: `Rekeningen zonder bank kunnen niet opgezocht worden; vul de bank in bij Rekeningen.`,
     },
     bankList: {
@@ -1963,7 +1963,7 @@ const valutaCopy_nl: ValutaCopy = {
         `${count} koersen van ${provider}, peildatum ${date}${nextUpdate ? `, volgende ronde ${nextUpdate}` : ``}. Dit zijn samengestelde dagkoersen: de aanbieder voegt ze samen uit bronnen die hij niet noemt en ververst één keer per dag. Ze vullen alleen de valuta's die de ECB niet publiceert — een ECB-koers wordt er nooit door overschreven. Valt deze bron weg, dan zijn die valuta's weer "geen koers"; er blijft geen oude waarde staan.`,
       layer2UnknownProvider: (provider) =>
         `de server levert koersen van een aanbieder (${provider}) die dit scherm niet kent. Die koersen mogen alleen getoond worden met de bronvermelding die de aanbieder voorschrijft, en die staat hier niet — dus worden ze niet gebruikt. De lijst is daardoor beperkt tot wat de ECB publiceert; voor de valuta's daarbuiten heeft LaVega nu geen koers.`,
-      layer2Missing: `er staat geen tweede laag in dit scherm, dus de lijst is beperkt tot wat de ECB publiceert. Voor de valuta's daarbuiten heeft LaVega nu geen koers — dat is iets anders dan een koers van nul.`,
+      layer2Missing: `er staat geen tweede laag in dit scherm, dus de lijst is beperkt tot wat de ECB publiceert. Voor de valuta's daarbuiten heeft LaVega nu geen koers: dat is iets anders dan een koers van nul.`,
       termsLinkLabel: `voorwaarden`,
       rateHeading: `Koers:`,
       rateFallbackLive: (date) => `live ECB-middenkoers via Frankfurter, peildatum ${date}.`,
@@ -1989,7 +1989,7 @@ const valutaCopy_nl: ValutaCopy = {
     miss: {
       off: `Dat punt ligt naast de bol, dus er is daar geen land.`,
       beyond: (south, north) =>
-        `Dat punt ligt buiten de band waarover onze gebundelde grenzen iets zeggen: die loopt van ${south} tot ${north}. Wat daarbuiten ligt kan LaVega niet zeggen — het staat niet in de tabel.`,
+        `Dat punt ligt buiten de band waarover onze gebundelde grenzen iets zeggen: die loopt van ${south} tot ${north}. Wat daarbuiten ligt kan LaVega niet zeggen: het staat niet in de tabel.`,
       sea: `Daar ligt geen land in onze grenzen: zee, of een land dat op deze schaal geen eigen vlak heeft. Die laatste staan wel in de lijst.`,
       stillSelected: (label) => ` Er is niets veranderd; ${label} blijft gekozen.`,
     },
@@ -2015,7 +2015,7 @@ const valutaCopy_nl: ValutaCopy = {
       leadSuffix: `— geen wettig betaalmiddel`,
       body: `Daar is geen munt: de gebundelde bron noemt er geen wettig betaalmiddel. Dat is iets anders dan een koers die LaVega mist — er is niets om een koers van te hebben, en dus ook niets om te wisselen. Waarmee er op een onderzoeksstation dan wél wordt afgerekend, staat niet in deze tabel.`,
       footer: (value) =>
-        `De doelvaluta is niet veranderd; die staat nog op ${value}. Er is hier geen tarief om te tonen — ook geen nul.`,
+        `De doelvaluta is niet veranderd; die staat nog op ${value}. Er is hier geen tarief om te tonen, ook geen nul.`,
     },
     effectChoice: {
       leadSuffix: `— meer dan één valuta`,
@@ -2419,7 +2419,7 @@ const puntenCopy_nl: PuntenCopy = {
     steps: [
       "Zoek het saldo op in de app of de mail van het programma zelf.",
       "Voeg het hieronder toe met de datum waarop je het zag.",
-      "LaVega vraagt je daarna elk kwartaal om het te bevestigen — dat interval kun je per programma aanpassen.",
+      "LaVega vraagt je daarna elk kwartaal om het te bevestigen. Dat interval kun je per programma aanpassen.",
     ],
   },
   card: {
@@ -2427,17 +2427,17 @@ const puntenCopy_nl: PuntenCopy = {
     stateLabel: { fresh: "actueel", due: "bevestigen", overdue: "verouderd", snoozed: "later" },
     unitCashback: "cashback",
     unitPoints: "punten",
-    asOfTemplate: (date, ageText) => `Stand van ${date} — ${ageText}`,
+    asOfTemplate: (date, ageText) => `Stand van ${date}: ${ageText}`,
     ageToday: "vandaag ingevoerd",
     ageDaysAgo: (days) => `${days} ${days === 1 ? "dag" : "dagen"} geleden ingevoerd`,
     ageFreshTemplate: (age, dueDate) => `${age}. LaVega vraagt hier vanaf ${dueDate} weer naar.`,
     ageSnoozedTemplate: (age, resumeDate) =>
-      `${age}. Je vroeg om later — LaVega vraagt weer vanaf ${resumeDate}.`,
+      `${age}. Je vroeg om later. LaVega vraagt weer vanaf ${resumeDate}.`,
     ageOverdueTemplate: (age, daysOverdue) =>
       `${age}, ${daysOverdue} ${daysOverdue === 1 ? "dag" : "dagen"} over de afgesproken termijn.`,
     ageDueTemplate: (age) => `${age}. Tijd om te bevestigen.`,
     worthEur:
-      "Waarde: dit bedrag zelf — dit programma keert uit in euro's, er zit geen omrekening tussen.",
+      "Waarde: dit bedrag zelf. Dit programma keert uit in euro's, er zit geen omrekening tussen.",
     worthStatedNone: (source, validFrom, quote) =>
       `In geld: niets. ${source} (geldig vanaf ${validFrom}): “${quote}” Wat één punt aan korting oplevert, is niet gepubliceerd: dat is onbekend en niet nul.`,
     worthUnknown: "Waarde: niet vast te stellen zonder te weten waarvoor je ze inwisselt.",
@@ -2488,11 +2488,11 @@ const puntenCopy_nl: PuntenCopy = {
     submitOverwrite: "Overschrijven",
     submitSave: "Opslaan",
     errorNoNumber:
-      "Ik kon hier geen getal in vinden — vul alleen het saldo in, bijvoorbeeld 245000 of 245k.",
+      "Ik kon hier geen getal in vinden. Vul alleen het saldo in, bijvoorbeeld 245000 of 245k.",
     errorNoProgram:
-      "Bij welk programma hoort dit saldo? Kies of typ een programma — anders weet ik niet waar dit getal thuishoort.",
+      "Bij welk programma hoort dit saldo? Kies of typ een programma. Anders weet ik niet waar dit getal thuishoort.",
     errorNoDate: "Vul de datum in waarop je dit saldo zag.",
-    errorAskNoNumber: "Ik kon daar geen enkel getal in vinden — stuur alleen het saldo.",
+    errorAskNoNumber: "Ik kon daar geen enkel getal in vinden: stuur alleen het saldo.",
   },
 };
 
@@ -2749,7 +2749,11 @@ const grensCopy_nl: GrensCopy = {
     geenZakelijkeEntiteit(a) {
       const out = [
         "Je hebt nog geen onderneming als zakelijk gemarkeerd, dus er is geen grens om te meten. Dat is iets anders dan nul overboekingen: er valt hier nog niets te vergelijken.",
-        "Onder Profiel → “Persoonlijk of zakelijk” bepaal je zelf welke onderneming een bedrijf is; wat je niet indeelt, telt als privé.",
+        ...(SHOW_ENTITY_CLASSIFIER
+          ? [
+              "Onder Profiel → “Persoonlijk of zakelijk” bepaal je zelf welke onderneming een bedrijf is; wat je niet indeelt, telt als privé.",
+            ]
+          : []),
       ];
       if (a.unclassified.length > 0) {
         out.push(
@@ -2769,13 +2773,13 @@ const grensCopy_nl: GrensCopy = {
     geenPersoonlijkeEntiteit(a) {
       return [
         `Elke onderneming in je vault is als zakelijk gemarkeerd (${listNl(a.business)}), dus er is geen privékant om naartoe over te steken.`,
-        "Ook dat is geen nul: er is geen overkant om te meten. Welke onderneming wat is, staat onder Profiel → “Persoonlijk of zakelijk”.",
+        `Ook dat is geen nul: er is geen overkant om te meten.${SHOW_ENTITY_CLASSIFIER ? " Welke onderneming wat is, staat onder Profiel → “Persoonlijk of zakelijk”." : ""}`,
       ];
     },
     geenTransacties(a) {
       return [
         `${listNl(a.business)} ${a.business.length === 1 ? "is" : "zijn"} als zakelijk gemarkeerd en ${listNl(a.personal)} als privé, maar van ${a.from} t/m ${a.to} staat er geen transactie in je vault die LaVega op een van die ondernemingen kan plaatsen.`,
-        "Dat is geen nul — er is niets om te meten.",
+        "Dat is geen nul: er is niets om te meten.",
       ];
     },
     nietsGekruist(a) {
@@ -2978,8 +2982,12 @@ const grensCopy_en: GrensCopy = {
   emptyStates: {
     geenZakelijkeEntiteit(a) {
       const out = [
-        "You haven't marked any entity as business yet, so there's no boundary to measure. That's different from zero transfers — there's nothing here to compare yet.",
-        "Under Profile → “Personal or business” you decide which entity is a company; anything you don't classify counts as personal.",
+        "You haven't marked any entity as business yet, so there's no boundary to measure. That's different from zero transfers: there's nothing here to compare yet.",
+        ...(SHOW_ENTITY_CLASSIFIER
+          ? [
+              "Under Profile → “Personal or business” you decide which entity is a company; anything you don't classify counts as personal.",
+            ]
+          : []),
       ];
       if (a.unclassified.length > 0) {
         out.push(
@@ -2995,7 +3003,7 @@ const grensCopy_en: GrensCopy = {
     geenPersoonlijkeEntiteit(a) {
       return [
         `Every entity in your vault is marked as business (${listEn(a.business)}), so there's no personal side to cross into.`,
-        "That's not a zero either: there's simply no other side to measure. Which entity is which lives under Profile → “Personal or business”.",
+        `That's not a zero either: there's simply no other side to measure.${SHOW_ENTITY_CLASSIFIER ? " Which entity is which lives under Profile → “Personal or business”." : ""}`,
       ];
     },
     geenTransacties(a) {
@@ -3803,9 +3811,9 @@ const travelCopy_nl: TravelCopy = {
   },
   holdingCostClause: {
     unknownBundled: (product) =>
-      ` Wat ${product} los kost weten we niet: de prijs die onze bron noemt geldt bovenop een ander product — dat is geen nul, en het gaat van dat bedrag af.`,
+      ` Wat ${product} los kost weten we niet: de prijs die onze bron noemt geldt bovenop een ander product. Dat is geen nul, en het gaat van dat bedrag af.`,
     unknownNoSource: (product) =>
-      ` Wat ${product} zelf kost, staat niet in onze bronnen — dat is geen nul, en het gaat van dat bedrag af.`,
+      ` Wat ${product} zelf kost, staat niet in onze bronnen. Dat is geen nul, en het gaat van dat bedrag af.`,
     freeToHold: (product, amount) =>
       ` ${product} kost zelf niets om aan te houden, dus je houdt ${amount} over.`,
     periodBilledYearly: "en wordt per jaar afgerekend",
@@ -3818,9 +3826,9 @@ const travelCopy_nl: TravelCopy = {
   },
   bareHoldingCostClause: {
     unknownBundled: (product) =>
-      ` Wat ${product} los kost weten we niet: de prijs die onze bron noemt geldt bovenop een ander product — dat is geen nul.`,
+      ` Wat ${product} los kost weten we niet: de prijs die onze bron noemt geldt bovenop een ander product. Dat is geen nul.`,
     unknownNoSource: (product) =>
-      ` Wat ${product} zelf kost, staat niet in onze bronnen — dat is geen nul.`,
+      ` Wat ${product} zelf kost, staat niet in onze bronnen. Dat is geen nul.`,
     free: (product) => ` ${product} kost zelf niets om aan te houden.`,
     priced: (product, amount, period) =>
       ` ${product} kost zelf ${amount} ${period}, en dat loopt door zolang je hem houdt.`,
@@ -3830,21 +3838,21 @@ const travelCopy_nl: TravelCopy = {
       "de prijs die de bron noemt geldt bovenop een ander product, dus wat dit los kost weten we niet",
     unknownNoSource: "wat dit product kost, staat niet in onze bronnen",
     grossOnly: (gross, why) =>
-      `${gross} voordeel. Maar ${why} — dat is geen nul, en het gaat hiervan af.`,
+      `${gross} voordeel. Maar ${why}. Dat is geen nul, en het gaat hiervan af.`,
     extraCosts: "extra kosten",
     costsForProduct: "kosten voor het product",
     net: (gross, per, cost, kosten, over, net, floor) =>
       `${gross} voordeel${per} min ${cost} ${kosten}${over}: ${net} netto${per}.${floor}`,
     noRecommendationZero: (gross, per, cost, kosten, over, floor) =>
-      `Geen aanbeveling: ${gross} voordeel${per} tegen ${cost} ${kosten}${over} — dat levert niets op.${floor}`,
+      `Geen aanbeveling: ${gross} voordeel${per} tegen ${cost} ${kosten}${over}: dat levert niets op.${floor}`,
     noRecommendationNegative: (gross, per, cost, kosten, over, worse, floor) =>
       `Geen aanbeveling: ${gross} voordeel${per} tegen ${cost} ${kosten}${over}, dus ${worse}${per} achteruit.${floor}`,
   },
   convertStep: {
-    noTerms: "Nog geen kaart met bekende voorwaarden — ververs eerst de voorwaarden.",
+    noTerms: "Nog geen kaart met bekende voorwaarden. Ververs eerst de voorwaarden.",
     payDirectly: (provider) => `Je betaalt het voordeligst vanaf ${provider}.`,
     moveFundsFree: (from, to, method) =>
-      `Zet je reisbudget van ${from} naar ${to} via ${method} — dat is gratis — en betaal daar.`,
+      `Zet je reisbudget van ${from} naar ${to} via ${method} (dat is gratis) en betaal daar.`,
     moveFundsPlain: (from, to) => `Zet je reisbudget van ${from} naar ${to} en betaal daar.`,
   },
   withdrawalFeeUnknownReason: {
@@ -3855,7 +3863,7 @@ const travelCopy_nl: TravelCopy = {
       "Het opnametarief hangt aan een vrijstelling, staffel of voorwaarde die de bron niet in één bedrag uitdrukt.",
     mentionedNoRate: "De bron noemt opnemen wel, maar zonder tarief.",
     ambiguous: (provider, candidates) =>
-      `De catalogus kent meer dan één ${provider} (${candidates}) en die rekenen niet hetzelfde. Zeg welke je hebt, of vul de wisselkosten in — dan weten we het.`,
+      `De catalogus kent meer dan één ${provider} (${candidates}) en die rekenen niet hetzelfde. Zeg welke je hebt, of vul de wisselkosten in. Dan weten we het.`,
     notInCatalogue:
       "Dit product staat nog niet in de catalogus, dus we weten niet wat opnemen kost.",
   },
@@ -3875,7 +3883,7 @@ const travelCopy_nl: TravelCopy = {
     unknownNotZero: "Dat is geen nul.",
     unknownGrossHint: " Het bedrag hierboven is dus bruto: wat deze kaart kost, gaat er nog af.",
     priceOnly: "Kaartkosten: {price}.",
-    calculated: "Kaartkosten: {price} — gerekend {span}",
+    calculated: "Kaartkosten: {price}, gerekend {span}",
     calculatedTotalSuffix: ": {total}",
     netLabel: "Netto:",
     netBreakdown: "{gross} voordeel min {cost} kaartkosten.",
@@ -3896,7 +3904,7 @@ const travelCopy_nl: TravelCopy = {
     transfer: "Overzetten",
     exchange: "Wisselen",
     pay: "Betalen",
-    directTransferDetail: "niet nodig — je betaalt direct",
+    directTransferDetail: "niet nodig: je betaalt direct",
     directExchangeDetail: "de kaart wisselt bij betaling",
     defaultFundingSource: "je betaalrekening",
     viaMethodSuffix: " via {method}",
@@ -3908,25 +3916,25 @@ const travelCopy_nl: TravelCopy = {
     viaTitle: "Via {via}",
     fundedFromSuffix: " (vanaf {source})",
     unknownReason:
-      "Niet elke stap van deze route is bekend ({why}) — daarom staat er geen bedrag. Onbekend is niet gratis.",
-    noRouteEuro: "Geen route nodig — daar reken je gewoon in euro's af.",
+      "Niet elke stap van deze route is bekend ({why}), daarom staat er geen bedrag. Onbekend is niet gratis.",
+    noRouteEuro: "Geen route nodig: daar reken je gewoon in euro's af.",
   },
   terms: {
     routesHeading: "Alle routes",
     fillInHint: "bij “{heading}” hieronder",
     searchingButton: "Bezig met zoeken…",
     causeNoProducts:
-      "Nog geen betaalpas of creditcard met een bank erbij — er valt nog niets te vergelijken.",
-    causeSearching: "LaVega zoekt de voorwaarden nu op — dat duurt een minuut of twee.",
+      "Nog geen betaalpas of creditcard met een bank erbij. Er valt nog niets te vergelijken.",
+    causeSearching: "LaVega zoekt de voorwaarden nu op. Dat duurt een minuut of twee.",
     causeNoKey: "LaVega kan de voorwaarden hier niet opzoeken: deze server heeft geen AI-sleutel.",
     causeNeverSearched: "De voorwaarden van je kaarten zijn nog niet opgezocht.",
     causeSearchedEmpty: "Opgezocht, maar er kwam geen bruikbaar tarief terug.",
     noProductsBody:
       "Vul bij Rekeningen de bank in bij je betaalrekeningen en creditcards. Zonder bank weten we niet welk product het is, en dus ook niet welke voorwaarden erbij horen.",
     unknownCardsOne:
-      "Van {count} kaart kennen we de wisselkosten nog niet ({names}). Die staan onderaan zonder bedrag — onbekend is niet gratis, dus ze doen niet mee in de rangschikking.",
+      "Van {count} kaart kennen we de wisselkosten nog niet ({names}). Die staan onderaan zonder bedrag. Onbekend is niet gratis, dus ze doen niet mee in de rangschikking.",
     unknownCardsMany:
-      "Van {count} kaarten kennen we de wisselkosten nog niet ({names}). Die staan onderaan zonder bedrag — onbekend is niet gratis, dus ze doen niet mee in de rangschikking.",
+      "Van {count} kaarten kennen we de wisselkosten nog niet ({names}). Die staan onderaan zonder bedrag. Onbekend is niet gratis, dus ze doen niet mee in de rangschikking.",
     unpriced: "Nog niet elke route is te beprijzen: {list}. Die routes staan zonder bedrag.",
     allPriced: "Alle routes zijn beprijsd.",
     lastChecked: "Cijfers laatst gecontroleerd op {date}.",
@@ -3934,18 +3942,18 @@ const travelCopy_nl: TravelCopy = {
     refresh: "Ververs voorwaarden",
     unknownList: "Nog onbekend: {names}.",
     noKeyBody:
-      "Deze server heeft geen AI-sleutel (MISTRAL_API_KEY) ingesteld, dus opzoeken kan hier niet — verversen zou niets doen. Zet die sleutel in de serveromgeving, of vul de percentages zelf in {hint}. Wat jij invult wordt nooit door een agent overschreven.",
+      "Deze server heeft geen AI-sleutel (MISTRAL_API_KEY) ingesteld, dus opzoeken kan hier niet. Verversen zou niets doen. Zet die sleutel in de serveromgeving, of vul de percentages zelf in {hint}. Wat jij invult wordt nooit door een agent overschreven.",
     noKeyRecheck: "Sleutel net ingesteld? Opnieuw controleren",
     searchingBody: "LaVega zoekt de voorwaarden op van {names}",
     searchingFoundSuffix: " — {found} van {total} gevonden",
     searchingTail: ". Dat duurt een minuut of twee; dit scherm werkt zichzelf bij.",
     gaveUp:
-      "Er kwam niets meer binnen. Probeer het opnieuw, of vul de percentages zelf in {hint} — wat jij invult wordt nooit overschreven.",
+      "Er kwam niets meer binnen. Probeer het opnieuw, of vul de percentages zelf in {hint}. Wat jij invult wordt nooit overschreven.",
     searchAgain: "Nu opnieuw kijken",
     neverSearchedBody:
       "Deze zijn nog nooit opgezocht: {names}. Eén klik en LaVega haalt de tarieven van de aanbieders zelf op.",
     searchedEmptyBody:
-      "We hebben gezocht, maar voor {names} kwam er geen bruikbaar tarief terug. Vul de wisselkosten zelf in {hint} — jouw invoer blijft staan en wordt nooit overschreven. Zoeken kan opnieuw; de server haalt sommige tarieven op de achtergrond op.",
+      "We hebben gezocht, maar voor {names} kwam er geen bruikbaar tarief terug. Vul de wisselkosten zelf in {hint}. Jouw invoer blijft staan en wordt nooit overschreven. Zoeken kan opnieuw; de server haalt sommige tarieven op de achtergrond op.",
     searchAgainPlain: "Opnieuw zoeken",
   },
   cash: {
@@ -3963,9 +3971,9 @@ const travelCopy_nl: TravelCopy = {
     intro1:
       "Kaarten uit de catalogus, geen kaarten van jou — voor zover wij kunnen zien heb je ze niet, en betalen doe je vandaag met wat er onder “Betalen” staat. Eén kaart per aanbieder: de voordeligste waarvan we de bron en de datum hebben.",
     intro2One:
-      "De volgorde is wat een kaart je op deze reis kost: de opslag op {reference} plus wat de kaart zelf kost over {months} maand. Staat er “kaartkosten onbekend”, dan zit alleen de opslag in dat bedrag — dat is een ondergrens, geen bewijs dat de kaart gratis is.",
+      "De volgorde is wat een kaart je op deze reis kost: de opslag op {reference} plus wat de kaart zelf kost over {months} maand. Staat er “kaartkosten onbekend”, dan zit alleen de opslag in dat bedrag: dat is een ondergrens, geen bewijs dat de kaart gratis is.",
     intro2Many:
-      "De volgorde is wat een kaart je op deze reis kost: de opslag op {reference} plus wat de kaart zelf kost over {months} maanden. Staat er “kaartkosten onbekend”, dan zit alleen de opslag in dat bedrag — dat is een ondergrens, geen bewijs dat de kaart gratis is.",
+      "De volgorde is wat een kaart je op deze reis kost: de opslag op {reference} plus wat de kaart zelf kost over {months} maanden. Staat er “kaartkosten onbekend”, dan zit alleen de opslag in dat bedrag: dat is een ondergrens, geen bewijs dat de kaart gratis is.",
     feeLine: "{pct} wisselkosten",
     cashbackSuffix: "{pct} cashback",
     amountOnReference: "{amount} op {reference}",
@@ -3992,26 +4000,25 @@ const travelCopy_nl: TravelCopy = {
     switchSource: "{product} staat in de catalogus, niet bij je rekeningen",
     switchAgeSuffix: " · tarief {age}",
     todayLabel: "Vandaag:",
-    todayBody:
-      "met wat je nu hebt betaal je het voordeligst met {product} — {cost} op {reference}.",
+    todayBody: "met wat je nu hebt betaal je het voordeligst met {product}: {cost} op {reference}.",
     notRecommendedLabel: "Niet aangeraden:",
     notRecommendedBody:
       "{product} heeft een lagere opslag ({offerPct} tegen {ownPct}), maar kost {fee} om aan te houden: {gross} lagere opslag tegen {cost} kaartkosten {span}, dus {comparison} {ownProduct}.",
     evenAsExpensive: "even duur als",
     moreExpensiveThan: "{amount} duurder dan",
     referenceNote:
-      "Alle bedragen gelden op {reference} die je daar uitgeeft. LaVega verplaatst zelf niets — dit is een stap die jij zet.",
+      "Alle bedragen gelden op {reference} die je daar uitgeeft. LaVega verplaatst zelf niets. Dit is een stap die jij zet.",
     unidentifiedOne:
-      "{count} rekening zonder bank — die kunnen we niet opzoeken. Vul de bank in bij Rekeningen, of zet het type op Spaarrekening als het spaargeld is.",
+      "{count} rekening zonder bank. Die kunnen we niet opzoeken. Vul de bank in bij Rekeningen, of zet het type op Spaarrekening als het spaargeld is.",
     unidentifiedMany:
-      "{count} rekeningen zonder bank — die kunnen we niet opzoeken. Vul de bank in bij Rekeningen, of zet het type op Spaarrekening als het spaargeld is.",
+      "{count} rekeningen zonder bank. Die kunnen we niet opzoeken. Vul de bank in bij Rekeningen, of zet het type op Spaarrekening als het spaargeld is.",
   },
   steps: {
     store: "Bewaren",
     exchange: "Wisselen",
     pay: "Betalen",
     storeSavings: "Scheelt {amount} per jaar.",
-    exchangeNoCard: "Nog geen kaart met bekende voorwaarden — zie de reden boven aan dit blok.",
+    exchangeNoCard: "Nog geen kaart met bekende voorwaarden. Zie de reden boven aan dit blok.",
     pointsPerEuro: "{n} punt/€",
     userSetFee: "door jou ingesteld",
   },
@@ -4022,7 +4029,7 @@ const travelCopy_nl: TravelCopy = {
       case "capped":
         return `Dit tarief geldt maar tot een grens: ${c.cap}.`;
       case "limited":
-        return "Dit tarief geldt maar binnen een limiet of pakket — lees de voorwaarden voordat je overstapt.";
+        return "Dit tarief geldt maar binnen een limiet of pakket. Lees de voorwaarden voordat je overstapt.";
       case "quoted":
         return c.text;
     }

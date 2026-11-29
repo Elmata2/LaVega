@@ -280,7 +280,8 @@ test("geen entiteit als zakelijk gemarkeerd is GEEN nul overboekingen, en het sc
   expect(html).toContain("Dat is iets anders dan nul overboekingen");
   // en het wijst naar de plek waar dat besluit al woont, in plaats van hem iets
   // op te dragen (sectie 7: wie beslist).
-  expect(html).toContain("Persoonlijk of zakelijk");
+  // Die plek is verborgen zolang SHOW_ENTITY_CLASSIFIER uit staat; dan geen verwijzing.
+  expect(html).not.toContain("Persoonlijk of zakelijk");
   // Nergens een nul, en ook geen gemeten totaal — er is niets gemeten.
   expect(html).not.toContain("€&nbsp;0,00");
   expect(html).not.toContain("Gemeten in je transacties");
