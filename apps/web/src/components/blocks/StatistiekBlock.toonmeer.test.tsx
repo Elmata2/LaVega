@@ -50,6 +50,7 @@ function mount(rows: Tx[] = txs, r = rules): HTMLDivElement {
     root = createRoot(el);
     root.render(
       <StatistiekBlock
+        initialPeriod="12m"
         txs={rows}
         rules={r}
         own={own}

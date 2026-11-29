@@ -155,7 +155,7 @@ test("Home cannot be switched off — an app with no home is a broken app", () =
   expect(navLabels()).toContain("Home");
 
   expect(toggleModule(["overview", "valuta"], HOME_MODULE, false)).toContain("overview");
-  expect(enabledModules([])).toEqual(["overview"]);
+  expect(enabledModules([])).toEqual(["overview", "meldingen"]); // Meldingen is pinned
 });
 
 test("the default nav is overview, optimalisatie, accounts, plan; the rest is optional but in the picker", () => {
@@ -166,26 +166,26 @@ test("the default nav is overview, optimalisatie, accounts, plan; the rest is op
     expect(DEFAULT_MODULES).not.toContain(id);
   }
   render();
-  expect(navLabels()).not.toContain("Forecast");
-  for (const label of ["Forecast", "Verplichtingen", "Punten", "Transacties"]) {
+  expect(navLabels()).not.toContain("Prognose");
+  for (const label of ["Prognose", "Verplichtingen", "Punten", "Transacties"]) {
     expect(toggle(label).getAttribute("aria-checked")).toBe("false");
   }
-  click(toggle("Forecast"));
-  expect(navLabels()).toContain("Forecast");
+  click(toggle("Prognose"));
+  expect(navLabels()).toContain("Prognose");
 });
 
 test("an unset preference is the default set, an emptied one is not", () => {
   expect(getEnabledModules()).toBeNull(); // never chosen
   expect(enabledModules(null)).toEqual(DEFAULT_MODULES);
   // Explicitly switching everything off is a real choice, not "never chosen".
-  expect(enabledModules([])).toEqual([HOME_MODULE]);
+  expect(enabledModules([])).toEqual([HOME_MODULE, "meldingen"]);
 });
 
 test("the stored list is cleaned, deduped and kept in registry order", () => {
   const messy = ["valuta", "overview", "valuta", "een-module-die-niet-meer-bestaat"];
   const resolved = enabledModules(messy);
-  expect(resolved).toEqual(["overview", "valuta"]);
-  expect(navModules(resolved).map((m) => m.label)).toEqual(["Home", "Valuta"]);
+  expect(resolved).toEqual(["overview", "meldingen", "valuta"]);
+  expect(navModules(resolved).map((m) => m.label)).toEqual(["Home", "Meldingen", "Valuta"]);
 });
 
 test("Transacties is een module die je kunt aanzetten, en die uit begint", () => {
@@ -216,7 +216,7 @@ test("Transacties is een module die je kunt aanzetten, en die uit begint", () =>
 
 test("every registry entry carries what the picker shows: label, one line, icon, preview", () => {
   render();
-  const offered = MODULES.filter((m) => m.nav !== false);
+  const offered = MODULES.filter((m) => m.nav !== false && !m.pinned);
   for (const m of offered) {
     expect(m.label.length, `${m.id} needs a Dutch label`).toBeGreaterThan(0);
     expect(m.what.length, `${m.id} needs a line of what it does`).toBeGreaterThan(0);
@@ -559,13 +559,15 @@ test("a legacy stored list naming plan keeps working: plan is ignored for naviga
   const legacy = ["plan", "overview", "accounts", "optimalisatie", "forecast"];
   localStorage.setItem("lavega.navModules", JSON.stringify(legacy));
   render();
-  expect(navLabels()).toEqual([...CORE_LABELS, "Forecast"]);
+  expect(navLabels()).toEqual([...CORE_LABELS, "Meldingen", "Prognose"]);
   expect([...navLabels()].sort()).toEqual(
     navModules(enabledModules(legacy))
       .map((m) => m.label)
       .sort(),
   );
-  expect(new Set(enabledModules(legacy))).toEqual(new Set(legacy.filter((id) => id !== "plan")));
+  expect(new Set(enabledModules(legacy))).toEqual(
+    new Set([...legacy.filter((id) => id !== "plan"), "meldingen"]),
+  );
 });
 
 test("optional modules keep their current relative order after the core four", () => {
@@ -574,6 +576,7 @@ test("optional modules keep their current relative order after the core four", (
     "overview",
     "optimalisatie",
     "accounts",
+    "meldingen",
     "transactions",
     "bills",
     "forecast",

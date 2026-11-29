@@ -12,17 +12,28 @@ test("CATEGORY_LABELS covers exactly the CATEGORY_OPTIONS taxonomy", () => {
   expect(new Set(Object.keys(CATEGORY_LABELS))).toEqual(new Set(CATEGORY_OPTIONS));
 });
 
-test("every nl label is byte-identical to its own key", () => {
+/* Two stored values are English ("Online shopping", "Entertainment"). They are
+ * what rules and the AI contract store, so the key cannot change; only the label
+ * the Dutch reader sees does. Every other nl label equals its key. */
+const DUTCH_DISPLAY_OF_ENGLISH_KEY: Record<string, string> = {
+  "Online shopping": "Online winkelen",
+  Entertainment: "Uitgaan & vermaak",
+};
+
+test("every nl label is byte-identical to its own key, except the two English stored values", () => {
   for (const [key, { nl }] of Object.entries(CATEGORY_LABELS)) {
-    expect(nl).toBe(key);
+    expect(nl).toBe(DUTCH_DISPLAY_OF_ENGLISH_KEY[key] ?? key);
   }
+  expect(categoryLabel("nl", "Online shopping")).toBe("Online winkelen");
+  expect(categoryLabel("nl", "Entertainment")).toBe("Uitgaan & vermaak");
+  expect(categoryLabel("en", "Entertainment")).toBe("Entertainment");
 });
 
 test("categoryLabel renders the reader's language and falls back for the unknown", () => {
   expect(categoryLabel("nl", "Boodschappen")).toBe("Boodschappen");
   expect(categoryLabel("en", "Boodschappen")).toBe("Groceries");
   expect(categoryLabel("en", "onbekend")).toBe("Uncategorised");
-  expect(categoryLabel("nl", "onbekend")).toBe("onbekend");
+  expect(categoryLabel("nl", "onbekend")).toBe("Ongecategoriseerd");
   // A category outside the table (a hand-edited import) is shown as typed.
   expect(categoryLabel("en", "Zelfverzonnen")).toBe("Zelfverzonnen");
 });

@@ -138,7 +138,7 @@ test("a confirmed pair: projected category, Transfer badge, kind in the title, n
   );
   expect(html).toContain("Eigen overboeking");
   expect(html).toContain('data-testid="transfer-badge"');
-  expect(html).toContain(">Transfer<");
+  expect(html).toContain(">Overboeking<");
   // The kind is what makes the badge explainable instead of decorative.
   expect(html).toContain('title="creditcardafbetaling"');
   expect(html).not.toContain("Mogelijke overboekingen");

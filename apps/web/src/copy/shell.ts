@@ -53,6 +53,10 @@ export type ShellCopy = {
     investing: string;
     profile: string;
     moduleLabels: Record<ModuleId, string>;
+    /** Accessible name of a nav item that carries an unread count. */
+    unreadLabel: (label: string, count: number) => string;
+    /** Name of the rail wordmark, which is the link to Home. */
+    homeLabel: string;
   };
   /** The full-width frame (components/Shell.tsx). */
   frame: {
@@ -373,13 +377,15 @@ const nl: ShellCopy = {
   },
   nav: {
     ariaLabel: "Weergaven",
-    investing: "Investing",
+    investing: "Beleggen",
+    homeLabel: "LaVega, Home",
     profile: "Profiel",
     moduleLabels: {
       overview: "Home",
       accounts: "Rekeningen",
+      meldingen: "Meldingen",
       transactions: "Transacties",
-      forecast: "Forecast",
+      forecast: "Prognose",
       bills: "Verplichtingen",
       optimalisatie: "Optimalisatie",
       valuta: "Valuta",
@@ -388,6 +394,7 @@ const nl: ShellCopy = {
       facturen: "Facturen",
       plan: "Jouw plan",
     },
+    unreadLabel: (label, count) => `${label}, ${count} nieuw`,
   },
   modulePicker: {
     homeNote: "Home: staat altijd in de navigatie.",
@@ -396,6 +403,7 @@ const nl: ShellCopy = {
     modules: {
       overview: "Home: totaalpositie of cashflow, statistieken, je kaarten en je reizen.",
       accounts: "Al je rekeningen en kaarten, per bank, met hun saldo.",
+      meldingen: "Wat de dagelijkse melding je stuurde, en de instellingen ervan.",
       transactions:
         "Al je transacties in één lijst, met filters op periode, rekening en categorie.",
       forecast: "Wat er de komende 30, 60 en 90 dagen binnenkomt en uitgaat.",
@@ -788,10 +796,12 @@ const en: ShellCopy = {
   nav: {
     ariaLabel: "Views",
     investing: "Investing",
+    homeLabel: "LaVega, Home",
     profile: "Profile",
     moduleLabels: {
       overview: "Home",
       accounts: "Accounts",
+      meldingen: "Alerts",
       transactions: "Transactions",
       forecast: "Forecast",
       bills: "Bills",
@@ -802,6 +812,7 @@ const en: ShellCopy = {
       facturen: "Invoices",
       plan: "Your plan",
     },
+    unreadLabel: (label, count) => `${label}, ${count} new`,
   },
   modulePicker: {
     homeNote: "Home — always in the navigation.",
@@ -810,6 +821,7 @@ const en: ShellCopy = {
     modules: {
       overview: "Home: total position or cash flow, statistics, your cards and your trips.",
       accounts: "All your accounts and cards, by bank and by company, with their balance.",
+      meldingen: "What the daily message sent you, and its settings.",
       transactions:
         "All your transactions in one list, with filters for period, account and category.",
       forecast: "What's coming in and going out over the next 30, 60 and 90 days.",

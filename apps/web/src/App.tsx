@@ -215,6 +215,7 @@ import { adminCopy } from "./copy/admin.js";
 import { useAppLocale } from "./appLocale.js";
 import { useAgentMirror } from "./agent/useAgentMirror.js";
 import { createFeedStore } from "./agent/feedStore.js";
+import { useUnreadMeldingen } from "./agent/unread.js";
 import { shellCopy } from "./copy/shell.js";
 import { importSessionCopy } from "./copy/importSession.js";
 import { type BankRefreshFailureReason, type ShellNotice } from "./shellNotice.js";
@@ -1833,6 +1834,13 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   useEffect(() => {
     if (agent.status !== "on") feedStore?.invalidate();
   }, [agent.status, feedStore]);
+  // Unread count for the Meldingen nav badge (browser-side "last seen").
+  const unread = useUnreadMeldingen({
+    store: feedStore,
+    accountId: owner.kind === "account" ? owner.id : null,
+    enabled: agent.status === "on",
+    viewing: view === "meldingen",
+  });
   // Scheduled flows constrained to BOTH scopes, so Overzicht/Forecast never
   // show a company's VAT reservation while you are looking at your private
   // money. A flow carries its own entity (it can exist before that entity has
@@ -2747,7 +2755,8 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
         }
         nav={{
           view,
-          modules: navModules(modules),
+          modules: navModules(modules, { account: owner.kind === "account" }),
+          unread,
           onNavigate: setView,
           onOpenProfile: () => setView("profiel"),
         }}
@@ -2840,7 +2849,6 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               mode={fxConversionMode}
               onBufferChange={handleBufferChange}
               onNavigate={setView}
-              agentEnabled={agent.enabled}
               {...(profileRead !== "loading" && profileRead !== "error"
                 ? { intake: { store: profileRead.kind === "ok" ? profileRead.store : null } }
                 : {})}
@@ -3084,7 +3092,13 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
           )}
 
           {view === "meldingen" && (
-            <AgentFeed locale={locale} onNavigate={setView} {...(feedStore ? { feedStore } : {})} />
+            <AgentFeed
+              locale={locale}
+              onNavigate={setView}
+              agentOff={agent.status === "off"}
+              onAgentEnabledChange={agent.setEnabled}
+              {...(feedStore ? { feedStore } : {})}
+            />
           )}
 
           {view === "plan" && (
@@ -3138,7 +3152,6 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               ownerName={ownerName}
               onOwnerNameChange={handleOwnerNameChange}
               onLock={handleLock}
-              onAgentEnabledChange={agent.setEnabled}
               entity={entity}
               onEntityChange={setEntity}
               busy={busy}

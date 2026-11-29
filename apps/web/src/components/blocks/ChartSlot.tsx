@@ -70,7 +70,12 @@ export default function ChartSlot({ saldo, cashflow }: ChartSlotProps) {
       title={parts.title}
       span={1}
       height="tall"
-      period={control}
+      period={
+        <>
+          {control}
+          {chart === "position" && saldoParts.periodControl}
+        </>
+      }
       menu={parts.menu}
       footer={parts.footer}
     >

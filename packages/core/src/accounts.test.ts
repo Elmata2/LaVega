@@ -315,3 +315,44 @@ test("a scrap of text in the IBAN field still counts as missing", () => {
   } as Account;
   expect(accountGaps([acc])[0].gaps).toEqual(["iban"]);
 });
+
+test("accountGaps asks a card and a broker for neither an IBAN nor a kind, but a bank account for both", () => {
+  const a = (over: Partial<Account>): Account =>
+    ({
+      key: "k",
+      iban: "",
+      name: "n",
+      bank: "",
+      entity: "Privé",
+      currency: "EUR",
+      balance: null,
+      ...over,
+    }) as Account;
+
+  // An Amex has no IBAN and reads as a credit card, so its kind is inferred.
+  const amex = a({ key: "amex", bank: "American Express", name: "American Express" });
+  // A broker account (explicit investment type) has no IBAN either.
+  const broker = a({ key: "t212", bank: "Trading 212", type: "Beleggingsrekening" });
+  // A broker with no type set yet still has no IBAN to give.
+  const brokerUntyped = a({ key: "t212b", bank: "Trading 212", name: "Trading 212" });
+  const bank = a({ key: "bank", bank: "Knab", name: "Betaal" });
+
+  expect(accountGaps([amex, broker])).toEqual([]);
+  expect(accountGaps([bank]).map((g) => g.gaps)).toEqual([["iban", "type"]]);
+  // A broker recognised by name is not a bank account either: no IBAN, no kind to ask.
+  expect(accountGaps([brokerUntyped])).toEqual([]);
+});
+
+test("a broker name does not excuse an account that has a type: a Saxo savings account still needs its IBAN", () => {
+  const spaar = {
+    key: "s",
+    iban: "",
+    name: "Saxo spaar",
+    bank: "Saxo",
+    entity: "Privé",
+    currency: "EUR",
+    balance: null,
+    type: "Spaarrekening",
+  } as Account;
+  expect(accountGaps([spaar])[0].gaps).toEqual(["iban"]);
+});

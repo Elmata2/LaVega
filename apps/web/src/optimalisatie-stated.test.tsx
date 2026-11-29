@@ -168,11 +168,17 @@ test("a stated-only card: badge, unknown cashback, no gain figure, an invite lin
   expect(html).not.toContain('data-testid="cashback-antwoord"');
   expect(html).not.toContain("per jaar meer");
   expect(html).not.toMatch(/American Express Gold Card<\/strong> — [^<]*0%/);
-  const invite = html.match(/data-testid="cashback-stated-invite"[^>]*>([^<]*)</);
+  // De zin zit achter het teken (aria-label), niet meer als alinea.
+  const invite = html.match(/data-testid="cashback-stated-invite"[^>]*aria-label="([^"]*)"/);
   expect(invite?.[1]).toContain("kent LaVega je uitgaven niet");
   expect(invite?.[1]).toContain("American Express Gold Card");
-  const block = html.match(/<section[^>]*aria-label="Cashback"[\s\S]*?<\/section>/)![0];
-  expect(block).not.toMatch(/€/);
+  const block = html.match(/<section[^>]*aria-label="Cashback en kaarten"[\s\S]*?<\/section>/)![0];
+  // Geen winstbedrag. De kaarttegels noemen wel de jaarkosten uit de catalogus:
+  // dat is een feit over de kaart, geen claim over wat hij oplevert.
+  const probe = document.createElement("div");
+  probe.innerHTML = block;
+  probe.querySelector('[data-testid="optimalisatie-card-tiles"]')?.remove();
+  expect(probe.textContent).not.toMatch(/€/);
   // The market options are still there, without a gain figure.
   expect(html).toContain("Marktkaart");
 });
@@ -180,8 +186,8 @@ test("a stated-only card: badge, unknown cashback, no gain figure, an invite lin
 test("mixed: the comparison is limited to what LaVega sees, and the invite sits under it, outside any fold", () => {
   const html = render({ stated: answers() });
   const line = html.match(/data-testid="cashback-antwoord"[^>]*>([^<]*)</)![1]!;
-  expect(line).toContain("van de kaarten die LaVega in je rekeningen ziet");
-  expect(line).not.toContain("je beste eigen kaart");
+  expect(line).toContain("op de beste kaart die LaVega in je rekeningen ziet");
+  expect(line).not.toContain("op je beste eigen kaart");
   expect(html).toContain("Betaal met <strong>Trading 212</strong> in plaats van ING");
   const box = document.createElement("div");
   box.innerHTML = html;
@@ -318,7 +324,8 @@ test("the invite links to Rekeningen when the app can navigate", () => {
   const box = document.createElement("div");
   box.innerHTML = html;
   const invite = box.querySelector('[data-testid="cashback-stated-invite"]')!;
-  expect(invite.querySelector("button")?.textContent).toBe("Naar Rekeningen");
+  // Het teken zelf is de knop, en het opent Rekeningen.
+  expect(invite.tagName).toBe("BUTTON");
 });
 
 /* ── G: scope, debit, euro-free ───────────────────────────────────────── */

@@ -212,17 +212,25 @@ test("a group of only USD accounts reads saldo onbekend", () => {
   expect(host.querySelector(".shell2-acc-total")!.textContent).toBe("saldo onbekend");
 });
 
-test("head carries the dag onbekend marker when a summed balance has no date", () => {
+test("head carries the Dag onbekend flag when a summed balance has no date", () => {
   render({
     accounts: [
       acct({ key: "d", name: "Dated", bank: "ING", balance: 100, balanceDate: "2026-11-01" }),
       acct({ key: "n", name: "Undated", bank: "ING", balance: 50 }),
     ],
   });
-  expect(host.querySelector(".shell2-acc-marks")!.textContent).toContain("dag onbekend");
+  expect(host.querySelector(".shell2-acc-marks")!.textContent).toContain("Dag onbekend");
 });
 
-test("head has no dag onbekend marker when every summed balance is dated", () => {
+test("the Dag onbekend detail is part of the summary's accessible text", () => {
+  render({
+    accounts: [acct({ key: "n", name: "Undated", bank: "ING", balance: 50 })],
+  });
+  const summary = host.querySelector("summary")!;
+  expect(summary.textContent).toContain("Open de rekening om het bij te werken");
+});
+
+test("head has no Dag onbekend marker when every summed balance is dated", () => {
   render({
     accounts: [acct({ key: "d", bank: "ING", balance: 100, balanceDate: "2026-11-01" })],
   });

@@ -162,7 +162,7 @@ test("a detected subscription is priced in the chosen unit, next to what was act
   expect(html).toContain("17,99");
   // En de eenheid van de AFSCHRIJVING staat er in elke stand naast, met het ritme
   // erbij: die mag niet achter de schakelaar verdwijnen.
-  expect(html).toContain("Op je afschrift");
+  expect(html).toContain('data-testid="sub-statement"');
   expect(html).toContain("maandelijks");
   // Een maandbedrag is niet omgerekend, dus er staat geen rekensom onder en geen
   // regel die er een belooft.
@@ -196,9 +196,9 @@ test("a year of history moves the quarterly window from 'cannot see' to 'can see
     txs.push(tx(`q${m}`, `2026-${month}-06`, -9.99, "Spotify"));
   }
   const html = render(txs);
-  expect(html).toContain("335</strong> dagen afschrift");
+  expect(html).toContain("335 dagen afschrift");
   // Quarterly is now within reach; only the yearly rhythm still needs more.
-  expect(html).toContain("per kwartaal, halfjaarlijks</strong> herkenbaar");
+  expect(html).toContain("per kwartaal, halfjaarlijks herkenbaar");
   expect(html).toContain("Nog niet te zien: jaarlijks (vanaf 365 dagen)");
 });
 
@@ -548,7 +548,8 @@ test("een onherkende ING-rekening ziet de gratis pakketten staan, elk met zijn e
   expect(panelen.some((d) => d.includes("peildatum"))).toBe(true);
   // De weg naar het juiste bedrag staat erbij, en het is een weg die bestaat:
   // Rekeningen heeft dat naamveld.
-  expect(gratis).toContain("Rekeningen");
+  // De hint zit sinds de opschoning achter het teken "Kosten onbekend".
+  expect(html).toMatch(/data-testid="kosten-onbekend-B1"[^>]*aria-label="[^"]*Rekeningen/);
 });
 
 test("heet de rekening ING Student, dan staat de eis náást de nul en niet erachter", () => {
@@ -578,7 +579,7 @@ test("the cadence words follow the reader's language", () => {
     tx("n3", "2026-07-08", -17.99, "Netflix"),
     tx("n4", "2026-08-08", -17.99, "Netflix"),
   ]);
-  expect(html).toContain("On your statement");
+  expect(html).toContain('data-testid="sub-statement"');
   expect(html).toContain("monthly");
   expect(html).not.toContain("maandelijks");
 });

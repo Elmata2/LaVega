@@ -72,7 +72,6 @@ export type InstinctSettingsCopy = {
     loadFailed: string;
     deleteFailed: string;
     unavailable: string;
-    settingsLink: string;
     whatsappTitle: string;
     whatsappEmpty: string;
     deleteConversation: string;
@@ -82,7 +81,6 @@ export type InstinctSettingsCopy = {
     conversationDeleted: string;
     conversationDeleteFailed: string;
   };
-  overview: { title: string; open: string };
 };
 
 export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
@@ -155,7 +153,6 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
       loadFailed: "De meldingen konden niet worden geladen.",
       deleteFailed: "Verwijderen is niet gelukt.",
       unavailable: "Meldingen zijn nu niet beschikbaar.",
-      settingsLink: "Naar Profiel voor de instellingen",
       whatsappTitle: "WhatsApp-gesprek",
       whatsappEmpty: "Er is geen WhatsApp-gesprek bewaard.",
       deleteConversation: "Verwijder gesprek",
@@ -165,10 +162,6 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
       deleteConversationNo: "Annuleer",
       conversationDeleted: "Het gesprek is verwijderd.",
       conversationDeleteFailed: "Verwijderen is niet gelukt.",
-    },
-    overview: {
-      title: "Meldingen",
-      open: "Bekijk meldingen",
     },
   },
   en: {
@@ -240,7 +233,6 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
       loadFailed: "The alerts could not be loaded.",
       deleteFailed: "Deleting failed.",
       unavailable: "Alerts are not available right now.",
-      settingsLink: "Go to Profile for the settings",
       whatsappTitle: "WhatsApp conversation",
       whatsappEmpty: "No WhatsApp conversation is stored.",
       deleteConversation: "Delete conversation",
@@ -250,10 +242,6 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
       deleteConversationNo: "Cancel",
       conversationDeleted: "The conversation was deleted.",
       conversationDeleteFailed: "Deleting failed.",
-    },
-    overview: {
-      title: "Alerts",
-      open: "View alerts",
     },
   },
 };

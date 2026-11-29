@@ -394,6 +394,7 @@ export function Shell({
           view={phoneNav.view}
           onNavigate={phoneNav.onNavigate}
           onClose={closeDrawer}
+          unread={phoneNav.unread ?? 0}
         >
           {(close) => (typeof sidebar === "function" ? sidebar(close) : sidebar)}
         </ShellDrawer>

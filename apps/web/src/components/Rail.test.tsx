@@ -71,7 +71,7 @@ test("the rail lists the core three in order, then optional modules", () => {
     "Home",
     "Optimalisatie",
     "Rekeningen",
-    "Forecast",
+    "Prognose",
   ]);
 });
 
@@ -81,12 +81,48 @@ test("Jouw plan is in no nav list, even when a stored list still names plan", ()
   expect(html).not.toContain("/app/plan");
 });
 
-test("the brand is an LV monogram labelled LaVega, not a bare dot", () => {
+test("the brand is the spelled-out LaVega wordmark, not an LV monogram or a dot", () => {
   const html = rail(["overview"]);
-  const brand = html.match(/<span[^>]*shell2-rail-brand[^>]*>[^<]*<\/span>/)?.[0] ?? "";
-  expect(brand).toContain('aria-label="LaVega"');
-  expect(brand).toContain(">LV<");
+  const brand = html.match(/<a[^>]*shell2-rail-brand[^>]*>[^<]*<\/a>/)?.[0] ?? "";
+  expect(brand).toContain(">LaVega<");
+  expect(brand).not.toContain(">LV<");
   expect(brand).not.toContain("dot");
+});
+
+test("Meldingen is always in the nav, directly below Rekeningen", () => {
+  inOrder(rail(null), ["Home", "Optimalisatie", "Rekeningen", "Meldingen"]);
+  const ids = navModules(enabledModules(["overview", "forecast", "accounts"])).map((m) => m.id);
+  expect(ids.indexOf("meldingen")).toBe(ids.indexOf("accounts") + 1);
+  expect(rail(["overview"])).toContain("Meldingen");
+});
+
+function railWith(unread: number, locale: "nl" | "en" = "nl") {
+  setCookie(locale);
+  return renderToStaticMarkup(
+    <Rail
+      view="overview"
+      modules={navModules(enabledModules(null))}
+      onNavigate={() => {}}
+      onOpenProfile={() => {}}
+      unread={unread}
+    />,
+  );
+}
+
+test("unread badge: number, accessible name, cap at 9+, nothing at zero", () => {
+  const three = railWith(3);
+  expect(three).toContain('aria-label="Meldingen, 3 nieuw"');
+  expect(three).toMatch(/<span class="shell2-badge"[^>]*>3<\/span>/);
+  expect(railWith(12)).toContain(">9+<");
+  expect(railWith(12)).toContain('aria-label="Meldingen, 12 nieuw"');
+  expect(railWith(0)).not.toContain("shell2-badge");
+  expect(railWith(0)).not.toContain("nieuw");
+  expect(railWith(2, "en")).toContain('aria-label="Alerts, 2 new"');
+});
+
+test("the Dutch nav says Beleggen, English keeps Investing", () => {
+  expect(shellCopy.nl.nav.investing).toBe("Beleggen");
+  expect(shellCopy.en.nav.investing).toBe("Investing");
 });
 
 test("on the plan view the rail marks Profiel as the current item, not a module", () => {
@@ -129,7 +165,7 @@ test("the investing link is a link out in the bottom group, not a view change", 
   const html = rail(["overview"]);
   const bottom = html.slice(html.indexOf("shell2-rail-bottom"));
   const link = bottom.slice(bottom.indexOf("<a "), bottom.indexOf("</a>"));
-  expect(link).toContain("Investing");
+  expect(link).toContain("Beleggen");
   expect(link).toContain(`href="${INVESTING_URL}"`);
   expect(link).not.toContain("aria-current");
   if (INVESTING_URL!.startsWith("http")) {
@@ -139,4 +175,19 @@ test("the investing link is a link out in the bottom group, not a view change", 
     expect(link).not.toContain('target="_blank"');
   }
   expect(investingLinkProps()?.href).toBe(INVESTING_URL);
+});
+
+test("the wordmark is the Home link", () => {
+  const html = rail(["overview"], "profiel");
+  const brand = html.match(/<a[^>]*shell2-rail-brand[^>]*>[^<]*<\/a>/)?.[0] ?? "";
+  expect(brand).toContain('href="/app"');
+  expect(brand).toContain('aria-label="LaVega, Home"');
+  expect(brand).toContain(">LaVega<");
+});
+
+test("Meldingen is left out of the nav unless the owner is a signed-in account", () => {
+  const on = enabledModules(null);
+  expect(navModules(on).map((m) => m.id)).toContain("meldingen");
+  expect(navModules(on, { account: true }).map((m) => m.id)).toContain("meldingen");
+  expect(navModules(on, { account: false }).map((m) => m.id)).not.toContain("meldingen");
 });

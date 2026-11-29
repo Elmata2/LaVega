@@ -27,6 +27,7 @@ export type ModuleId = Extract<
   | "overview"
   | "transactions"
   | "accounts"
+  | "meldingen"
   | "forecast"
   | "bills"
   | "optimalisatie"
@@ -66,6 +67,9 @@ export type ModuleDef = {
    *  drawer) and not in the module picker. Only Jouw plan: it is reached from a
    *  card in Profiel. A stored `lavega.navModules` that names it is ignored. */
   nav?: false;
+  /** Always in the nav, whatever was stored, and not in the module picker. Only
+   *  Meldingen: the badge and the daily-message setup must stay reachable. */
+  pinned?: true;
 };
 
 /** The home module. An app with no home is a broken app, so this one is always
@@ -207,6 +211,26 @@ export const MODULES: ModuleDef[] = [
     ),
   },
   {
+    id: "meldingen",
+    label: "Meldingen",
+    what: "Meldingen: wat de dagelijkse melding je stuurde, en de instellingen ervan.",
+    pinned: true,
+    icon: (
+      <Icon>
+        <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+        <path d="M10 20.5a2 2 0 0 0 4 0" />
+      </Icon>
+    ),
+    preview: (
+      <Thumb>
+        <Tile x={8} y={8} w={80} h={14} />
+        <Line x={12} y={13} w={40} strong />
+        <Tile x={8} y={28} w={80} h={14} />
+        <Line x={12} y={33} w={30} strong />
+      </Thumb>
+    ),
+  },
+  {
     id: "plan",
     nav: false,
     /* Not in the nav: Profiel's "Jouw plan" card opens it. The words come from
@@ -291,7 +315,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     id: "forecast",
-    label: "Forecast",
+    label: "Prognose",
     what: "Wat er de komende 30, 60 en 90 dagen binnenkomt en uitgaat.",
     defaultOn: false,
     icon: (
@@ -481,6 +505,7 @@ export function enabledModules(stored: string[] | null): ModuleId[] {
     stored === null ? DEFAULT_MODULES : stored.filter((id): id is ModuleId => KNOWN.has(id));
   const set = new Set<ModuleId>(chosen);
   set.add(HOME_MODULE);
+  for (const m of MODULES) if (m.pinned) set.add(m.id);
   return MODULES.filter((m) => set.has(m.id) && inNav(m)).map((m) => m.id);
 }
 
@@ -495,9 +520,11 @@ export function toggleModule(enabled: ModuleId[], id: ModuleId, on: boolean): Mo
 }
 
 /** The definitions behind the enabled ids, in registry order — what the nav renders. */
-export function navModules(enabled: ModuleId[]): ModuleDef[] {
+export function navModules(enabled: ModuleId[], opts: { account?: boolean } = {}): ModuleDef[] {
   const set = new Set<ModuleId>(enabled);
-  return MODULES.filter((m) => set.has(m.id) && inNav(m));
+  /* Meldingen is the daily message, which needs a signed-in account. */
+  const account = opts.account ?? true;
+  return MODULES.filter((m) => set.has(m.id) && inNav(m) && (account || m.id !== "meldingen"));
 }
 
 /* ====================================================================== *

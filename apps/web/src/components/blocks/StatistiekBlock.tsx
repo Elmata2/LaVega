@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { categorize, categorySpendPercentiles, isEurCurrency, toEur } from "@lavega/core";
 import type {
   CategoryPercentile,
@@ -11,6 +11,7 @@ import type {
 } from "@lavega/core";
 import { formatEuroIn, formatEuroAxisIn, localeTag, monthLabel } from "../../format.js";
 import CategoryBars from "../CategoryBars.js";
+import IssueFlag from "../ui/IssueFlag.js";
 import Module, { ModulePeriod } from "../Module.js";
 import WeekdayBars from "./WeekdayBars.js";
 import SpendPie from "../SpendPie.js";
@@ -401,6 +402,8 @@ type StatistiekBlockProps = {
   /** The view the block opens on. Home leaves it out and gets the outflows
    *  donut; a test that needs another view names it. */
   initialView?: StatView;
+  /** The period the block opens on; Home leaves it out and gets 1 maand. */
+  initialPeriod?: StatPeriod;
 };
 
 export default function StatistiekBlock({
@@ -411,6 +414,7 @@ export default function StatistiekBlock({
   fxHistory,
   mode,
   initialView = "verdeling",
+  initialPeriod = "1m",
 }: StatistiekBlockProps) {
   const [locale] = useAppLocale();
   const c = moneyCopy[locale].statistiek;
@@ -423,10 +427,20 @@ export default function StatistiekBlock({
     value: v.value,
     label: c.views[i].label,
   }));
-  const [period, setPeriod] = useState<StatPeriod>("12m");
+  const [period, setPeriod] = useState<StatPeriod>(initialPeriod);
   const [view, setView] = useState<StatView>(initialView);
   const [custom, setCustom] = useState<{ start: string; end: string }>({ start: "", end: "" });
   const conversion = useMemo(() => ({ fxHistory, mode }), [fxHistory, mode]);
+  /* The one way out of "Ongecategoriseerd": Transacties, filtered on the
+   * uncategorised rows, where the user picks a category or lets a rule do it.
+   * Shown wherever this block draws that category. */
+  const unknownFlag = (
+    <IssueFlag
+      label={c.categoriserenFlag}
+      detail={c.categoriserenDetail}
+      onFix={() => onSelectCategory("onbekend")}
+    />
+  );
 
   // Every window ends at the newest transaction, never at the clock: an
   // imported historical statement charts itself instead of showing an empty
@@ -728,26 +742,28 @@ export default function StatistiekBlock({
               <>
                 <div className="stat-legend-jump">
                   {perCategory.categories.map((cat, i) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      className="stat-legend-button"
-                      title={c.bekijkTransactiesIn(categoryLabel(locale, cat))}
-                      onClick={() => onSelectCategory(cat)}
-                    >
-                      <span
-                        className="lv-chart-swatch w-[10px] h-[10px] rounded-[3px] flex-none"
-                        style={{ background: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }}
-                        aria-hidden="true"
-                      />
-                      {categoryLabel(locale, cat)}
-                      <span className="stat-legend-figure tabular-nums">
-                        {formatEuroIn(
-                          locale,
-                          perCategory.values.reduce((sum, row) => sum + (row[i] ?? 0), 0),
-                        )}
-                      </span>
-                    </button>
+                    <Fragment key={cat}>
+                      <button
+                        type="button"
+                        className="stat-legend-button"
+                        title={c.bekijkTransactiesIn(categoryLabel(locale, cat))}
+                        onClick={() => onSelectCategory(cat)}
+                      >
+                        <span
+                          className="lv-chart-swatch w-[10px] h-[10px] rounded-[3px] flex-none"
+                          style={{ background: CATEGORY_COLORS[i % CATEGORY_COLORS.length] }}
+                          aria-hidden="true"
+                        />
+                        {categoryLabel(locale, cat)}
+                        <span className="stat-legend-figure tabular-nums">
+                          {formatEuroIn(
+                            locale,
+                            perCategory.values.reduce((sum, row) => sum + (row[i] ?? 0), 0),
+                          )}
+                        </span>
+                      </button>
+                      {cat === "onbekend" && unknownFlag}
+                    </Fragment>
                   ))}
                 </div>
                 {/* `legend={false}`: the clickable list above says the same
@@ -819,21 +835,29 @@ export default function StatistiekBlock({
             share.slices.length === 0 ? (
               <p className="block-empty">{c.verdelingGeenUitgaven}</p>
             ) : (
-              <SpendPie
-                slices={share.slices}
-                totalCents={share.totalCents}
-                euro={euro}
-                label={(cat) =>
-                  cat === "Overig" ? c.overigCategorieLabel : categoryLabel(locale, cat)
-                }
-                onSelect={onSelectCategory}
-              />
+              <>
+                {share.slices.some((sl) => sl.category === "onbekend") && (
+                  <div className="mb-2">{unknownFlag}</div>
+                )}
+                <SpendPie
+                  slices={share.slices}
+                  totalCents={share.totalCents}
+                  euro={euro}
+                  label={(cat) =>
+                    cat === "Overig" ? c.overigCategorieLabel : categoryLabel(locale, cat)
+                  }
+                  onSelect={onSelectCategory}
+                />
+              </>
             )
           ) : view === "gegroeid" ? (
             growth.rows.length === 0 ? (
               <p className="block-empty">{c.gegroeidGeenNietsOmTeVergelijken}</p>
             ) : (
               <>
+                {growth.rows.some((r) => r.category === "onbekend") && (
+                  <div className="mb-2">{unknownFlag}</div>
+                )}
                 <p className="stat-insight">
                   {/* The sentence carries the finding; the bars are the evidence.
                       Naming the comparison window matters: "gestegen" is

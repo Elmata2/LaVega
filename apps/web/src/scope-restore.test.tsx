@@ -338,7 +338,7 @@ test("an optional view that is not in the nav still opens by direct URL", async 
     expect(title()).toBe("Forecast");
     expect(
       [...container!.querySelectorAll("a.shell2-rail-item")].map((a) => a.textContent),
-    ).not.toContain("Forecast");
+    ).not.toContain("Prognose");
   } finally {
     window.history.pushState({}, "", "/");
   }

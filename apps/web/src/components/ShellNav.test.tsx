@@ -100,11 +100,11 @@ test("rail: items are links with href and a visible label; active has aria-curre
   expect(current[0]!.classList.contains("shell2-rail-item")).toBe(true);
 });
 
-test("rail: brand dot is labelled; Investing and Profiel sit in the bottom group", () => {
+test("rail: brand is the LaVega wordmark; Beleggen and Profiel sit in the bottom group", () => {
   render(frame({ ids: CORE, view: "profiel" }));
-  expect(host.querySelector('.shell2-rail-brand[aria-label="LaVega"]')).not.toBeNull();
+  expect(host.querySelector(".shell2-rail-brand")?.textContent).toBe("LaVega");
   const bottom = host.querySelector(".shell2-rail-bottom")!;
-  expect(labels(bottom)).toEqual(["Investing", "Profiel"]);
+  expect(labels(bottom)).toEqual(["Beleggen", "Profiel"]);
   expect(host.querySelector('.shell2-rail-bottom [aria-current="page"]')?.textContent).toBe(
     "Profiel",
   );

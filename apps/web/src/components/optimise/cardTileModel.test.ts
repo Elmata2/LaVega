@@ -1,0 +1,93 @@
+import { expect, test } from "vitest";
+import {
+  computeCardAdvice,
+  emptyPlanPreferences,
+  type CardAdvice,
+  type CardAdviceInput,
+  type CatalogueEntryLike,
+} from "@lavega/core";
+import { optimiseCopy } from "../../copy/optimise.js";
+import { tilesFromAdvice, type TileFormat } from "./cardTileModel.js";
+
+const cv = (value: number) => ({
+  value,
+  route: "provider-page" as const,
+  sourceUrl: "https://example.test/bron",
+  checkedAt: "2026-08-20",
+  conditions: null,
+  conditionsKnown: true,
+});
+const card = (id: string, fee: number): CatalogueEntryLike =>
+  ({
+    id,
+    product: id.toUpperCase(),
+    kind: "creditcard",
+    fields: {
+      accountFee: { ...cv(fee), period: "jaar" },
+      fxFeePct: cv(0),
+      pointsPerEuro: cv(0),
+      cashbackPct: cv(0),
+    },
+  }) as CatalogueEntryLike;
+const base: CardAdviceInput = {
+  spend: { windowCents: 600_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
+  catalogue: [card("held", 240), card("best", 0)],
+  heldIds: ["held"],
+  hasOtherCard: false,
+  cardBalances: [],
+  cardRepayment: null,
+  rewards: [],
+  preferences: emptyPlanPreferences(),
+  rates: [],
+  buffer: { liquidSavingsCents: 1_000_000, fixedCostsMonthlyCents: 200_000, targetMonths: 3 },
+  asOf: "2026-10-27",
+};
+const f: TileFormat = { eur: (c) => `${c / 100}`, pct: (p) => `${p}%`, num: String };
+const t = optimiseCopy.nl.optimalisatie.lean.cards;
+
+const withPoints = (advice: CardAdvice, pointsCents: number, gainCents: number): CardAdvice => {
+  if (advice.verdict.kind !== "switch") throw new Error("expected a switch");
+  return {
+    ...advice,
+    verdict: {
+      ...advice.verdict,
+      gainCents,
+      parts: { ...advice.verdict.parts, pointsCents },
+    },
+  };
+};
+
+test("a recommendation that includes points says so, visibly", () => {
+  const a = computeCardAdvice(base);
+  const tile = tilesFromAdvice(withPoints(a, 5_000, 20_000), t, f).find(
+    (x) => x.tone === "recommended",
+  )!;
+  expect(tile.tag).toBe("Aanbevolen");
+  expect(tile.marker).toBe("incl. punten (geschat)");
+});
+
+test("without points there is no marker", () => {
+  const tile = tilesFromAdvice(computeCardAdvice(base), t, f).find(
+    (x) => x.tone === "recommended",
+  )!;
+  expect(tile.marker).toBeUndefined();
+});
+
+test("a gain that rests only on points is not labelled Aanbevolen", () => {
+  const a = computeCardAdvice(base);
+  const tiles = tilesFromAdvice(withPoints(a, 20_000, 20_000), t, f);
+  expect(tiles.some((x) => x.tone === "recommended")).toBe(false);
+  const tile = tiles.find((x) => x.id.endsWith(":best"))!;
+  expect(tile.tag).toBe("Alleen winst uit punten");
+  expect(tile.marker).toBe("incl. punten (geschat)");
+});
+
+test("a card without a name gets a fallback, never an empty heading", () => {
+  const a = computeCardAdvice({
+    ...base,
+    heldIds: [],
+    unidentifiedCards: [{ accountKey: "CC1", label: "" }],
+  });
+  const tile = tilesFromAdvice(a, t, f).find((x) => x.accountKey === "CC1")!;
+  expect(tile.name).toBe("Onbekende kaart");
+});

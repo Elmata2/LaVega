@@ -60,7 +60,8 @@ test("opens on Totale positie, in a labelled radio group of two", () => {
   expect(radio("Totale positie").checked).toBe(true);
   expect(radio("Cashflow").checked).toBe(false);
   expect(heading()).toMatch(/^Totale positie/);
-  expect(container!.textContent).toContain("Rekeningen →");
+  // The fixtures have an account without a saldo: the flag stands where the link would.
+  expect(container!.querySelector('[data-testid="issue-flag"]')).not.toBeNull();
 });
 
 test("choosing Cashflow swaps the body and writes the preference", () => {
@@ -68,7 +69,7 @@ test("choosing Cashflow swaps the body and writes the preference", () => {
   act(() => radio("Cashflow").click());
   expect(radio("Cashflow").checked).toBe(true);
   expect(heading()).toBe("Cashflow");
-  expect(container!.textContent).toContain("Forecast →");
+  expect(container!.textContent).toContain("Prognose →");
   expect(container!.textContent).not.toContain("Rekeningen →");
   expect(localStorage.getItem("lavega.homeChart")).toBe("cashflow");
   expect(container!.querySelectorAll("section")).toHaveLength(1);

@@ -53,6 +53,7 @@ test("the net-worth share card is visible: sharing is on by default, so it must 
 test("stored prefs naming archived ids are ignored, not an error", () => {
   expect(enabledModules(["overview", "facturen", "belasting", "forecast"])).toEqual([
     "overview",
+    "meldingen",
     "forecast",
   ]);
   expect(
@@ -88,7 +89,7 @@ test("stored default business + switch hidden opens personal and leaves storage 
 });
 
 test("never chosen (or garbage stored) gives the three-item default in registry order", () => {
-  const four = ["overview", "optimalisatie", "accounts"];
+  const four = ["overview", "optimalisatie", "accounts", "meldingen"];
   expect(DEFAULT_MODULES).toEqual(four);
   expect(enabledModules(null)).toEqual(four);
   for (const raw of ["{not json", '{"a":1}', "42"]) {
@@ -103,6 +104,7 @@ test("a legacy stored list naming plan keeps working: plan is ignored, the rest 
     "overview",
     "optimalisatie",
     "accounts",
+    "meldingen",
     "forecast",
   ]);
 });

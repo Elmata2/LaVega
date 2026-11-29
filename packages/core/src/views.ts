@@ -596,6 +596,172 @@ export function categoryComparison(
   return { ...base, rows };
 }
 
+/* ── The same comparison over any chosen period ───────────────────────────────
+ *
+ * `categoryComparison` is hard-wired to calendar months. The Home block now
+ * lets the reader pick a period (1 week … 12 months), so the question becomes
+ * "this window against the window of the same length right before it". The
+ * rules do not change: both sides are restricted to accounts whose observed
+ * data reaches into BOTH windows, own transfers are not spending, and when no
+ * account covers both the comparison is refused outright. */
+
+/** An inclusive date range, "YYYY-MM-DD" at both ends. */
+export type PeriodWindow = { start: string; end: string };
+
+/** What we observed of one window: `daysObserved` is how many of its days fall
+ *  inside the span the compared accounts cover; `partial` means that is fewer
+ *  than the window holds (data stops early, or history starts late). */
+export type PeriodCoverage = {
+  start: string;
+  end: string;
+  firstDate: string;
+  lastDate: string;
+  daysObserved: number;
+  daysTotal: number;
+  partial: boolean;
+};
+
+export type PeriodComparison = {
+  window: PeriodWindow;
+  prevWindow: PeriodWindow;
+  /** Empty when `coverage.comparable` is false. */
+  rows: CategoryComparisonRow[];
+  coverage: ComparisonCoverage;
+  current: PeriodCoverage;
+  previous: PeriodCoverage;
+};
+
+const DAY_MS = 86_400_000;
+const dayNumber = (iso: string): number =>
+  Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / DAY_MS;
+const isoFromDayNumber = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, 10);
+
+/** The window of the same length that ends the day before `w` starts. */
+export function previousWindow(w: PeriodWindow): PeriodWindow {
+  const days = dayNumber(w.end) - dayNumber(w.start) + 1;
+  const end = dayNumber(w.start) - 1;
+  return { start: isoFromDayNumber(end - days + 1), end: isoFromDayNumber(end) };
+}
+
+export function categoryComparisonForWindow(
+  txs: Tx[],
+  rules: Rule[],
+  own: OwnAccounts | undefined,
+  window: PeriodWindow,
+): PeriodComparison {
+  const prevWindow = previousWindow(window);
+  const dated = txs.filter((t) => t.date);
+  const inWin = (d: string, w: PeriodWindow) => d >= w.start && d <= w.end;
+
+  const span = new Map<string, { first: string; last: string }>();
+  for (const t of dated) {
+    const s = span.get(t.accountKey);
+    if (!s) span.set(t.accountKey, { first: t.date, last: t.date });
+    else {
+      if (t.date < s.first) s.first = t.date;
+      if (t.date > s.last) s.last = t.date;
+    }
+  }
+  const covers = (key: string, w: PeriodWindow): boolean => {
+    const s = span.get(key);
+    return s !== undefined && s.first <= w.end && s.last >= w.start;
+  };
+
+  const comparedAccountKeys: string[] = [];
+  const excludedAccountKeys: string[] = [];
+  for (const key of [...span.keys()].sort()) {
+    const inCur = covers(key, window);
+    const inPrev = covers(key, prevWindow);
+    if (inCur && inPrev) comparedAccountKeys.push(key);
+    else if (inCur || inPrev) excludedAccountKeys.push(key);
+  }
+  const compared = new Set(comparedAccountKeys);
+
+  // What we observed of a window is judged by the accounts' observed spans, not
+  // by which days happen to hold a transaction: a quiet first day is not a gap,
+  // history that starts in the middle of the window is.
+  const sourceKeys = compared.size > 0 ? [...compared] : [...span.keys()];
+  const coverageOf = (w: PeriodWindow): PeriodCoverage => {
+    let firstDate = "";
+    let lastDate = "";
+    for (const t of dated) {
+      if (!sourceKeys.includes(t.accountKey) || !inWin(t.date, w)) continue;
+      if (firstDate === "" || t.date < firstDate) firstDate = t.date;
+      if (t.date > lastDate) lastDate = t.date;
+    }
+    let obsStart = "";
+    let obsEnd = "";
+    for (const key of sourceKeys) {
+      const sp = span.get(key)!;
+      if (obsStart === "" || sp.first < obsStart) obsStart = sp.first;
+      if (sp.last > obsEnd) obsEnd = sp.last;
+    }
+    const daysTotal = dayNumber(w.end) - dayNumber(w.start) + 1;
+    const from = obsStart === "" || obsStart < w.start ? w.start : obsStart;
+    const to = obsEnd === "" || obsEnd > w.end ? w.end : obsEnd;
+    const daysObserved = obsStart === "" ? 0 : Math.max(0, dayNumber(to) - dayNumber(from) + 1);
+    return {
+      start: w.start,
+      end: w.end,
+      firstDate,
+      lastDate,
+      daysObserved,
+      daysTotal,
+      partial: daysObserved < daysTotal,
+    };
+  };
+
+  const cur: Record<string, number> = {};
+  const prev: Record<string, number> = {};
+  const excludedOut = { current: 0, previous: 0 };
+  for (const t of dated) {
+    if (t.amount >= 0) continue; // spend only
+    const isCur = inWin(t.date, window);
+    if (!isCur && !inWin(t.date, prevWindow)) continue;
+    const c = categorize(t, rules, own);
+    if (c === TRANSFER_CATEGORY) continue;
+    const spend = -t.amount;
+    if (!compared.has(t.accountKey)) {
+      if (isCur) excludedOut.current += spend;
+      else excludedOut.previous += spend;
+      continue;
+    }
+    if (isCur) cur[c] = (cur[c] ?? 0) + spend;
+    else prev[c] = (prev[c] ?? 0) + spend;
+  }
+
+  const coverage: ComparisonCoverage = {
+    comparedAccountKeys,
+    excludedAccountKeys,
+    excludedOut,
+    comparable: comparedAccountKeys.length > 0,
+  };
+  const base = {
+    window,
+    prevWindow,
+    coverage,
+    current: coverageOf(window),
+    previous: coverageOf(prevWindow),
+  };
+  if (!coverage.comparable) return { ...base, rows: [] };
+
+  const totalCur = Object.values(cur).reduce((s, v) => s + v, 0);
+  const rows: CategoryComparisonRow[] = Object.keys(cur)
+    .map((category) => {
+      const out = cur[category]!;
+      const prevOut = prev[category] ?? 0;
+      return {
+        category,
+        out,
+        sharePct: totalCur > 0 ? (out / totalCur) * 100 : 0,
+        prevOut,
+        changePct: prevOut > 0 ? ((out - prevOut) / prevOut) * 100 : null,
+      };
+    })
+    .sort((a, b) => b.out - a.out);
+  return { ...base, rows };
+}
+
 /* ── The "smaller categories not shown" cut-off, per timeframe ─────────────
  *
  * A fixed rank (or a fixed euro floor) hides different things depending on how

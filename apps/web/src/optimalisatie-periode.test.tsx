@@ -102,10 +102,10 @@ function mount(txs: Tx[] = TXS): HTMLDivElement {
   return el;
 }
 
-/** De rij van één dienst in de abonnemententabel. */
-function row(el: HTMLElement, name: string): HTMLTableRowElement {
-  const found = [...el.querySelectorAll<HTMLTableRowElement>("tr")].find(
-    (r) => r.querySelector("td")?.textContent === name,
+/** De rij van één dienst in de abonnementenlijst. */
+function row(el: HTMLElement, name: string): HTMLElement {
+  const found = [...el.querySelectorAll<HTMLElement>('[data-testid="sub-row"]')].find(
+    (r) => r.querySelector('[data-testid="sub-name"]')?.textContent === name,
   );
   if (!found) throw new Error(`geen rij voor "${name}"`);
   return found;
@@ -252,7 +252,7 @@ test("de schakelaar verandert de eenheid, niet wat er is afgeschreven", () => {
   // IN ELKE STAND staat er wat er werkelijk is afgeschreven, met het ritme erbij.
   for (const stand of ["maand", "jaar", "eigen"]) {
     schakel(el, stand);
-    const cel = row(el, "Simeo").querySelectorAll("td")[3];
+    const cel = row(el, "Simeo").querySelector('[data-testid="sub-statement"]')!;
     expect(cel.textContent, `stand ${stand}`).toContain(eu("45,00"));
     expect(cel.textContent, `stand ${stand}`).toContain("per kwartaal");
   }
@@ -291,9 +291,9 @@ test("wat er is omgerekend staat geteld in het label, en de som per rij erin", (
 test("een prijsstijging wordt niet meer blind × 12 gerekend", () => {
   const el = mount();
   const zin = () =>
-    [...el.querySelectorAll('[data-testid="subscription-change"]')].find((p) =>
-      p.textContent?.includes("Netflix"),
-    )?.textContent ?? "";
+    [...el.querySelectorAll('[data-testid="subscription-change"]')]
+      .find((p) => p.getAttribute("aria-label")?.includes("Netflix"))
+      ?.getAttribute("aria-label") ?? "";
 
   // € 15,99 → € 17,99 op een MAANDafschrijving: € 2,00 per maand.
   expect(zin()).toContain(eu("2,00"));
@@ -317,11 +317,32 @@ test("een stijging op een KWARTAALafschrijving is vier keer per jaar, niet twaal
     tx("q4", "2026-08-06", -55, "Simeo"),
   ]);
   const zin = () =>
-    [...el.querySelectorAll('[data-testid="subscription-change"]')].find((p) =>
-      p.textContent?.includes("Simeo"),
-    )?.textContent ?? "";
+    [...el.querySelectorAll('[data-testid="subscription-change"]')]
+      .find((p) => p.getAttribute("aria-label")?.includes("Simeo"))
+      ?.getAttribute("aria-label") ?? "";
   schakel(el, "jaar");
   // € 10,00 meer per kwartaal is € 40,00 per jaar. De oude som zei € 120,00.
   expect(zin()).toContain(eu("40,00"));
   expect(zin()).not.toContain(eu("120,00"));
+});
+
+/* ── de lijst zelf: totaal in de kop, volgende datum, chips ────────────────── */
+
+test("de kop noemt het totaal in de gekozen eenheid, en elke rij zijn volgende afschrijving", () => {
+  const el = mount();
+  const totaal = () => el.querySelector('[data-testid="subscription-total"]')!.textContent!;
+  // Simeo € 45,00 ÷ 3 = € 15,00 en Netflix € 17,99: samen € 32,99 per maand.
+  expect(totaal()).toContain("2 abonnementen");
+  expect(totaal()).toContain(eu("32,99"));
+  expect(totaal()).toContain("per maand");
+  schakel(el, "jaar");
+  expect(totaal()).toContain("per jaar");
+
+  // Netflix is op 8 augustus afgeschreven en loopt maandelijks: volgende op 8 september.
+  const regel = row(el, "Netflix").querySelector('[data-testid="sub-statement"]')!.textContent!;
+  expect(regel).toContain("volgende");
+  expect(regel).toContain("08-09-2026");
+  // En een prijsstijging is een korte chip, de hele zin zit erachter.
+  const chip = row(el, "Netflix").querySelector('[data-testid="subscription-change"]')!;
+  expect(chip.textContent).toBe("Prijs +13%");
 });
