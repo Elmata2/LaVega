@@ -151,22 +151,33 @@ export function buildFigurePrompt(req: FigureRequest): { system: string; user: s
 const asRecord = (v: unknown): Record<string, unknown> | null =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
-/** null when the reply is malformed, the quote is not in the text, or the quote does not state
- *  the reported figure for this product. Accepts the tool input or the whole tool_use block. */
-export function parseFigureReply(raw: unknown, req: FigureRequest): ExtractedFigureValue | null {
+export type FigureParseResult =
+  | { ok: true; figure: ExtractedFigureValue }
+  | { ok: false; reason: string };
+
+/** Parse and validate an open figure reply, returning the exact reject reason on failure. */
+export function parseFigureReplyWithReason(raw: unknown, req: FigureRequest): FigureParseResult {
   const outer = asRecord(raw);
-  if (!outer) return null;
+  if (!outer) return { ok: false, reason: "malformed reply (not an object)" };
   const r = asRecord(outer.input) ?? outer;
   const { value } = r;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return { ok: false, reason: "missing or invalid numeric value" };
+  }
   let period: FeePeriod | undefined;
   if (req.field === "accountFee") {
-    if (r.period !== "maand" && r.period !== "jaar") return null;
+    if (r.period !== "maand" && r.period !== "jaar") {
+      return { ok: false, reason: `invalid or missing fee period (${String(r.period)})` };
+    }
     period = r.period;
   }
-  if (typeof r.quote !== "string" || !r.quote.trim()) return null;
+  if (typeof r.quote !== "string" || !r.quote.trim()) {
+    return { ok: false, reason: "missing or empty quote" };
+  }
   const quote = r.quote.trim();
-  if (!normalizeQuote(req.text).includes(normalizeQuote(quote))) return null;
+  if (!normalizeQuote(req.text).includes(normalizeQuote(quote))) {
+    return { ok: false, reason: "quote not found verbatim in document" };
+  }
   const binding: Binding = {
     product: req.product,
     issuer: req.issuer,
@@ -174,11 +185,22 @@ export function parseFigureReply(raw: unknown, req: FigureRequest): ExtractedFig
     others: req.others ?? [],
     ...(req.requireName ? { requireName: true } : {}),
   };
-  if (!checkFigureQuote(req.field, value, period, quote, binding).ok) return null;
+  const verdict = checkFigureQuote(req.field, value, period, quote, binding);
+  if (!verdict.ok) return verdict;
   const conditions =
     typeof r.conditions === "string" && r.conditions.trim() ? r.conditions.trim() : null;
   // No condition is a claim: it needs the explicit "stated" basis. Silence is not evidence.
   const conditionsKnown =
     r.conditionsKnown === true && (conditions !== null || r.unconditionalBasis === "stated");
-  return { value, ...(period ? { period } : {}), conditions, conditionsKnown, quote };
+  return {
+    ok: true,
+    figure: { value, ...(period ? { period } : {}), conditions, conditionsKnown, quote },
+  };
+}
+
+/** null when the reply is malformed, the quote is not in the text, or the quote does not state
+ *  the reported figure for this product. Accepts the tool input or the whole tool_use block. */
+export function parseFigureReply(raw: unknown, req: FigureRequest): ExtractedFigureValue | null {
+  const res = parseFigureReplyWithReason(raw, req);
+  return res.ok ? res.figure : null;
 }

@@ -325,9 +325,11 @@ function statesPercentage(quote: string, n: number): boolean {
 
 export type ConfirmOutcome =
   | { kind: "reply"; reply: ConfirmReply }
-  | { kind: "rejected"; raw?: unknown }
+  | { kind: "rejected"; reason?: string; raw?: unknown }
   | { kind: "failed" }
   | { kind: "no-document" };
+
+export type ConfirmParseResult = { ok: true; reply: ConfirmReply } | { ok: false; reason: string };
 
 /** newValue of a structurally valid `changed` reply, quote not checked; null for anything else. */
 export function readChangedValue(raw: unknown): number | null {
@@ -493,8 +495,8 @@ function moneySpans(quote: string, n: number): Span[] {
 
 const PERIOD_WORDS: Record<FeePeriod, RegExp> = {
   maand:
-    /(?<![\p{L}])(?:maand|maandelijkse?|maandbijdrage|mnd|month|monthly|p\/m|p\.m\.)(?![\p{L}])/gu,
-  jaar: /(?<![\p{L}])(?:jaar|jaarlijkse?|jaarbijdrage|jr|year|yearly|annual(?:ly)?|p\.j\.)(?![\p{L}])/gu,
+    /(?<![\p{L}])(?:maand|kalendermaand|maandelijkse?|maandbijdrage(?:n|s)?|maandkosten|mnd|month|monthly|p\/m|p\.m\.)(?![\p{L}])/gu,
+  jaar: /(?<![\p{L}])(?:jaar|kalenderjaar|jaarlijkse?|jaarbijdrage(?:n|s)?|jaarkosten|jr|year|yearly|annual(?:ly)?|p\/j|p\.j\.)(?![\p{L}])/gu,
 };
 
 /** A "per <unit>" right after an amount where the unit is a time span other than a month or a year, or a
@@ -511,6 +513,8 @@ const allMoneySpans = (quote: string): Span[] =>
   [...spansOf(quote, EURO_BEFORE), ...spansOf(quote, EURO_AFTER)].sort((x, y) => x.start - y.start);
 
 const hasLetter = (text: string) => /\p{L}/u.test(text);
+/** A price-change connector joining an old and a new amount under one period word ("€ 42,95 naar € 45"). */
+const PRICE_CHANGE_JOIN = /^\s*(?:naar|to|→|->)\s*$/u;
 
 function amountPeriodVerdict(
   quote: string,
@@ -550,7 +554,8 @@ function amountPeriodVerdict(
     let from = 0;
     let lo = a.start;
     for (const m of [...money].reverse().filter((x) => x.end <= a.start)) {
-      if (hasLetter(quote.slice(m.end, lo))) {
+      const between = quote.slice(m.end, lo);
+      if (hasLetter(between) && !PRICE_CHANGE_JOIN.test(between)) {
         from = m.end;
         break;
       }
@@ -608,7 +613,7 @@ function numberSpans(quote: string, n: number, unit: string): Span[] {
 }
 
 const POINTS_READING = new RegExp(
-  String.raw`(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:(?:membership\s+rewards?|rewards?|flying\s+blue|air\s+miles)\s+)?(?:punten|punt|points|point|miles|mile)(?![\p{L}])`,
+  String.raw`(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:(?:(?:membership\s+rewards?|rewards?|flying\s+blue|air\s+miles)[®™]?\s*(?:\([a-z]{1,6}\)\s*)?)?(?:punten|punt|points|point|miles|mile)|membership\s+rewards?[®™]?(?:\s*\([a-z]{1,6}\))?)(?![\p{L}])`,
   "gu",
 );
 const PER_SPEND_WORD =
@@ -685,9 +690,10 @@ function cashbackQuoteVerdict(quote: string, value: number): QuoteVerdict {
         : "stored percentage not stated",
     );
   }
-  const words = spansOf(quote, /cashback|geld terug|(?<![\p{L}])terug(?![\p{L}])/gu).filter(
-    (w) => !NEGATION_BEFORE.test(quote.slice(0, w.start)),
-  );
+  const words = spansOf(
+    quote,
+    /cashback|cryptoback|geld terug|(?<![\p{L}])terug(?![\p{L}])/gu,
+  ).filter((w) => !NEGATION_BEFORE.test(quote.slice(0, w.start)));
   const percents = spansOf(quote, /(?<![\d.,])\d+(?:[.,]\d+)?\s*%/gu);
   // The stored percentage must be the one nearest to a cashback word.
   const tied = (n: Span) =>
@@ -726,8 +732,11 @@ const normName = (name: string) =>
 
 type Variant = { text: string; drops: number };
 
+const COMPOUND_PRODUCT_NOUN = /(?:pakket|rekening|card|pas|deposito)$/u;
+
 /** The full name, and the name with its leading issuer prefix dropped (the first word when the issuer
- *  text has it, then further leading words while two words remain). */
+ *  text has it, then further leading words while two words remain; a single-word remainder is added
+ *  only when every dropped word belongs to the issuer and the remainder is a compound product noun). */
 function variantsOf(name: string, issuer: string | undefined): Variant[] {
   const words = normName(name).split(/\s+/).filter(Boolean);
   const out: Variant[] = [{ text: words.join(" "), drops: 0 }];
@@ -736,10 +745,20 @@ function variantsOf(name: string, issuer: string | undefined): Variant[] {
       .split(/[^\p{L}\p{N}]+/u)
       .filter(Boolean),
   );
-  if (words.length < 3 || !issuerWords.has(words[0]!)) return out;
-  out.push({ text: words.slice(1).join(" "), drops: 1 });
-  for (let k = 2; words.length - k >= 2; k++)
-    out.push({ text: words.slice(k).join(" "), drops: k });
+  if (words.length < 2 || !issuerWords.has(words[0]!)) return out;
+  if (words.length >= 3) {
+    out.push({ text: words.slice(1).join(" "), drops: 1 });
+    for (let k = 2; words.length - k >= 2; k++)
+      out.push({ text: words.slice(k).join(" "), drops: k });
+  }
+  const last = words[words.length - 1]!;
+  if (
+    last.length >= 9 &&
+    COMPOUND_PRODUCT_NOUN.test(last) &&
+    words.slice(0, -1).every((w) => issuerWords.has(w))
+  ) {
+    out.push({ text: last, drops: words.length - 1 });
+  }
   return out;
 }
 
@@ -753,10 +772,14 @@ const wordMatcher = (text: string) =>
     "gu",
   );
 
+const EXCLUDED_PRODUCT_BEFORE =
+  /(?<![\p{L}])(?:zonder|geen|without|exclusief|except)\s+(?:een\s+|het\s+|de\s+|a\s+|an\s+|the\s+)?$/u;
+
 type NameHit = { start: number; end: number; owner: number };
 
 /** Where each product (index 0 is this one) is named in the quote. A shorter form of a name counts only
- *  when no other product has the same form with fewer words dropped; the longest match wins an overlap. */
+ *  when no other product has the same form with fewer words dropped; the longest match wins an overlap.
+ *  A product name directly preceded by an exclusion word ("zonder BasisPakket Betalen") is ignored. */
 function nameHits(norm: string, binding: Binding): NameHit[] {
   const own = normName(binding.product);
   const rivals = [...new Set([...binding.siblings, ...(binding.others ?? [])])].filter(
@@ -782,7 +805,9 @@ function nameHits(norm: string, binding: Binding): NameHit[] {
   for (const h of hits) {
     if (!taken.some((t) => h.start < t.end && t.start < h.end)) taken.push(h);
   }
-  return taken.sort((a, b) => a.start - b.start);
+  return taken
+    .filter((h) => !EXCLUDED_PRODUCT_BEFORE.test(norm.slice(0, h.start)))
+    .sort((a, b) => a.start - b.start);
 }
 
 /** Every money amount of the quote, in reading order. */
@@ -816,10 +841,37 @@ function namesOtherByLabel(norm: string, binding: Binding): boolean {
   });
 }
 
+/** True when the quote has exactly two money amounts forming one monthly/yearly pair for a single
+ *  product ("€ 3,99 per maand of € 40,00 per jaar"): one directly followed by a month word, the
+ *  other by a year word, with the yearly amount between 6× and 13× the monthly amount. */
+function isDualPeriodPair(norm: string): boolean {
+  const spans = allMoneySpans(norm);
+  if (spans.length !== 2) return false;
+  const vals = moneyAmounts(norm);
+  if (vals.length !== 2) return false;
+  const maandWords = spansOf(norm, PERIOD_WORDS.maand);
+  const jaarWords = spansOf(norm, PERIOD_WORDS.jaar);
+  const directOf = (sp: Span, list: Span[]) =>
+    list.some(
+      (w) =>
+        w.start >= sp.end && /^\s{0,3}(?:per\s+|\/\s*|-\s*)?$/.test(norm.slice(sp.end, w.start)),
+    );
+  const periods = spans.map((sp) =>
+    directOf(sp, maandWords) ? "maand" : directOf(sp, jaarWords) ? "jaar" : null,
+  );
+  const mIdx = periods.indexOf("maand");
+  const jIdx = periods.indexOf("jaar");
+  if (mIdx < 0 || jIdx < 0) return false;
+  const monthly = vals[mIdx]!.value;
+  const yearly = vals[jIdx]!.value;
+  return monthly > 0 && yearly >= monthly * 6 && yearly <= monthly * 13;
+}
+
 /** A quote must name THIS product when the document is shared with other products, when the quote holds
- *  several money amounts, when it names another product of the issuer, or when it is a first figure. A
- *  quote that names this product and another one must line up names and amounts: a header row of names
- *  over a row of amounts has to give the stored amount in this product's column. */
+ *  several money amounts (other than a single product's monthly/yearly pair), when it names another
+ *  product of the issuer, or when it is a first figure. A quote that names this product and another
+ *  one must line up names and amounts: a header row of names over a row of amounts has to give the
+ *  stored amount in this product's column. */
 function bindingVerdict(
   field: ConfirmField,
   norm: string,
@@ -832,7 +884,11 @@ function bindingVerdict(
   const namesOther = hits.some((h) => h.owner !== 0);
   if (!ownIndexes.length) {
     if (namesOtherByLabel(norm, binding)) return reject("quote names another product");
-    return binding.siblings.length > 0 || amounts.length >= 2 || namesOther || binding.requireName
+    const needsNameForMultipleAmounts = amounts.length >= 2 && !isDualPeriodPair(norm);
+    return binding.siblings.length > 0 ||
+      needsNameForMultipleAmounts ||
+      namesOther ||
+      binding.requireName
       ? reject("quote does not name the product")
       : ACCEPT;
   }
@@ -872,20 +928,23 @@ export function checkFigureQuote(
   if (field === "accountFee" && value === 0) {
     return reject("a zero fee is not confirmed from a quote");
   }
-  const norm = normalizeQuote(quote);
+  const norm = normalizeQuote(quote.replace(/&nbsp;|&#0*160;|&#x0*a0;/gi, " "));
   const minChars =
     field === "pointsPerEuro" || field === "cashbackPct" ? MIN_SHORT_QUOTE_CHARS : MIN_QUOTE_CHARS;
   if (norm.length < minChars) return reject(`quote shorter than ${minChars} characters`);
   switch (field) {
     case "fxFeePct":
-    case "interestPct":
-      return (
-        value === 0
-          ? zeroStatedNearTopic(norm, field)
-          : statesPercentage(norm, value) && topicPositions(norm, field).length > 0
-      )
-        ? ACCEPT
-        : reject("quote does not state the figure near its topic");
+    case "interestPct": {
+      if (value === 0) {
+        if (!topicPositions(norm, field).length) return reject("quote has no topic word");
+        return zeroStatedNearTopic(norm, field)
+          ? ACCEPT
+          : reject("no zero wording near topic word");
+      }
+      if (!statesPercentage(norm, value)) return reject("stored percentage not stated in quote");
+      if (!topicPositions(norm, field).length) return reject("quote has no topic word");
+      return ACCEPT;
+    }
     case "accountFee":
     case "pointsPerEuro":
     case "cashbackPct": {
@@ -901,32 +960,51 @@ export function checkFigureQuote(
   }
 }
 
-/** null when the reply is malformed or its quote is not in the text. */
-export function parseConfirmReply(raw: unknown, req: ConfirmRequest): ConfirmReply | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+/** Parse and validate a confirm reply, returning the exact reject reason on failure. */
+export function parseConfirmReplyWithReason(raw: unknown, req: ConfirmRequest): ConfirmParseResult {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, reason: "malformed reply (not an object)" };
+  }
   const r = raw as Record<string, unknown>;
-  if (r.status === "not_on_page") return { status: "not_on_page" };
-  if (r.status === "none_stated") return req.zeroByAbsence ? { status: "none_stated" } : null;
-  if (r.status !== "still_stated" && r.status !== "changed") return null;
-  if (r.status === "still_stated" && req.zeroByAbsence) return null;
-  if (typeof r.quote !== "string" || !r.quote.trim()) return null;
+  if (r.status === "not_on_page") return { ok: true, reply: { status: "not_on_page" } };
+  if (r.status === "none_stated") {
+    return req.zeroByAbsence
+      ? { ok: true, reply: { status: "none_stated" } }
+      : { ok: false, reason: "none_stated is only allowed for a zero-by-absence figure" };
+  }
+  if (r.status !== "still_stated" && r.status !== "changed") {
+    return { ok: false, reason: `unknown status (${String(r.status)})` };
+  }
+  if (r.status === "still_stated" && req.zeroByAbsence) {
+    return { ok: false, reason: "still_stated is not allowed for a zero-by-absence figure" };
+  }
+  if (typeof r.quote !== "string" || !r.quote.trim()) {
+    return { ok: false, reason: "missing or empty quote" };
+  }
   const quote = r.quote;
-  if (!normalizeQuote(req.text).includes(normalizeQuote(quote))) return null;
+  if (!normalizeQuote(req.text).includes(normalizeQuote(quote))) {
+    return { ok: false, reason: "quote not found verbatim in document" };
+  }
 
   if (r.status === "changed") {
-    if (typeof r.newValue !== "number" || !Number.isFinite(r.newValue)) return null;
-    if (
-      req.zeroByAbsence &&
-      !(
-        r.newValue > 0 &&
-        checkFigureQuote(req.field, r.newValue, undefined, quote, bindingOf(req)).ok
-      )
-    ) {
-      return null;
+    if (typeof r.newValue !== "number" || !Number.isFinite(r.newValue)) {
+      return { ok: false, reason: "changed reply missing numeric newValue" };
     }
-    return { status: "changed", quote, newValue: r.newValue };
+    if (req.zeroByAbsence) {
+      if (!(r.newValue > 0)) {
+        return { ok: false, reason: "changed reply for zero-by-absence must have newValue > 0" };
+      }
+      const v = checkFigureQuote(req.field, r.newValue, undefined, quote, bindingOf(req));
+      if (!v.ok) return v;
+    }
+    return { ok: true, reply: { status: "changed", quote, newValue: r.newValue } };
   }
-  return checkFigureQuote(req.field, req.storedValue, req.storedPeriod, quote, bindingOf(req)).ok
-    ? { status: "still_stated", quote }
-    : null;
+  const v = checkFigureQuote(req.field, req.storedValue, req.storedPeriod, quote, bindingOf(req));
+  return v.ok ? { ok: true, reply: { status: "still_stated", quote } } : v;
+}
+
+/** null when the reply is malformed or its quote is not in the text. */
+export function parseConfirmReply(raw: unknown, req: ConfirmRequest): ConfirmReply | null {
+  const res = parseConfirmReplyWithReason(raw, req);
+  return res.ok ? res.reply : null;
 }

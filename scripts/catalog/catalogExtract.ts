@@ -401,58 +401,60 @@ function asRecord(v: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Turn a model reply into a figure, or refuse.
- *
- *  Accepts either the tool call's `input` object or the whole `tool_use` block,
- *  so the sweep can hand over what the SDK gave it.
- *
- *  Returning null is a first-class outcome: a reply that does not survive these
- *  checks is not a weaker figure, it is not a figure. Every check below rejects
- *  something a model actually does when it is unsure — the alternative is a
- *  number in the catalogue with a source that does not contain it.
- */
-export function parseExtractReply(
+export type ExtractParseResult =
+  | { ok: true; figure: ExtractedFigure }
+  | { ok: false; reason: string };
+
+/** Parse and validate an FX extract reply, returning the exact reject reason on failure. */
+export function parseExtractReplyWithReason(
   raw: unknown,
   req: ExtractRequest,
   sweepDate: string,
-): ExtractedFigure | null {
+): ExtractParseResult {
   const outer = asRecord(raw);
-  if (!outer) return null;
+  if (!outer) return { ok: false, reason: "malformed reply (not an object)" };
   const r = asRecord(outer.input) ?? outer;
 
   // A percentage, and a plausible one. 0 is legitimate (Trading 212, Wise on some
   // pairs); above 100 is a parse of something that was not a rate.
   const value = r.fxFeePct;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
+    return { ok: false, reason: "missing or invalid fxFeePct" };
+  }
 
   // THE ANTI-HALLUCINATION CHECK. A number the page does not contain cannot have
   // been extracted from it, and this makes that structural rather than hopeful.
-  if (typeof r.quote !== "string") return null;
+  if (typeof r.quote !== "string") return { ok: false, reason: "missing or empty quote" };
   const quote = r.quote.trim();
-  if (!quote) return null;
+  if (!quote) return { ok: false, reason: "missing or empty quote" };
   const text = norm(req.text);
   const quoteAt = text.indexOf(norm(quote));
-  if (quoteAt < 0) return null;
+  if (quoteAt < 0) return { ok: false, reason: "quote not found verbatim in document" };
 
   // The quoted sentence must be the one that STATES this rate. Without this a
   // model can quote the right row and report the neighbouring row's number — the
   // same import that put the credit card's 2% on ABN AMRO's debit card.
-  if (!percentagesIn(quote).some((p) => sameRate(p, value))) return null;
+  if (!percentagesIn(quote).some((p) => sameRate(p, value))) {
+    return { ok: false, reason: "reported percentage not found in quote" };
+  }
 
   // The heading must govern the quote, i.e. stand at or before it. On the Knab
   // page the debit row precedes the "Knab Creditcard" heading by 19 lines, so a
   // reply that files that row under the credit card fails here.
-  if (typeof r.section !== "string") return null;
+  if (typeof r.section !== "string") return { ok: false, reason: "missing or empty section" };
   const section = r.section.trim();
-  if (!section) return null;
+  if (!section) return { ok: false, reason: "missing or empty section" };
   const sectionAt = text.indexOf(norm(section));
-  if (sectionAt < 0 || sectionAt > quoteAt) return null;
+  if (sectionAt < 0) return { ok: false, reason: "section not found verbatim in document" };
+  if (sectionAt > quoteAt) return { ok: false, reason: "section appears after quote" };
 
   // A figure the page itself says has expired is not today's rate. Knab's
   // "Tijdelijk 12 maanden gratis" is the standing example of a promo that must
   // not be baked in as the standing price.
   if (typeof r.validUntil === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.validUntil)) {
-    if (r.validUntil < sweepDate) return null;
+    if (r.validUntil < sweepDate) {
+      return { ok: false, reason: `promo expired (validUntil ${r.validUntil} < ${sweepDate})` };
+    }
   }
 
   // null means "no condition governs this rate". Everything else — an empty
@@ -523,15 +525,37 @@ export function parseExtractReply(
   if (!conditionsKnown) unconditionalBasis = null;
 
   return {
-    value,
-    conditions,
-    conditionsKnown,
-    quote,
-    documentKind,
-    documentScope,
-    capsExpressedElsewhere,
-    unconditionalBasis,
+    ok: true,
+    figure: {
+      value,
+      conditions,
+      conditionsKnown,
+      quote,
+      documentKind,
+      documentScope,
+      capsExpressedElsewhere,
+      unconditionalBasis,
+    },
   };
+}
+
+/** Turn a model reply into a figure, or refuse.
+ *
+ *  Accepts either the tool call's `input` object or the whole `tool_use` block,
+ *  so the sweep can hand over what the SDK gave it.
+ *
+ *  Returning null is a first-class outcome: a reply that does not survive these
+ *  checks is not a weaker figure, it is not a figure. Every check below rejects
+ *  something a model actually does when it is unsure — the alternative is a
+ *  number in the catalogue with a source that does not contain it.
+ */
+export function parseExtractReply(
+  raw: unknown,
+  req: ExtractRequest,
+  sweepDate: string,
+): ExtractedFigure | null {
+  const res = parseExtractReplyWithReason(raw, req, sweepDate);
+  return res.ok ? res.figure : null;
 }
 
 /** The longest conditions text a catalogue value carries. */

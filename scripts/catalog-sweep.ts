@@ -82,20 +82,20 @@ import {
   buildExtractPrompt,
   capConditions,
   EXTRACT_TOOL,
-  parseExtractReply,
+  parseExtractReplyWithReason,
   type ExtractedFigure,
 } from "./catalog/catalogExtract.js";
 import {
   buildInterestPrompt,
   INTEREST_TOOL,
-  parseInterestReply,
+  parseInterestReplyWithReason,
   type ExtractedRate,
 } from "./catalog/catalogInterest.js";
 import { sliceForConfirm, sliceForExtraction, sliceForFigure } from "./catalog/catalogSlice.js";
 import {
   buildFigurePrompt,
   FIGURE_TOOL,
-  parseFigureReply,
+  parseFigureReplyWithReason,
   type FigureRequest,
 } from "./catalog/catalogFigure.js";
 import {
@@ -123,7 +123,7 @@ import {
   type ConfirmField,
   type ConfirmOutcome,
   type ConfirmRequest,
-  parseConfirmReply,
+  parseConfirmReplyWithReason,
   type ConfirmReply,
 } from "./catalog/catalogConfirm.js";
 import type { RunSummary } from "./catalog/catalogReport.js";
@@ -754,7 +754,13 @@ async function askModel(
     settle(accept, false); // a decline settles nothing: asked again next run
     return null; // the model declined — a real answer
   }
-  const figure = parseExtractReply(res.input, req, today);
+  const parsed = parseExtractReplyWithReason(res.input, req, today);
+  if (!parsed.ok) {
+    log(
+      `    rejected extract reply (${parsed.reason}): ${JSON.stringify(res.input).slice(0, 300)}`,
+    );
+  }
+  const figure = parsed.ok ? parsed.figure : null;
   settle(
     accept,
     openAnswerAccepted(figure ? toValue(figure, "agent", sourceUrl, cut.text, today) : null),
@@ -856,7 +862,13 @@ async function askRateModel(
     settle(accept, false);
     return null;
   }
-  const rate = parseInterestReply(res.input, req);
+  const parsed = parseInterestReplyWithReason(res.input, req);
+  if (!parsed.ok) {
+    log(
+      `    rejected interest reply (${parsed.reason}): ${JSON.stringify(res.input).slice(0, 300)}`,
+    );
+  }
+  const rate = parsed.ok ? parsed.rate : null;
   settle(
     accept,
     openAnswerAccepted(rate ? rateToValue(rate, "agent", sourceUrl, cut.text, today) : null),
@@ -915,15 +927,12 @@ async function askConfirm(
   const { system, user } = buildConfirmPrompt(req);
   const { res, accept } = await ask(system, user, confirmToolFor(req));
   if (res.kind === "declined") return { rejected: "model declined", raw: null, accept };
-  const reply = parseConfirmReply(res.input, req);
-  if (!reply) log(`    rejected reply: ${JSON.stringify(res.input).slice(0, 300)}`);
-  return reply
-    ? { reply, accept }
-    : {
-        rejected: "malformed reply, quote not in the page, or quote lacks the stored figure",
-        raw: res.input,
-        accept,
-      };
+  const parsed = parseConfirmReplyWithReason(res.input, req);
+  if (!parsed.ok) {
+    log(`    rejected reply (${parsed.reason}): ${JSON.stringify(res.input).slice(0, 300)}`);
+    return { rejected: parsed.reason, raw: res.input, accept };
+  }
+  return { reply: parsed.reply, accept };
 }
 
 /** THE OPEN QUESTION for a fee, points or cashback figure, on a document the run already holds. Same
@@ -945,11 +954,12 @@ async function askFigure(
   const { system, user } = buildFigurePrompt(full);
   const { res, accept } = await ask(system, user, FIGURE_TOOL);
   if (res.kind === "declined") return { value: null, accept };
-  const figure = parseFigureReply(res.input, full);
-  if (!figure) {
-    log(`    rejected open reply: ${JSON.stringify(res.input).slice(0, 300)}`);
+  const parsed = parseFigureReplyWithReason(res.input, full);
+  if (!parsed.ok) {
+    log(`    rejected open reply (${parsed.reason}): ${JSON.stringify(res.input).slice(0, 300)}`);
     return { value: null, accept };
   }
+  const { figure } = parsed;
   const value: CatalogValue = {
     value: figure.value,
     ...(figure.period ? { period: figure.period } : {}),
@@ -1401,7 +1411,7 @@ async function confirmFigure(
     });
     acceptReply = res.accept;
     if ("rejected" in res) {
-      outcome = { kind: "rejected", raw: res.raw };
+      outcome = { kind: "rejected", reason: res.rejected, raw: res.raw };
       why = `reply rejected (${res.rejected})`;
     } else {
       outcome = { kind: "reply", reply: res.reply };
@@ -2005,7 +2015,7 @@ async function sweepProduct(id: string, index: number, log: Log): Promise<void> 
       const res = await askConfirm(p.product, field, stored!, doc.text, log);
       acceptReply = res.accept;
       if ("rejected" in res) {
-        outcome = { kind: "rejected", raw: res.raw };
+        outcome = { kind: "rejected", reason: res.rejected, raw: res.raw };
         why = `reply rejected (${res.rejected})`;
         line = `rejected: ${res.rejected}`;
       } else {

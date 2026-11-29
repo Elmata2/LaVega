@@ -15,6 +15,7 @@ import {
   readChangedValue,
   sameDocument,
   parseConfirmReply,
+  parseConfirmReplyWithReason,
   type ConfirmRequest,
 } from "./catalogConfirm.js";
 
@@ -1321,5 +1322,314 @@ describe("a zero account fee is never confirmed from a quote", () => {
       text: "x",
     });
     expect(system).not.toMatch(/gratis|geen kosten|zero fee/i);
+  });
+});
+
+describe("parseConfirmReplyWithReason", () => {
+  it("names the exact rule that rejected a reply", () => {
+    expect(parseConfirmReplyWithReason(null, req())).toEqual({
+      ok: false,
+      reason: "malformed reply (not an object)",
+    });
+    expect(parseConfirmReplyWithReason({ status: "bogus" }, req())).toEqual({
+      ok: false,
+      reason: "unknown status (bogus)",
+    });
+    expect(parseConfirmReplyWithReason({ status: "none_stated" }, req())).toEqual({
+      ok: false,
+      reason: "none_stated is only allowed for a zero-by-absence figure",
+    });
+    expect(
+      parseConfirmReplyWithReason(
+        { status: "still_stated", quote: "niet op deze pagina" },
+        req({ zeroByAbsence: true, field: "pointsPerEuro", storedValue: 0 }),
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "still_stated is not allowed for a zero-by-absence figure",
+    });
+    expect(parseConfirmReplyWithReason({ status: "still_stated", quote: "   " }, req())).toEqual({
+      ok: false,
+      reason: "missing or empty quote",
+    });
+    expect(
+      parseConfirmReplyWithReason(
+        { status: "still_stated", quote: "Deze zin staat niet op de pagina: 1,4% koersopslag." },
+        req(),
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "quote not found verbatim in document",
+    });
+    expect(
+      parseConfirmReplyWithReason(
+        {
+          status: "changed",
+          quote: "Geld opnemen kost 2% van het opgenomen bedrag.",
+        },
+        req(),
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "changed reply missing numeric newValue",
+    });
+    const noTopic = "Voor deze kaart geldt een tarief van 1,4% op alle aankopen.";
+    expect(
+      parseConfirmReplyWithReason(
+        { status: "still_stated", quote: noTopic },
+        req({ text: noTopic }),
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "quote has no topic word",
+    });
+    const wrongPct = "Betalen in vreemde valuta kost 2,0% koersopslag per betaling.";
+    expect(
+      parseConfirmReplyWithReason(
+        { status: "still_stated", quote: wrongPct },
+        req({ text: wrongPct }),
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "stored percentage not stated in quote",
+    });
+    const noZero = "Betalen in vreemde valuta met koersopslag volgens de tarievenlijst.";
+    expect(
+      parseConfirmReplyWithReason(
+        { status: "still_stated", quote: noZero },
+        req({ storedValue: 0, text: noZero }),
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "no zero wording near topic word",
+    });
+  });
+
+  it("propagates checkFigureQuote reasons for fee, points and cashback", () => {
+    const q = "Abonnement € 4,00 voor deze rekening zonder periode.";
+    expect(
+      parseConfirmReplyWithReason(
+        { status: "still_stated", quote: q },
+        {
+          product: "ING Go",
+          field: "accountFee",
+          storedValue: 4,
+          storedPeriod: "maand",
+          storedConditions: null,
+          text: q,
+        },
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "no period word near the amount",
+    });
+  });
+});
+
+describe("issue #371 quote-rule fixes (false-reject causes)", () => {
+  it("strips issuer prefix for two-word compound product nouns without loosening short generic words", () => {
+    const ingPkg = ["ING OranjePakket", "ING BasisPakket", "ING BetaalPakket", "ING RoyaalPakket"];
+    const table =
+      "OranjePakket met korting   BasisPakket   BetaalPakket   RoyaalPakket\nKosten per maand   € 3,55   € 4,85   € 6,85   € 8,85";
+    const bindIng = (product: string): Binding => ({
+      product,
+      issuer: "ING Bank N.V.",
+      siblings: ingPkg.filter((n) => n !== product),
+    });
+    expect(
+      checkFigureQuote("accountFee", 4.85, "maand", table, bindIng("ING BasisPakket")).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote("accountFee", 6.85, "maand", table, bindIng("ING BetaalPakket")).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote("accountFee", 8.85, "maand", table, bindIng("ING RoyaalPakket")).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote("accountFee", 6.85, "maand", table, bindIng("ING BasisPakket")).ok,
+    ).toBe(false);
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        4,
+        "maand",
+        "OranjePakket                                           Per maand                     € 4,00",
+        bindIng("ING OranjePakket"),
+      ).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        6,
+        "maand",
+        "Privérekening (één rekeninghouder) € 6 per maand",
+        {
+          product: "Knab Privérekening",
+          issuer: "Knab (Aegon Bank N.V. / BAWAG Group)",
+          siblings: ["Knab Zakelijk"],
+        },
+      ).ok,
+    ).toBe(true);
+    // Excluded rival ("zonder BasisPakket Betalen") does not count as naming that rival (or as own).
+    const abnQuote =
+      "Aanbieden van een betaalpas\n1e betaalpas zonder BasisPakket Betalen Per maand € 1,50";
+    expect(
+      checkFigureQuote("accountFee", 1.5, "maand", abnQuote, {
+        product: "ABN AMRO betaalpas",
+        issuer: "ABN AMRO Bank N.V.",
+        siblings: ["ABN AMRO BasisPakket Betalen"],
+      }).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote("accountFee", 1.5, "maand", abnQuote, {
+        product: "ABN AMRO BasisPakket Betalen",
+        issuer: "ABN AMRO Bank N.V.",
+        siblings: ["ABN AMRO betaalpas"],
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("accepts a single-product dual-period quote on an unshared document while keeping multi-product guards", () => {
+    const rev = (product: string): Binding => ({
+      product,
+      issuer: "Revolut Bank UAB",
+      siblings: [],
+      others: [
+        "Revolut Standard",
+        "Revolut Plus",
+        "Revolut Premium",
+        "Revolut Metal",
+        "Revolut Ultra",
+      ],
+    });
+    const q = "Abonnement Abonnementsgeld € 3,99 per maand of € 40,00 per jaar.";
+    expect(checkFigureQuote("accountFee", 3.99, "maand", q, rev("Revolut Plus")).ok).toBe(true);
+    expect(checkFigureQuote("accountFee", 40, "jaar", q, rev("Revolut Plus")).ok).toBe(true);
+    expect(checkFigureQuote("accountFee", 3.99, "jaar", q, rev("Revolut Plus")).ok).toBe(false);
+    // Shared document or requireName still requires the product name.
+    expect(
+      checkFigureQuote("accountFee", 3.99, "maand", q, {
+        ...rev("Revolut Plus"),
+        siblings: ["Revolut Metal"],
+      }).ok,
+    ).toBe(false);
+    expect(
+      checkFigureQuote("accountFee", 3.99, "maand", q, {
+        ...rev("Revolut Plus"),
+        requireName: true,
+      }).ok,
+    ).toBe(false);
+    // Unrelated monthly/yearly amounts (ratio outside 6x-13x) still require the product name.
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        20,
+        "maand",
+        "Hoofdkaart € 20 per maand en extra kaart € 10 per jaar.",
+        rev("Revolut Plus"),
+      ).ok,
+    ).toBe(false);
+  });
+
+  it("handles kalendermaand, plural jaarbijdrages, p/j, price-change connectors and &nbsp; entities", () => {
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        4,
+        "maand",
+        "ASN Bankrekening\nAanhouden van de betaalrekening\n€ 4,00 per rekening per kalendermaand (€ 48,00 per jaar).",
+      ).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        48,
+        "jaar",
+        "Kaartkosten € 48,00 p/j voor de hoofdkaart op je rekening.",
+      ).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        45,
+        "jaar",
+        "Gewijzigde jaarbijdrages Mastercard Gold Hoofd Card: € 42,95 naar € 45",
+      ).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        225,
+        "jaar",
+        "Toename van kosten zorgt ervoor dat we de jaarbijdrage van de Mastercard Black vanaf 1 juli 2025 verhogen van € 204 naar € 225.",
+      ).ok,
+    ).toBe(true);
+    // A quarter word before the old amount still rejects monthly.
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        4,
+        "maand",
+        "Tarief wijzigt van € 12 per kwartaal naar € 4 voor deze rekening.",
+      ).ok,
+    ).toBe(false);
+    expect(
+      checkFigureQuote(
+        "accountFee",
+        39.95,
+        "jaar",
+        "Heeft u een ANWB Visa Silver Card ? De bijdrage wijzigt van €&nbsp;34,95 in €&nbsp;39,95 per jaar.",
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("accepts Membership Rewards (MR), ® and singular Membership Reward plus Cryptoback", () => {
+    expect(
+      checkFigureQuote(
+        "pointsPerEuro",
+        1,
+        undefined,
+        "**Met uw Business Entry Card spaart u 1 Membership Rewards (MR) punt per uitgegeven euro.**",
+      ).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote(
+        "pointsPerEuro",
+        1,
+        undefined,
+        "Met de Business Gold Card spaart u 1 Membership Rewards® (MR) punt per uitgegeven euro.",
+      ).ok,
+    ).toBe(true);
+    expect(
+      checkFigureQuote(
+        "pointsPerEuro",
+        1,
+        undefined,
+        "With the Corporate Card you can earn 1 Membership Reward (MR) for every euro spent.",
+      ).ok,
+    ).toBe(true);
+    // Still rejects when the quote names a sibling/rival instead of this product.
+    expect(
+      checkFigureQuote(
+        "pointsPerEuro",
+        1,
+        undefined,
+        "With the Corporate Card you can earn 1 Membership Reward (MR) for every euro spent.",
+        {
+          product: "American Express Corporate Gold Card",
+          issuer: "American Express",
+          siblings: [],
+          others: ["American Express Corporate Card"],
+        },
+      ).ok,
+    ).toBe(false);
+    expect(
+      checkFigureQuote(
+        "cashbackPct",
+        0.5,
+        undefined,
+        "The Entry tier is the basic tier and offers 0.5% Cryptoback™ on card purchases.",
+      ).ok,
+    ).toBe(true);
   });
 });
