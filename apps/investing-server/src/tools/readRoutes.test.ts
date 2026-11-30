@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { expect, test } from "vitest";
-import { emptyInvestingDashboard, type Trade } from "@lavega/core";
+import { emptyInvestingDashboard, unavailableSignalsProvider, type Trade } from "@lavega/core";
 import type { PortfolioChatContext } from "../portfolioChat.js";
 import { attachMcpReadRoutes, MAX_MCP_TRADES } from "./readRoutes.js";
 
@@ -30,6 +30,7 @@ const context = (overrides: Partial<PortfolioChatContext> = {}): PortfolioChatCo
       ? { symbol: "AAPL", date: date ?? "2026-03-04", close: 190.5, currency: "USD" }
       : null,
   fundamentals: { fetch: async () => null },
+  signals: unavailableSignalsProvider("not configured in this test"),
   ...overrides,
 });
 
@@ -111,6 +112,19 @@ test("with consent, a symbol the provider does not know returns brief:null and a
   const res = await appWith().request("/api/investing/fundamentals/AAPL");
   expect(res.status).toBe(200);
   expect(await res.json()).toMatchObject({ symbol: "AAPL", brief: null });
+});
+
+test("signals are consent-gated and otherwise unavailable is data, not an error", async () => {
+  const refused = await appWith({}, false).request("/api/investing/signals/AAPL");
+  expect(refused.status).toBe(428);
+  expect(await refused.json()).toMatchObject({ consentRequired: true });
+  const res = await appWith().request("/api/investing/signals/aapl");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({
+    symbol: "AAPL",
+    status: "unavailable",
+    reason: "not configured in this test",
+  });
 });
 
 test("a provider failure is a safe 502, not an exception message", async () => {

@@ -1,11 +1,14 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { isStepCount, ToolLoopAgent, type Agent, type LanguageModel, type ToolSet } from "ai";
 import {
+  fetchSignals,
   renderFundamentalsBrief,
   renderPortfolioBrief,
+  renderSignalsBrief,
   type FundamentalsProvider,
   type InvestingDashboardData,
   type SectorExposure,
+  type SignalsProviderService,
   type Trade,
 } from "@lavega/core";
 import { getPortfolioAgent, type PortfolioAgentId } from "./portfolioAgent.js";
@@ -64,6 +67,8 @@ export type PortfolioChatContext = {
     date?: string,
   ) => Promise<{ symbol: string; date: string; close: number; currency: string } | null>;
   fundamentals: FundamentalsProvider;
+  /** Next earnings and recent Form 4 insider trades, consent-gated upstream. */
+  signals: SignalsProviderService;
 };
 
 export function resolvePortfolioChatModel(): LanguageModel {
@@ -138,6 +143,20 @@ async function fundamentalsSection(provider: FundamentalsProvider, symbol: strin
   }
 }
 
+async function signalsSection(provider: SignalsProviderService, symbol: string) {
+  try {
+    const snapshot = await Promise.race([
+      fetchSignals(provider, symbol),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("timed out")), PREFETCH_TIMEOUT_MS).unref?.(),
+      ),
+    ]);
+    return renderSignalsBrief(snapshot);
+  } catch {
+    return `${symbol}: signals unavailable right now.`;
+  }
+}
+
 const guestSection = (host: PortfolioAgentId) =>
   `You were tagged into the owner's conversation with ${getPortfolioAgent(host).displayName}. Lines starting [Name] come from other agents; unlabelled lines are from the owner. Read the thread, then give your own view in your own voice. Disagree with ${getPortfolioAgent(host).displayName} when your lens says so. Do not repeat what was already said.`;
 
@@ -176,7 +195,14 @@ export async function createPortfolioChatAgent(input: {
     return [...keys];
   };
   const [sections, summary] = await Promise.all([
-    Promise.all(symbols.map((symbol) => fundamentalsSection(context.fundamentals, symbol))),
+    Promise.all(
+      symbols.map(async (symbol) =>
+        [
+          await fundamentalsSection(context.fundamentals, symbol),
+          await signalsSection(context.signals, symbol),
+        ].join("\n"),
+      ),
+    ),
     /* A portfolio that read as empty is more likely a sync that has not
      * landed than a sale of everything, so it closes no thesis. */
     memory

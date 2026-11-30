@@ -3,7 +3,13 @@ import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { isPartnerBudgetStop } from "@lavega/adapters";
-import type { CompanyFundamentals, FundamentalsProvider } from "@lavega/core";
+import type {
+  CompanyFundamentals,
+  FundamentalsProvider,
+  SignalsProviderService,
+  SignalsSnapshot,
+} from "@lavega/core";
+import { fetchSignals, unavailableSignalsProvider } from "@lavega/core";
 import type { MarketDataConsentStore } from "./marketDataConsent.js";
 import { resolvePortfolioChatModel } from "./portfolioChat.js";
 import type { SystemOneProvider } from "./systemOne.js";
@@ -25,6 +31,7 @@ export type StockResearchRouteDependencies = {
   resolveTenantId: () => string | Promise<string>;
   consent: MarketDataConsentStore;
   fundamentals: FundamentalsProvider;
+  signals?: SignalsProviderService;
   chatModel?: LanguageModel;
   judge?: SystemOneProvider;
   tokenSecret?: string;
@@ -89,14 +96,21 @@ export function attachStockResearchRoutes<T extends Hono>(
       assertResearchSigningConfigured(deps.tokenSecret);
       // No partner slot within the request's budget: the same answer as a ticker
       // Yahoo does not know, not a failure of the request.
-      const company = await deps.fundamentals
-        .fetch(symbol)
-        .catch((error: unknown) => (isPartnerBudgetStop(error) ? null : Promise.reject(error)));
+      const [company, signals] = await Promise.all([
+        deps.fundamentals
+          .fetch(symbol)
+          .catch((error: unknown) => (isPartnerBudgetStop(error) ? null : Promise.reject(error))),
+        fetchSignals(
+          deps.signals ?? unavailableSignalsProvider("Signals are not configured"),
+          symbol,
+        ),
+      ]);
       if (!company)
         return c.json({ problems: ["No company financials found for this ticker"] }, 404);
       const report = await runStockResearch({
         company,
         tenantId,
+        signals,
         provider: deps.judge,
         model: deps.chatModel,
         now: deps.now?.(),
@@ -126,6 +140,7 @@ export function attachStockResearchRoutes<T extends Hono>(
      * travel as an event, and these deserve a real status code. */
     let tenantId: string;
     let company: CompanyFundamentals;
+    let signalsPromise: Promise<SignalsSnapshot>;
     try {
       tenantId = await deps.resolveTenantId();
       if (!(await deps.consent.get(tenantId)).accepted)
@@ -134,6 +149,12 @@ export function attachStockResearchRoutes<T extends Hono>(
           403,
         );
       assertResearchSigningConfigured(deps.tokenSecret);
+      /* Started before the provider call and awaited after `fundamentals` is
+       * sent, so a slow signal feed never delays the first streamed stage. */
+      signalsPromise = fetchSignals(
+        deps.signals ?? unavailableSignalsProvider("Signals are not configured"),
+        symbol,
+      );
       const fetched = await deps.fundamentals
         .fetch(symbol)
         .catch((error: unknown) => (isPartnerBudgetStop(error) ? null : Promise.reject(error)));
@@ -157,15 +178,18 @@ export function attachStockResearchRoutes<T extends Hono>(
       };
       try {
         if (!(await send("fundamentals", { symbol: company.symbol, company }))) return;
+        const signals = await signalsPromise;
         const typed = await judgeStockResearch({
           company,
           tenantId,
+          signals,
           provider: deps.judge,
           now: deps.now?.(),
         });
         const report: StockResearchReport = {
           symbol: company.symbol,
           company,
+          signals,
           ...typed,
         };
         const reportToken = await signResearchReport(report, tenantId, deps.tokenSecret);
@@ -173,6 +197,7 @@ export function attachStockResearchRoutes<T extends Hono>(
           !(await send("signals", {
             symbol: company.symbol,
             judgments: typed.judgments,
+            marketSignals: signals,
             model: typed.model,
             generatedAt: typed.generatedAt,
             expiresAt: typed.expiresAt,

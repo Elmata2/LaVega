@@ -44,6 +44,8 @@ export type InvestingToolSource = {
   /** `found: false` payloads are data, not failures; a failed read throws. */
   price(symbol: string, date?: string): Promise<unknown>;
   fundamentals(symbol: string): Promise<unknown>;
+  /** Catalyst and insider-flow context for one symbol; unavailable is data. */
+  signals(symbol: string): Promise<unknown>;
   sectorExposure(): Promise<unknown>;
   agentMemory(): Promise<unknown>;
 };
@@ -60,6 +62,7 @@ const PriceInput = Schema.Struct({
   date: Schema.optional(Schema.String),
 });
 const FundamentalsInput = Schema.Struct({ symbol: Schema.String });
+const SignalsInput = Schema.Struct({ symbol: Schema.String });
 const RiskInput = Schema.Struct({ range: Schema.optional(Schema.Literals(["6M", "1Y", "All"])) });
 
 const noArguments: AgentToolJsonSchema = {
@@ -88,6 +91,7 @@ const arrayBody = (body: unknown, key: string): unknown[] => {
 const decodeTrades = Schema.decodeUnknownSync(TradesInput);
 const decodePrice = Schema.decodeUnknownSync(PriceInput);
 const decodeFundamentals = Schema.decodeUnknownSync(FundamentalsInput);
+const decodeSignals = Schema.decodeUnknownSync(SignalsInput);
 const decodeRisk = Schema.decodeUnknownSync(RiskInput);
 
 /** A read the caller should have answered 200; anything else is a safe refusal. */
@@ -251,6 +255,26 @@ export const INVESTING_TOOL_SPECS: readonly InvestingToolSpec[] = [
     },
   },
   {
+    name: "get_signals",
+    description:
+      "Upcoming earnings and recent SEC Form 4 insider trades for one ticker as a compact brief: next report date, EPS estimate when the source has one, and recent buys or sells with insider role, share count, price, dollar value and the SEC filing link. Consent-gated: without the owner's market-data consent the brief says unavailable and gives the reason. A rate-limited or missing feed also returns unavailable with a reason; it is never an empty result that reads as 'no transactions'. Sources are free and primary: SEC EDGAR and a public earnings calendar.",
+    schema: {
+      type: "object",
+      properties: {
+        symbol: symbolArgument("Ticker, for example AAPL."),
+      },
+      required: ["symbol"],
+      additionalProperties: false,
+    },
+    scope: "read",
+    handler: async (source, input) => {
+      const { symbol } = decodeSignals(input);
+      const normalized = normalizeSymbol(symbol);
+      if (!normalized) return { problems: [`${symbol} is not a ticker`] };
+      return source.signals(normalized);
+    },
+  },
+  {
     name: "get_sector_exposure",
     description:
       "Portfolio weight by sector, with funds looked through to their holdings. `coverage` says how much of the portfolio the sectors explain; a symbol the taxonomy does not know is counted as Unknown rather than dropped. Weights are fractions (0.12 means 12%).",
@@ -349,6 +373,22 @@ export function createInvestingReadTools(read: InvestingToolRead): AgentToolDefi
       return {
         ...payload,
         problems: payload.problems ?? ["Fundamentals are unavailable right now"],
+      };
+    },
+    signals: async (symbol) => {
+      const { status, body } = await read(`/api/investing/signals/${symbol}`);
+      const payload = objectBody(body);
+      if (status === 200) return payload;
+      if (status === 428)
+        return {
+          status: "unavailable",
+          reason: "Market-data consent is not given",
+          problems: ["Market-data consent required"],
+        };
+      return {
+        ...payload,
+        status: "unavailable",
+        problems: payload.problems ?? ["Signals are unavailable right now"],
       };
     },
     sectorExposure: () => requireOk("/api/investing/sectors"),

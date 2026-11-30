@@ -1,6 +1,10 @@
 import { expect, test, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
-import type { CompanyFundamentals, InvestingDashboardData } from "@lavega/core";
+import {
+  unavailableSignalsProvider,
+  type CompanyFundamentals,
+  type InvestingDashboardData,
+} from "@lavega/core";
 import {
   createPortfolioChatAgent,
   namedSymbols,
@@ -98,6 +102,7 @@ test("fetches fundamentals before the model call and survives a failing symbol",
       trades: () => [],
       price: async () => null,
       fundamentals: { fetch },
+      signals: unavailableSignalsProvider("not configured in this test"),
     },
     model: new MockLanguageModelV4(),
   });
@@ -122,6 +127,7 @@ test("fetches fundamentals before the model call and survives a failing symbol",
     "get_price",
     "get_risk",
     "get_sector_exposure",
+    "get_signals",
     "get_trades",
   ]);
 });

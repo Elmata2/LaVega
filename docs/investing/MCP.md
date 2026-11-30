@@ -100,6 +100,7 @@ source — there is no second inline tool definition (WS5.3).
 | `get_trades`          | read  | Executed trades, newest first, at most 60 rows per call                                       |
 | `get_price`           | read  | One closing price, latest or on/before a date                                                 |
 | `get_fundamentals`    | read  | Consent-gated company brief for one symbol                                                    |
+| `get_signals`         | read  | Consent-gated next earnings and recent SEC Form 4 insider trades for one symbol               |
 | `get_sector_exposure` | read  | Portfolio weight by sector, funds looked through                                              |
 | `get_risk`            | read  | Historical risk against the default benchmark (6M/1Y/All)                                     |
 | `get_agent_memory`    | read  | Risk tolerance, theses and goals stored for the owner                                         |

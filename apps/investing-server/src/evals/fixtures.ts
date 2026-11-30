@@ -45,6 +45,15 @@ const positionsSource: InvestingToolSource = {
   trades: async () => ({ trades: [], total: 0, truncated: false }),
   price: async () => null,
   fundamentals: async () => ({ consentRequired: true }),
+  signals: async (symbol) => ({
+    symbol,
+    status: "unavailable",
+    reason: "Market-data consent is not given",
+    earnings: null,
+    insiderTrades: [],
+    problems: ["Market-data consent is not given"],
+    sources: [],
+  }),
   sectorExposure: async () => ({ sectors: [], sectorCoverage: {} }),
   agentMemory: async () => ({ available: false, problems: ["Agent memory needs a database"] }),
 };
@@ -65,6 +74,15 @@ const tradesSource: InvestingToolSource = {
       ? { symbol, date: date ?? "2026-11-10", close: 190.5, currency: "USD" }
       : { symbol, found: false, problems: [`No stored price for ${symbol}`] },
   fundamentals: async () => ({ consentRequired: true }),
+  signals: async (symbol) => ({
+    symbol,
+    status: "unavailable",
+    reason: "Market-data consent is not given",
+    earnings: null,
+    insiderTrades: [],
+    problems: ["Market-data consent is not given"],
+    sources: [],
+  }),
   sectorExposure: async () => ({ sectors: [], sectorCoverage: {} }),
   agentMemory: async () => ({ available: false, problems: ["Agent memory needs a database"] }),
 };
@@ -87,6 +105,15 @@ const riskSource: InvestingToolSource = {
   trades: async () => ({ trades: [], total: 0, truncated: false }),
   price: async () => null,
   fundamentals: async () => ({ consentRequired: true }),
+  signals: async (symbol) => ({
+    symbol,
+    status: "unavailable",
+    reason: "Market-data consent is not given",
+    earnings: null,
+    insiderTrades: [],
+    problems: ["Market-data consent is not given"],
+    sources: [],
+  }),
   sectorExposure: async () => ({
     sectors: [{ sector: "Technology", weight: 0.6 }],
     sectorCoverage: { provider: 1, inferred: 0, correction: 0, unknown: 0 },

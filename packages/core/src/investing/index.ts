@@ -25,6 +25,7 @@ export * from "./layout.js";
 export * from "./sectorTaxonomy.js";
 export * from "./personalNetWorth.js";
 export * from "./fundamentals.js";
+export * from "./signals.js";
 export * from "./fairValue.js";
 export * from "./portfolioBrief.js";
 export * from "./portfolioAlerts.js";

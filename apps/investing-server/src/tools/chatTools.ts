@@ -20,7 +20,12 @@
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { capAgentToolResult, safeAgentToolError, type AgentToolDefinition } from "@lavega/core";
 import { isRiskTolerance, RISK_TOLERANCES, type RiskTolerance } from "@lavega/database";
-import { renderFundamentalsBrief, type FundamentalsProvider } from "@lavega/core";
+import {
+  fetchSignals,
+  renderFundamentalsBrief,
+  renderSignalsBrief,
+  type FundamentalsProvider,
+} from "@lavega/core";
 import type { InvestingToolSource } from "./investingTools.js";
 import type { PortfolioChatContext } from "../portfolioChat.js";
 import type { ThreadMemory } from "../chatMemory.js";
@@ -75,6 +80,7 @@ export function createChatInvestingSource(
         : { symbol, found: false, problems: [`No stored price for ${symbol}`] };
     },
     fundamentals: async (symbol) => fundamentalsSection(context.fundamentals, symbol),
+    signals: async (symbol) => renderSignalsBrief(await fetchSignals(context.signals, symbol)),
     sectorExposure: async () => context.sectors ?? "Sector exposure is unavailable.",
     agentMemory: async () => {
       if (!memory)
