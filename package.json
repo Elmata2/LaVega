@@ -38,6 +38,7 @@
     "business-savings:watch": "tsx scripts/business-savings-watch.ts",
     "catalog:find-pdfs": "tsx scripts/find-tariff-pdfs.ts",
     "worktree:prune": "node scripts/worktree-prune.mjs",
+    "ui:proof": "node scripts/ui-proof.mjs",
     "prepare": "git config core.hooksPath .githooks || true",
     "mutation:pilot": "bun run --cwd packages/core mutation"
   },

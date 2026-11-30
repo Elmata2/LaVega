@@ -51,3 +51,5 @@ packages/core/reports/
 apps/site/dist
 apps/site/dist-preview
 apps/web/dist-ssr
+# Local UI proof screenshots and galleries (bun run ui:proof)
+.artifacts/
