@@ -193,3 +193,7 @@ contract for anyone touching this area later:
 - Don't drop the local-first default without a deliberate, recorded decision.
 - Investing local tier must never require a LaVega account, a LaVega-run service, or any key of ours — self-hoster brings their own broker credentials and their own LLM/market-data keys, full stop. Hosted paid tier is additive only (issue #27).
 - Don't add features, abstractions, or error handling for cases that can't happen — build the simplest thing that serves the current feature.
+
+## Card faces
+
+One card face (`apps/web/src/components/ui/CardFace.tsx`) is drawn on Home (`KaartenBlock`, size lg) and in the Optimalisatie comparison columns (`CardArt`, size sm). Colour order (`resolveFace.ts`): known product (`productColours.ts`, hand-written colour approximations of real cards, no artwork, contrast tested) -> colour ramp of the bundled bank logo -> flat token face (Home) or hash finish (comparison). Logos stay bundled, never fetched; the logo sits in its white chip. The face is decoration (`aria-hidden` on `CardArt`); names and numbers stay text.
