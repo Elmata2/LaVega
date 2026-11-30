@@ -178,13 +178,81 @@ test("not opted in: an unknown question shows the opt-in card with what is sent;
   expect(localStorage.getItem("lavega.aiAssistant.u1")).toBeNull();
 });
 
-test("not opted in: the local skills still answer, with no network", async () => {
+test("not opted in: a read question also shows the consent card first; nothing is sent", async () => {
   const net = stubNetwork();
   const view = await mount(withChat);
   await ask(view, "Wat zijn mijn saldo's?");
-  expect(log(view)).toContain("Saldo's");
+  expect(view.querySelector('[data-testid="assistant-optin"]')).not.toBeNull();
+  expect(log(view)).not.toContain("Saldo's");
   expect(net.assistantBodies).toHaveLength(0);
+});
+
+test("Niet nu on a read question: the local answer follows, nothing is sent", async () => {
+  const net = stubNetwork();
+  const view = await mount(withChat);
+  await ask(view, "Wat zijn mijn saldo's?");
+  await click(button(view, "Niet nu")!);
   expect(view.querySelector('[data-testid="assistant-optin"]')).toBeNull();
+  expect(log(view)).toContain("Saldo's");
+  expect(log(view)).not.toContain(nl.declined);
+  expect(net.assistantBodies).toHaveLength(0);
+  expect(localStorage.getItem("lavega.aiAssistant.u1")).toBeNull();
+});
+
+test("the turn-on button opens the same card; Aanzetten enables it without a model call", async () => {
+  const net = stubNetwork();
+  const view = await mount(withChat);
+  expect(button(view, nl.turnOn)).toBeDefined();
+  await click(button(view, nl.turnOn)!);
+  const card = view.querySelector('[data-testid="assistant-optin"]')!;
+  expect(card.textContent).toContain("Mistral (EU)");
+  expect(card.textContent).toContain("Je kunt dit altijd uitzetten");
+  expect(button(view, nl.turnOn)).toBeUndefined();
+  await click(button(view, "Aanzetten")!);
+  expect(localStorage.getItem("lavega.aiAssistant.u1")).toBe("1");
+  expect(view.querySelector('[data-testid="assistant-optin"]')).toBeNull();
+  expect(button(view, nl.turnOff)).toBeDefined();
+  expect(button(view, nl.turnOn)).toBeUndefined();
+  expect(net.assistantBodies).toHaveLength(0);
+});
+
+test("button opt-in: later questions carry only turns after the opt-in", async () => {
+  const net = stubNetwork();
+  const view = await mount(withChat);
+  await ask(view, "Welke abonnementen heb ik?");
+  await click(button(view, "Niet nu")!);
+  await click(button(view, nl.turnOn)!);
+  await click(button(view, "Aanzetten")!);
+  expect(net.assistantBodies).toHaveLength(0);
+  await ask(view, "Vraag een");
+  await ask(view, "Vraag twee");
+  expect(net.assistantBodies).toHaveLength(2);
+  const texts = net.assistantBodies[1]!.messages.map((m) => m.content).join("|");
+  expect(texts).toContain("Vraag een");
+  expect(texts).toContain("Vraag twee");
+  expect(texts).not.toContain("Welke abonnementen heb ik?");
+});
+
+test("while the card is open, Vraag is disabled and a submit does not replace the question", async () => {
+  const net = stubNetwork();
+  const view = await mount(withChat);
+  await ask(view, "Eerste vraag");
+  const ask2 = button(view, "Vraag");
+  expect(ask2?.disabled).toBe(true);
+  await click(button(view, "Niet nu")!);
+  expect(log(view)).toContain(nl.declined);
+  expect(net.assistantBodies).toHaveLength(0);
+});
+
+test("the turn-on card with Niet nu closes and says nothing", async () => {
+  const net = stubNetwork();
+  const view = await mount(withChat);
+  await click(button(view, nl.turnOn)!);
+  await click(button(view, "Niet nu")!);
+  expect(view.querySelector('[data-testid="assistant-optin"]')).toBeNull();
+  expect(log(view)).not.toContain(nl.declined);
+  expect(net.assistantBodies).toHaveLength(0);
+  expect(button(view, nl.turnOn)).toBeDefined();
 });
 
 test("Niet nu closes the card, says what still works, and sends nothing", async () => {
@@ -517,7 +585,8 @@ test("A8: another account on this browser is asked itself", async () => {
 test("A7: accepting the card sends the waiting question only, not the earlier local turns", async () => {
   const net = stubNetwork();
   const view = await mount(withChat);
-  await ask(view, "Wat zijn mijn saldo's?"); // answered locally, before the opt-in
+  await ask(view, "Wat zijn mijn saldo's?");
+  await click(button(view, "Niet nu")!); // answered locally, before the opt-in
   await ask(view, "Hoeveel gaf ik uit aan eten?");
   await click(button(view, "Aanzetten")!);
   expect(net.assistantBodies).toHaveLength(1);

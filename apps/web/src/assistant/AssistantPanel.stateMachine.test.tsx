@@ -72,6 +72,21 @@ describe("AssistantPanel turn state machine", () => {
     expect(running).toEqual({ status: "running", stepLabel: null, approval: undefined });
   });
 
+  it("awaiting-optin carries a question or none (turn-on button)", () => {
+    expect(
+      assistantTurnReducer({ status: "idle" }, { type: "await-optin", question: null }),
+    ).toEqual({
+      status: "awaiting-optin",
+      question: null,
+    });
+    expect(
+      assistantTurnReducer({ status: "idle" }, { type: "await-optin", question: "q" }),
+    ).toEqual({
+      status: "awaiting-optin",
+      question: "q",
+    });
+  });
+
   it("clears open approval on scope change and turnChatOff", async () => {
     vi.stubGlobal(
       "fetch",

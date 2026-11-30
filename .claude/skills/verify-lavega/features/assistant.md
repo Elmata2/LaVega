@@ -21,6 +21,10 @@ stored in the vault.
   an approved `lengte: kort` preference drops the category breakdown from the
   next spending answer.
 - An unmapped question says what this version can answer instead of guessing.
+- Signed in with an AI service, not opted in: every question except a remembered
+  preference shows the consent card first (nothing is sent). Niet nu answers a
+  balance/spending question locally, else a short line. A "Slim antwoorden
+  aanzetten" button opens the same card; Aanzetten then only enables it.
 
 ## How to get to it (user POV)
 
