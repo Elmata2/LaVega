@@ -87,6 +87,26 @@ export function heldCatalogueIds(
   return ids;
 }
 
+/** The catalogue id of each given account, by the matcher `heldCatalogueIds`
+ *  uses; null when none is known. A card the person named for the account counts
+ *  even when this screen's catalogue lacks the row: the plan's advice holds that
+ *  id too. Lets a screen tie an account to the advice's card tile instead of
+ *  guessing from a name. */
+export function catalogueIdByAccount(
+  accounts: readonly Account[],
+  entries: readonly CatalogueEntryLike[],
+): Map<string, string | null> {
+  const costs = new Map(accountCosts(accounts, entries).rows.map((r) => [r.account.key, r.cost]));
+  const idOf = (a: Account): string | null => {
+    const stated = a.statedCardId;
+    if (stated !== undefined && stated !== STATED_CARD_OTHER && stated !== STATED_CARD_NOT_CREDIT) {
+      return stated;
+    }
+    return catalogueIdOf(a, entries, feeProductIdOf(costs.get(a.key)));
+  };
+  return new Map(accounts.map((a) => [a.key, idOf(a)]));
+}
+
 /** A covered catalogue figure with the date and source it carries; anything
  *  else gives nothing, and the plan then shows the figure as unknown. */
 function sourced(

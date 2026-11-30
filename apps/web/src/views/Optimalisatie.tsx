@@ -38,6 +38,8 @@ import {
   analyzeInterest,
   keptRate,
   accountType,
+  STATED_CARD_NOT_CREDIT,
+  STATED_CARD_OTHER,
   NL_SAVINGS_RATES,
   RATES_AS_OF,
   cashbackSwitchGain,
@@ -65,6 +67,7 @@ import ModuleGrid from "../components/ModuleGrid";
 import ToonMeer from "../components/ToonMeer";
 import Badge from "../components/ui/Badge.js";
 import { planShellCopy } from "../copy/plan/index.js";
+import { catalogueIdByAccount } from "../plan/heldCards";
 import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated";
 import Button from "../components/ui/Button.js";
 import CardLink from "../components/ui/CardLink.js";
@@ -73,7 +76,9 @@ import IssueFlag from "../components/ui/IssueFlag.js";
 import BestSetupTable from "../components/optimise/BestSetup.js";
 import {
   buildBestSetup,
+  comparisonRole,
   percentOf,
+  type CardAccountRef,
   type OfferPick,
   type OwnProduct,
   type SavingsPick,
@@ -850,13 +855,45 @@ export default function Optimalisatie({
     const rateOf = new Map(interest.accountRates.map((ar) => [ar.account.key, ar]));
     const heldOf = new Map(heldCashback.map((h) => [h.account.key, h]));
     const own: OwnProduct[] = [];
+    const cardAccounts: CardAccountRef[] = [];
+    const creditRow = new Set(entries.filter((e) => e.kind === "creditcard").map((e) => e.id));
+    const cardIds = showCardAdvice
+      ? catalogueIdByAccount(
+          accounts.filter((a) => {
+            const r = comparisonRole(a);
+            return r === "credit" || r === "current";
+          }),
+          entries,
+        )
+      : null;
     for (const a of accounts) {
-      if (showCardAdvice && accountType(a) === "Creditcard") continue;
+      /* Every account that pays or earns gets a column, whatever its balance or
+         whether spend was measured (see `comparisonRole`). A credit card the
+         plan's advice speaks for is matched to its tile in the model. */
+      const role = comparisonRole(a);
+      if (role === null) continue;
       const h = heldOf.get(a.key);
-      if (h === undefined && !(a.balance !== null && a.balance > 0)) continue;
+      /* A card is a credit card when its kind says so OR when the matcher resolves
+         it to a credit-card catalogue row (an ICS/Visa account with no type reads
+         as a payment account): one card, one column. */
+      const matched = cardIds?.get(a.key) ?? null;
+      if (cardIds !== null && (role === "credit" || (matched !== null && creditRow.has(matched)))) {
+        const cardId = matched;
+        cardAccounts.push({
+          key: a.key,
+          name: h?.product || accountLabel(a),
+          cardId,
+          identify:
+            cardId === null &&
+            a.statedCardId !== STATED_CARD_OTHER &&
+            a.statedCardId !== STATED_CARD_NOT_CREDIT,
+        });
+        continue;
+      }
       const cost = costRows.find((r) => r.account.key === a.key)?.cost;
       own.push({
         key: a.key,
+        role,
         name: h?.product || accountLabel(a),
         balanceCents: a.balance === null ? null : (rateOf.get(a.key)?.balanceCents ?? 0),
         spendYearCents: h?.spend.perYearCents ?? null,
@@ -916,21 +953,22 @@ export default function Optimalisatie({
       copy: c,
       fmt: tileFmt,
       own,
+      cardAccounts,
       advice: showCardAdvice ? cardAdvice : null,
-      stated: statedRows
-        .filter((r) => !(r.kind === "credit" && showCardAdvice))
-        .map((r) => ({
-          id: r.id,
-          label: r.label,
-          feeYearlyCents: r.card.fee === null ? null : r.card.fee.amount.perYearCents,
-          cashbackPct: cashbackPctOf(r.card.cashback),
-        })),
+      stated: statedRows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        label: r.label,
+        feeYearlyCents: r.card.fee === null ? null : r.card.fee.amount.perYearCents,
+        cashbackPct: cashbackPctOf(r.card.cashback),
+      })),
       savings,
       offer,
       routing: r0 === undefined ? null : { toKey: r0.to.key, toBank: r0.to.bank, toPct: r0.toPct },
     });
   }, [
     accounts,
+    entries,
     interest,
     rates.asOf,
     fees,
@@ -1376,7 +1414,11 @@ export default function Optimalisatie({
                 className="m-0 mb-[var(--sp-4)] font-body text-[1.25rem] text-ink"
                 data-testid="setup-recommendation"
               >
-                {setup.sentences.length > 0 ? setup.sentences.join(" ") : c.setup.none}
+                {setup.sentences.length > 0
+                  ? setup.sentences.join(" ")
+                  : setup.notEnoughData
+                    ? c.setup.notEnoughData
+                    : c.setup.none}
               </p>
               {setup.gain !== null && (
                 <p className="m-0 mb-[var(--sp-3)] font-semibold text-pos" data-testid="setup-gain">

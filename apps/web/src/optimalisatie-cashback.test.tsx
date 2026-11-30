@@ -253,7 +253,8 @@ test("no euro figure when his own cashback is unknown, and the flags say which h
   const s = screen(
     render({ accounts: [acc({ key: "t212", bank: "Trading 212", balance: 0 })], facts: [] }),
   );
-  expect(s.recommendation).toBe("Geen betere opstelling gevonden.");
+  // re-pinned: the net is unknown, so "nothing better" would be untrue
+  expect(s.recommendation).toBe("Te weinig gegevens om te vergelijken.");
   expect(
     s.cell("Trading 212", "cashback").querySelector('[data-testid="setup-flag-cashback"]'),
   ).not.toBeNull();
