@@ -33,6 +33,7 @@
       "name": "@lavega/extension",
       "version": "0.0.1",
       "dependencies": {
+        "@lavega/core": "workspace:*",
         "effect": "^4.0.1",
       },
     },

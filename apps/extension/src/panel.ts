@@ -30,11 +30,11 @@
  * beide, met een andere `caps` mee — zodat de twee schermen niet uit elkaar
  * kunnen lopen in wat ze BEWEREN, alleen in hoeveel ze tonen. */
 
-import type { Ranking, Row } from "./rank.js";
+import type { Ranking, Row } from "@lavega/core";
 import type { Reading } from "./read.js";
 import type { PuntenRij } from "./points.js";
 import type { AanbodToestand, AanbodUitkomst, Aanbieding, Bron } from "./aanbod-kern.js";
-import type { CheckoutCard } from "./types.js";
+import type { CheckoutCard } from "@lavega/core";
 import { reasonText } from "./read.js";
 import {
   aanbodRegel,

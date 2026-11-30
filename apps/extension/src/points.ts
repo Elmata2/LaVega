@@ -4,11 +4,12 @@
  * ── WAAROM DIT DE KOP VAN DE EXTENSIE IS EN CASHBACK NIET ───────────────────
  *
  * Omdat het cijfer bestaat. De cashbackkant hangt aan getallen die niemand
- * publiceert: van de 77 gebundelde kaarten heeft er GEEN ENKELE zowel een
- * cashbackcijfer als een prijs, en alle acht met cashback zijn cryptokaarten.
- * De netto-tak van rank.ts wordt door die data nooit bereikt. Een puntensaldo
- * heeft dat probleem niet: hij voert het zelf in, dus het staat er of het staat
- * er niet, en als het er niet staat zegt de extensie dat.
+ * publiceert: de meeste kaarten hebben geen gemeten cashbackcijfer, en de
+ * kaarten die er een hebben zijn vaak cryptokaarten. De rangschikking woont
+ * sinds issue #380 in packages/core (checkoutRank.ts) en deelt de catalogus met
+ * de app, maar een puntensaldo heeft iets wat cashback niet heeft: hij voert het
+ * zelf in, dus het staat er of het staat er niet, en als het er niet staat zegt
+ * de extensie dat.
  *
  * ── HET GAT DAT NIET DICHTGEPRAAT MAG WORDEN ────────────────────────────────
  *

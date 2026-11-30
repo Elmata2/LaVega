@@ -1,34 +1,25 @@
 /* GEGENEREERD — niet met de hand bijwerken.
  *
- * Bron: docs/catalog/catalog.json (generatedAt 2026-08-24).
+ * Bron: docs/catalog/catalog.json (generatedAt 2026-11-29).
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
  * 84 producten waarmee je kunt afrekenen. Daarvan:
- *   83 met een koersopslag-cijfer,
- *   8 met een cashback-cijfer,
- *   58 met een puntencijfer,
- *   41 met kaartkosten INCLUSIEF periode (maand of jaar),
- *   2 met ALLEBEI een cashback-cijfer en kaartkosten.
- * 0 fee-cijfer(s) zijn overgeslagen omdat er geen leesbare
- * periode bij stond; een bedrag zonder periode is niet te verrekenen.
+ *   16 met een GEMETEN cashback-cijfer,
+ *   36 met de aangenomen nul (mayAssumeNoCashback),
+ *   62 met een puntencijfer,
+ *   41 met kaartkosten inclusief periode (maand of jaar),
+ *   34 met cashback én kaartkosten.
  *
- * DAT LAATSTE GETAL IS HET BELANGRIJKSTE VAN DEZE KOP. Een netto-uitkomst — de
- * opbrengst van een aankoop min wat de kaart kost om te openen — vereist die
- * twee cijfers samen op één kaart. Is het 2, dan wordt de
- * netto-tak van rank.ts door deze data NOOIT bereikt, en dan mag geen enkel
- * scherm beloven dat de kaartkosten "erin verrekend" zijn. Ze worden verrekend
- * waar ze bekend zijn, en dat is hier 2 keer.
- * rank.test.ts legt dit getal vast, zodat het omvalt zodra de data verandert.
- *
- * Dat 43 van de 84 producten GEEN
- * kaartkosten in de catalogus hebben, is geen fout in dit bestand en ook geen
- * nul: het is de reden dat rank.ts een aparte, brutouitkomst kent waar het
- * woord "netto" niet valt.
+ * De velden, de kaartkosten en de puntenvaluatie komen uit
+ * checkoutCardsFromCatalogue in @lavega/core: dezelfde lezer als
+ * computeCardAdvice. Een kaart zonder cashbackcijfer krijgt alleen de
+ * aangenomen nul als mayAssumeNoCashback die toestaat; anders blijft hij
+ * onbekend en wordt hij niet gerangschikt. Onbekend is nooit nul.
  */
 
-import type { CheckoutCard } from "../types.js";
+import type { CheckoutCard } from "@lavega/core";
 
-export const CATALOG_GENERATED_AT = "2026-08-24";
+export const CATALOG_GENERATED_AT = "2026-11-29";
 
 export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
   {
@@ -44,8 +35,16 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalen met de Betaalpas in het buitenland bij winkels, tankstations, restaurants, etc. in vreemde valuta (betalingen in euro's € 0,00); volgens noot 1 berekent ING een koersopslag op alle transacties in vreemde valuta, verwerkt in het bestede bedrag. Hetzelfde percentage (1,40% koersopslag niet-euro Betaalpas) staat vermeld bij ING Go, ING More, ING Extra en ING Max; bij geldopname in vreemde valuta geldt een apart tarief (€ 3,50 + 1,40%).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -61,8 +60,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt bij betalen met een creditcard bij winkels, tankstations, restaurants, etc. "In vreemde valuta" (betalen "In euro\'s" is € 0,00); volgens voetnoot 1 berekent ING een koersopslag op alle transacties in vreemde valuta, verwerkt in het bestede bedrag, met de wisselkoersen van MasterCard International voor haar creditcards. Bij geldopnemen met de creditcard in vreemde valuta geldt een andere prijs: 4,00% van het opgenomen bedrag met minimum € 4,50 + 2,00% koersopslag.',
     },
-    cashbackPct: null,
-    pointsPerEuro: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
+    pointsPerEuro: {
+      value: 0,
+      sourceUrl: "https://www.ing.nl/particulier/ing-punten/zo-spaar-je-ing-punten",
+      checkedAt: "2026-08-21",
+      conditions:
+        "ING Punten kent geen koers per bestede euro. Je krijgt een vast aantal punten per maand boven een drempel, plus eenmalige bedragen. Daarom 0 punten per euro.",
+    },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 2,
       period: "maand",
@@ -86,8 +99,16 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "0% koersopslag voor transacties tot € 1.000 per maandelijkse incassoperiode, daarna 2,00% koersopslag per transactie",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 4.35,
       period: "maand",
@@ -111,13 +132,21 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt binnen het BasisPakket Betalen bij betalen met een betaalpas in vreemde valuta; per keer komt daar € 0,15 bovenop (de koersopslag bij geldopname in vreemde valuta is een aparte regel met eigen tariefklassen)",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://www.abnamro.nl/nl/prive/betalen/creditcards/index.html",
+      sourceUrl: "https://www.abnamro.nl/nl/prive/betalen/tarieven/buitenlands-geld.html",
       checkedAt: "2026-08-20",
       conditions: "Geen puntenprogramma op deze betaalpas.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 1.5,
       period: "maand",
@@ -141,7 +170,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt voor betalingen en geldopnames in vreemde valuta, die door Mastercard naar euro's worden omgerekend op basis van de Wisselkoers (de door Mastercard vastgestelde wisselkoers vermeerderd met een opslag); de omrekening gebeurt op de datum van de betaling of geldopname. Voor geldopnames gelden daarnaast aparte transactiekosten (1% met maximum € 1,50 uit positief saldo, anders 4%).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.abnamro.nl/nl/prive/betalen/creditcards/index.html",
@@ -149,6 +184,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 2.55,
       period: "maand",
@@ -172,7 +209,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt voor betalingen en geldopnames in vreemde valuta: deze worden door Mastercard omgerekend naar euro's op basis van de Wisselkoers (de door Mastercard vastgestelde koers vermeerderd met een opslag); de opslag is 2%. Voor geldopnames brengen wij daarnaast aparte kosten in rekening (artikel 13.3).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.abnamro.nl/nl/prive/betalen/creditcards/index.html",
@@ -180,6 +223,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 4.45,
       period: "maand",
@@ -202,14 +247,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalen met je betaalpas in vreemde valuta (in euro's geen extra kosten); dezelfde 1,4% koersopslag staat vermeld bij alle betaalpakketten (Rabo Standaard, Rabo Comfort, Rabo RiantPakket, Rabo Free, Rabo JongerenRekening). Contant geld opnemen in vreemde valuta is een aparte post (bijv. € 3,50 + 1,4% koersopslag).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl:
-        "https://web.archive.org/web/20260412125233id_/https://www.rabobank.nl/particulieren/betalen/creditcard/rabocard",
+        "https://media.rabobank.com/m/58242d90fc02d281/original/Tarieven-en-limieten-particulier-betalingsverkeer-per-dec-2025.pdf",
       checkedAt: "2026-08-20",
       conditions: "Geen puntenprogramma op deze betaalpas.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -225,7 +278,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt voor de RaboCard: "Betaal je met een andere munt (vreemde valuta) dan de euro, dan betaal je daar iets extra over" — bij betalen in euro\'s, ook in het buitenland, zijn er geen extra kosten. Bij opname van contant geld bij een geldautomaat of aan de balie geldt € 4,50 per opname + 2% koersopslag. "(Online) dienstverleners, banken of winkeliers vragen soms een toeslag bij betalingen of geldopnames met jouw creditcard."',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl:
@@ -234,6 +293,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 2,
       period: "maand",
@@ -257,7 +318,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt alleen als je betaalt "in een andere muntsoort, dus een vreemde valuta"; betalingen in euro\'s, ook in het buitenland, kennen geen extra kosten ("kosten euro\'s geen extra kosten"). Bij geld opnemen in vreemde valuta geldt daarnaast € 4,50 per opname + 2% koersopslag. (Online) dienstverleners, banken of winkeliers kunnen bovendien zelf een toeslag vragen.',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl:
@@ -266,6 +333,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 2,
       period: "maand",
@@ -288,13 +357,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalen met een betaalpas in vreemde valuta (in euro is het € 0,00); bij betalen in een andere geldsoort dan de euro worden de wisselkoersen van Mastercard of Visa gebruikt. Contant geld opnemen met de betaalpas in vreemde valuta is een apart tarief (1,4% + € 3,50 per opname).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://www.snsbank.nl/particulier/betalen/creditcard.html",
+      sourceUrl:
+        "https://www.snsbank.nl/particulier/betalen/service/betalen-in-het-buitenland.html",
       checkedAt: "2026-08-20",
       conditions: "Geen puntenprogramma op deze betaalpas.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -309,7 +387,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt voor de SNS Creditcard, een Visa-card uitgegeven door International Card Services: "De SNS Creditcard is een product van International Card Services (ICS). SNS heeft de dienstverlening van de creditcard bij ICS ondergebracht." De opslag hangt aan de VALUTA, niet aan het land: de Tarievenwijzer zet "Betalen met een creditcard / in euro € 0,00" direct boven "in vreemde valuta 2% wisselkoersopslag", en de SNS-productpagina schrijft het uit als "Betalen in het buitenland in euro\'s € 0" tegenover "Betalen met buitenlands geld 2% wisselkoersopslag". Bij geldopname stapelt hij: "Opname van contant geld met een creditcard in vreemde valuta 4% van opgenomen bedrag + 2% wisselkoersopslag". De 2% komt bovenop de Visa-wisselkoers. Geen maximum, staffel, vrijstelling of pakketvoorwaarde bij deze regel; het document schrijft maxima wél uit waar ze bestaan — "Dan betaal je 1% (in plaats van 4%) van het bedrag dat je opneemt, maar nooit meer dan € 1,50" — dus de kale regel is informatief, niet slechts stilzwijgend. Scope: particuliere Tarievenwijzer; de SNS Creditcard bij Studentenrekening (€ 27,50/jaar i.p.v. € 37,50) valt onder dezelfde 2%-regel, zakelijke ICS-cards niet (die staan op 2,5%, zie blocker-veld van knab-creditcard).',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.snsbank.nl/particulier/betalen/creditcard.html",
@@ -317,6 +401,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 37.5,
       period: "jaar",
@@ -338,13 +424,21 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalen met een betaalpas in het buitenland in vreemde valuta (1,4% van het betaalde bedrag); betalen in euro € 0. Voor de omrekening worden de wisselkoersen van Mastercard of Visa gebruikt. Geldt voor ASN Bankrekening, ASN Basisbankrekening, ASN Studentenrekening en ASN Jongerenpakket. Contant geld opnemen in vreemde valuta is een aparte tarief (1,4% + € 3,50 per opname).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://www.asnbank.nl/betalen/asn-creditcard.html",
+      sourceUrl: "https://www.asnbank.nl/service/asn-betaalpas/betalen-buitenland.html",
       checkedAt: "2026-08-20",
       conditions: "Geen puntenprogramma op deze betaalpas.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -360,7 +454,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalingen en geldopnames in vreemde valuta, die door Visa (Visa Cards) of Mastercard (Mastercards) worden omgerekend naar euro's op basis van de Wisselkoers; de opslag komt bovenop die Wisselkoers. Voor geldopnames worden daarnaast aparte kosten in rekening gebracht (artikel 12.3).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.asnbank.nl/betalen/asn-creditcard.html",
@@ -368,11 +468,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 37.5,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260421225556id_/https://www.icscards.nl/ics-info/faq-jaarbijdrage-verhoging-asn",
+      sourceUrl: "https://www.asnbank.nl/betalen/asn-creditcard/kosten-asn-creditcard.html",
       checkedAt: "2025-11-01",
       conditions:
         '"... de jaarbijdrage van uw ASN Creditcard vanaf 1 november 2025", met "Waarom wordt de jaarbijdrage voor mijn ASN Creditcard € 37,50?". De kaart wordt uitgegeven door ICS en de ASN-tarievenwijzer noemt hem niet, daarom is dit een ICS-pagina; asnbank.nl noemt op zijn eigen kostenpagina op 21 augustus 2026 hetzelfde bedrag, maar zonder datum. De live ICS-URL geeft 404, dus gelezen is de Wayback-kopie van 21 april 2026.',
@@ -390,13 +491,21 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalen met een betaalpas in vreemde valuta (een andere geldsoort dan de euro); betalen in euro is € 0,00. Plus eventuele lokale kosten bij een betaling. Voor opname van contant geld in vreemde valuta geldt een ander tarief (1,4% + € 3,50 per opname). Omrekening gebeurt met de wisselkoersen van Mastercard (Maestro, Debit Mastercard) of Visa (VPay, Visa Debit).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://www.regiobank.nl/betalen/regiobank-creditcard.html",
+      sourceUrl: "https://www.regiobank.nl/service/betalen/buitenland.html",
       checkedAt: "2026-08-20",
       conditions: "Geen puntenprogramma op deze betaalpas.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -412,7 +521,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt bij betalen met de RegioBank Creditcard in vreemde valuta; betalen in euro in Nederland en andere Eurolanden is € 0,00. Voor opname van contant geld in vreemde valuta geldt een ander tarief (4% van het opgenomen bedrag + 2% valutawisselkosten).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.regiobank.nl/betalen/regiobank-creditcard.html",
@@ -420,6 +535,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 37.5,
       period: "jaar",
@@ -442,7 +559,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'SCOPE IS DE VOORWAARDE: het Informatiedocument is gekopt "Naam van de rekening: Knab Betaalrekening" — het particuliere pakket (Privérekening € 6 p/m, één rekeninghouder; Gezamenlijke rekening € 7 p/m, twee rekeninghouders). Zakelijke Knab-rekeningen hebben een eigen tarievenpagina en vallen hier niet onder. Dezelfde 1,4% staat op knab.nl/tarieven ("Tarieven per 18-02-2026") met de geografische inkadering erbij: "Betalen en opname van contant geld in eurolanden Gratis*" tegenover "Betalen en opname van contant geld buiten eurolanden Mastercard wisselkoers + 1,4% koersopslag in euro*", met voetnoot "* Let op: buitenlandse banken kunnen kosten rekenen voor het gebruik van een geldautomaat." De 1,4% komt dus bovenop de Mastercard-wisselkoers. Geen plafond, staffel, vrij bedrag of promo bij deze regel; het document schrijft samengestelde voorwaarden wél uit waar ze bestaan ("Overboeking in andere valuta buiten SEPA € 15 + koersopslag van 0,1%", en de pakketsplitsing Privé € 72 / Gezamenlijk € 84 totale jaarlijkse vergoeding), dus de onvoorwaardelijke 1,4%-regel is informatief. Dezelfde 1,4% geldt in het FID ook voor "Opname van contant geld met een betaalpas in vreemde valuta".',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -450,6 +573,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -464,7 +589,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'SCOPE IS DE VOORWAARDE: de pagina is gekopt "Rente & tarieven — Particulier / Op deze pagina vind je de rentes en tarieven van de producten binnen het particuliere aanbod van Knab", met aparte links naar "Zakelijke Knab-producten" en "Voormalige Aegon Bank-producten". De Knab Creditcard is een ICS-product: het Knab FID zet er een voetnoot bij — "De Knab Creditcard is een product van International Card Services (ICS)... alle kosten met betrekking tot je creditcard betaal je aan hen" — en de bijbehorende ICS-voorwaarden (Algemene Card Voorwaarden Banken, ICS-50-NL-05/2026, "Diemen, mei 2026", https://www.icscards.nl/webdocuments/628) bevestigen het per-card: art. 12.1 "Betalingen en geldopnames in vreemde valuta worden door Visa voor Visa Cards en door Mastercard voor Mastercards omgerekend naar euro\'s op basis van de Wisselkoers. De opslag is 2%." De 2% komt dus bovenop de Visa/Mastercard-koers. Niet verwarren met art. 12.4 van diezelfde voorwaarden: "Voor het overboeken van geld van uw Card naar een (bank)rekening... U moet 2,5% van het overgeboekte of opgewaardeerde bedrag betalen" — dat is een geldovermakingstarief, geen valutaopslag. Los daarvan: "Contant geld opnemen 4% van het opgenomen bedrag". Geen plafond of vrij bedrag; de pagina schrijft plafonds en staffels wél uit waar ze bestaan ("€ 15 + een koersopslag van 0,1% (indien overgeboekt naar landen buiten EER)", "Minimum inlegbedrag € 1.000", "Je krijgt rente tot € 500.000").',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.knab.nl/particulier/betalen/creditcard",
@@ -472,6 +603,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma op dit product; de kaartvoordelen zijn verzekeringen, acceptatie en app-inzicht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 28,
       period: "jaar",
@@ -495,7 +628,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'SCOPE IS DE VOORWAARDE: "Naam van de rekening: Triodos Internet Betaalrekening" — Triodos\' enige particuliere betaalrekening, met een pakketprijs die per leeftijd/soort verschilt (18 t/m 22 jaar € 0,00 p/m; 23 t/m 25 jaar € 3,50; vanaf 26 jaar € 5,00; en/of-rekening € 8,00) maar de 1% is voor alle vier gelijk — één regel voor de hele rekening. Geldt alleen bij BETALEN met de betaalpas in vreemde valuta; geldopname is een aparte, duurdere regel: "Opname van contant geld met een betaalpas in vreemde valuta — € 2,25 voor elke opname + 1% koersopslag over het opgenomen bedrag". Creditcard is niet van toepassing ("Aanbieden van een creditcard — Dienst niet beschikbaar"). Geen minimum, maximum, staffel of vrij bedrag bij de 1%-regel; het document schrijft min/max wél uit waar ze bestaan ("0,1% van het bedrag met minimum van € 7,50 en maximum van € 75,00"), dus de kale 1% is informatief. De Triodos servicepagina voegt toe dat Visa de koers zet: "Visa bepaalt de wisselkoersen en opslagen."',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -503,6 +642,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -511,20 +652,23 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     issuer: "bunq B.V. (NL banking licence); Mastercard",
     kind: "betaalpas",
     fxFeePct: {
-      value: 3,
+      value: 1.5,
       sourceUrl: "https://www.bunq.com/nl-nl/personal/plans/bunq-free",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-29",
       conditions:
-        'Geldt alleen boven de gratis ZeroFX-allowance: "Als je het gratis abonnement hebt, kun je tot €1.000 per jaar tegen deze koers uitgeven. Na €1.000 aan pinbetalingen in vreemde valuta in een kalenderjaar, geldt een tarief van 3% van elk volgend transactiebedrag."',
+        "Als je het gratis abonnement (bunq Free) hebt, kun je tot €1.000 per jaar tegen de standaard wisselkoers uitgeven; na €1.000 aan pinbetalingen in vreemde valuta in een kalenderjaar geldt een tarief van 1,5% van elk volgend transactiebedrag",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://help.bunq.com/articles/bunq-points",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/plans/bunq-free",
       checkedAt: "2026-08-20",
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -540,13 +684,16 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Geldt via ZeroFX bij paspbetalingen in het buitenland "wanneer de markten open zijn"; voor Core geldt "ZeroFX tot je abonnementslimiet" en "Core, Pro en Elite hebben onbeperkt ZeroFX" (de €1.000-limiet per jaar geldt alleen voor bunq Free, daarboven standaard conversiekosten)',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://help.bunq.com/articles/bunq-points",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/plans/bunq-core",
       checkedAt: "2026-08-20",
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -563,13 +710,16 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "SCOPE IS THE CONDITION AND THE COLUMN IS THE SCOPE. The sheet is an 8-column plan table (bunq Elite | bunq Pro | bunq Core | bunq Free | bunq Elite Business | bunq Pro Business | bunq Core Business | bunq Free Business) and this quote is the bunq Pro cell of the row labelled 'Kaartbetaling (vreemde valuta)', inside the section headed 'Passen'. NO CAP, NO TIER, NO ALLOWANCE for bunq Pro — and the row itself positively establishes that, because the SAME row does price a cap in two other columns: the bunq Free and bunq Free Business cells carry 'Dit geldt voor € 1000 per jaar, daarna bedragen de kosten 1.5% van het transactiebedrag' and the Pro cell does not. A silent Pro cell in a row that demonstrably writes caps where they exist is informative, not merely silent. NOTE ON THE WORDING: 'valutaschommelin gen preventie' is how pdftotext returns the hyphenated cell — the document means 'valutaschommelingen preventie', quoted unfixed per instruction. The 0.5% is a spread added to the Mastercard rate, not a separate line-item fee; the running text on p.18 confirms 'Voor transacties die worden uitgevoerd in andere valuta dan euro, wordt het bedrag van de transactie omgezet naar euro via de Mastercard wisselkoers' and 'Wij kunnen ook valutaschommelingen preventie in rekening brengen voor uw transactie.' Footnote 7 prices the same 0,5% on cash withdrawals needing conversion. bunq issues one card type (Mastercard); there is no separate debit/credit FX row.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://help.bunq.com/articles/bunq-points",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/plans/bunq-pro",
       checkedAt: "2026-08-20",
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -585,13 +735,16 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         '"toeslag van 0,5% wanneer de markten open zijn" (buiten de openingstijden van de markten geldt dus een andere situatie); volgens de FAQ: "bunq Free bevat tot €1.000 aan ZeroFX-uitgaven in vreemde valuta per jaar; daarboven gelden standaard conversiekosten. Core, Pro en Elite hebben onbeperkt ZeroFX."',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://help.bunq.com/articles/bunq-points",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/plans/bunq-elite",
       checkedAt: "2026-08-20",
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -606,14 +759,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "bunq Free users can make up to €1,000 ZeroFX payments per year in foreign currencies. All payments beyond the €1,000 are subject to regular 3% currency conversion fees.&nbsp; bunq Core, Pro, and Elite users can make unlimited ZeroFX payments per year.",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
-      sourceUrl: "https://help.bunq.com/articles/bunq-points",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/features/credit-card",
       checkedAt: "2026-08-20",
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -630,6 +791,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "THIS IS THE CAPPED PLAN AND THE CAP IS THE WHOLE STORY. Column 8 (bunq Free Business) of the row 'Kaartbetaling (vreemde valuta)'. 0.5% applies only to the first € 1000 of foreign-currency card spend per year; above that the fee is 1.5% of the transaction amount — three times higher. Serving 0.5% here without the cap would be the same failure mode as the Revolut 0% miss. The identical cap text sits in the bunq Free (personal) column; the six paid plans (Elite/Pro/Core personal and business) carry the 0.5% cell with NO cap text. Wording quoted unfixed — 'valutaschommelin gen preventie' is the hyphenated cell as pdftotext returns it, and the ZERO-WIDTH SPACE between 'gen preventie' and 'Dit geldt voor' is in the PDF, not added by me.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://help.bunq.com/articles/bunq-points",
@@ -637,6 +799,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -653,6 +817,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "SCOPE IS THE CONDITION: column 7 (bunq Core Business) of the row 'Kaartbetaling (vreemde valuta)' in the 8-column plan table, section 'Passen'. NO CAP for this plan, positively established: the same row carries 'Dit geldt voor € 1000 per jaar, daarna bedragen de kosten 1.5% van het transactiebedrag' in the bunq Free and bunq Free Business columns only. Wording quoted unfixed. The 0.5% is a spread inside the Mastercard exchange rate, not a separate fee line.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://help.bunq.com/articles/bunq-points",
@@ -660,6 +825,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -676,6 +843,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "SCOPE IS THE CONDITION: column 6 (bunq Pro Business) of the row 'Kaartbetaling (vreemde valuta)' in the 8-column plan table, section 'Passen'. NO CAP for this plan, and that is positively established rather than assumed: the identical row prices 'Dit geldt voor € 1000 per jaar, daarna bedragen de kosten 1.5% van het transactiebedrag' in the bunq Free and bunq Free Business columns, so the document does write the cap where one exists. Wording quoted unfixed — 'valutaschommelin gen preventie' is the hyphenated cell as pdftotext returns it. The 0.5% is a spread inside the Mastercard exchange rate.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://help.bunq.com/articles/bunq-points",
@@ -683,6 +851,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -699,6 +869,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "SCOPE IS THE CONDITION: column 5 (bunq Elite Business) of the row 'Kaartbetaling (vreemde valuta)' in the 8-column plan table, section 'Passen'. This row previously had NO figure at all in the catalog; the figure is 0.5% and it is the same in every one of the eight columns. NO CAP for this plan, positively established: the same row carries the €1000-per-year cap text in the bunq Free and bunq Free Business columns only. Wording quoted unfixed. The 0.5% is a spread inside the Mastercard exchange rate.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://help.bunq.com/articles/bunq-points",
@@ -706,6 +877,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -722,7 +895,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "Geldt alleen boven de wissellimiet van het Standard-plan: 'Standard: wissellimiet van EUR 1.000 per maand. Daarna zijn er fair usage-kosten van 1% per geldwissel van toepassing.' Binnen de limiet en op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) gelden geen kosten; bij wisselen in het weekend geldt een kost van 1%.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -739,7 +915,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Geldt alleen boven de wissellimiet van het Plus-plan: "Plus: wissellimiet van EUR 3.000 per maand. Op alle extra geldwisseltransacties zijn er fair usage-kosten van 0,5% van toepassing." Binnen de limieten gelden geen kosten bij wisselen op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd); in het weekend geldt een kost van 1%. Kaartbetalingen in vreemde valuta waarvoor in realtime moet worden gewisseld, tellen mee voor deze fair usage-limiet.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -749,13 +928,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     kind: "betaalpas",
     fxFeePct: {
       value: 0,
-      sourceUrl: "https://www.revolut.com/nl-NL/legal/premium-fees/",
+      sourceUrl:
+        "https://web.archive.org/web/20250113142818id_/https://www.revolut.com/nl-NL/legal/premium-fees/",
       checkedAt: "2026-07-09",
       conditions:
         'Geen wissellimiet en geen fair usage-kosten op het Premium-plan: "Premium, Metal en Ultra: Geen wissellimiet. Geen fair usage-kosten." Dezelfde bulletlijst zet Standard op 1% en Plus op 0,5%, dus de rijtoewijzing rust op dezelfde vorm als die twee al gepinde cijfers. DE WEEKENDCLAUSULE IS NIET OPTIONEEL, want zonder haar is de nul niet waar: hij is aan de klok gebonden en niet aan de limiet. "Er gelden geen kosten als je geld wisselt op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) en binnen de limieten van je plan. Als je in het weekend geld wisselt (tussen 17:00 uur op vrijdag en 18:00 uur op zondag, New York tijd) geldt er een kost van 1%." Kaartbetalingen in vreemde valuta waarvoor in realtime gewisseld moet worden vallen hieronder, en Revolut waarschuwt zelf dat juist daar de totale kosten niet vooraf te tonen zijn. Het abonnementsgeld van het plan is een aparte post en staat op de rij revolut-premium. De datum is de eigen ingangsdatum van het document: "Deze versie van de voorwaarden is van toepassing vanaf 9 juli 2026, tenzij anders aangegeven is." Route: elk plan heeft nu zijn eigen per-plan-URL; revolut.com weigert curl en node fetch met 403, maar r.jina.ai geeft deze pagina volledig terug (200, 16.444 bytes).',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -765,13 +948,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     kind: "betaalpas",
     fxFeePct: {
       value: 0,
-      sourceUrl: "https://www.revolut.com/nl-NL/legal/metal-fees/",
+      sourceUrl:
+        "https://web.archive.org/web/20250210225314id_/https://www.revolut.com/nl-NL/legal/metal-fees/",
       checkedAt: "2026-07-09",
       conditions:
         'Zelfde cijfer en zelfde voorwaarden als Revolut Premium, maar uit de EIGEN tarievenpagina van het Metal-plan; die is apart opgehaald en niet uit de Premium-pagina afgeleid. "Premium, Metal en Ultra: Geen wissellimiet. Geen fair usage-kosten." DE WEEKENDCLAUSULE STAAT OOK OP DEZE PAGINA en hoort erbij: "Er gelden geen kosten als je geld wisselt op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) en binnen de limieten van je plan. Als je in het weekend geld wisselt (tussen 17:00 uur op vrijdag en 18:00 uur op zondag, New York tijd) geldt er een kost van 1%." Het abonnementsgeld van het plan staat op de rij revolut-metal. De datum is de eigen ingangsdatum van het document (9 juli 2026). Route: r.jina.ai geeft de pagina volledig terug (200, 16.552 bytes) waar curl 403 krijgt.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -787,6 +974,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "WORDING CAVEAT — the document expresses the 0 as words, not a numeral: the row reads 'Free' + 'Conversion to real exchange rate without foreign currency surcharge'. No '0' appears in the row, so a literal value-in-quote check will fail on this and the other zero-FX findings; the value-in-DOCUMENT and quote-in-document checks both pass. SCOPE: the price list's cover names the countries it governs and the Netherlands is on that list ('Price List applicable to users who register with an address in Belgium, Denmark, Estonia, Finland, Greece, Iceland, Ireland, Latvia, Liechtenstein, Lithuania, Luxembourg, Netherlands, Norway, Poland, Portugal, Slovakia, Slovenia, Sweden, Switzerland'). The 0% is CARD PAYMENTS only. Cash withdrawal in a foreign currency is NOT free on this plan: the separate row 'Mastercard withdrawals at ATMs in other currencies:' gives 'For Business, Current Account, N26 Smart, N26 Business Smart                 1.7% of amount drawn' — the standard N26 account is the 'Current Account' line, so 1.7% applies to Standard. EUR-ATM fair-use is separate again (2 free withdrawals/calendar month, EUR 2.00 each thereafter).",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://docs.n26.com/legal/06+EU/01+Account/en/13account-pricelist-en.pdf",
@@ -794,6 +982,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma bij de particuliere N26-plannen. Wel cashback, maar alleen op N26 Business (0,1%) en N26 Business Metal (0,5%) — producten die niet in deze catalogus staan.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -809,6 +999,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "WORDING CAVEAT — the 0 is written as 'Free' / 'without foreign currency surcharge'; no numeral in the row. SCOPE: NL is named on the price list's country cover. The FX row is not plan-differentiated — one row covers all N26 plans. 0% is CARD PAYMENTS only; foreign-currency ATM withdrawals cost 1.7% on Smart: 'For Business, Current Account, N26 Smart, N26                 1.7% of amount drawn'. EUR-ATM fair use on Smart is 3 free withdrawals per calendar month, EUR 2.00 each thereafter. Smart costs '4.90 € per month (membership fee)'.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://docs.n26.com/legal/06+EU/01+Account/en/13account-pricelist-en.pdf",
@@ -816,6 +1007,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma bij de particuliere N26-plannen. Wel cashback, maar alleen op N26 Business (0,1%) en N26 Business Metal (0,5%) — producten die niet in deze catalogus staan.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -831,6 +1024,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "WORDING CAVEAT — the 0 is written as 'Free' / 'without foreign currency surcharge'; no numeral in the row. SCOPE: NL named on the price list's country cover. Unlike Standard/Smart, Go ALSO gets foreign-currency ATM withdrawals free: 'For, N26 Go, N26 Business Go, N26 Metal and N26               Free / Business Metal users'. EUR-ATM fair use on Go is 5 free withdrawals per calendar month, EUR 2.00 each thereafter.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://docs.n26.com/legal/06+EU/01+Account/en/13account-pricelist-en.pdf",
@@ -838,6 +1032,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma bij de particuliere N26-plannen. Wel cashback, maar alleen op N26 Business (0,1%) en N26 Business Metal (0,5%) — producten die niet in deze catalogus staan.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -853,6 +1049,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "WORDING CAVEAT — the 0 is written as 'Free' / 'without foreign currency surcharge'; no numeral in the row. SCOPE: NL named on the price list's country cover. Metal also gets foreign-currency ATM withdrawals free ('For, N26 Go, N26 Business Go, N26 Metal and N26               Free'). EUR-ATM fair use on Metal is 8 free withdrawals per calendar month, EUR 2.00 each thereafter. Metal costs '16.90 € per month (membership fee)'; a replacement Metal card is 45.00 €.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://docs.n26.com/legal/06+EU/01+Account/en/13account-pricelist-en.pdf",
@@ -860,6 +1057,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma bij de particuliere N26-plannen. Wel cashback, maar alleen op N26 Business (0,1%) en N26 Business Metal (0,5%) — producten die niet in deze catalogus staan.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -875,6 +1074,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "WORDING CAVEAT — the 0 is written as 'brengen wij geen extra omwisselkosten in rekening'; no numeral. The rate applied is Visa's, not Trade Republic's own: a second entry on the same page reads 'Je profiteert direct van de leidende Visa-wisselkoersen bij uitgaven in het buitenland. We rekenen geen valutawisselvergoedingen.' DCC WARNING published by the issuer itself: 'Betaal altijd in de lokale valuta als je erom wordt gevraagd, anders kunnen verkopers extra valutawisselvergoedingen rekenen.' ATM: free worldwide but only above € 100 per withdrawal — a separate entry states 'Voor opnames onder de €100 € geldt een vergoeding van €1.' Card carries no subscription fee. All Trade Republic card tiers share these terms ('bieden allemaal dezelfde voordelen').",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -882,6 +1082,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -906,7 +1108,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Applies to card payments/transactions: "All card transactions have 0% FX fee, even if the purchase is in a currency the customer doesn\'t hold. Other fees may apply." The separate "0.15% FX fee applies only when the customer manually converts money in the app ... It does not apply to card payments." Card use abroad is possible only "as long as the payment is executed within one of the supported countries".',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -931,13 +1136,15 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Geldt in de kolom "Travel + uitgeschakeld" voor "Aankopen in buitenlandse valuta (niet €)"; met "Travel+ ingeschakeld" (€ 4,99/maand abonnementskosten) is dit € 0',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0,
-      sourceUrl:
-        "https://www.openbank.nl/assets/static/nl/pdf/Products/Precontractuele_informatie_Betaalpas_Maestro_Mastercard_NL.pdf",
+      sourceUrl: "https://www.openbank.nl/betaalrekening",
       checkedAt: "2024-07-01",
       conditions: "Geen puntenprogramma op deze betaalpas.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -961,7 +1168,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt voor een "Transactie in vreemde valuta": wisselkoersopslag op het omgewisselde bedrag in euro, d.w.z. "de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd"; bij een transactie die eerst in USD en dan in euro\'s wordt omgezet brengen wij "slechts eenmaal een wisselkoersopslag in rekening"; als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro\'s om te zetten voordat deze aan ons wordt voorgelegd, "zullen wij geen wisselkoersopslag in rekening brengen". Deze overeenkomst geldt voor American Express Consumenten Kaarthouders (per maart 2022).',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/blue-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Membership Rewards punten, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0.5,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/blue-card/",
@@ -969,6 +1183,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: "american express membership rewards",
+    centsPerPoint: 0.3,
     fee: {
       value: 0,
       period: "jaar",
@@ -992,7 +1208,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Wisselkoersopslag op het omgewisselde bedrag in euro bij transacties in vreemde valuta; volgens 6.15 geldt de opslag voor 'transacties die niet in euro zijn uitgevoerd', wordt bij omzetting via de VS-dollar slechts eenmaal een wisselkoersopslag in rekening gebracht, en brengen wij geen wisselkoersopslag in rekening wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie al in euro's heeft omgezet.",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/green-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Membership Rewards punten, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/green-card/",
@@ -1000,6 +1223,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: "american express membership rewards",
+    centsPerPoint: 0.3,
     fee: {
       value: 6.5,
       period: "maand",
@@ -1023,7 +1248,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Wisselkoersopslag op het omgewisselde bedrag in euro, voor transacties (en terugbetalingen) die niet in euro zijn uitgevoerd; bij omrekening via Amerikaanse dollars wordt slechts eenmaal een wisselkoersopslag in rekening gebracht; als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie vóór verwerking in euro's om te zetten, brengen wij geen wisselkoersopslag in rekening. Geldt volgens de Overeenkomst voor de American Express Consumenten Kaarthouders (per maart 2022).",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/gold-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Membership Rewards punten, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/gold-card/",
@@ -1031,6 +1263,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: "american express membership rewards",
+    centsPerPoint: 0.3,
     fee: {
       value: 20,
       period: "maand",
@@ -1054,7 +1288,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt onder de "Overeenkomst voor de American Express Consumenten Kaarthouders" (per maart 2022) voor transacties in vreemde valuta: de wisselkoersopslag geldt "voor transacties die niet in euro zijn uitgevoerd" en wordt berekend op het omgewisselde bedrag in euro; bij een transactie in een andere vreemde valuta dan Amerikaanse dollars wordt eerst naar dollars en dan naar euro\'s omgezet, maar "brengen wij slechts eenmaal een wisselkoersopslag in rekening"; als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro\'s om te zetten voordat deze aan ons wordt voorgelegd, "zullen wij geen wisselkoersopslag in rekening brengen".',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/platinum-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Membership Rewards punten, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/platinum-card/",
@@ -1062,6 +1303,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: "american express membership rewards",
+    centsPerPoint: 0.3,
     fee: {
       value: 65,
       period: "maand",
@@ -1085,7 +1328,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta, d.w.z. de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd; bij omzetting via Amerikaanse dollars wordt slechts eenmaal een wisselkoersopslag in rekening gebracht, en als u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro's om te zetten voordat deze aan American Express wordt voorgelegd, wordt geen wisselkoersopslag in rekening gebracht",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-entry-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Flying Blue Miles, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0.5,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-entry-card/",
@@ -1093,6 +1343,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 0,5 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
     },
+    programId: "flying blue (klm/air france)",
+    centsPerPoint: null,
     fee: {
       value: 3,
       period: "maand",
@@ -1116,7 +1368,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt als wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta ("de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd"); bij transacties in andere valuta dan de Amerikaanse dollar wordt via USD omgerekend maar wordt slechts eenmaal een wisselkoersopslag in rekening gebracht; wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro\'s omzet voordat deze aan American Express wordt voorgelegd, wordt geen wisselkoersopslag in rekening gebracht. Voorwaarden gelden voor de American Express Consumenten Kaarthouders (overeenkomst per maart 2022).',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-silver-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Flying Blue Miles, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 0.8,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-silver-card/",
@@ -1124,6 +1383,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 1 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
     },
+    programId: "flying blue (klm/air france)",
+    centsPerPoint: null,
     fee: {
       value: 6.25,
       period: "maand",
@@ -1147,7 +1408,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta; geldt volgens 6.15 voor 'transacties die niet in euro zijn uitgevoerd' en wordt slechts eenmaal in rekening gebracht (ook als eerst naar Amerikaanse dollars en dan naar euro's wordt omgezet). Wanneer u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) toestaat de transactie in euro's om te zetten voordat deze aan ons wordt voorgelegd, brengen wij geen wisselkoersopslag in rekening. Dit is de algemene overeenkomst voor American Express Consumenten Kaarthouders; er wordt geen apart tarief voor de Flying Blue Gold Card genoemd.",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-gold-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Flying Blue Miles, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-gold-card/",
@@ -1155,6 +1423,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 1,5 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
     },
+    programId: "flying blue (klm/air france)",
+    centsPerPoint: null,
     fee: {
       value: 16.5,
       period: "maand",
@@ -1178,7 +1448,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Wisselkoersopslag op het omgewisselde bedrag in euro bij een transactie in vreemde valuta, ofwel "de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd"; geldt onder deze Overeenkomst voor de American Express Consumenten Kaarthouders (niet productspecifiek geprijsd per kaart). Laat u een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro\'s omzetten voordat deze aan American Express wordt voorgelegd, dan "zullen wij geen wisselkoersopslag in rekening brengen".',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-platinum-card/",
+      checkedAt: "2026-08-20",
+      conditions:
+        "De beloning op uitgaven met deze kaart is in Flying Blue Miles, niet in cashback. Daarom 0% cashback. Vastgesteld door de eigenaar op 21-11-2026 op basis van de kaartpagina.",
+    },
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1.5,
       sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/flying-blue-platinum-card/",
@@ -1186,6 +1463,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Koers geldt voor ‘overige uitgaven’; bij Air France, KLM en Hertz is de koers 2 Miles per euro. Minimum uitgave is € 1. De volgende uitgaven leveren geen Miles op: kaartlidmaatschapsbijdrage, storneringskosten, vergoedingen, toeslagen, boetes voor te late betalingen en opname van contant geld , aankopen van American Express Travellers Cheques en vreemde valuta, restituties of andere vormen van creditering. Afronding: ‘De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde euro en vervolgens worden de Miles [toegekend]’. Miles van een extra kaart gaan naar het Flying Blue-account van de hoofdkaarthouder.",
     },
+    programId: "flying blue (klm/air france)",
+    centsPerPoint: null,
     fee: {
       value: 55,
       period: "maand",
@@ -1210,6 +1489,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Geldt als "wisselkoersopslag op het omgewisselde bedrag in euro" bij een "Transactie in vreemde valuta", d.w.z. "de wisselkoersopslag voor transacties die niet in Euro zijn uitgevoerd"; bij een transactie in andere valuta dan USD wordt eerst naar dollars en dan naar euro\'s omgezet, maar "wij brengen slechts eenmaal een wisselkoersopslag in rekening"; laat de kaarthouder een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro\'s omzetten, dan "zullen wij geen wisselkoersopslag in rekening brengen". Document is de Overeenkomst voor de American Express Business Card per 15 maart 2023.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/en-nl/business/cards/business-entry-card/",
@@ -1217,6 +1497,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1233,6 +1515,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "Wisselkoersopslag op het omgewisselde bedrag in euro bij een 'Transactie in vreemde valuta', d.w.z. de wisselkoersopslag voor transacties die niet in Euro zijn uitgevoerd; geldt onder de Overeenkomst voor de American Express Business Card (per 15 maart 2023). Als een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie vóór indiening in euro's omzet, geldt: 'zullen wij geen wisselkoersopslag in rekening brengen'.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl:
@@ -1241,6 +1524,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1257,6 +1542,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "Geldt volgens deze overeenkomst voor de American Express Business Card: wisselkoersopslag op het omgewisselde bedrag in euro bij transacties die niet in Euro zijn uitgevoerd; bij niet-dollartransacties wordt eerst naar Amerikaanse dollars en dan naar euro's omgezet maar slechts eenmaal een wisselkoersopslag in rekening gebracht; als een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie al in euro's omzet, brengen wij geen wisselkoersopslag in rekening.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl:
@@ -1265,6 +1551,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 270,
       period: "jaar",
@@ -1289,6 +1577,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Wisselkoersopslag van 2,5% op de American Express-wisselkoers, verschuldigd zodra een Transactie of creditering niet in euro\'s is: "Een wisselkoersopslag van 2,5% is verschuldigd wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro." Artikel 11 (Transacties in vreemde valuta) zegt het een tweede keer: "Deze koers wordt de ‘American Express-wisselkoers’ genoemd en wordt vermeerderd met een wisselkoersopslag van 2,5%." DIT IS HET DOCUMENT VAN DE CORPORATE CARD ZELF — de kop luidt "AMERICAN EXPRESS® CORPORATE CARD / Kaarthouder Algemene Voorwaarden" — en de rij stond leeg terwijl de Corporate Gold Card al uit ditzelfde stuk was gepind. De opslag valt weg bij DCC ("Aangezien een Transactie die via de derde wordt omgerekend, bij ons wordt ingediend in de Euro\'s, zullen we geen wisselkoersopslag in rekening brengen") — dat is Amex\' eigen tekst en geen advies om DCC te kiezen, want de derde partij rekent dan zijn eigen koers en commissie. Transacties buiten de dollar lopen via Amerikaanse dollars en de opslag wordt dan slechts eenmaal gerekend. Contante opnames zijn een aparte post: 3,8% van het opgenomen bedrag met een minimum van € 4,50. De datum is die van het document: het URL-pad zegt 2022-12-15 en de PDF-CreationDate 7 december 2022. BESCHIKBAARHEID: dit is een kaart die een werkgever uitgeeft, en state.json zet availableToNL op false. Dat is een reden om hem niet aan te raden, geen reden om het cijfer onbekend te laten.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/en-nl/business/welcome/corporate-card/",
@@ -1296,6 +1585,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Alleen als de werkgever het toestaat en na aparte inschrijving, tegen een eigen jaarbijdrage: ‘If the company allows it, you can participate in the Membership Rewards Programme for an annual fee of €25.’ en ‘It is required to register for the Membership Rewards Programme.’ Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1307,10 +1598,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2.5,
       sourceUrl:
         "https://www.americanexpress.com/content/dam/amex/nl/assets/pdf/voorwaarden-en-overeenkomsten/2022-12-15/NL_Proprietary_Corporate_Cardmember_TCs_Dec2022.pdf",
-      checkedAt: "2022-12-15",
-      conditions: null,
+      checkedAt: "2026-11-23",
+      conditions:
+        "geldt voor een bij ons ingediende Transactie in een andere valuta dan de euro of een ontvangen creditering in een andere valuta dan de euro; geen wisselkoersopslag wanneer een Transactie via een derde in euro's wordt omgerekend voordat deze bij ons wordt ingediend",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/en-nl/business/welcome/corporate-gold-card/",
@@ -1318,6 +1611,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Alleen als de werkgever het toestaat en na aparte inschrijving tegen €25 per jaar: ‘If the company allows it, you can participate in the Membership Rewards Programme for an annual fee of €25.’ Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1334,6 +1629,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "Verschuldigd wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro; de opslag komt bovenop de American Express-wisselkoers. Wordt de Transactie door een derde (bijvoorbeeld het Kaartaccepterend Bedrijf) vóór indiening omgerekend in Euro's, dan brengen wij geen wisselkoersopslag in rekening. Geldt voor de KLM American Express Corporate Card; contante opnames kennen daarnaast een aparte vergoeding van 3,8%.",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,
       sourceUrl: "https://www.americanexpress.com/en-nl/business/welcome/corporate-klm-card/",
@@ -1341,6 +1637,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "1 Mile per euro op overige aankopen, 1,5 Miles per euro bij boekingen bij KLM, Air France, Transavia en Hertz. Voorwaarde: de werkgever moet het goedkeuren (‘If your company approves this’). Deelname zit inbegrepen, dus geen €25 zoals bij de gewone Corporate Card.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1354,7 +1652,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       checkedAt: "2026-08-18",
       conditions: "voor EU landen zonder euro en voor landen buiten EU",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card",
@@ -1362,11 +1666,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 42.95,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260519164655id_/https://www.icscards.nl/info/visa-world-card-jaarbijdrage",
+      sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card",
       checkedAt: "2025-06-01",
       conditions:
         'Wijzigingspagina "Wijziging jaarbijdrage van de Visa World Card (Panda)": "de jaarbijdrage van uw World Card (Panda) vanaf 1 juni 2025" en "Waarom wordt de jaarbijdrage voor de World Card € 42,95?". Een Extra Card kost € 21,95 per jaar. ICS heeft die pagina van de site gehaald (de live URL geeft 404), dus gelezen is de Wayback-kopie van 19 mei 2026; het bedrag staat op 21 augustus 2026 nog steeds zo op icscards.nl/creditcards-vergelijken.',
@@ -1380,10 +1685,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     fxFeePct: {
       value: 2,
       sourceUrl: "https://www.icscards.nl/webdocuments/624/Algemene%20Voorwaarden%20ICS%20-%20121",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        "geldt voor betalingen in vreemde valuta; deze worden omgerekend naar euro’s op basis van de Wisselkoers (Visa voor Visa Cards)",
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-gold",
@@ -1391,6 +1703,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 57.95,
       period: "jaar",
@@ -1412,7 +1726,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       checkedAt: "2026-08-18",
       conditions: "voor EU landen zonder euro en voor landen buiten EU",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-platinum",
@@ -1420,6 +1740,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 175,
       period: "jaar",
@@ -1441,7 +1763,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       checkedAt: "2026-08-18",
       conditions: "voor EU landen zonder euro en voor landen buiten EU",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-panda",
@@ -1449,11 +1777,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 42.95,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260519164655id_/https://www.icscards.nl/info/visa-world-card-jaarbijdrage",
+      sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-panda",
       checkedAt: "2025-06-01",
       conditions:
         'Dezelfde wijzigingspagina als de gewone World Card, en die noemt de Panda in zijn eigen titel: "Wijziging jaarbijdrage van de Visa World Card (Panda)", "vanaf 1 juni 2025", "€ 42,95". Een Extra Card kost € 21,95 per jaar. De live URL geeft 404, dus gelezen is de Wayback-kopie van 19 mei 2026; icscards.nl/creditcards-vergelijken noemt de Panda op 21 augustus 2026 nog los, met hetzelfde bedrag.',
@@ -1470,7 +1799,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       checkedAt: "2026-08-18",
       conditions: "2% voor EU landen zonder euro en voor landen buiten EU",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/mastercard-classic",
@@ -1478,6 +1813,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 38.95,
       period: "jaar",
@@ -1498,7 +1835,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       checkedAt: "2026-08-18",
       conditions: "voor EU landen zonder euro en voor landen buiten EU",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/mastercard-gold",
@@ -1506,6 +1849,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 45,
       period: "jaar",
@@ -1527,7 +1872,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       checkedAt: "2026-08-19",
       conditions: "geldt voor EU landen zonder euro en voor landen buiten EU",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/mastercard-black",
@@ -1535,6 +1886,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geen puntenprogramma. ‘Sparen’ betekent bij ICS spaarRENTE op een creditsaldo op de kaart, niet punten; en ‘ICS Specials’ zijn winkelkortingen. De Algemene Voorwaarden van ICS bevatten geen enkel loyaliteits- of puntenartikel (gecontroleerd met pdftotext op de AV-PDF's van 2026).",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 225,
       period: "jaar",
@@ -1553,10 +1906,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2.5,
       sourceUrl:
         "https://www.icscards.nl/webdocuments/678/VISA-66-NL-072026%20AV%20Visa%20Worldcard%20Business",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's op basis van de Wisselkoers; de opslagcomponent daarop is 2,5% en er geldt geen cap of drempel voor",
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -1564,6 +1924,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1575,10 +1937,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2.5,
       sourceUrl:
         "https://www.icscards.nl/webdocuments/679/VISA-27-NL-072026%20AV%20Visa%20Worldcard%20Business%20Gold",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        'geldt voor Transacties in vreemde valuta: "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro\'s" — de pagina vermeldt voor deze opslagcomponent geen cap, drempel, free-usage limit of promo-window',
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -1586,6 +1955,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1597,10 +1968,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2.5,
       sourceUrl:
         "https://www.icscards.nl/webdocuments/676/MC-108-NL-072026%20AV%20ICS%20Mastercard%20Business",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's; de omrekening gebeurt op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt",
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -1608,6 +1986,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1619,10 +1999,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2.5,
       sourceUrl:
         "https://www.icscards.nl/webdocuments/677/MC-206-NL-072026%20AV%20ICS%20Mastercard%20Corporate",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        "Geldt voor transacties in vreemde valuta: \"Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's. De omrekening naar euro's gebeurt op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt.\" Geen cap of drempel vermeld voor deze opslag.",
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "user:eigenaar-2026-08-24",
@@ -1630,6 +2017,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1641,10 +2030,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2,
       sourceUrl:
         "https://www.icscards.nl/webdocuments/633/Algemene%20Voorwaarden%20ANWB%20Creditcard%20-%20122",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        "geldt voor betalingen en geldopnames in vreemde valuta, omgerekend naar euro’s op basis van de Wisselkoers (de door Visa/Mastercard vastgestelde koers vermeerderd met de opslag)",
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/anwb/creditcard-aanvragen/anwb-visa-card",
@@ -1652,6 +2048,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Er bestaan GÉÉN ANWB-punten op deze kaarten. ‘Sparen met je ANWB Creditcard’ betekent op ANWB's eigen pagina uitsluitend spaargeld/spaarrente op de kaart: ‘Vergroot je bestedingsruimte [...] De limiet vormt samen met je spaarsaldo de totale bestedingsruimte van je creditcard.’ De ANWB-AV bij ICS (webdocument 633) bevat geen puntenartikel.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 29.95,
       period: "jaar",
@@ -1674,7 +2072,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Koersopslag geldt "voor EU landen zonder euro en voor landen buiten EU"; de pagina noemt geen bedragslimiet of vrijstelling',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/anwb/creditcard-aanvragen/anwb-visa-silver-card",
@@ -1682,6 +2086,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Er bestaan GÉÉN ANWB-punten op deze kaarten. ‘Sparen met je ANWB Creditcard’ betekent op ANWB's eigen pagina uitsluitend spaargeld/spaarrente op de kaart: ‘Vergroot je bestedingsruimte [...] De limiet vormt samen met je spaarsaldo de totale bestedingsruimte van je creditcard.’ De ANWB-AV bij ICS (webdocument 633) bevat geen puntenartikel.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 39.95,
       period: "jaar",
@@ -1701,10 +2107,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       value: 2,
       sourceUrl:
         "https://www.icscards.nl/webdocuments/633/Algemene%20Voorwaarden%20ANWB%20Creditcard%20-%20122",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-11-23",
+      conditions:
+        "geldt voor betalingen en geldopnames in vreemde valuta, omgerekend naar euro’s op basis van de Wisselkoers (Visa voor Visa Cards, Mastercard voor Mastercards)",
+    },
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
       conditions: null,
     },
-    cashbackPct: null,
+    cashbackAssumed: true,
     pointsPerEuro: {
       value: 0,
       sourceUrl: "https://www.icscards.nl/anwb/creditcard-aanvragen/anwb-visa-card",
@@ -1712,6 +2125,8 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Er bestaan GÉÉN ANWB-punten op deze kaarten. ‘Sparen met je ANWB Creditcard’ betekent op ANWB's eigen pagina uitsluitend spaargeld/spaarrente op de kaart: ‘Vergroot je bestedingsruimte [...] De limiet vormt samen met je spaarsaldo de totale bestedingsruimte van je creditcard.’ De ANWB-AV bij ICS (webdocument 633) bevat geen puntenartikel.",
     },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 51.95,
       period: "jaar",
@@ -1736,7 +2151,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "Midnight tier: 0.2% applies to non-EUR purchases and ATM transactions made within the EU and UK (rate schedule stated as applying till 30 September 2026; same 0.2% restated as effective 1 October 2026)",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -1768,7 +2186,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "The two values are the table's two rate columns, headed 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025' and 'Spending Reward Rate After Year 1 1 Jan 2026 onwards'. For Plus both read 2%, so 2% is the ongoing rate with no legacy first-year uplift. The same 2% appears on crypto.com/nl/cards for Ruby Steel. CAP: the article's other table reads 'Level Up Plan Monthly Spending Cap Eligible for Rewards (USD or the equivalent amount in other fiat currencies) Basic (previously Midnight) N/A Plus (previously Ruby) Prepaid Card: $1,250' — spend above $1,250 per calendar month earns nothing, resetting 00:00:00 UTC on the first of the month. TIER GATE: requires an active Level Up Plus subscription — crypto.com/nl/cards prices Ruby Steel at '€3.99/month or €39.90 yearly (16% off) or €450 12-month CRO staking' — and 'You will be downgraded to the Basic plan if you unlock or unstake your CRO after the holding period, or if you cancel your subscription and your current billing cycle has ended.' PAID IN CRO, not euro, credited to the Token Wallet after each eligible purchase; certain merchant categories, channels and countries are excluded.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1792,7 +2213,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "WATCH THE TWO COLUMNS: 3.5% is the first column, 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025' — a legacy first-year uplift for cards issued between 6 November 2024 and 1 September 2025. 3% is the second column, 'Spending Reward Rate After Year 1 1 Jan 2026 onwards', and is the ongoing rate; crypto.com/nl/cards independently shows 3% for Jade Green / Royal Indigo. CAP: 'Pro (previously Jade/Indigo) Prepaid Card: $2,500' monthly spend eligible for rewards; crypto.com/nl/cards gives the same cap as '$75' of monthly rewards. TIER GATE: Level Up Pro, priced on crypto.com/nl/cards at '€24.99/month or €249.90 yearly (16% off) or €4,500 12-month CRO staking'; unstaking or cancelling downgrades you to Basic. Paid in CRO to the Token Wallet, not euro.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1816,7 +2240,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Second column is the ongoing rate: 5% is 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025' (legacy), 4% is 'Spending Reward Rate After Year 1 1 Jan 2026 onwards'. crypto.com/nl/cards shows 4% for Icy White / Rose Gold. CAP: 'Private (previously Icy/Rose/Obsidian) Unlimited' monthly spend eligible for rewards. TIER GATE is severe: crypto.com/nl/cards prices Icy White / Rose Gold at '€45,000 12-month CRO staking' — there is no monthly-subscription route to this tier. Paid in CRO to the Token Wallet, not euro. Note also 'Starting 2 November 2025, non-staking card spending rewards of 1% for Icy/Rose Crypto.com cards and 2% for Obsidian prepaid cards issued before 6 November 2024 will no longer be available' — legacy holders who stopped staking now earn nothing.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1840,7 +2267,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Second column is the ongoing rate: 6.5% is the legacy 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025', 5% is 'Spending Reward Rate After Year 1 1 Jan 2026 onwards'. crypto.com/nl/cards shows 5% for Obsidian with rewards cap 'No limit'. TIER GATE: crypto.com/nl/cards prices Obsidian at '€450,000 12-month CRO staking'. Paid in CRO to the Token Wallet, not euro. The 'up to 5%' in the page title 'Crypto.com Visa Card: Earn Up to 5% back on your daily spending' is this tier and this tier only.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1856,7 +2286,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions: "FX Fees on Weekdays, EEA/UK/CH",
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -1879,7 +2312,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Applies to US debit card customers ("Foreign Exchange (FX) for US debit card customers"), on debit card transactions, on top of the Visa exchange rate; under "Foreign Exchange (FX) for EEA debit card customers" and "for UK debit card customers" the page instead says "We don\'t charge FX fees when you spend in foreign currencies. We pass on the Mastercard exchange rate without markup."',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1891,11 +2327,15 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     fxFeePct: {
       value: 2.5,
       sourceUrl: "https://plutus.it/fees",
-      checkedAt: "2026-08-19",
-      conditions: null,
+      checkedAt: "2026-11-23",
+      conditions:
+        'Applies to Point of Sale transaction (Non Domestic) only — a payment made in a currency other than that of the card/account: "if you use a EURO-denominated card to make a payment in a currency other than EURO, a 2.5% fee will be imposed (classified as a non-domestic transaction)". Domestic (same-currency) POS transactions are Free. Rate is identical (2.5%) across all subscription plans: Starter, Everyday and Premium.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1917,7 +2357,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Default ongoing rate on all eligible purchases, with a fair-usage cap of €500 per transaction and €3,000 per month in transaction value. Everything above 1% is MERCHANT-SPECIFIC and belongs in a per-merchant table, not this field: 'Uber, Bolt 3%' and 'Just Eat, Deliveroo, Uber Eats, Glovo, Bolt Food 3%' (each €50 per transaction, €500/month), and 20% on named subscriptions with tight value caps — Netflix €20/month, YouTube Premium €20/month, Amazon Prime €10/month, ChatGPT €30/month, Gemini €20/month, Claude €250/year, Disney+ €200/year, Steam €80/year, PlayStation Plus €220/year, Xbox Game Pass €30/month, Nintendo Switch Online €80/year. EXPIRED PROMO: the row 'Restaurants & supermarkets (promo until 31 May 2026) 2%' has lapsed as of today — do not serve it. EXCLUSIONS are extensive: cash/quasi-cash, stored-value loads, financial institutions, securities, insurance, gambling, taxes and fines, government services, utilities, postal, gift shops, software and IT services (5734, 7372), professional services, charities, hospitals, art dealers, business services. Payments routed through Curve earn nothing even on a Bleap card.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -1942,12 +2385,15 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     },
     cashbackPct: {
       value: 1,
-      sourceUrl: "https://help.gnosispay.com/api/v2/help_center/en-us/articles/40288567337876.json",
+      sourceUrl: "https://help.gnosispay.com/articles/3361262634",
       checkedAt: "2026-07-15",
       conditions:
         "Zeal runs no cashback programme of its own — it rides Gnosis Pay rails and inherits the Gnosis Pay tiers, so the figure and every condition are the Gnosis Pay ones. zeal.app footnote 3 states it explicitly: 'The cashback program is managed by Gnosis Pay. Rewards are paid in GNO, a digital currency, on the Gnosis Chain. To be eligible for cashback, you must hold GNO in your Gnosis Pay card Safe. The amount of cashback you earn is determined by the amount of GNO you hold. Cashback rates are subject to change and may vary by program.' TEMPORARY: the programme is 'active until 30 September 2026'. ENTRY TIER needs ≥0.1 GNO held in the Gnosis Pay Card Safe (nothing below that), capped at $250 eligible weekly spend, no rollover. Ladder: 1 GNO → 2%, 10 GNO → 3%, 100 GNO → 4%, plus 1% with the OG NFT. Paid weekly in GNO. zeal.app's own meta description advertises 'up to 4% cashback with Zeal' — that is the top base tier (100 GNO), not the entry rate, and must not be carried into this field.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1965,12 +2411,15 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     },
     cashbackPct: {
       value: 1,
-      sourceUrl: "https://help.gnosispay.com/api/v2/help_center/en-us/articles/40288567337876.json",
+      sourceUrl: "https://help.gnosispay.com/articles/3361262634",
       checkedAt: "2026-07-15",
       conditions:
         "TEMPORARY PROGRAMME — this is the dominant caveat: 'This article details the Gnosis Pay interim cashback programme, starting on the 9 November 2025 and active until 30 September 2026 (previously it was the 31st January and 31st March).' After 30 September 2026 'new partner-led incentive programmes will be introduced'; the 1% is not guaranteed past that date, six weeks out. ENTRY TIER requires holding at least 0.1 GNO in the Gnosis Pay Card Safe — below 0.1 GNO there is no cashback at all — and at 0.1 GNO the maximum weekly spend eligible for cashback is $250, with 'No rollover: unused cap doesn't carry over.' The rest of the ladder: 1 GNO → 2% ($375/week), 10 GNO → 3% ($500/week), 100 GNO → 4% ($1250/week); the further +1% (to the advertised 'up to 5%') needs the OG NFT as well as ≥0.1 GNO. PAID WEEKLY IN GNO to the Safe, not euro; holdings are measured as 'Lowest GNO amount within the snapshot period', Sunday→Saturday, paid the following Thursday. INELIGIBLE: ATM withdrawals and cash advances, bank/wallet top-ups (Revolut, Wise, PayPal), investments, interest and insurance premiums, taxes/fines/government charges, postal services, donations, utilities, direct technology services and software, and any transaction routed through Curve.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -1987,7 +2436,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Trigger, in the document\'s own words: "Foreign exchange (FX) Fee applies to transactions that are performed in a currency other than the currency your card is denominated in. For example, a Bybit Card is denominated in EUR for USD transactions." De 0,5% komt bovenop de Mastercard-koers en er is geen padding: "FX Padding 0%". STAPELT met de crypto-kant: "Crypto Conversion Fee 0.9% (On top of Bybit EU\'s One-Click Sell Exchange Rate)" en "Crypto Conversion Fee applies to all transactions funded with non-fiat assets in your Bybit EU Funding Account" — wie vanuit crypto betaalt, betaalt in de praktijk 0,5% + 0,9%. Geldopname is een aparte regel: "ATM Withdrawal Fee 2% (after the first 100 EUR monthly)". Geen vrij bedrag of plafond op de FX-fee zelf, en dat is positief vastgesteld: diezelfde tabel schrijft vrijstellingen wél uit waar ze bestaan ("2% (after the first 100 EUR monthly)", "None (for virtual Bybit Card)", "Replacement: 5 EUR"). Wel bestedingslimieten per tier: Tier 1 5.000 EUR per transactie / 5.000 daily / 10.000 monthly / 60.000 annual, oplopend tot Tier 3 15.000 / 15.000 / 50.000 / 250.000; en "the Virtual Card Lite will be subjected to a Lifetime Spending Limit of 150 EUR". Scope: Bybit EU (EEA), kaart luidt in EUR. Disclaimer van de uitgever zelf: "Bybit EU reserves the right to introduce or amend the Fees and Limits according to market conditions."',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "jaar",
@@ -2012,7 +2464,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Standard plan, Entry tier — the free tier: 'The Standard plan is the most basic X-tras subscription plan, and it is available to all Wirex users for free.' The article's summary table confirms it across all eight tiers: 'WXT Lock 0 150,000 0 250,00 750,000 0 1.5m 7.5m' against 'Cryptoback™ 0.5% 1% 1% 2% 3% 4% 6% 8%'. PAID IN CRYPTO (Cryptoback™), not euro. Everything above 0.5% costs money or locked tokens: Standard Enhanced needs 150,000 WXT locked for 180 days → 1%; Premium is '€9.99, or €102 annually' → 1% entry, 2% with 250,000 WXT, 3% with 750,000 WXT; Elite is '€29.99 monthly or €306 annually' → 4% entry, 6% with 1,500,000 WXT, 8% with 7,500,000 WXT. No cap on the cashback is stated anywhere in this article — that is a gap in the source, not a confirmed absence of a cap. STALENESS WARNING: this is much the oldest figure in the lane; the article's own metadata gives updatedAt 2024-01-11, more than two and a half years ago, and Wirex has restructured its EEA card issuing since (the catalogue itself records the previous issuer UAB PayrNet as defunct with no current EEA issuer stated). Re-check before serving.",
     },
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",
@@ -2029,13 +2484,17 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     kind: "prepaid",
     fxFeePct: {
       value: 3,
-      sourceUrl: "https://www.paysafecard.com/nl-nl/alg-vw/",
+      sourceUrl:
+        "https://www.paysafecard.com/nl-nl/paysafewallet/paysafewallet-tarieven-en-limieten/",
       checkedAt: "2026-05-26",
       conditions:
         'Omrekeningskosten van 3% van het transactievolume bij elke betaling in een andere valuta dan die van de PaysafeCard, en die wordt in euro\'s uitgegeven. Artikel 7.2: "Voor elke betaling gedaan in een andere valuta dan de valuta van uw PaysafeCard (zogenaamde kruisvaluta transacties) rekenen we omrekeningskosten. Deze kosten bedragen 3% van het transactievolume." Artikel 7.1 stelt vast dat het een europroduct is: "De PaysafeCard wordt uitgegeven in Euro (€)." DE 3 IS NIET HET MAXIMUM: dezelfde clausule zet een tweede, hoger tarief neer als de euro helemaal niet in de transactie voorkomt — "Voor kruisvaluta transacties, waarbij de euro niet is betrokken in de betalingstransactie, zal een wisselkoers van 6,09% van de betalingstransactie worden toegepast." Los van de omrekening: terugbetalingsvergoeding € 7,50 en maandelijkse beschikbaarheidskosten na de eerste 30 dagen. De datum komt uit de bestandsnaam van het document zelf (nl_paysafecard_26-05-2026.htm). TEGENSPRAAK OM MEE TE DRAGEN, NIET OM WEG TE LATEN: de marketingkostenpagina (paysafecard.com/nl-nl/kosten-limieten) zegt "Vanaf de 2e maand worden maandelijkse activeringskosten van 3 EUR ... afgetrokken", terwijl deze voorwaarden zeggen "de eerste 30 (dertig) dagen na aankoop van uw PaysafeCard GRATIS. Daarna € 4 per maand." Twee bronnen van dezelfde uitgever, twee bedragen, en dat gaat over de maandkosten en niet over de omrekening — daarom heeft dit product nog geen accountFee. MEETPUNT OM NIET TE HERHALEN: het detail-eindpunt levert voor alle drie de tx_pscterms_pi3-bestandsnamen hetzelfde document van 100.518 bytes, byte-identiek; de mypaysafecard- en mastercard-varianten zijn langs die route dus niet te bereiken en over die twee zegt dit cijfer niets.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -2051,7 +2510,10 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Uitgesproken nul die de valutakosten met naam noemt, en die voor alle drie de tiers geldt — dus geen toewijzingsprobleem: "Tria offers three tiers to match how you use your crypto. Every tier enjoys zero deposit fees and zero foreign exchange fees." DE NUL DEKT DE VALUTAKOSTEN VAN TRIA EN NIET DE CONVERSIE ZELF: de kaart zet crypto om op het moment van betalen ("Real-time conversion: Your crypto is converted at payment time") en welke spread daarbij wordt gerekend staat in geen enkel leesbaar document. De 0 is dus een tarief en geen totale prijs. De datum is de eigen dateModified uit de JSON-LD van het artikel. BESCHIKBAARHEID: state.json zet availableToNL op "unverified" en de uitgevende instelling wordt op geen enkele pagina genoemd; een aangetoond tarief bewijst niet dat hij de kaart kan houden.',
     },
     cashbackPct: null,
+    cashbackAssumed: false,
     pointsPerEuro: null,
+    programId: null,
+    centsPerPoint: null,
     fee: null,
   },
   {
@@ -2067,8 +2529,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Vlakke 2,00% koersopslag, zonder plafond. Uit de tabel "ING Creditcards / Koersopslag non-euro" van het Kostenoverzicht (geldig vanaf 15 juni 2026): in de kolommen ING Go en ING More staat "ING Creditcard More 2,00%". LET OP DE NAAMVAL: de ING STUDENTEN Creditcard More is een ANDER product en staat in hetzelfde document op "in vreemde valuta tot EUR 500 per creditcardperiode 0,00% koersopslag" en daarboven 2,00%. Die 0% hoort dus NIET bij deze rij. Volgens noot 1 rekent ING de koersopslag als percentage ten opzichte van de ECB-referentiekoers, verwerkt in het bestede bedrag.',
     },
-    cashbackPct: null,
-    pointsPerEuro: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
+    pointsPerEuro: {
+      value: 0,
+      sourceUrl: "https://www.ing.nl/particulier/ing-punten/zo-spaar-je-ing-punten",
+      checkedAt: "2026-08-21",
+      conditions:
+        "ING Punten kent geen koers per bestede euro. Je krijgt een vast aantal punten per maand als je meer dan € 100 met de kaart uitgeeft (100 punten bij More, 250 bij Extra en Max), plus eenmalige bedragen. Volgens de voorwaarden hebben de punten geen geldwaarde. Daarom 0 punten per euro.",
+    },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 2,
       period: "maand",
@@ -2092,8 +2568,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'VOORWAARDELIJKE NUL, en het plafond hoort bij het cijfer: 0,00% koersopslag tot EUR 1.000 per creditcardperiode, DAARBOVEN 2,00%. Letterlijk uit de tabel "ING Creditcards / Koersopslag non-euro": "ING Creditcard Extra tot EUR 1000*** per maand 0,00%", met noot ***: "Tot EUR 1000 geen koersopslag per maandcyclus per creditcard contract, daarboven 2,00%". Twee keer bevestigd in hetzelfde document: de opnamesectie zet "Vreemde valuta opnemen tot EUR 1000 euro per creditcardperiode" op 0,00% koersopslag en daarboven op 2,00%. Dezelfde vorm als ing-platinumcard, en dezelfde reden dat het plafond meereist: een 0% die als onvoorwaardelijk wordt getoond zet deze kaart bovenaan een reisranglijst terwijl er boven EUR 1.000 wel wordt gerekend. Het cijfer geldt bij ING Go, ING More en ING Extra.',
     },
-    cashbackPct: null,
-    pointsPerEuro: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
+    pointsPerEuro: {
+      value: 0,
+      sourceUrl: "https://www.ing.nl/particulier/ing-punten/zo-spaar-je-ing-punten",
+      checkedAt: "2026-08-21",
+      conditions:
+        "ING Punten kent geen koers per bestede euro. Je krijgt een vast aantal punten per maand als je meer dan € 100 met de kaart uitgeeft (100 punten bij More, 250 bij Extra en Max), plus eenmalige bedragen. Volgens de voorwaarden hebben de punten geen geldwaarde. Daarom 0 punten per euro.",
+    },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 4.35,
       period: "maand",
@@ -2117,8 +2607,22 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Onvoorwaardelijke 0,00% koersopslag, en dat is hier gemeten in plaats van aangenomen: in de tabel "ING Creditcards / Koersopslag non-euro" staat in de ING Max-kolom "0,00% ING Creditcard Max" ZONDER het plafond en ZONDER noot *** die de Extra-cel wel draagt, en de opnamesectie zegt onafhankelijk daarvan "Met een ING Creditcard Max - Vreemde valuta opnemen: 4,00% van het opgenomen bedrag met een minimum van EUR 4,50 + 0,00% koersopslag", ook zonder plafond. DE KAART IS ALLEEN BINNEN HET ING MAX-PAKKET TE KRIJGEN (EUR 44,99 per maand); deze nul is dus geen gratis nul maar een nul binnen een pakket dat geld kost, en dat staat ook zo in accountFee van dezelfde rij. Bij geldopname komt bovenop deze nul nog 4,00% van het opgenomen bedrag.',
     },
-    cashbackPct: null,
-    pointsPerEuro: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl: "",
+      checkedAt: "",
+      conditions: null,
+    },
+    cashbackAssumed: true,
+    pointsPerEuro: {
+      value: 0,
+      sourceUrl: "https://www.ing.nl/particulier/ing-punten/zo-spaar-je-ing-punten",
+      checkedAt: "2026-08-21",
+      conditions:
+        "ING Punten kent geen koers per bestede euro. Je krijgt een vast aantal punten per maand als je meer dan € 100 met de kaart uitgeeft (100 punten bij More, 250 bij Extra en Max), plus eenmalige bedragen. Volgens de voorwaarden hebben de punten geen geldwaarde. Daarom 0 punten per euro.",
+    },
+    programId: null,
+    centsPerPoint: null,
     fee: {
       value: 0,
       period: "maand",

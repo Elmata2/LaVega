@@ -22,7 +22,7 @@
  *
  * Toon: zoals de rest van de views. Rustig, concreet, geen uitroeptekens. */
 
-import type { Row, Ranking, UnknownRow, Caveat, Veld } from "./rank.js";
+import type { Row, Ranking, UnknownRow, Caveat, Veld, CheckoutCard } from "@lavega/core";
 import type { PuntenRij } from "./points.js";
 import {
   AANBOD_OUD_NA_DAGEN,
@@ -33,7 +33,6 @@ import {
   type Bron,
   type Lezing,
 } from "./aanbod-kern.js";
-import type { CheckoutCard } from "./types.js";
 import { euro, pct, dateNL, eurosToCents, getal } from "./money.js";
 
 /* ─────────────────────────── de uitgeversnaam ────────────────────────────── */
@@ -343,7 +342,7 @@ const VELD_NAAM: Record<Veld, string> = {
 /** Eén voorwaarde in gewone taal.
  *
  *  DE FORMULERING IS MET OPZET EEN UITSPRAAK OVER ONZE GEGEVENS en niet over de
- *  kaart. rank.ts herkent vormen in een lap proza; hij begrijpt de tekst niet.
+ *  kaart. checkoutRank.ts herkent vormen in een lap proza; hij begrijpt de tekst niet.
  *  "De voorwaarden noemen een drempel" is waar zodra die woorden er staan, ook
  *  als de drempel bij een andere tier hoort. "Je moet een abonnement nemen" zou
  *  een bewering zijn die we niet kunnen waarmaken. */
@@ -467,6 +466,14 @@ export function grossLine(row: Row): string {
 
   const hooguit = claim.soort === "hooguit";
 
+  /* De punten zitten in het euro-bedrag, met dezelfde valuatie als de app. Dat
+   * mag niet stil gebeuren: het bedrag is dan deels een waarde die je via
+   * Betalen met Punten moet verzilveren, niet cashback die je zomaar krijgt. */
+  const puntenDeel =
+    row.pointsValueCents !== null && row.pointsValueCents > 0
+      ? ` Daarvan is ${euro(row.pointsValueCents)} de waarde van de punten, tegen de gepubliceerde koers.`
+      : "";
+
   if (row.euroCents === null) {
     if (row.grossPct === 0) return "Kost je niets extra.";
     if (row.grossPct > 0)
@@ -477,9 +484,10 @@ export function grossLine(row: Row): string {
   }
   if (row.euroCents === 0) return "Kost je niets extra.";
   if (row.euroCents > 0) {
-    const kern = hooguit
-      ? `Levert hooguit ${euro(row.euroCents)} op.`
-      : `Levert ${euro(row.euroCents)} op.`;
+    const kern =
+      (hooguit
+        ? `Levert hooguit ${euro(row.euroCents)} op.`
+        : `Levert ${euro(row.euroCents)} op.`) + puntenDeel;
     if (
       hooguit &&
       claim.capCents !== null &&
@@ -507,7 +515,7 @@ function metVoorwaarden(row: Row, ...delen: string[]): string {
 
 /** De regel onder een kaart die hij AL heeft. De kaartkosten staan erbij als
  *  feit in hun eigen periode en worden niet afgetrokken — het waarom staat in
- *  de kop van rank.ts en, korter, hier op het scherm. */
+ *  de kop van checkoutRank.ts en, korter, hier op het scherm. */
 export function heldLine(row: Row): string {
   const delen = [grossLine(row)];
   if (row.fee) {
@@ -522,7 +530,7 @@ export function heldLine(row: Row): string {
 /** De regel onder een kaart die hij NIET heeft en waarvan de kosten bekend zijn.
  *  Hier mag en moet het woord netto vallen, met de periode erbij waarover
  *  gerekend is — en die periode is bij elke kaart dezelfde, anders is de
- *  vergelijking geen vergelijking. Zie de kop van horizon.ts. */
+ *  vergelijking geen vergelijking. Zie de horizonregel in checkoutRank.ts. */
 export function netLine(row: Row): string {
   if (!row.charge) return metVoorwaarden(row, grossLine(row));
   const termijnen = row.charge.label === row.charge.spanLabel ? "" : ` (${row.charge.label})`;
@@ -567,7 +575,7 @@ export function grossUnknownCostLine(row: Row): string {
    *
    * Een bruto-rij ontstaat op twee manieren: er is geen prijs in de catalogus,
    * óf er is er wel een maar bij dat cijfer staat een voorwaarde die we niet als
-   * "vast" kunnen lezen (zie de kaartkosten-tak van buildRow in rank.ts).
+   * "vast" kunnen lezen (zie de kaartkosten-tak van buildRow in checkoutRank.ts).
    * Alleen de eerste manier rechtvaardigt "dat staat niet in onze gegevens".
    * In de tweede stond dat er tot nu toe ook, en dan sprak de regel zichzelf
    * twee bijzinnen later tegen: gemeten stond er "wat deze kaart kost om te

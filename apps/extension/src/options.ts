@@ -47,7 +47,7 @@ import { aanbodLijst } from "./panel.js";
 import { CHECKOUT_CARDS, CATALOG_GENERATED_AT } from "./generated/catalog.generated.js";
 import { POINTS_RATES } from "./generated/points-rates.generated.js";
 import { pct, dateNL, euro, eurosToCents, getal } from "./money.js";
-import { leesVoorwaarden } from "./rank.js";
+import { leesVoorwaarden } from "@lavega/core";
 import {
   normaliseerProgramma,
   zoekKoers,
@@ -55,7 +55,7 @@ import {
   type PointsBalance,
 } from "./points.js";
 import { citaat, aanbodGrensRegel } from "./lines.js";
-import type { CheckoutCard } from "./types.js";
+import type { CheckoutCard } from "@lavega/core";
 
 function el(tag: string, klasse: string, tekst?: string): HTMLElement {
   const e = document.createElement(tag);

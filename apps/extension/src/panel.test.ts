@@ -12,10 +12,9 @@ import {
   footer,
   puntenBlok,
 } from "./panel.js";
-import { rankCheckout, type Ranking } from "./rank.js";
+import { rankCheckout, type Ranking, type CheckoutCard, type CardFee } from "@lavega/core";
 import { pointsCoverage } from "./points.js";
 import { POINTS_RATES } from "./generated/points-rates.generated.js";
-import type { CheckoutCard, CardFee } from "./types.js";
 import type { Reading } from "./read.js";
 
 function sourced(value: number) {

@@ -48,7 +48,7 @@
  * artikel waar de gebruiker naar kijkt. De lezer heeft daar geen verweer tegen:
  * het is geldige schema.org met een geldige munt, dus readCheckout geeft
  * `{ ok: true, amountCents: 49000 }` terug op een Sonos van € 279. Vervolgens
- * rekent rank.ts daar een percentage over uit en rolt er een aanbeveling uit die
+ * rekent checkoutRank.ts daar een percentage over uit en rolt er een aanbeveling uit die
  * op niets slaat, zonder dat er ergens een twijfel in beeld komt.
  *
  * Dat is precies de fout die erger is dan zwijgen, dus zwijgen we. De fixture

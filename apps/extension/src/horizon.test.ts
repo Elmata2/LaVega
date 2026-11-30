@@ -7,8 +7,8 @@ import {
   comparableHorizonMonths,
   MINIMUM_PERIODS,
   DEFAULT_HORIZON_MONTHS,
-} from "./horizon.js";
-import type { CardFee } from "./types.js";
+  type CardFee,
+} from "@lavega/core";
 
 function fee(value: number, period: "maand" | "jaar"): CardFee {
   return {
@@ -59,7 +59,7 @@ describe("dezelfde eenheid voor élke kaart", () => {
   it("de gevraagde horizon wordt naar boven afgerond op hele jaren", () => {
     /* Zonder deze afronding krijgt een maandkaart bij een horizon van zes
      * maanden een half jaar en een jaarkaart een heel jaar, en dan vergelijkt de
-     * sortering in rank.ts weer twee verschillende eenheden. */
+     * sortering in checkoutRank.ts weer twee verschillende eenheden. */
     expect(comparableHorizonMonths(1)).toBe(12);
     expect(comparableHorizonMonths(6)).toBe(12);
     expect(comparableHorizonMonths(12)).toBe(12);
