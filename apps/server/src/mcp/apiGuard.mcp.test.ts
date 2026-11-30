@@ -97,6 +97,7 @@ test("tools/list for an external read token equals the seeded read registry", as
     "get_trades",
     "get_price",
     "get_fundamentals",
+    "get_signals",
     "get_sector_exposure",
     "get_risk",
     "get_agent_memory",

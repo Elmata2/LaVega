@@ -16,7 +16,12 @@
  */
 
 import type { Hono } from "hono";
-import { renderFundamentalsBrief, type Trade } from "@lavega/core";
+import {
+  renderFundamentalsBrief,
+  fetchSignals,
+  renderSignalsBrief,
+  type Trade,
+} from "@lavega/core";
 import type { PortfolioChatContext } from "../portfolioChat.js";
 
 /** The most trades one read returns. Same ceiling the chat tool uses. */
@@ -109,6 +114,20 @@ export function attachMcpReadRoutes<T extends Hono>(app: T, deps: McpReadRouteDe
     } catch {
       return c.json({ problems: ["Fundamentals are unavailable right now"] }, 502);
     }
+  });
+
+  /* Catalyst and insider-flow read. Same consent gate as fundamentals: with no
+   * decision the answer is 428, not a silent empty signal set. A feed outage is
+   * still a 200 with `status: unavailable` and a reason, because that is data
+   * the agent can report rather than a request it should retry. */
+  app.get("/api/investing/signals/:symbol", async (c) => {
+    const symbol = normalizeSymbol(c.req.param("symbol"));
+    if (!symbol) return c.json({ problems: ["symbol must be a ticker, for example AAPL"] }, 400);
+    if (!(await deps.consent()))
+      return c.json({ consentRequired: true, problems: ["Market-data consent required"] }, 428);
+    const context = await deps.context();
+    const snapshot = await fetchSignals(context.signals, symbol);
+    return c.json({ ...snapshot, brief: renderSignalsBrief(snapshot) });
   });
 
   return app;

@@ -22,6 +22,7 @@ export const MCP_READ_PATH_PREFIXES = [
   "/api/investing/trades",
   "/api/investing/prices/",
   "/api/investing/fundamentals/",
+  "/api/investing/signals/",
   "/api/investing/sectors",
   "/api/memory",
   /* The write path's dry-run diff reads the current labels; the write itself

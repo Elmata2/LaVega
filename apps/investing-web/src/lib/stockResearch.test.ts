@@ -44,6 +44,16 @@ const FUNDAMENTALS: StockResearchFundamentalsEvent = { symbol: "AAPL", company: 
 const SIGNALS: StockResearchSignalsEvent = {
   symbol: "AAPL",
   judgments: JUDGMENTS,
+  marketSignals: {
+    symbol: "AAPL",
+    fetchedAt: "2026-11-29T10:00:00.000Z",
+    status: "unavailable",
+    reason: "Signals are not configured in this test",
+    earnings: null,
+    insiderTrades: [],
+    problems: [],
+    sources: [],
+  },
   model: "test-model",
   generatedAt: "2026-11-29T10:00:00.000Z",
   expiresAt: "2026-11-30T10:00:00.000Z",

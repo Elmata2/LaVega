@@ -18,8 +18,9 @@ financials, 502 provider or signing failure) before the stream opens. Once the c
 snapshot is available the stream emits these named events, each `data` a JSON object:
 
 - `fundamentals`: `{ symbol, company }`, sent first and never waited on by later stages.
-- `signals`: `{ symbol, judgments, model, generatedAt, expiresAt, reportToken }`, the six
-  typed judgments with rubric reasoning and an HMAC-signed report token.
+- `signals`: `{ symbol, judgments, marketSignals, model, generatedAt, expiresAt, reportToken }`,
+  the six typed judgments with rubric reasoning, the earnings and insider snapshot, and an
+  HMAC-signed report token.
 - `reasons`: `{ reasons, judgments, reportToken }`, the written reasons merged into the
   judgments and a re-signed token for that enriched report.
 - `followUps`: `{ questions }`, up to three plain-text questions grounded in the snapshot,
@@ -33,7 +34,21 @@ follow-ups to an empty list — so a slow or dead chat model never removes the
 fundamentals or signals already sent. Neither call can change a signal or add a number.
 
 The report includes provider and fetch time, price currency, financial statement currency,
-typed judgments and model identity. Price and free cash flow can use different currencies.
+typed judgments and model identity. It also carries a signals snapshot: the next earnings
+date with an EPS estimate when the public calendar has one, and recent SEC Form 4 insider
+buys or sells with the insider's role, dollar value and a filing link. Without a feed the
+snapshot says `unavailable` with the reason; it never reads as "no insider activity".
+Price and free cash flow can use different currencies.
+
+## Signals sources
+
+The signals seam reads free primary sources only. Insider flow comes from the SEC EDGAR
+submissions API and the Form 4 ownership XML; the next earnings date comes from a public
+Yahoo calendar when available. The adapter sends a compliant `User-Agent` (override with
+`LAVEGA_SEC_USER_AGENT`), caches each symbol for 24 hours and coalesces concurrent requests
+for the same symbol. All signals fetches require the tenant's market-data consent. A
+missing, rate-limited or unconsented feed returns `status: "unavailable"` with a reason;
+it never fails the portfolio or research response.
 Percent metrics are stored as fractions and displayed as percentages. These are fetched
 company facts, not a live quote feed.
 

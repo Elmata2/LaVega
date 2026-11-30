@@ -1,5 +1,5 @@
 import { useChat, type Chat } from "@ai-sdk/react";
-import type { CompanyFundamentals } from "@lavega/core";
+import type { CompanyFundamentals, SignalsSnapshot } from "@lavega/core";
 import type { UIMessage } from "ai";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -29,6 +29,66 @@ const LENSES: Record<string, string> = {
 
 function signalLabel(signal: StockJudgment["signal"]) {
   return signal === "no_view" ? "No view" : signal[0]!.toUpperCase() + signal.slice(1);
+}
+
+function MarketSignals({ signals }: { signals: SignalsSnapshot }) {
+  const trades = signals.insiderTrades.slice(0, 4);
+  return (
+    <div className="mt-5 border-t border-border pt-5" aria-label="Earnings and insider signals">
+      <h3 className="text-sm font-semibold">Earnings and insider activity</h3>
+      {signals.status === "unavailable" ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Signals are unavailable{signals.reason ? `: ${signals.reason}` : "."}
+        </p>
+      ) : (
+        <div className="mt-3 space-y-2 text-sm">
+          <p>
+            <span className="text-muted-foreground">Next earnings: </span>
+            {signals.earnings?.reportDate ?? "Unavailable"}
+            {signals.earnings?.epsEstimate != null
+              ? ` · EPS estimate ${signals.earnings.epsEstimate.toFixed(2)}`
+              : ""}
+            {signals.earnings ? ` · ${signals.earnings.source}` : ""}
+          </p>
+          {trades.length === 0 ? (
+            <p className="text-muted-foreground">No recent SEC Form 4 insider trades.</p>
+          ) : (
+            <ul className="space-y-1">
+              {trades.map((trade) => (
+                <li key={`${trade.filingUrl}-${trade.kind}`} className="flex flex-wrap gap-x-2">
+                  <span className="font-semibold capitalize">{trade.kind}</span>
+                  <span>{trade.insiderName ?? "Insider"}</span>
+                  <span className="text-muted-foreground">
+                    {[
+                      trade.role,
+                      trade.dollarValue == null
+                        ? null
+                        : `$${Math.round(trade.dollarValue).toLocaleString()}`,
+                      trade.filedAt,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <a
+                    className="text-accent underline-offset-2 hover:underline"
+                    href={trade.filingUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    SEC filing
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Free primary sources: {signals.sources.join(", ") || "none answered"}.
+            {signals.problems.length > 0 ? ` Missing: ${signals.problems.join("; ")}.` : ""}
+          </p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function FollowUpSuggestions({
@@ -235,6 +295,7 @@ type ResearchAction =
       type: "signals";
       symbol: string;
       judgments: StockJudgment[];
+      marketSignals: SignalsSnapshot;
       model: string;
       generatedAt: string;
       expiresAt: string;
@@ -304,6 +365,7 @@ function researchReducer(state: ResearchState, action: ResearchAction): Research
       const report: StockResearchReport = {
         symbol: action.symbol,
         company: session.company,
+        signals: action.marketSignals,
         judgments: action.judgments,
         model: action.model,
         generatedAt: action.generatedAt,
@@ -629,6 +691,7 @@ export function StockResearch() {
                 unavailable. Price and cash flow can use different currencies.
               </p>
               <FairValueCard company={company} />
+              {report?.signals && <MarketSignals signals={report.signals} />}
               {judgment && chat ? (
                 <div className="mt-5">
                   <Button

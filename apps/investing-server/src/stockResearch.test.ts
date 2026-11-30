@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { Hono } from "hono";
 import { MockLanguageModelV4 } from "ai/test";
 import { simulateReadableStream } from "ai";
-import type { CompanyFundamentals } from "@lavega/core";
+import type { CompanyFundamentals, SignalsSnapshot } from "@lavega/core";
 import {
   createInMemoryMarketDataConsentStore,
   YAHOO_DISCLOSURE_VERSION,
@@ -36,6 +36,16 @@ const company = {
   quarterly: [],
   estimates: [],
 } as unknown as CompanyFundamentals;
+const signalSnapshot: SignalsSnapshot = {
+  symbol: "AAPL",
+  fetchedAt: new Date(now).toISOString(),
+  status: "unavailable",
+  reason: "Signals are not configured in this test",
+  earnings: null,
+  insiderTrades: [],
+  problems: ["Signals are not configured in this test"],
+  sources: [],
+};
 const judge: SystemOneProvider = {
   judge: vi.fn(async (request: SystemOneRequest): Promise<SystemOneResult> => ({
     model: "test-typed",
@@ -159,6 +169,7 @@ test("one typed request evaluates all six lenses on identical company facts", as
   const report = await runStockResearch({
     company,
     tenantId: "alice",
+    signals: signalSnapshot,
     provider: judge,
     model,
     now,
@@ -186,6 +197,7 @@ test("chat instructions carry the persona, the snapshot, and the plain-prose rul
   const report: StockResearchReport = await runStockResearch({
     company,
     tenantId: "alice",
+    signals: signalSnapshot,
     provider: judge,
     model,
     now,
@@ -202,6 +214,7 @@ test("signed reports preserve exact facts and reject tampering, another tenant, 
   const report = await runStockResearch({
     company,
     tenantId: "alice",
+    signals: signalSnapshot,
     provider: judge,
     model,
     now,
@@ -382,6 +395,7 @@ test("each lens explains its own typed signal with company figures", async () =>
   const report = await runStockResearch({
     company,
     tenantId: "alice",
+    signals: signalSnapshot,
     provider: judge,
     model: reasoned,
     now,
@@ -407,6 +421,7 @@ test("a failed reasoning call keeps the typed report with signal criteria", asyn
   const report = await runStockResearch({
     company,
     tenantId: "alice",
+    signals: signalSnapshot,
     provider: judge,
     model: reasonModel(new Error("OpenRouter unavailable")),
     now,

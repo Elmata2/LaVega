@@ -61,7 +61,7 @@ const dashboard = {
 
 const registry = () => createInvestingReadTools(reader({}));
 
-test("every seeded tool is read-only and the names are the documented eight", () => {
+test("every seeded tool is read-only and the names are the documented nine", () => {
   const tools = registry();
   expect(tools.map((entry) => entry.name)).toEqual([
     "get_positions",
@@ -69,6 +69,7 @@ test("every seeded tool is read-only and the names are the documented eight", ()
     "get_trades",
     "get_price",
     "get_fundamentals",
+    "get_signals",
     "get_sector_exposure",
     "get_risk",
     "get_agent_memory",
@@ -192,6 +193,21 @@ test("get_fundamentals surfaces the consent refusal as data, not an exception", 
   );
   expect(await tool(tools, "get_fundamentals", { symbol: "AAPL" })).toMatchObject({
     consentRequired: true,
+  });
+});
+
+test("get_signals reads the signals route and keeps a consent refusal as data", async () => {
+  const tools = createInvestingReadTools(
+    reader({
+      "/api/investing/signals/AAPL": {
+        status: 428,
+        body: { consentRequired: true, problems: ["Market-data consent required"] },
+      },
+    }),
+  );
+  expect(await tool(tools, "get_signals", { symbol: "aapl" })).toMatchObject({
+    status: "unavailable",
+    problems: ["Market-data consent required"],
   });
 });
 

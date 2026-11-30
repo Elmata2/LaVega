@@ -1,5 +1,9 @@
 import { expect, test, vi } from "vitest";
-import { emptyInvestingDashboard, type FundamentalsProvider } from "@lavega/core";
+import {
+  emptyInvestingDashboard,
+  unavailableSignalsProvider,
+  type FundamentalsProvider,
+} from "@lavega/core";
 import { createInvestingReadTools, createInvestingTools } from "./investingTools.js";
 import { createChatInvestingSource, toAiSdkTools } from "./chatTools.js";
 import type { PortfolioChatContext } from "../portfolioChat.js";
@@ -13,6 +17,7 @@ const context = (): PortfolioChatContext => ({
   trades: () => [],
   price: async () => null,
   fundamentals: { fetch: async () => null } as unknown as FundamentalsProvider,
+  signals: unavailableSignalsProvider("not configured in this test"),
 });
 
 test("the chat registry is the same definitions as the MCP registry", () => {

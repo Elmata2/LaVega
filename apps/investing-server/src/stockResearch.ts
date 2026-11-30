@@ -1,6 +1,11 @@
 import { generateText, jsonSchema, Output, type LanguageModel } from "ai";
 import { Effect, Schema } from "effect";
-import { renderFundamentalsBrief, type CompanyFundamentals } from "@lavega/core";
+import {
+  renderFundamentalsBrief,
+  renderSignalsBrief,
+  type CompanyFundamentals,
+  type SignalsSnapshot,
+} from "@lavega/core";
 import { resolvePortfolioChatModel } from "./portfolioChat.js";
 import { getPortfolioAgent, PORTFOLIO_AGENT_IDS, type PortfolioAgentId } from "./portfolioAgent.js";
 import { PORTFOLIO_CHAT_PROFILES } from "./personaProfiles.js";
@@ -25,6 +30,8 @@ export type StockResearchJudgment = {
 export type StockResearchReport = {
   symbol: string;
   company: CompanyFundamentals;
+  /** Next earnings and recent Form 4 insider trades with provenance. */
+  signals: SignalsSnapshot;
   judgments: StockResearchJudgment[];
   model: string;
   generatedAt: string;
@@ -111,6 +118,7 @@ function percent(value: unknown): number | null {
 export async function judgeStockResearch(input: {
   company: CompanyFundamentals;
   tenantId: string;
+  signals?: SignalsSnapshot;
   provider?: SystemOneProvider;
   now?: number;
 }): Promise<{
@@ -124,6 +132,9 @@ export async function judgeStockResearch(input: {
   ).judge({
     state: {
       companyFinancials: renderFundamentalsBrief(input.company),
+      signals: input.signals
+        ? renderSignalsBrief(input.signals)
+        : "No earnings or insider signal snapshot was supplied.",
       fetchedAt: input.company.fetchedAt,
     },
     questions: stockResearchQuestions(),
@@ -166,6 +177,7 @@ export async function judgeStockResearch(input: {
 export async function runStockResearch(input: {
   company: CompanyFundamentals;
   tenantId: string;
+  signals: SignalsSnapshot;
   provider?: SystemOneProvider;
   model?: LanguageModel;
   now?: number;
@@ -173,6 +185,7 @@ export async function runStockResearch(input: {
   const result = await judgeStockResearch({
     company: input.company,
     tenantId: input.tenantId,
+    signals: input.signals,
     provider: input.provider,
     now: input.now,
   });
@@ -180,6 +193,7 @@ export async function runStockResearch(input: {
   return {
     symbol: input.company.symbol,
     company: input.company,
+    signals: input.signals,
     judgments: result.judgments.map((judgment) => ({
       ...judgment,
       reasoning: reasons[judgment.agentId] ?? judgment.reasoning,
@@ -429,6 +443,9 @@ export async function verifyResearchReport(
     !report.company.snapshot ||
     typeof report.company.snapshot !== "object" ||
     typeof report.company.fetchedAt !== "string" ||
+    !report.signals ||
+    typeof report.signals !== "object" ||
+    report.signals.symbol !== report.symbol ||
     typeof report.model !== "string" ||
     !Array.isArray(report.company.annual) ||
     !Array.isArray(report.company.quarterly) ||
@@ -474,5 +491,5 @@ export function stockResearchChatInstructions(
   report: StockResearchReport,
   agentId: PortfolioAgentId,
 ): string {
-  return `${PORTFOLIO_CHAT_PROFILES[agentId]}\n\nThis conversation concerns only ${report.symbol}. Override portfolio assumptions: no holdings, trades, portfolio or external tools are available. Use only the server-verified company snapshot below. Do not invent missing facts or current prices. Explain limitations and do not claim to be the real investor. Confidence measures classification certainty, not probability of investment profit. Write concise plain-text paragraphs without Markdown formatting.\n\nCompany snapshot fetched ${report.company.fetchedAt}:\n${renderFundamentalsBrief(report.company)}\n\nEarlier typed lens judgment:\n${JSON.stringify(report.judgments.find((item) => item.agentId === agentId))}`;
+  return `${PORTFOLIO_CHAT_PROFILES[agentId]}\n\nThis conversation concerns only ${report.symbol}. Override portfolio assumptions: no holdings, trades, portfolio or external tools are available. Use only the server-verified company snapshot below. Do not invent missing facts or current prices. Explain limitations and do not claim to be the real investor. Confidence measures classification certainty, not probability of investment profit. Write concise plain-text paragraphs without Markdown formatting.\n\nCompany snapshot fetched ${report.company.fetchedAt}:\n${renderFundamentalsBrief(report.company)}\n\n${renderSignalsBrief(report.signals)}\n\nEarlier typed lens judgment:\n${JSON.stringify(report.judgments.find((item) => item.agentId === agentId))}`;
 }

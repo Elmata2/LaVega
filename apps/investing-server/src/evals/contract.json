@@ -51,6 +51,13 @@
       "schemaHash": "32062bdb9024160d"
     },
     {
+      "name": "get_signals",
+      "scope": "read",
+      "preview": false,
+      "descriptionHash": "51a09aa8a6f7ceaa",
+      "schemaHash": "df9dd9f58eb92336"
+    },
+    {
       "name": "get_trades",
       "scope": "read",
       "preview": false,

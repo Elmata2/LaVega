@@ -49,6 +49,8 @@ import {
   type InvestingDashboardData,
   type InvestingLayoutStore,
   type PortfolioAlert,
+  type SignalsProviderService,
+  unavailableSignalsProvider,
 } from "@lavega/core";
 import {
   createBrokerDataCache,
@@ -56,6 +58,7 @@ import {
   createFrankfurterFxProvider,
   createPartnerBudgetClient,
   createYahooFundamentalsProvider,
+  createSecEdgarSignalsProvider,
   createInMemoryBenchmarkSelectionStore,
   createInMemoryInvestingLayoutStore,
   SCHEDULED_BROKERS,
@@ -288,6 +291,9 @@ export type RuntimeAppOptions = {
   /** Defaults to a Munger call on the chat model. */
   letterGenerator?: LetterGenerator;
   fundamentalsProvider?: FundamentalsProvider;
+  /** Catalyst and insider-flow feeds. Defaults to the free SEC EDGAR and
+   *  Yahoo earnings adapter. */
+  signalsProvider?: SignalsProviderService;
   dashboardCache?: DashboardCache;
   /** Defaults to Neon when DATABASE_URL is set; without it agents have no memory. */
   agentMemory?: (tenantId: string) => AgentMemoryRepository;
@@ -987,6 +993,10 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
       { budgetMs: 10_000 },
     );
   const fundamentals = createCachedFundamentalsProvider(freshFundamentals);
+  const secUserAgent = process.env.LAVEGA_SEC_USER_AGENT?.trim();
+  const freshSignals =
+    options.signalsProvider ??
+    createSecEdgarSignalsProvider(secUserAgent ? { userAgent: secUserAgent } : {});
   const unavailableFundamentals: FundamentalsProvider = {
     fetch: async () => {
       throw new Error("Market data consent is not given");
@@ -1022,6 +1032,9 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
       ...data,
       sectors: exposure,
       fundamentals: consent.accepted ? fundamentals : unavailableFundamentals,
+      signals: consent.accepted
+        ? freshSignals
+        : unavailableSignalsProvider("Market-data consent is not given"),
     };
   };
 
@@ -1100,6 +1113,7 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
       resolveTenantId: async () => resolveTenantId(),
       consent: marketDataConsentStore,
       fundamentals: freshFundamentals,
+      signals: freshSignals,
       chatModel: options.chatModel,
     });
     /* The reads the external MCP tools call (#285). Projected from the same

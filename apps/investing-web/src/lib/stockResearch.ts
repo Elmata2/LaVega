@@ -1,4 +1,4 @@
-import type { CompanyFundamentals } from "@lavega/core";
+import type { CompanyFundamentals, SignalsSnapshot } from "@lavega/core";
 import { Chat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 
@@ -14,6 +14,7 @@ export type StockJudgment = {
 export type StockResearchReport = {
   symbol: string;
   company: CompanyFundamentals;
+  signals: SignalsSnapshot;
   judgments: StockJudgment[];
   model: string;
   generatedAt: string;
@@ -28,6 +29,7 @@ export type StockResearchFundamentalsEvent = {
 export type StockResearchSignalsEvent = {
   symbol: string;
   judgments: StockJudgment[];
+  marketSignals: SignalsSnapshot;
   model: string;
   generatedAt: string;
   expiresAt: string;
