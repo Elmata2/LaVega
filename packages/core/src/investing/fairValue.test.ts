@@ -6,6 +6,7 @@ import {
   renderFairValueBrief,
   type AnalystConsensusValuation,
   type DcfValuation,
+  type FairValueSummary,
   type PeerMultiplesValuation,
 } from "./fairValue.js";
 import {
@@ -189,6 +190,39 @@ test("DCF derives diluted shares from market cap and price", () => {
   expect(dcf.assumptions.dilutedShares).toBe(20);
 });
 
+test("DCF is unavailable when the price cannot derive a diluted share count", () => {
+  for (const snapshot of [
+    { price: 0, marketCap: 2000 },
+    { price: -10, marketCap: 2000 },
+    { price: null, marketCap: 2000 },
+    // Both negative would divide to a positive share count, but the price guard forbids it.
+    { price: -10, marketCap: -2000 },
+  ]) {
+    const dcf = unavailable(
+      computeFairValueSummary(
+        makeCompany({ snapshot: { ...snapshot, freeCashFlow: 100 } }),
+        dcfOptions,
+      ).dcf,
+    );
+    expect(dcf.reason).toBe("Diluted share count is unavailable");
+  }
+});
+
+test("DCF requires a positive whole number of projection years", () => {
+  for (const years of [0, -2, 1.5]) {
+    const dcf = unavailable(computeFairValueSummary(dcfCompany(), { dcf: { years } }).dcf);
+    expect(dcf.reason).toBe("Projection horizon must be a positive whole number of years");
+  }
+});
+
+test("DCF accepts a one-year projection horizon", () => {
+  const dcf = available(
+    computeFairValueSummary(dcfCompany(), { dcf: { ...dcfOptions.dcf, years: 1 } }).dcf,
+  );
+  expect(dcf.assumptions.years).toBe(1);
+  expect(dcf.intrinsicValuePerShare).toBeCloseTo(167.5, 6);
+});
+
 test("DCF is unavailable when statement and price currencies disagree", () => {
   const company = makeCompany({
     currency: "EUR",
@@ -220,6 +254,54 @@ test("DCF is unavailable when WACC does not exceed terminal growth", () => {
   expect(dcf.reason).toBe("Discount rate must exceed terminal growth rate");
 });
 
+test("DCF rejects a WACC equal to terminal growth", () => {
+  const dcf = unavailable(
+    computeFairValueSummary(dcfCompany(), {
+      dcf: { wacc: 0.025, terminalGrowthRate: 0.025 },
+    }).dcf,
+  );
+  expect(dcf.reason).toBe("Discount rate must exceed terminal growth rate");
+});
+
+test("DCF is unavailable when net debt drives the equity value negative", () => {
+  const company = makeCompany({
+    snapshot: {
+      price: 150,
+      marketCap: 1500,
+      totalCash: 0,
+      totalDebt: 5000,
+      freeCashFlow: 100,
+    },
+    annual: [makePeriod({ revenue: 1000, freeCashFlow: 100, dilutedShares: 10 })],
+  });
+  const dcf = unavailable(computeFairValueSummary(company, dcfOptions).dcf);
+  expect(dcf.reason).toBe("Implied equity value is non-positive after net debt");
+});
+
+test("DCF is unavailable when net debt exactly cancels the enterprise value", () => {
+  const company = makeCompany({
+    snapshot: {
+      price: 150,
+      marketCap: 1500,
+      totalCash: 0,
+      totalDebt: 1475,
+      freeCashFlow: 100,
+    },
+    annual: [makePeriod({ revenue: 1000, freeCashFlow: 100, dilutedShares: 10 })],
+  });
+  const dcf = unavailable(computeFairValueSummary(company, dcfOptions).dcf);
+  expect(dcf.reason).toBe("Implied equity value is non-positive after net debt");
+});
+
+test("DCF is unavailable when the implied value overflows to a non-finite number", () => {
+  const dcf = unavailable(
+    computeFairValueSummary(dcfCompany(), {
+      dcf: { years: 500, growthRate: 100, wacc: 0.1, terminalGrowthRate: 0.02 },
+    }).dcf,
+  );
+  expect(dcf.reason).toBe("Implied equity value is non-positive after net debt");
+});
+
 test("DCF derives and clamps growth from revenue CAGR and WACC from beta", () => {
   const company = makeCompany({
     snapshot: { price: 100, freeCashFlow: 100, beta: 3 },
@@ -244,6 +326,38 @@ test("DCF falls back to reported revenue growth before the conservative default"
   const dcf = available(computeFairValueSummary(company).dcf);
   expect(dcf.assumptions.growthRate).toBe(0.08);
   expect(dcf.assumptions.fcfGrowthSource).toBe("revenue_growth");
+});
+
+test("WACC falls back to 9% when beta is missing", () => {
+  const dcf = available(computeFairValueSummary(dcfCompany()).dcf);
+  expect(dcf.assumptions.wacc).toBe(0.09);
+});
+
+test("WACC clamps a beta below 0.5 up to the floor", () => {
+  const company = makeCompany({
+    snapshot: {
+      price: 150,
+      marketCap: 1500,
+      totalCash: 500,
+      totalDebt: 200,
+      freeCashFlow: 100,
+      beta: 0.2,
+    },
+    annual: [makePeriod({ revenue: 1000, freeCashFlow: 100, dilutedShares: 10 })],
+  });
+  const dcf = available(computeFairValueSummary(company).dcf);
+  expect(dcf.assumptions.wacc).toBeCloseTo(0.065, 10);
+});
+
+test("DCF ignores non-finite growth and WACC overrides", () => {
+  const dcf = available(
+    computeFairValueSummary(dcfCompany(), {
+      dcf: { growthRate: Number.NaN, wacc: Number.POSITIVE_INFINITY },
+    }).dcf,
+  );
+  expect(dcf.assumptions.growthRate).toBe(0.05);
+  expect(dcf.assumptions.fcfGrowthSource).toBe("default_conservative");
+  expect(dcf.assumptions.wacc).toBe(0.09);
 });
 
 test("peer multiples without peers stay unavailable but keep the company multiples", () => {
@@ -325,6 +439,42 @@ test("peer multiples are unavailable when no peer median matches a company multi
   expect(peerMultiples.comparisons).toHaveLength(3);
 });
 
+test("peer multiples null the FCF yield unless currency, market cap and free cash flow all line up", () => {
+  const cases: {
+    currency?: string | null;
+    priceCurrency?: string | null;
+    snapshot?: Partial<FundamentalsSnapshot>;
+  }[] = [
+    { currency: null, priceCurrency: null, snapshot: { freeCashFlow: 100, marketCap: 2000 } },
+    { currency: "EUR", priceCurrency: "USD", snapshot: { freeCashFlow: 100, marketCap: 2000 } },
+    { snapshot: { freeCashFlow: 100, marketCap: 0 } },
+    { snapshot: { freeCashFlow: 100, marketCap: -100 } },
+    { snapshot: { freeCashFlow: 100, marketCap: null } },
+    { snapshot: { freeCashFlow: null, marketCap: 2000 } },
+  ];
+  for (const input of cases) {
+    const company = makeCompany({
+      currency: input.currency,
+      priceCurrency: input.priceCurrency,
+      snapshot: input.snapshot,
+    });
+    const peerMultiples = unavailable(computeFairValueSummary(company).peerMultiples);
+    expect(peerMultiples.comparisons[2].companyValue).toBeNull();
+  }
+});
+
+test("a missing price currency disables the currency-dependent methods", () => {
+  const company = makeCompany({
+    currency: "USD",
+    priceCurrency: null,
+    snapshot: { freeCashFlow: 100, marketCap: 2000, targetMeanPrice: 150 },
+  });
+  const summary = computeFairValueSummary(company);
+  expect(unavailable(summary.dcf).reason).toBe("Statement or price currency is unavailable");
+  expect(unavailable(summary.analystConsensus).reason).toBe("Analyst price target is unavailable");
+  expect(unavailable(summary.peerMultiples).comparisons[2].companyValue).toBeNull();
+});
+
 test("analyst consensus carries the low, mean and high targets", () => {
   const company = makeCompany({
     snapshot: {
@@ -352,6 +502,15 @@ test("analyst consensus carries the low, mean and high targets", () => {
 
 test("analyst consensus is unavailable without a positive mean target", () => {
   for (const targetMeanPrice of [null, 0, -5]) {
+    const company = makeCompany({ snapshot: { price: 100, targetMeanPrice } });
+    expect(unavailable(computeFairValueSummary(company).analystConsensus).reason).toBe(
+      "Analyst price target is unavailable",
+    );
+  }
+});
+
+test("analyst consensus rejects a non-finite mean target", () => {
+  for (const targetMeanPrice of [Number.NaN, Number.POSITIVE_INFINITY]) {
     const company = makeCompany({ snapshot: { price: 100, targetMeanPrice } });
     expect(unavailable(computeFairValueSummary(company).analystConsensus).reason).toBe(
       "Analyst price target is unavailable",
@@ -412,6 +571,91 @@ test("the fair-value brief states every method and its numbers", () => {
   expect(brief).toContain("DCF: intrinsic 177.50 USD/share");
   expect(brief).toContain("Peer multiples: unavailable - No peer median multiples supplied");
   expect(brief).toContain("Analyst consensus (8 analysts): mean 160.00 USD");
+});
+
+test("the fair-value brief renders every available method on one line each", () => {
+  const company = makeCompany({
+    snapshot: {
+      price: 150,
+      marketCap: 1500,
+      totalCash: 500,
+      totalDebt: 200,
+      freeCashFlow: 100,
+      forwardPe: 20,
+      enterpriseToEbitda: 10,
+      targetMeanPrice: 160,
+      targetLowPrice: 130,
+      targetHighPrice: 190,
+      analystCount: 8,
+    },
+    annual: [makePeriod({ revenue: 1000, freeCashFlow: 100, dilutedShares: 10 })],
+  });
+  const brief = renderFairValueBrief(
+    computeFairValueSummary(company, {
+      ...dcfOptions,
+      peers: { source: "sector median", medianForwardPe: 22, medianEvToEbitda: 11 },
+    }),
+  );
+  expect(brief).toBe(
+    [
+      "Fair value TEST: price 150.00 USD | statements in USD",
+      "DCF: intrinsic 177.50 USD/share | margin of safety 15.5% | EV 1475.00 USD, equity 1775.00 USD | 2 years at 10.0% FCF growth (default_conservative), WACC 10.0%, terminal 2.0%",
+      "Peer multiples (sector median): implied 165.00 USD | upside 10.0% | 2 of 3 comparisons matched",
+      "Analyst consensus (8 analysts): mean 160.00 USD | range 130.00 USD to 190.00 USD | upside 6.7%",
+    ].join("\n"),
+  );
+});
+
+test("the fair-value brief renders missing values as n/a without a currency suffix", () => {
+  const summary: FairValueSummary = {
+    symbol: "EDGE",
+    currentPrice: null,
+    priceCurrency: null,
+    statementCurrency: null,
+    dcf: {
+      status: "available",
+      intrinsicValuePerShare: 100,
+      enterpriseValue: Number.NaN,
+      equityValue: 100,
+      marginOfSafety: null,
+      currency: "USD",
+      assumptions: {
+        years: 2,
+        baseFcf: 100,
+        growthRate: 0.1,
+        wacc: 0.1,
+        terminalGrowthRate: 0.02,
+        netCash: 0,
+        dilutedShares: 1,
+        fcfGrowthSource: "default_conservative",
+      },
+    },
+    peerMultiples: {
+      status: "available",
+      impliedPrice: 100,
+      upside: null,
+      currency: null,
+      comparisons: [],
+      peerSource: "sector median",
+    },
+    analystConsensus: {
+      status: "available",
+      targetMean: 100,
+      targetLow: null,
+      targetHigh: null,
+      analystCount: null,
+      upside: Number.NaN,
+      currency: "USD",
+    },
+  };
+  expect(renderFairValueBrief(summary)).toBe(
+    [
+      "Fair value EDGE: price n/a | statements in n/a",
+      "DCF: intrinsic 100.00/share | margin of safety n/a | EV n/a, equity 100.00 | 2 years at 10.0% FCF growth (default_conservative), WACC 10.0%, terminal 2.0%",
+      "Peer multiples (sector median): implied 100.00 | upside n/a | 0 of 0 comparisons matched",
+      "Analyst consensus: mean 100.00 | range n/a to n/a | upside n/a",
+    ].join("\n"),
+  );
 });
 
 test("the fair-value brief names the reasons a method is unavailable", () => {

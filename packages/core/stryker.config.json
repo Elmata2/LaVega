@@ -20,7 +20,10 @@
     "src/redact.ts",
     "src/sentryScrub.ts",
     "src/fx.ts",
-    "src/investing/splits.ts"
+    "src/investing/splits.ts",
+    "src/investing/fairValue.ts",
+    "src/investing/realized.ts",
+    "src/investing/valuation.ts"
   ],
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": { "fileName": "reports/mutation/index.html" },

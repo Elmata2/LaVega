@@ -30,6 +30,9 @@ Files in the pilot:
 - `src/sentryScrub.ts`
 - `src/fx.ts`
 - `src/investing/splits.ts`
+- `src/investing/fairValue.ts`
+- `src/investing/realized.ts`
+- `src/investing/valuation.ts`
 
 `src/taxpacks/*.ts` hold constant rate tables. `ignoreStatic` skips every mutant
 in them, so they are not in the list. Assert those values directly in their own
@@ -46,11 +49,17 @@ tests instead.
 | `sentryScrub.ts` | 246            | 99.2%  | 2        | 0           |
 | `fx.ts`          | 124            | 94.4%  | 7        | 0           |
 | `splits.ts`      | 56             | 89.3%  | 6        | 0           |
-| All files        | 1331           | 93.1%  | 92       | 0           |
+| `fairValue.ts`   | 341            | 95.3%  | 16       | 0           |
+| `realized.ts`    | 776            | 94.2%  | 42       | 3           |
+| `valuation.ts`   | 51             | 100.0% | 0        | 0           |
+| All files        | 2499           | 93.9%  | 150      | 3           |
 
-The full list runs in about 3.5 minutes with `concurrency: 4`. All 26
-no-coverage gaps from the initial 76.3% baseline (2026-11-27) are closed.
-Remaining survivors in `money.ts`, `sentryScrub.ts`, `fx.ts`, `splits.ts`, and
+The 7 original files run in about 3.5 minutes and the 3 investing math files in
+about 2.75 minutes with `concurrency: 4`. All 26 no-coverage gaps from the
+initial 76.3% baseline (2026-11-27) are closed; the only 3 remaining
+no-coverage mutants are in `realized.ts`'s structurally unreachable
+`income.tieOut.status === "difference"` branch. Remaining survivors in
+`money.ts`, `sentryScrub.ts`, `fx.ts`, `splits.ts`, `fairValue.ts`, and
 `tax.ts` are equivalent mutants or static constants skipped by `ignoreStatic`.
 
 React views, copy, styling and API glue are out of scope. Mutation results for

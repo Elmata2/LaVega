@@ -113,3 +113,36 @@ test("both closes convert at the valuation date, so FX moves are not daily chang
     dailyChangePercentage: 0,
   });
 });
+
+test("out-of-order bars are ranked by date before picking the latest close", () => {
+  expect(value([bar("2026-09-14", 10), bar("2026-09-10", 5), bar("2026-09-11", 8)])).toMatchObject({
+    quality: "priced",
+    quoteDate: "2026-09-14",
+    price: 10,
+    value: 20,
+    dailyChange: 4,
+    dailyChangePercentage: 0.25,
+  });
+});
+
+test("a zero or negligible prior close yields no daily change percentage", () => {
+  expect(value([bar("2026-09-11", 0), bar("2026-09-14", 10)])).toMatchObject({
+    dailyChange: 20,
+    dailyChangePercentage: null,
+  });
+  expect(value([bar("2026-09-11", 1e-9), bar("2026-09-14", 10)])).toMatchObject({
+    dailyChangePercentage: null,
+  });
+});
+
+test("a missing FX rate on the prior close reports missing-fx for the position", () => {
+  expect(value([bar("2026-09-11", 8, "CHF"), bar("2026-09-14", 10, "EUR")])).toEqual({
+    quality: "missing-fx",
+    quoteDate: "2026-09-14",
+    quoteCurrency: "EUR",
+    price: null,
+    value: null,
+    dailyChange: null,
+    dailyChangePercentage: null,
+  });
+});
