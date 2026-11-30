@@ -32,6 +32,9 @@ export type CardTileModel = {
   tag: string;
   /** For the "which card is this" flag. */
   accountKey?: string;
+  /** The catalogue id of a card the user HOLDS, so a connected account can be
+   *  matched to its tile (one column per account, never two). */
+  cardId?: string;
   facts: TileFact[];
   /** Flags that are not about one fact (not connected, card unknown). */
   issues: TileFlag[];
@@ -120,6 +123,7 @@ function optionTile(
     name,
     tone,
     tag: tone === "held" ? t.yours : t.recommended,
+    ...(o.held ? { cardId: o.cardId } : {}),
     facts: [
       feeFact(t, f, name, o.feeCents, o.feeConditions),
       fxFact(t, f, name, o.fxFeePct),

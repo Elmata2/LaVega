@@ -1,4 +1,10 @@
-import { isRecommendation, type CardAdvice, type NetBenefit } from "@lavega/core";
+import {
+  accountTypeKind,
+  isRecommendation,
+  type Account,
+  type CardAdvice,
+  type NetBenefit,
+} from "@lavega/core";
 import type { CardNetwork } from "../ui/CardArt.js";
 import type { OptimalisatieCopy } from "../../copy/optimise.js";
 import {
@@ -47,9 +53,35 @@ export type SetupColumn = {
   issues: TileFlag[];
 };
 
+/** WHICH ACCOUNTS ARE IN THE COMPARISON. Home's Kaarten block shows every
+ *  account; this comparison shows every one that pays or earns: a credit card, a
+ *  payment account and a savings account, whatever its balance (a card's is
+ *  usually negative, a payment account may sit at zero). What is left out has no
+ *  card, payment or interest role to compare: investment/broker accounts, loans,
+ *  property, vehicles and other assets or debts. Decided on the account's kind
+ *  (`accountTypeKind`), never on a balance or on whether spend was measured. */
+export type ComparisonRole = "credit" | "current" | "savings";
+
+export function comparisonRole(a: Account): ComparisonRole | null {
+  const kind = accountTypeKind(a);
+  return kind === "credit" || kind === "current" || kind === "savings" ? kind : null;
+}
+
+/** A connected credit card the plan's advice speaks for: matched to its tile by
+ *  catalogue id, else it gets a column of its own. */
+export type CardAccountRef = {
+  key: string;
+  name: string;
+  cardId: string | null;
+  /** Ask "which card is this": only when nothing says what the account is. An
+   *  account the user called "not a credit card" or "another card" is not asked. */
+  identify: boolean;
+};
+
 /** One connected account of the user, with what the engines hold about it. */
 export type OwnProduct = {
   key: string;
+  role: ComparisonRole;
   name: string;
   /** A credit card the plan's advice already covers is left out by the caller. */
   balanceCents: number | null;
@@ -67,6 +99,7 @@ export type OwnProduct = {
 
 export type StatedProduct = {
   id: string;
+  kind: "credit" | "debit";
   label: string;
   feeYearlyCents: number | null;
   cashbackPct: number | null;
@@ -116,6 +149,8 @@ export type SetupInput = {
   copy: Copy;
   fmt: TileFormat;
   own: readonly OwnProduct[];
+  /** Credit cards the advice speaks for (only when `advice` is shown). */
+  cardAccounts: readonly CardAccountRef[];
   /** Null: the plan's advice is not shown (business scope, still loading). */
   advice: CardAdvice | null;
   stated: readonly StatedProduct[];
@@ -131,6 +166,9 @@ export type BestSetup = {
   interestBaseCents: number | null;
   /** "+€ X per jaar t.o.v. nu", from the engines' totals; null when not computable. */
   gain: string | null;
+  /** Nothing is recommended AND a column's figures are not known: "nothing better
+   *  found" would be untrue, the engines could not compare. */
+  notEnoughData: boolean;
 };
 
 /** A net in euros; a loss reads "-€ 204,00", not "€ -204,00". */
@@ -233,7 +271,9 @@ function ownColumn(
   const dash = copy.common.dash;
   const name = o.name || t.unknownCard;
   const cashbackGain: Part = !o.spendable
-    ? 0
+    ? o.role === "credit"
+      ? "unknown"
+      : 0
     : o.cashbackPct === null
       ? "unknown"
       : o.cashbackPct === 0
@@ -241,14 +281,17 @@ function ownColumn(
         : o.spendYearCents === null
           ? "unknown"
           : percentOf(o.spendYearCents, o.cashbackPct);
+  // Interest is earned on a positive balance only: a card's debt is no gain.
   const interestGain: Part =
-    o.ratePct === null
-      ? "unknown"
-      : o.ratePct === 0
-        ? 0
-        : o.balanceCents === null
-          ? "unknown"
-          : percentOf(o.balanceCents, o.ratePct);
+    o.balanceCents !== null && o.balanceCents < 0
+      ? 0
+      : o.ratePct === null
+        ? "unknown"
+        : o.ratePct === 0
+          ? 0
+          : o.balanceCents === null
+            ? "unknown"
+            : percentOf(o.balanceCents, o.ratePct);
   const fee = feeFact(t, fmt, name, o.feeYearlyCents);
   // Foreign spend is not priced per account: while it is positive or unknown, the
   // FX cost of a payment account is an unknown cost, so its net is "at most".
@@ -263,13 +306,14 @@ function ownColumn(
     o.ratePct !== null &&
     o.ratePct > 0;
   const terms = o.conditions === null ? [] : [o.conditions];
-  const cashback: TileFact = o.spendable
-    ? cashbackFact(t, fmt, name, o.cashbackPct, o.cashbackAssumed)
-    : { ...cashbackFact(t, fmt, name, 0), value: dash };
+  const cashback: TileFact =
+    o.spendable || o.role === "credit"
+      ? cashbackFact(t, fmt, name, o.cashbackPct, o.cashbackAssumed)
+      : { ...cashbackFact(t, fmt, name, 0), value: dash };
   return {
     id: `own:${o.key}`,
     name,
-    ...(o.spendable ? { art: { product: name } } : {}),
+    ...(o.role !== "savings" ? { art: { product: name } } : {}),
     ...(o.balanceCents !== null && o.balanceCents > 0
       ? { sub: s.balanceSub(fmt.eur(o.balanceCents)) }
       : {}),
@@ -313,7 +357,22 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     advice !== null && advice.verdict.kind === "switch"
       ? `recommended:${advice.verdict.best.cardId}`
       : null;
+  // One column per account: a held tile is matched to the account that names its
+  // card (once per tile); an account nothing matches gets its own column below.
+  const identified = new Set(adviceTiles.flatMap((x) => (x.accountKey ? [x.accountKey] : [])));
+  const heldTileIds = new Set(adviceTiles.flatMap((x) => (x.cardId ? [x.cardId] : [])));
+  const claimedBy = new Map<string, string>();
+  const unmatched: CardAccountRef[] = [];
+  for (const ref of i.cardAccounts) {
+    if (identified.has(ref.key)) continue;
+    if (ref.cardId !== null && heldTileIds.has(ref.cardId) && !claimedBy.has(ref.cardId)) {
+      claimedBy.set(ref.cardId, ref.key);
+    } else {
+      unmatched.push(ref);
+    }
+  }
   const cardColumn = (tile: (typeof adviceTiles)[number]): SetupColumn => {
+    const claimed = tile.cardId === undefined ? undefined : claimedBy.get(tile.cardId);
     const fact = (key: TileFact["key"]) => tile.facts.find((f) => f.key === key);
     const name = tile.name;
     return {
@@ -322,7 +381,9 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       art: { product: name },
       tone: tile.tone,
       tag: tile.tag,
-      ...(tile.accountKey === undefined ? {} : { accountKey: tile.accountKey }),
+      ...(tile.accountKey === undefined && claimed === undefined
+        ? {}
+        : { accountKey: tile.accountKey ?? claimed }),
       fee: fact("fee") ?? feeFact(t, fmt, name, null),
       fx: fact("fx") ?? fxUnknown(t, name),
       cashback: fact("cashback") ?? cashbackFact(t, fmt, name, null),
@@ -342,7 +403,45 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   const recCard = adviceTiles.find((x) => x.id === recId && x.tone === "recommended");
   for (const tile of heldCards) columns.push(cardColumn(tile));
 
+  // A connected card the advice has no tile for: held, every fact unknown (a flag,
+  // never a zero), and a way to say which card it is. Not part of any pick.
+  for (const ref of unmatched) {
+    const name = ref.name || t.unknownCard;
+    // A second account on a card the advice already prices: same card, same facts.
+    const twin = ref.cardId === null ? undefined : adviceTiles.find((x) => x.cardId === ref.cardId);
+    if (twin !== undefined) {
+      columns.push({
+        ...cardColumn(twin),
+        id: `card-account:${ref.key}`,
+        accountKey: ref.key,
+        ...(ref.name ? { name } : {}),
+      });
+      continue;
+    }
+    columns.push({
+      id: `card-account:${ref.key}`,
+      name,
+      art: { product: name },
+      tone: "held",
+      tag: t.yours,
+      accountKey: ref.key,
+      fee: feeFact(t, fmt, name, null),
+      fx: fxUnknown(t, name),
+      cashback: cashbackFact(t, fmt, name, null),
+      rate: rateFact(copy, fmt, name, null, dash, false),
+      net: {
+        kind: "unknown",
+        flag: { label: s.netUnknown, detail: s.netUnknownDetail(name), fix: "accounts" },
+      },
+      issues: ref.identify
+        ? [{ label: t.unidentified, detail: t.unidentifiedDetail(name), fix: "identify" }]
+        : [],
+    });
+  }
+
   for (const r of i.stated) {
+    // The advice already holds this stated credit card as a tile.
+    if (r.kind === "credit" && heldTileIds.has(r.id)) continue;
     const name = r.label;
     columns.push({
       id: `stated:${r.id}`,
@@ -521,5 +620,12 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     }
   }
 
-  return { sentences, columns, interestBaseCents: interestBase, gain };
+  // Only the user's connected products count: a stated card that is not connected
+  // always has an unknown net, and it never blocked the engines' comparison.
+  const notEnoughData =
+    sentences.length === 0 &&
+    columns.some(
+      (c) => c.tone !== "recommended" && c.tone !== "placeholder" && c.net.kind === "unknown",
+    );
+  return { sentences, columns, interestBaseCents: interestBase, gain, notEnoughData };
 }

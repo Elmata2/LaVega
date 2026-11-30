@@ -118,6 +118,7 @@ export type OptimalisatieCopy = {
     rowRate: string;
     rowNet: string;
     none: string;
+    notEnoughData: string;
     noProducts: string;
     /** "Betaal met X (1,5% cashback, geen opslag buitenland)". */
     payWith: (name: string, bits: readonly string[]) => string;
@@ -396,6 +397,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     rowRate: "Rente",
     rowNet: "Netto per jaar",
     none: "Geen betere opstelling gevonden.",
+    notEnoughData: "Te weinig gegevens om te vergelijken.",
     noProducts: "Nog geen rekeningen of kaarten om te vergelijken.",
     payWith: (name, bits) => `Betaal met ${name}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}.`,
     keepPaying: (name) => `Blijf betalen met ${name}.`,
@@ -700,6 +702,7 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     rowRate: "Interest",
     rowNet: "Net per year",
     none: "No better setup found.",
+    notEnoughData: "Not enough data to compare.",
     noProducts: "No accounts or cards to compare yet.",
     payWith: (name, bits) => `Pay with ${name}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}.`,
     keepPaying: (name) => `Keep paying with ${name}.`,

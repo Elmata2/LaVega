@@ -387,3 +387,97 @@ test("opening and leaving his own rate untouched keeps it: the field starts from
   });
   expect(commit).not.toHaveBeenCalled();
 });
+
+/* ── every card-like account gets exactly one column ─────────────────────── */
+
+const named = (c: HTMLElement, name: string) =>
+  cols(c).filter((x) => x.textContent?.includes(name));
+
+test("two credit cards where the advice matched one: both have a column, once", () => {
+  const amex = acc({
+    key: "AMEX1",
+    name: "Gold Card Alpha",
+    type: "Creditcard",
+    statedCardId: GOLD,
+    balance: -5000,
+  });
+  const other = acc({
+    key: "CC2",
+    name: "Tweede Kaart",
+    bank: "Tweedebank",
+    type: "Creditcard",
+    balance: -2000,
+  });
+  const accounts = [...ACCOUNTS, amex, other];
+  const c = mount({
+    accounts,
+    own: ownAccounts(accounts),
+    entries: base.catalogue,
+    cardAdvice: computeCardAdvice({ ...base, unidentifiedCards: [] }),
+  });
+  expect(named(c, "Tweedebank")).toHaveLength(1);
+  expect(named(c, GOLD.toUpperCase())).toHaveLength(1);
+});
+
+test("an unidentified credit card while the baseline is known still has a column with a flag", () => {
+  const other = acc({
+    key: "CC2",
+    name: "Mystery Kaart",
+    bank: "Mysterybank",
+    type: "Creditcard",
+    balance: -2000,
+  });
+  const accounts = [...ACCOUNTS, other];
+  const c = mount({
+    accounts,
+    own: ownAccounts(accounts),
+    entries: base.catalogue,
+    cardAdvice: computeCardAdvice(base),
+  });
+  expect(named(c, "Mysterybank")).toHaveLength(1);
+  expect(
+    cell(c, "net", "Mysterybank").querySelector('[data-testid="setup-flag-card"]')?.textContent,
+  ).toContain("Kaart onbekend");
+});
+
+test("a payment account at zero and a credit card with no advice shown are columns; a broker is not", () => {
+  const pay = acc({ key: "PAY0", name: "Nulrekening", bank: "Nulbank", balance: 0 });
+  const cc = acc({
+    key: "CC3",
+    name: "Schuldkaart",
+    bank: "Schuldbank",
+    type: "Creditcard",
+    balance: -9000,
+  });
+  const broker = acc({
+    key: "BRK",
+    name: "Brokerrekening",
+    bank: "Brokerbank",
+    type: "Beleggingsrekening",
+    balance: 5000,
+  });
+  const accounts = [...ACCOUNTS, pay, cc, broker];
+  const c = mount({ accounts, own: ownAccounts(accounts) });
+  expect(named(c, "Nulbank")).toHaveLength(1);
+  expect(named(c, "Schuldbank")).toHaveLength(1);
+  expect(named(c, "Brokerbank")).toHaveLength(0);
+});
+
+test("an account with no type that the matcher resolves to a credit card is one column, not two", () => {
+  const plain = acc({
+    key: "ICS1",
+    name: "Rekening",
+    bank: "Icsbank",
+    statedCardId: GOLD,
+    balance: -1000,
+  });
+  const accounts = [...ACCOUNTS, plain];
+  const c = mount({
+    accounts,
+    own: ownAccounts(accounts),
+    entries: base.catalogue,
+    cardAdvice: computeCardAdvice(base),
+  });
+  expect(named(c, "Icsbank")).toHaveLength(0);
+  expect(named(c, GOLD.toUpperCase())).toHaveLength(1);
+});

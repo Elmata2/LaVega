@@ -124,13 +124,15 @@ test("the interest advice is spelled out and ends in a euro figure per year", ()
   expect(html).not.toContain("Je houdt");
 });
 
-// re-pinned: "Nog geen rentewinst berekend" + saldo cell 'onbekend' -> an account without saldo gets no column and no figure (nothing invented)
-test("an account with no saldo yields no figure at all — not a zero", () => {
+// re-pinned: an account without saldo is still an account of his, so it is one held column; nothing is invented: the balance is no figure, the net is a flag, and no interest base is counted
+test("an account with no saldo is a held column with no figure — not a zero", () => {
   const html = render([], [{ ...ACCOUNTS[0], balance: null }]);
-  expect(sentence(html)).toBe("");
-  expect(byId(dom(html), "best-setup-table")).toBeNull();
+  expect(sentence(html)).toBe("Te weinig gegevens om te vergelijken.");
+  expect(cols(html)).toHaveLength(1);
+  expect(tones(html)).toEqual(["held"]);
+  expect(byId(dom(html), "setup-net")).toBeNull();
+  expect(byId(dom(html), "setup-flag-net")).not.toBeNull();
   expect(byId(dom(html), "setup-interest-base")).toBeNull();
-  expect(html).toContain("Nog geen rekeningen of kaarten om te vergelijken.");
   expect(html).not.toContain("Je houdt");
   expect(html).not.toContain("Nog geen rentewinst berekend");
 });

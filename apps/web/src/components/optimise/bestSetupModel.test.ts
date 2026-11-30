@@ -13,6 +13,7 @@ import {
 import { optimiseCopy } from "../../copy/optimise.js";
 import {
   buildBestSetup,
+  comparisonRole,
   netCell,
   percentOf,
   type OwnProduct,
@@ -64,6 +65,7 @@ const adviceInput: CardAdviceInput = {
 
 const own = (over: Partial<OwnProduct> = {}): OwnProduct => ({
   key: "ing",
+  role: "current",
   name: "ING betaalpas",
   balanceCents: 1_000_000,
   spendYearCents: 2_400_000,
@@ -80,6 +82,7 @@ const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   copy,
   fmt,
   own: [own()],
+  cardAccounts: [],
   advice: null,
   stated: [],
   savings: null,
@@ -371,7 +374,9 @@ test("a stated card that is not connected is a placeholder column with a flag", 
   const setup = buildBestSetup(
     input({
       own: [],
-      stated: [{ id: "x", label: "Amex Gold", feeYearlyCents: 24_000, cashbackPct: null }],
+      stated: [
+        { id: "x", kind: "credit", label: "Amex Gold", feeYearlyCents: 24_000, cashbackPct: null },
+      ],
     }),
   );
   const col = setup.columns[0]!;
@@ -576,4 +581,259 @@ test("a savings gain that rests on an estimated own rate reads 'ca.' on the gain
     }),
   );
   expect(setup.gain).toContain("ca. ");
+});
+
+/* ── every card-like account gets exactly one column ─────────────────────── */
+
+const two = () =>
+  computeCardAdvice({
+    ...adviceInput,
+    catalogue: [card("held", 240, 2), card("held2", 100, 0), card("best", 0, 0, 1.5)],
+    heldIds: ["held", "held2"],
+  });
+
+test("comparisonRole: credit, payment and savings accounts compare; investment and the rest do not", () => {
+  const role = (type: string) => comparisonRole(account({ type }));
+  expect(role("Creditcard")).toBe("credit");
+  expect(role("Betaalrekening")).toBe("current");
+  expect(role("Spaarrekening")).toBe("savings");
+  for (const t of ["Beleggingsrekening", "Lening", "Woning", "Voertuig", "Overig"]) {
+    expect(role(t)).toBeNull();
+  }
+});
+
+test("two credit accounts: the advice matched one, the other still gets its own held column", () => {
+  const advice = computeCardAdvice({ ...adviceInput, heldIds: ["held"] });
+  const s = buildBestSetup(
+    input({
+      own: [],
+      advice,
+      cardAccounts: [
+        { key: "A", name: "Kaart A", cardId: "held", identify: false },
+        { key: "B", name: "Kaart B", cardId: null, identify: true },
+      ],
+    }),
+  );
+  const a = s.columns.filter((c) => c.accountKey === "A");
+  const b = s.columns.filter((c) => c.accountKey === "B");
+  expect(a).toHaveLength(1);
+  expect(a[0]!.id).toBe("card:held:held");
+  expect(b).toHaveLength(1);
+  expect(b[0]!.tag).toBe("Jouw kaart");
+  expect(b[0]!.art).toBeDefined();
+  expect(b[0]!.fee.value).toBeNull();
+  expect(b[0]!.net.kind).toBe("unknown");
+  expect(b[0]!.issues[0]!.fix).toBe("identify");
+});
+
+test("an unidentified card with a known baseline still gets one column", () => {
+  const advice = computeCardAdvice({ ...adviceInput, heldIds: ["held"] });
+  expect(advice.baseline.kind).toBe("best-held");
+  const s = buildBestSetup(
+    input({
+      own: [],
+      advice,
+      cardAccounts: [
+        { key: "A", name: "Kaart A", cardId: "held", identify: false },
+        { key: "X", name: "Mystery", cardId: null, identify: true },
+      ],
+    }),
+  );
+  expect(s.columns.filter((c) => c.accountKey === "X")).toHaveLength(1);
+});
+
+test("placeholder columns change neither the recommendation nor the gain", () => {
+  const advice = computeCardAdvice({ ...adviceInput, heldIds: ["held"] });
+  const base = buildBestSetup(
+    input({
+      own: [],
+      advice,
+      cardAccounts: [{ key: "A", name: "A", cardId: "held", identify: false }],
+    }),
+  );
+  const more = buildBestSetup(
+    input({
+      own: [],
+      advice,
+      cardAccounts: [
+        { key: "A", name: "A", cardId: "held", identify: false },
+        { key: "B", name: "B", cardId: null, identify: true },
+      ],
+    }),
+  );
+  expect(more.sentences).toEqual(base.sentences);
+  expect(more.gain).toBe(base.gain);
+  expect(more.columns.filter((c) => c.tone === "recommended").map((c) => c.id)).toEqual(
+    base.columns.filter((c) => c.tone === "recommended").map((c) => c.id),
+  );
+});
+
+test("advice that covers an account is not repeated: two accounts, one cardId, two columns", () => {
+  const s = buildBestSetup(
+    input({
+      own: [],
+      advice: two(),
+      cardAccounts: [
+        { key: "A", name: "A", cardId: "held", identify: false },
+        { key: "B", name: "B", cardId: "held2", identify: false },
+      ],
+    }),
+  );
+  expect(s.columns.filter((c) => c.accountKey !== undefined)).toHaveLength(2);
+  expect(s.columns.filter((c) => c.tone === "held")).toHaveLength(2);
+  const dup = buildBestSetup(
+    input({
+      own: [],
+      advice: two(),
+      cardAccounts: [
+        { key: "A", name: "A", cardId: "held", identify: false },
+        { key: "A2", name: "A2", cardId: "held", identify: false },
+        { key: "B", name: "B", cardId: "held2", identify: false },
+      ],
+    }),
+  );
+  expect(dup.columns.filter((c) => c.accountKey !== undefined)).toHaveLength(3);
+});
+
+test("a stated credit card the advice covers is not repeated; one it does not cover stays", () => {
+  const advice = computeCardAdvice({ ...adviceInput, heldIds: ["held"] });
+  const s = buildBestSetup(
+    input({
+      own: [],
+      advice,
+      stated: [
+        { id: "held", kind: "credit", label: "HELD", feeYearlyCents: 0, cashbackPct: null },
+        { id: "other", kind: "credit", label: "OTHER", feeYearlyCents: 0, cashbackPct: null },
+      ],
+    }),
+  );
+  expect(s.columns.some((c) => c.id === "stated:held")).toBe(false);
+  expect(s.columns.some((c) => c.id === "stated:other")).toBe(true);
+});
+
+test("a payment account at zero is a held column with art and unknown facts as flags", () => {
+  const s = buildBestSetup(
+    input({
+      own: [
+        own({
+          key: "pay",
+          name: "Betaalrekening",
+          balanceCents: 0,
+          spendable: false,
+          spendYearCents: null,
+          feeYearlyCents: null,
+          ratePct: null,
+          rateSource: "unknown",
+        }),
+      ],
+    }),
+  );
+  const col = s.columns.find((c) => c.id === "own:pay")!;
+  expect(col.tone).toBe("held");
+  expect(col.art).toBeDefined();
+  expect(col.fee.value).toBeNull();
+  expect(col.net.kind).toBe("unknown");
+});
+
+test("a savings account gets no card art", () => {
+  const s = buildBestSetup(input({ own: [own({ key: "sp", role: "savings", spendable: false })] }));
+  expect(s.columns.find((c) => c.id === "own:sp")!.art).toBeUndefined();
+});
+
+/* ── review follow-ups ───────────────────────────────────────────────────── */
+
+test("a second account on the same catalogue card reuses the card's facts, without a question", () => {
+  const s = buildBestSetup(
+    input({
+      own: [],
+      advice: two(),
+      cardAccounts: [
+        { key: "A", name: "A", cardId: "held", identify: false },
+        { key: "A2", name: "A2", cardId: "held", identify: false },
+      ],
+    }),
+  );
+  const a = s.columns.find((c) => c.accountKey === "A")!;
+  const a2 = s.columns.find((c) => c.accountKey === "A2")!;
+  expect(a2.fee.value).toBe(a.fee.value);
+  expect(a2.fee.value).not.toBeNull();
+  expect(a2.fx.value).toBe(a.fx.value);
+  expect(a2.issues).toEqual([]);
+  expect(a2.id).not.toBe(a.id);
+});
+
+test("interest counts only a positive balance: a credit account's negative balance never makes a negative net", () => {
+  const s = buildBestSetup(
+    input({
+      own: [
+        own({
+          key: "cc",
+          role: "credit",
+          balanceCents: -500_000,
+          spendable: true,
+          spendYearCents: 0,
+          cashbackPct: 0,
+          feeYearlyCents: 0,
+          ratePct: 2,
+          rateSource: "manual",
+        }),
+      ],
+    }),
+  );
+  const net = s.columns.find((c) => c.id === "own:cc")!.net;
+  expect(net.kind === "unknown" ? 0 : net.cents).toBeGreaterThanOrEqual(0);
+});
+
+test("advice that is not 'ok' (no spend): every credit account is one placeholder column", () => {
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    spend: { windowCents: 0, months: 6, foreignCents: 0, excludedForeignCount: 0 },
+  });
+  expect(advice.state).not.toBe("ok");
+  const s = buildBestSetup(
+    input({
+      own: [],
+      advice,
+      cardAccounts: [
+        { key: "A", name: "A", cardId: "held", identify: false },
+        { key: "B", name: "B", cardId: null, identify: true },
+      ],
+    }),
+  );
+  expect(s.columns.filter((c) => c.accountKey === "A")).toHaveLength(1);
+  expect(s.columns.filter((c) => c.accountKey === "B")).toHaveLength(1);
+  expect(new Set(s.columns.map((c) => c.id)).size).toBe(s.columns.length);
+});
+
+test("no sentence but a column whose figures are unknown: the comparison says it lacks data", () => {
+  const blocked = buildBestSetup(
+    input({
+      own: [
+        own({
+          balanceCents: null,
+          ratePct: null,
+          rateSource: "unknown",
+          feeYearlyCents: null,
+          cashbackPct: null,
+        }),
+      ],
+    }),
+  );
+  expect(blocked.sentences).toEqual([]);
+  expect(blocked.notEnoughData).toBe(true);
+  expect(buildBestSetup(input({ own: [] })).notEnoughData).toBe(false);
+});
+
+test("a stated card that is not connected does not turn 'nothing better' into 'not enough data'", () => {
+  const s = buildBestSetup(
+    input({
+      own: [],
+      stated: [
+        { id: "x", kind: "credit", label: "Amex Gold", feeYearlyCents: 24_000, cashbackPct: null },
+      ],
+    }),
+  );
+  expect(s.columns[0]!.tone).toBe("placeholder");
+  expect(s.columns[0]!.net.kind).toBe("unknown");
+  expect(s.notEnoughData).toBe(false);
 });
