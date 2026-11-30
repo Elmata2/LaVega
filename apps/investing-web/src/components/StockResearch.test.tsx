@@ -76,7 +76,7 @@ const SIGNALS: StockResearchSignalsEvent = {
   },
   model: "test-model",
   generatedAt: "2026-11-29T10:00:00.000Z",
-  expiresAt: "2026-11-30T10:00:00.000Z",
+  expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
   reportToken: "token-1",
 };
 
