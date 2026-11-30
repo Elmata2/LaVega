@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { cn } from "@lavega/ui";
+import CardArt from "../ui/CardArt.js";
 import IssueFlag from "../ui/IssueFlag.js";
 import SaldoInput from "../ui/SaldoInput.js";
 import { Table, TableWrap, Th, Td } from "../ui/Table.js";
@@ -196,9 +197,20 @@ export default function BestSetupTable({
                 data-tone={c.tone}
                 className={cn(c.tone === "recommended" && "text-ink")}
               >
-                <div className="font-semibold text-ink normal-case">{c.name}</div>
-                {c.sub !== undefined && <div className="cell-sub normal-case">{c.sub}</div>}
-                <div className="cell-sub">{c.tag}</div>
+                <div className="setup-col-head">
+                  {c.art !== undefined && (
+                    <CardArt
+                      product={c.art.product ?? c.name}
+                      {...(c.art.bank === undefined ? {} : { bank: c.art.bank })}
+                      {...(c.art.network === undefined ? {} : { network: c.art.network })}
+                    />
+                  )}
+                  <div className="font-medium text-ink normal-case text-[0.85rem] [overflow-wrap:anywhere] max-w-full">
+                    {c.name}
+                  </div>
+                  {c.sub !== undefined && <div className="cell-sub normal-case">{c.sub}</div>}
+                  <div className="cell-sub normal-case">{c.tag}</div>
+                </div>
               </Th>
             ))}
           </tr>

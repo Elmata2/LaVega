@@ -1,4 +1,5 @@
 import { isRecommendation, type CardAdvice, type NetBenefit } from "@lavega/core";
+import type { CardNetwork } from "../ui/CardArt.js";
 import type { OptimalisatieCopy } from "../../copy/optimise.js";
 import {
   cashbackFact,
@@ -28,6 +29,8 @@ export type SetupColumn = {
   sub?: string;
   tone: "held" | "recommended" | "placeholder";
   tag: string;
+  /** Data for the decorative card art; absent for products that are no card. */
+  art?: { bank?: string; product?: string; network?: CardNetwork };
   accountKey?: string;
   fee: TileFact;
   fx: TileFact;
@@ -266,6 +269,7 @@ function ownColumn(
   return {
     id: `own:${o.key}`,
     name,
+    ...(o.spendable ? { art: { product: name } } : {}),
     ...(o.balanceCents !== null && o.balanceCents > 0
       ? { sub: s.balanceSub(fmt.eur(o.balanceCents)) }
       : {}),
@@ -315,6 +319,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     return {
       id: `card:${tile.id}`,
       name,
+      art: { product: name },
       tone: tile.tone,
       tag: tile.tag,
       ...(tile.accountKey === undefined ? {} : { accountKey: tile.accountKey }),
@@ -342,6 +347,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     columns.push({
       id: `stated:${r.id}`,
       name,
+      art: { product: name },
       tone: "placeholder",
       tag: t.notConnected,
       fee: feeFact(t, fmt, name, r.feeYearlyCents),
@@ -405,6 +411,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     columns.push({
       id: `offer:${o.product}`,
       name,
+      art: { ...(o.bank ? { bank: o.bank } : {}), product: o.product },
       tone: "recommended",
       tag: t.recommended,
       fee: feeFact(t, fmt, name, feeCents),
