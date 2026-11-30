@@ -61,7 +61,7 @@ type OpenApproval = {
 export type AssistantTurnState =
   | { status: "idle" }
   | { status: "awaiting-approval"; approval: OpenApproval }
-  | { status: "awaiting-optin"; question: string }
+  | { status: "awaiting-optin"; question: string | null }
   | { status: "running"; stepLabel: string | null; approval?: OpenApproval }
   | { status: "error"; reason: AssistantErrorReason; question: string };
 
@@ -69,7 +69,7 @@ export type AssistantTurnAction =
   | { type: "start-running"; stepLabel?: string | null; approval?: OpenApproval }
   | { type: "set-step"; stepLabel: string | null }
   | { type: "await-approval"; approval: OpenApproval }
-  | { type: "await-optin"; question: string }
+  | { type: "await-optin"; question: string | null }
   | { type: "set-error"; reason: AssistantErrorReason; question: string }
   | { type: "reset" };
 
@@ -168,7 +168,7 @@ export function AssistantPanel({
       : turn.status === "running"
         ? (turn.approval ?? null)
         : null;
-  const optInFor = turn.status === "awaiting-optin" ? turn.question : null;
+  const optInOpen = turn.status === "awaiting-optin";
   const stepLabel = turn.status === "running" ? turn.stepLabel : null;
   const chatError =
     turn.status === "error" ? { reason: turn.reason, question: turn.question } : null;
@@ -461,6 +461,11 @@ export function AssistantPanel({
     if (!startTurn()) return;
     setAiAssistantEnabled(accountId, true);
     setOptedIn(true);
+    if (question === null) {
+      historyStartRef.current = messagesRef.current.length;
+      endTurn({ type: "reset" });
+      return;
+    }
     const at = messagesRef.current
       .map((m) => m.role === "user" && m.text === question)
       .lastIndexOf(true);
@@ -473,10 +478,26 @@ export function AssistantPanel({
     }
   }
 
-  function declineOptIn() {
+  async function declineOptIn() {
     if (turn.status !== "awaiting-optin") return;
-    dispatchTurn({ type: "reset" });
-    pushMessage("assistant", copy.chat.declined);
+    const question = turn.question;
+    if (question === null) {
+      dispatchTurn({ type: "reset" });
+      return;
+    }
+    if (!startTurn()) return;
+    try {
+      /* Declined: a read question still gets its local answer; the rest gets the short line. */
+      if (!(await answerLocally(question)) && mountedRef.current)
+        pushMessage("assistant", copy.chat.declined);
+    } finally {
+      endTurn({ type: "reset" });
+    }
+  }
+
+  function offerOptIn() {
+    if (turn.status === "idle" || turn.status === "error")
+      dispatchTurn({ type: "await-optin", question: null });
   }
 
   function turnChatOff() {
@@ -510,8 +531,9 @@ export function AssistantPanel({
     if (chatAvailable && optedIn) {
       return askModel(text);
     }
+    /* Chat is on offer but not accepted: ask first, for every question. Nothing is sent. */
+    if (chatAvailable) return { type: "await-optin", question: text };
     if (intent.kind === "unknown") {
-      if (chatAvailable) return { type: "await-optin", question: text };
       pushMessage("assistant", copy.unknown);
       return { type: "reset" };
     }
@@ -534,6 +556,7 @@ export function AssistantPanel({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (optInOpen) return;
     void ask(input);
   }
 
@@ -626,7 +649,7 @@ export function AssistantPanel({
             {message.text}
           </p>
         ))}
-        {optInFor !== null && (
+        {optInOpen && (
           <div
             className="self-start rounded-sm border border-line bg-surface-2 p-3"
             role="group"
@@ -646,7 +669,7 @@ export function AssistantPanel({
               </Button>
               <Button
                 disabled={busy}
-                onClick={declineOptIn}
+                onClick={() => void declineOptIn()}
                 className="min-h-11 py-1.5 text-sm font-semibold"
               >
                 {copy.chat.optIn.notNow}
@@ -810,7 +833,7 @@ export function AssistantPanel({
         <Button
           type="submit"
           variant="primary"
-          disabled={busy || !input.trim()}
+          disabled={busy || optInOpen || !input.trim()}
           className="py-1.5 text-sm font-semibold"
         >
           {copy.ask}
@@ -824,6 +847,16 @@ export function AssistantPanel({
         <p className="text-xs text-muted" data-testid="assistant-notice">
           {copy.chat.notice}
         </p>
+      )}
+      {chatAvailable && !optedIn && !optInOpen && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={offerOptIn}
+          className="min-h-11 self-start text-left text-sm text-muted underline hover:text-ink"
+        >
+          {copy.chat.turnOn}
+        </button>
       )}
       {chatAvailable && optedIn && (
         <button

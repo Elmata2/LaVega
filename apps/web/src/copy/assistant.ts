@@ -58,6 +58,7 @@ export type AssistantCopy = {
     /** Sent as an assistant line after "Niet nu". */
     declined: string;
     turnOff: string;
+    turnOn: string;
     /** Device vault, or no AI service on the server. */
     needsAccount: string;
     /** Announced once to a screen reader while the model works. */
@@ -161,8 +162,7 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
       stored: (pref) => `Ik onthoud nu: ${pref}.`,
     },
     chat: {
-      intro:
-        "Vraag naar je eigen geld.",
+      intro: "Vraag naar je eigen geld.",
       privacy:
         "Voor het antwoord gaat een deel naar Mistral (EU). LaVega bewaart je gesprek niet. Rekeningnummers halen we eruit voordat er iets verstuurd wordt.",
       notice: "De assistent geeft informatie over je eigen cijfers, geen financieel advies.",
@@ -175,6 +175,7 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
       declined:
         "Goed. Dan laat ik alleen je saldo's en je uitgaven van deze maand zien, en onthoud ik een voorkeur.",
       turnOff: "Slim antwoorden uitzetten",
+      turnOn: "Slim antwoorden aanzetten",
       needsAccount: "Slim antwoorden heeft een LaVega-account en een ingestelde AI-dienst nodig.",
       working: "Ik zoek het uit.",
       steps: {
@@ -258,8 +259,7 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
       stored: (pref) => `I now remember: ${pref}.`,
     },
     chat: {
-      intro:
-        "Ask about your own money.",
+      intro: "Ask about your own money.",
       privacy:
         "Part goes to Mistral (EU) for the answer. LaVega does not keep your conversation. We remove account numbers before anything is sent.",
       notice: "The assistant gives information about your own figures, not financial advice.",
@@ -272,6 +272,7 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
       declined:
         "Fine. Then I only show your balances and this month's spending, and remember a preference.",
       turnOff: "Turn off smart answers",
+      turnOn: "Turn on smart answers",
       needsAccount: "Smart answers need a LaVega account and a configured AI service.",
       working: "Looking into it.",
       steps: {
