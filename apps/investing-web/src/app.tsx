@@ -1775,6 +1775,9 @@ function CompletePositionDetail({ position }: { position: InvestingPositionDetai
         symbol={position.symbol}
         currency={position.priceCurrency}
         points={position.points}
+        averageCost={
+          position.currency === position.priceCurrency ? position.averageCost : null
+        }
         onMarkerActivate={activate}
       />
       <PositionActivityTable position={position} />

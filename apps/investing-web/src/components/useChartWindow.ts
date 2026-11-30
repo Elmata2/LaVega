@@ -189,6 +189,7 @@ export function chartWindowReducer(
       );
     }
     case "focus":
+      if (state.focusIndex === action.index) return state;
       return { ...state, focusIndex: action.index };
     case "focusStep": {
       const last = action.count - 1;
@@ -248,6 +249,10 @@ export function useChartWindow<T extends Dated>(options: {
   minimumWheelPoints?: number;
   leftInset?: number;
   rightInset?: number;
+  /** Canvas charts own wheel zoom themselves; page charts keep the hook's. */
+  wheelZoom?: boolean;
+  /** Canvas charts own pointer pan/selection themselves. */
+  dragZoom?: boolean;
 }) {
   const {
     allPoints,
@@ -255,6 +260,8 @@ export function useChartWindow<T extends Dated>(options: {
     minimumWheelPoints = 2,
     leftInset = 72,
     rightInset = 16,
+    wheelZoom = true,
+    dragZoom = true,
   } = options;
   const [state, dispatch] = useReducer(chartWindowReducer, initialChartWindowState);
   const [pointerRatio, setPointerRatio] = useState(0);
@@ -283,6 +290,7 @@ export function useChartWindow<T extends Dated>(options: {
   );
 
   useEffect(() => {
+    if (!wheelZoom) return;
     const element = chartRef.current;
     if (!element || allPoints.length < 2) return;
     const onWheel = (event: WheelEvent) => {
@@ -300,7 +308,7 @@ export function useChartWindow<T extends Dated>(options: {
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [allPoints, minimumWheelPoints, presetPoints]);
+  }, [allPoints, minimumWheelPoints, presetPoints, wheelZoom]);
 
   const handlers = useMemo(
     () => ({
@@ -323,7 +331,7 @@ export function useChartWindow<T extends Dated>(options: {
         dispatch(command);
       },
       onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
-        if (event.button !== 0 || points.length < 2 || drag) return;
+        if (!dragZoom || event.button !== 0 || points.length < 2 || drag) return;
         const index = indexAt(event.clientX);
         if (index === null) return;
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -356,7 +364,7 @@ export function useChartWindow<T extends Dated>(options: {
         dispatch({ type: "hoverEnd" });
       },
     }),
-    [allPoints, drag, indexAt, points],
+    [allPoints, drag, dragZoom, indexAt, points],
   );
 
   return {
