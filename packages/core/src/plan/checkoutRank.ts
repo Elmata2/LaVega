@@ -1,10 +1,14 @@
 /* De rangschikking aan de kassa. Puur: de peildatum komt als `asOf` binnen, er
  * wordt niets opgehaald en niets opgeslagen.
  *
- * Dit bestand hoort in packages/core thuis en staat hier omdat de kosten-lane op
- * hetzelfde moment in packages/core werkt. Zie het openstaande punt in het plan:
- * verhuizen is later een verplaatsing, geen herschrijving, want er zit geen DOM
- * en geen chrome.* in.
+ * DIT BESTAND WOONDE IN apps/extension/src/rank.ts. Het is hierheen verhuisd
+ * zonder de regels te herschrijven, omdat er geen DOM en geen chrome.* in zit.
+ * De extensie importeert het nu uit @lavega/core (issue #380).
+ *
+ * DE CATALOGUS IS DEzelfde ALS DIE VAN computeCardAdvice. `checkoutCardsFromCatalogue`
+ * leest de velden via dezelfde `coveredNumber`/`readAccountFee`-poort en dezelfde
+ * `pointValuation` als de jaarlijkse kaartvergelijking. Zo kan een kassa-advies
+ * en een jaarverdict niet meer uit twee verschillende catalogus-kopieën komen.
  *
  * ── DE TWEE SOMMEN, en waarom het er twee zijn ──────────────────────────────
  *
@@ -71,16 +75,222 @@
  * De ZINNEN staan niet hier maar in lines.ts. Dit bestand levert alleen de
  * bevindingen; een bevinding is nog geen uitspraak op een scherm. */
 
-import type { CheckoutCard, CardFee, Sourced } from "./types.js";
-import { pctOfCents, points as pointsOn } from "./money.js";
-import {
-  minimumCharge,
-  comparableHorizonMonths,
-  DEFAULT_HORIZON_MONTHS,
-  type MinimumCharge,
-} from "./horizon.js";
+import { readAccountFee, type FeePeriod } from "../accountCosts.js";
+import { mayAssumeNoCashback } from "../assumedCashback.js";
+import type { CatalogValue } from "../catalog.js";
+import type { CatalogueEntryLike } from "../catalogRates.js";
+import { norm } from "../hash.js";
+import { coveredNumber, pointValuation, programForCard } from "./cardAdvice.js";
+import type { PlanPreferences } from "./preferences.js";
 
 export type Currency = string;
+
+/* ── de kaart zoals de kassa hem nodig heeft ──────────────────────────────── */
+
+/** Een cijfer uit de catalogus met zijn herkomst eraan vast. `conditions` mag
+ *  null zijn (dan stond er geen voorwaarde bij), maar sourceUrl en checkedAt
+ *  horen er altijd te zijn — een cijfer zonder bron is aan een kassa niets
+ *  waard, want de datum is het enige waarop de gebruiker kan afgaan. */
+export type Sourced = {
+  value: number;
+  sourceUrl: string;
+  checkedAt: string;
+  conditions: string | null;
+};
+
+/** Wat het KOSTEN om de kaart te hebben — niet wat een aankoop erop kost. Dat
+ *  onderscheid is de hele horizonregel. */
+export type CardFee = Sourced & { period: FeePeriod };
+
+export type CheckoutCard = {
+  id: string;
+  product: string;
+  issuer: string;
+  kind: string;
+  /** Koersopslag bij betalen in een andere munt dan de euro. null = onbekend,
+   *  nooit 0. */
+  fxFeePct: Sourced | null;
+  /** Cashback per bestede euro. null = onbekend, nooit 0. */
+  cashbackPct: Sourced | null;
+  /** true als cashbackPct de aangenomen nul van mayAssumeNoCashback is en geen
+   *  gemeten cijfer. De voorwaardenlezer slaat zo'n nul over. */
+  cashbackAssumed?: boolean;
+  /** Punten per bestede euro. */
+  pointsPerEuro: Sourced | null;
+  /** Het programma waarin de punten vallen, als we het kennen. */
+  programId?: string | null;
+  /** De mediaanwaarde van één punt in centen, uit dezelfde `pointValuation` als
+   *  computeCardAdvice. null = punten zijn niet te prijzen en tellen niet mee. */
+  centsPerPoint?: number | null;
+  /** Vaste kosten om de kaart te hebben, met periode. null = we weten het niet. */
+  fee: CardFee | null;
+};
+
+/* ── de horizonregel ──────────────────────────────────────────────────────── */
+
+/* Een afrekening is EENMALIG. Kaartkosten zijn TERUGKEREND. Je mag die twee
+ * niet van elkaar aftrekken zonder te zeggen over welke periode je rekent.
+ *
+ * Wie een kaart OPENT voor deze aankoop betaalt MINSTENS EEN PERIODE. Bij een
+ * maandkaart is dat één maand. Bij een jaarkaart is dat een heel JAAR, en
+ * expliciet NIET de jaarprijs gedeeld door twaalf.
+ *
+ * De vergeleken periode wordt naar boven afgerond op HELE JAREN. Twaalf maanden
+ * is het kleinste bestek waarin een maandtermijn en een jaartermijn exact
+ * passen. Zo meet elke kaart over dezelfde periode en kan de sortering geen
+ * maandbedrag naast een jaarbedrag zetten.
+ *
+ * De volledige afweging staat in de geschiedenis van apps/extension/src/horizon.ts;
+ * de regels zijn hier één op één meegekomen. */
+
+export type MinimumCharge = {
+  /** Wat je minstens betaalt om deze kaart de vergeleken periode te kunnen
+   *  gebruiken, in centen. */
+  cents: number;
+  /** Hoeveel hele termijnen dat zijn. */
+  periods: number;
+  /** De termijnen zelf: "12 maanden", "1 jaar". Dat is HOE je betaalt. */
+  label: string;
+  /** De vergeleken periode in maanden. Voor elke kaart in dezelfde
+   *  rangschikking hetzelfde getal — daar staat of valt de vergelijking mee. */
+  spanMonths: number;
+  /** Diezelfde periode in woorden: "1 jaar", "2 jaar". */
+  spanLabel: string;
+};
+
+export const MINIMUM_PERIODS = 1;
+const MONTHS_PER_YEAR = 12;
+export const DEFAULT_HORIZON_MONTHS = MONTHS_PER_YEAR;
+
+export function comparableHorizonMonths(horizonMonths = DEFAULT_HORIZON_MONTHS): number {
+  const gevraagd = Math.max(1, Math.ceil(horizonMonths));
+  return Math.ceil(gevraagd / MONTHS_PER_YEAR) * MONTHS_PER_YEAR;
+}
+
+function jaarLabel(jaren: number): string {
+  return jaren === 1 ? "1 jaar" : `${jaren} jaar`;
+}
+
+function eurosToCents(euros: number): number {
+  return Math.round(euros * 100);
+}
+
+export function minimumCharge(fee: CardFee, horizonMonths = DEFAULT_HORIZON_MONTHS): MinimumCharge {
+  const spanMonths = comparableHorizonMonths(horizonMonths);
+  const spanLabel = jaarLabel(spanMonths / MONTHS_PER_YEAR);
+
+  if (fee.period === "maand") {
+    const periods = Math.max(MINIMUM_PERIODS, spanMonths);
+    return {
+      cents: eurosToCents(fee.value) * periods,
+      periods,
+      label: periods === 1 ? "1 maand" : `${periods} maanden`,
+      spanMonths,
+      spanLabel,
+    };
+  }
+
+  const periods = Math.max(MINIMUM_PERIODS, Math.ceil(spanMonths / MONTHS_PER_YEAR));
+  return {
+    cents: eurosToCents(fee.value) * periods,
+    periods,
+    label: jaarLabel(periods),
+    spanMonths,
+    spanLabel,
+  };
+}
+
+/* ── centen ───────────────────────────────────────────────────────────────── */
+
+/** Een percentage van een bedrag in centen, afgerond op hele centen. */
+function pctOfCents(amountCents: number, pct: number): number {
+  return Math.round((amountCents * pct) / 100);
+}
+
+/** Punten op een bedrag. Rondt op hele punten, net als computeCardAdvice. */
+function pointsOn(amountCents: number, perEuro: number): number {
+  return Math.round((amountCents / 100) * perEuro);
+}
+
+/* ── de catalogus, één keer gelezen ───────────────────────────────────────── */
+
+/** Alleen producten waarmee je aan een kassa kunt betalen. */
+const PAYABLE_KINDS: ReadonlySet<string> = new Set([
+  "creditcard",
+  "betaalpas",
+  "prepaid",
+  "crypto",
+]);
+
+/** De aanname dat een gewone Nederlandse betaalkaart geen cashback geeft, is
+ *  dezelfde als in computeCardAdvice. Zonder dat cijfer zou de kassa de kaart
+ *  als onbekend melden terwijl de app hem als nul rekent. */
+const REFERENCE_ONLY_PREFERENCES = {
+  redemptionExamples: [],
+} as unknown as PlanPreferences;
+
+const sourcedOf = (v: CatalogValue | null): Sourced | null =>
+  v === null
+    ? null
+    : { value: v.value, sourceUrl: v.sourceUrl, checkedAt: v.checkedAt, conditions: v.conditions };
+
+/** De catalogusrijen die de kassa nodig heeft, met exact de velden en de
+ *  valuatie die computeCardAdvice gebruikt. Eén functie voor de extensie en de
+ *  tests, zodat een gegenereerde kopie niet stil een ander cijfer kan dragen. */
+export function checkoutCardsFromCatalogue(
+  entries: readonly CatalogueEntryLike[],
+  preferences: PlanPreferences = REFERENCE_ONLY_PREFERENCES,
+): CheckoutCard[] {
+  const cards: CheckoutCard[] = [];
+  for (const e of entries) {
+    const kind = e.kind ?? "";
+    if (!PAYABLE_KINDS.has(kind)) continue;
+
+    const fx = coveredNumber(e, "fxFeePct");
+    const measuredCashback = coveredNumber(e, "cashbackPct");
+    const ppe = coveredNumber(e, "pointsPerEuro");
+    const fee = readAccountFee(e);
+
+    /* Zonder één cijfer dat aan de kassa iets betekent, hoort de rij niet in
+     * de bundel. Een spaarrekening heeft geen pinpas. */
+    if (fx === null && measuredCashback === null && ppe === null) continue;
+
+    const assumed =
+      measuredCashback === null && mayAssumeNoCashback(e.issuer ?? "", kind, e.product).ok;
+    const programName = programForCard(e.id);
+    const programId = programName === null ? null : norm(programName);
+    const centsPerPoint =
+      programId === null
+        ? null
+        : (pointValuation(programId, preferences)?.medianCentsPerPoint ?? null);
+
+    cards.push({
+      id: e.id,
+      product: e.product,
+      issuer: e.issuer ?? "",
+      kind,
+      fxFeePct: sourcedOf(fx),
+      cashbackPct: assumed
+        ? { value: 0, sourceUrl: "", checkedAt: "", conditions: null }
+        : sourcedOf(measuredCashback),
+      cashbackAssumed: assumed,
+      pointsPerEuro: sourcedOf(ppe),
+      programId,
+      centsPerPoint,
+      fee:
+        fee === null
+          ? null
+          : {
+              value: fee.value,
+              period: fee.period,
+              sourceUrl: fee.sourceUrl,
+              checkedAt: fee.checkedAt,
+              conditions: fee.conditions,
+            },
+    });
+  }
+  return cards;
+}
 
 export type RankInput = {
   cards: readonly CheckoutCard[];
@@ -993,11 +1203,11 @@ function bepaalClaim(caveats: readonly Caveat[], veld: Veld): EuroClaim {
 
 /** Waarom een kaart niet gerangschikt kon worden. Een echte oorzaak, geen
  *  categorie: dit is de tekst die de gebruiker te zien krijgt. */
-export type UnknownReason = "geen-koersopslag-bekend" | "geen-cashback-bekend";
+export type CheckoutUnknownReason = "geen-koersopslag-bekend" | "geen-cashback-bekend";
 
 export type UnknownRow = {
   card: CheckoutCard;
-  reason: UnknownReason;
+  reason: CheckoutUnknownReason;
 };
 
 /** `netto` = opbrengst min de kosten die dit advies veroorzaakt.
@@ -1038,8 +1248,11 @@ export type Row = {
   fxClaim: EuroClaim;
   /** Alles wat we in de voorwaardenteksten van deze kaart hebben herkend. */
   caveats: Caveat[];
-  /** Punten op dit bedrag. Getoond, nooit meegerekend. */
+  /** Punten op dit bedrag. */
   points: number | null;
+  /** Wat die punten waard zijn in centen, met dezelfde valuatie als de app.
+   *  null = geen punten of geen bekende waarde per punt. */
+  pointsValueCents: number | null;
   fee: CardFee | null;
   /** Wat hij minstens betaalt om deze kaart over de vergeleken periode te
    *  kunnen gebruiken — alleen bij een kaart die hij niet heeft en waarvan de
@@ -1106,7 +1319,9 @@ function buildRow(
    * werkelijk omgerekend wordt. Bij een aankoop in euro's is de nul uitgesproken
    * en doen de voorwaarden van dat cijfer niet ter zake. */
   const caveats: Caveat[] = [
-    ...leesVoorwaarden(card.cashbackPct.conditions, "cashback", cashbackPct, input.asOf),
+    ...(card.cashbackAssumed
+      ? []
+      : leesVoorwaarden(card.cashbackPct.conditions, "cashback", cashbackPct, input.asOf)),
     ...(fxBron ? leesVoorwaarden(fxBron.conditions, "koersopslag", fxBron.value, input.asOf) : []),
     ...(card.fee
       ? leesVoorwaarden(card.fee.conditions, "kaartkosten", card.fee.value, input.asOf)
@@ -1128,9 +1343,31 @@ function buildRow(
    * alleen als er echt wordt omgerekend (fxBron is null bij een aankoop in
    * euro's), dus hun aanwezigheid IS het signaal. */
   const fxOnzeker = fxClaim.soort !== "vast";
-  const grossPct = cashbackPct - fxPct;
 
-  const grossCents = input.amountCents === null ? null : pctOfCents(input.amountCents, grossPct);
+  const points =
+    input.amountCents === null || !card.pointsPerEuro
+      ? null
+      : pointsOn(input.amountCents, card.pointsPerEuro.value);
+
+  /* Punten worden met DEZELFDE valuatie geprijsd als in computeCardAdvice:
+   * de mediaanwaarde per punt uit pointValuation, over de punten die deze
+   * aankoop oplevert. Zonder bekende waarde blijven ze staan als aantal en
+   * tellen ze niet mee in de euro's — onbekend is geen nul. */
+  const pointsPct =
+    card.pointsPerEuro === null || card.pointsPerEuro === undefined || card.centsPerPoint == null
+      ? 0
+      : card.pointsPerEuro.value * card.centsPerPoint;
+  const pointsValueCents =
+    points === null || card.centsPerPoint == null ? null : Math.round(points * card.centsPerPoint);
+
+  const grossPct = cashbackPct + pointsPct - fxPct;
+
+  const grossCents =
+    input.amountCents === null
+      ? null
+      : pctOfCents(input.amountCents, cashbackPct) +
+        (pointsValueCents ?? 0) -
+        pctOfCents(input.amountCents, fxPct);
 
   /* Het bedrag dat we durven te noemen. Bij een plafond per transactie telt maar
    * een deel van de aankoop mee voor de cashback — de koersopslag geldt wél over
@@ -1152,15 +1389,13 @@ function buildRow(
     claim.capCents !== null &&
     input.amountCents > claim.capCents
   ) {
-    euroCents = pctOfCents(claim.capCents, cashbackPct) - pctOfCents(input.amountCents, fxPct);
+    euroCents =
+      pctOfCents(claim.capCents, cashbackPct) +
+      (pointsValueCents ?? 0) -
+      pctOfCents(input.amountCents, fxPct);
   } else {
     euroCents = grossCents;
   }
-
-  const points =
-    input.amountCents === null || !card.pointsPerEuro
-      ? null
-      : pointsOn(input.amountCents, card.pointsPerEuro.value);
 
   const gedeeld = {
     card,
@@ -1175,6 +1410,7 @@ function buildRow(
     fxClaim,
     caveats,
     points,
+    pointsValueCents,
   };
 
   /* Hier valt de beslissing uit de kop van dit bestand. */

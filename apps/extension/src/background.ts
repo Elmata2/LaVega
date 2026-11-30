@@ -42,7 +42,7 @@
  * niets gevraagd wordt. */
 
 import { collectEvidence, readCheckout, type Evidence } from "./read.js";
-import { rankCheckout } from "./rank.js";
+import { rankCheckout } from "@lavega/core";
 import { buildPanel, PANEEL_CAPS } from "./panel.js";
 import { pointsCoverage } from "./points.js";
 import {
@@ -331,7 +331,7 @@ async function beantwoord(sender: chrome.runtime.MessageSender): Promise<PaneelA
   const reading = readCheckout(evidence);
   const heldIds = await getHeldIds();
 
-  /* De peildatum komt HIER vandaan en niet uit rank.ts of points.ts: die zijn
+  /* De peildatum komt HIER vandaan en niet uit checkoutRank.ts of points.ts: die zijn
    * puur en kennen geen klok. Dit is de enige plek in de service worker waar de
    * tijd wordt afgelezen. */
   const asOf = new Date().toISOString().slice(0, 10);

@@ -175,10 +175,15 @@ sitemap and `llms.txt`, and fails the deploy on advice-wording/content-rule viol
 
 Content scripts on three optional hosts (IKEA, Amex offers, ING points), local
 calculation only, CSP `connect-src 'none'`: `apps/extension/public/manifest.json:1-60`.
-Core is ranking checkout offers/points (`aanbod-kern.ts`, `rank.ts`, `points.ts`,
-`horizon.ts`) from bundled catalogue/points data plus user-held cards
-(`generated/catalog.generated.ts`, `generated/points-rates.generated.ts`).
-It has no link to the personal vault; it is a separate product surface.
+Core is ranking checkout offers/points (`aanbod-kern.ts`, `points.ts`) from bundled
+catalogue/points data plus user-held cards (`generated/catalog.generated.ts`,
+`generated/points-rates.generated.ts`). The checkout card ranking itself
+(`rankCheckout`, `minimumCharge`, `leesVoorwaarden`) lives in
+`packages/core/src/plan/checkoutRank.ts` and is read from `@lavega/core`, so it
+shares the app's catalogue reader, card fees and point valuation. The generated
+catalogue is pinned against `docs/catalog/catalog.json` by
+`catalogFreshness.test.ts`. It has no link to the personal vault; it is a
+separate product surface.
 
 ### 1.7 `apps/email-worker` — Cloudflare Email Worker
 

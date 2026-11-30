@@ -2,7 +2,7 @@
  * maar dat er iets NIET staat. */
 
 import { describe, it, expect } from "vitest";
-import { rankCheckout, type Ranking } from "./rank.js";
+import { rankCheckout, type Ranking, type CheckoutCard, type CardFee } from "@lavega/core";
 import {
   rowLine,
   headline,
@@ -15,7 +15,6 @@ import {
 import type { Aanbieding } from "./aanbod-kern.js";
 import { ING_BRON } from "./ing.js";
 import { AMEX_BRON } from "./amex.js";
-import type { CheckoutCard, CardFee } from "./types.js";
 
 const ASOF = "2026-08-21";
 
@@ -81,7 +80,7 @@ describe('het woord "netto" bij onbekende kaartkosten', () => {
     const r = rank([bekend], [], 100000);
     const regel = rowLine(r.openWorthIt[0]!);
     /* De vergeleken periode is een heel jaar, bij élke kaart — zie de kop van
-     * horizon.ts. De termijnen waarin je betaalt staan er los bij: 12 × € 1. */
+     * checkoutRank.ts. De termijnen waarin je betaalt staan er los bij: 12 × € 1. */
     expect(regel).toContain("Netto over 1 jaar");
     expect(regel).toContain("(12 maanden)");
     expect(regel).toContain("€ 28,00"); // € 40,00 opbrengst min 12 × € 1,00 kaartkosten

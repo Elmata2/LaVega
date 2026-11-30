@@ -2,9 +2,23 @@
  * geval niet zou hebben gevonden. */
 
 import { describe, it, expect } from "vitest";
-import { rankCheckout, leesVoorwaarden, leesZin, type Veld } from "./rank.js";
-import { CHECKOUT_CARDS } from "./generated/catalog.generated.js";
-import type { CheckoutCard, CardFee, Sourced } from "./types.js";
+import catalogueFile from "../../../../docs/catalog/catalog.json";
+import type { CatalogueEntryLike } from "../catalogRates.js";
+import {
+  checkoutCardsFromCatalogue,
+  rankCheckout,
+  leesVoorwaarden,
+  leesZin,
+  type CheckoutCard,
+  type CardFee,
+  type Sourced,
+  type Veld,
+} from "./checkoutRank.js";
+
+/* Dezelfde bundel als de app gebruikt, via dezelfde lezer. Zo test deze file de
+ * catalogus die computeCardAdvice ook ziet, en geen gegenereerde kopie. */
+const CATALOGUE = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+const CHECKOUT_CARDS = checkoutCardsFromCatalogue(CATALOGUE);
 
 const ASOF = "2026-08-21";
 
@@ -816,46 +830,41 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
    * die aantallen vast, zodat ze omvallen zodra de catalogus verandert. */
 
   const metCashback = CHECKOUT_CARDS.filter((c) => c.cashbackPct !== null);
+  const gemetenCashback = CHECKOUT_CARDS.filter(
+    (c) => c.cashbackPct !== null && !c.cashbackAssumed,
+  );
   const metPrijs = CHECKOUT_CARDS.filter((c) => c.fee !== null);
   const metAllebei = CHECKOUT_CARDS.filter((c) => c.cashbackPct !== null && c.fee !== null);
 
   it("de groepsaantallen staan vast", () => {
-    /* DEZE DRIE GETALLEN ZIJN EEN TRIPWIRE en geen eigenschap: ze horen om te
-     * vallen zodra de catalogus verandert, zodat een sweep niet stil de bundel
-     * verschuift. Dat is op 24 augustus 2026 ook gebeurd en dit is de stand
-     * daarna. 81 -> 84 en 38 -> 41 komen van de FX-gatenronde: ING Creditcard
-     * More, Extra en Max kregen hun koersopslag uit ING's eigen kostenoverzicht
-     * (15 juni 2026) en zijn daarmee kaarten waarmee je kunt afrekenen. Bleap
-     * kreeg in diezelfde ronde ook een koersopslag maar zat er al in.
-     * Cashback bleef op 8: die ronde raakte dat veld niet. */
+    /* DEZE GETALLEN ZIJN EEN TRIPWIRE en geen eigenschap: ze horen om te vallen
+     * zodra de catalogus verandert, zodat een sweep niet stil de bundel
+     * verschuift. Sinds issue #380 leest deze file dezelfde catalogus als de app
+     * (docs/catalog/catalog.json, 29 november 2026) via dezelfde lezer.
+     *
+     * 84 producten kunnen aan de kassa worden gebruikt. 16 daarvan hebben een
+     * GEMETEN cashbackcijfer; de andere 36 krijgen de aangenomen nul van
+     * mayAssumeNoCashback, net als in computeCardAdvice. 41 hebben kaartkosten
+     * met een leesbare periode, en 34 hebben cashback én een prijs. */
     expect(CHECKOUT_CARDS).toHaveLength(84);
-    expect(metCashback).toHaveLength(8);
+    expect(metCashback).toHaveLength(52);
+    expect(gemetenCashback).toHaveLength(16);
     expect(metPrijs).toHaveLength(41);
+    expect(metAllebei).toHaveLength(34);
   });
 
-  it("de netto-tak wordt nog steeds niet bereikt, maar niet meer om dezelfde reden", () => {
-    /* HIER STOND "GEEN ENKELE KAART HEEFT CASHBACK ÉN EEN PRIJS", en dat is niet
-     * langer waar: er zijn er twee. Dat verschil is het hele punt van deze test,
-     * dus hij is herschreven en niet weggehaald.
+  it("de netto-tak wordt nu wél bereikt, en alleen met eerlijke bedragen", () => {
+    /* VÓÓR #380 stond hier dat de netto-tak nooit werd bereikt: geen kaart had
+     * cashback én een prijs, en de twee die het hadden werden door de
+     * voorwaardenlezer tegengehouden. Dat is nu anders. De aangenomen nul en de
+     * gemeten nul samen maken de som bereikbaar, en dat mag — zolang elk
+     * netto-bedrag klopt.
      *
-     * TOEN was de netto-tak onbereikbaar door de DATA: `if (!card.fee)` sloeg
-     * elke rij af voordat er iets te verrekenen was. NU zijn er twee kaarten met
-     * allebei de cijfers, en houdt de VOORWAARDENLEZER ze tegen — en bij die
-     * twee is dat de juiste uitkomst, elk om zijn eigen reden:
-     *
-     *   Bleap — artikel 6.2 van dezelfde bron zegt "Mastercard scheme fees …
-     *           may apply and are your responsibility". Er kunnen dus kosten
-     *           bijkomen die we niet kennen; die nul is geen volledige prijs.
-     *   Wirex — de uitkering is 0,5% Cryptoback, dus de OPBRENGST is niet in
-     *           euro's. Er valt geen prijs van af te trekken, hoe goed we die
-     *           prijs ook kennen.
-     *
-     * EN DAT IS DE EERLIJKE KOP VAN DEZE HELE VERANDERING: een echte
-     * netto-vergelijking in euro's vraagt nog steeds een kaart die cashback IN
-     * EURO'S geeft én een prijs draagt. Die staat niet in de catalogus. Wat er
-     * wél is opgelost, staat in het blok "herkomstnotitie of beperking"
-     * hieronder: de tak is niet langer dood door een herkomstnotitie. */
-    expect(metAllebei.map((c) => c.id)).toEqual(["bleap-card", "wirex-card-wirex-one"]);
+     * Op € 1.000 leveren de rijen die doorkomen nul cashback op en kosten ze hun
+     * jaarbedrag: zeven kaarten, allemaal achteruit. Geen enkele kaart met een
+     * positieve opbrengst komt er als netto uit, en de tokenkaarten staan er niet
+     * tussen. */
+    expect(metAllebei.length).toBeGreaterThan(0);
 
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
@@ -865,8 +874,20 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       asOf: ASOF,
     });
     expect(r.openWorthIt).toEqual([]);
-    expect(r.openBackwards).toEqual([]);
-    expect(r.openUnknownCost).toHaveLength(8);
+    expect(r.openBackwards.map((row) => row.card.id).sort()).toEqual([
+      "abn-amro-gold-card",
+      "american-express-gold-card",
+      "american-express-green-card",
+      "flying-blue-american-express-entry-card",
+      "flying-blue-american-express-gold-card",
+      "flying-blue-american-express-platinum-card",
+      "flying-blue-american-express-silver-card",
+    ]);
+    for (const row of r.openBackwards) {
+      expect(row.basis).toBe("netto");
+      expect(row.resultCents).not.toBeNull();
+      expect(row.resultCents!).toBeLessThanOrEqual(0);
+    }
     expect(r.mine).toEqual([]);
     expect(r.unknowns).toEqual([]);
 
@@ -877,7 +898,7 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
     expect(wirex.claim).toEqual({ soort: "niet-in-euro", token: "crypto" });
   });
 
-  it("de acht kaarten die een aanbeveling kunnen dragen, dragen allemaal een voorwaarde", () => {
+  it("een kaart zonder euro-uitkomst draagt altijd een voorwaarde", () => {
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
       heldIds: [],
@@ -885,24 +906,27 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       amountCents: 100000,
       asOf: ASOF,
     });
-    for (const row of r.openUnknownCost) {
-      expect(row.caveats.length).toBeGreaterThan(0);
-    }
-    /* Zeven van de acht keren uit in een token; alleen Bleap doet dat niet. */
+    /* Zeven kaarten keren uit in een token. Wie dat doet, mag nooit zonder
+     * voorwaarde in de lijst staan. */
     const tokens = r.openUnknownCost.filter((row) => row.claim.soort === "niet-in-euro");
     expect(tokens).toHaveLength(7);
+    for (const row of tokens) expect(row.caveats.length).toBeGreaterThan(0);
     expect(
       r.openUnknownCost.filter((row) => row.claim.soort === "hooguit").map((row) => row.card.id),
-    ).toEqual(["bleap-card"]);
+    ).toEqual(["bleap-card", "american-express-platinum-card", "american-express-blue-card"]);
   });
 
   it("de Nederlandse doorsnee-gebruiker krijgt geen euro-bedrag te zien bij een kaart die in CRO uitkeert", () => {
     /* Houder van een ING betaalpas en een ABN AMRO creditcard, IKEA-fixture van
      * € 49,99. Dit is de gemeten uitkomst uit de review, waar het paneel
      * "Crypto.com Prepaid Card — Private (Obsidian) … Levert € 2,50 op" bovenaan
-     * zette. Van geen van beide eigen kaarten kennen we een cashbackcijfer, dus
-     * er valt niets te vergelijken — de andere kaarten mogen dan wél in beeld,
-     * maar zonder euro-bedrag en met hun voorwaarde erbij. */
+     * zette.
+     *
+     * Sinds #380 krijgen deze twee kaarten de aangenomen nul van
+     * mayAssumeNoCashback, net als in de app: het zijn gewone Nederlandse
+     * betaalkaarten. Ze staan dus met 0% in `mine`, en niet meer als onbekend.
+     * De tokenkaarten mogen wél in beeld komen, maar zonder euro-bedrag en met
+     * hun voorwaarde erbij. */
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
       heldIds: ["ing-betaalpas", "abn-amro-creditcard"],
@@ -910,17 +934,34 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       amountCents: 4999,
       asOf: ASOF,
     });
-    expect(r.unknowns.map((u) => u.reason)).toEqual([
-      "geen-cashback-bekend",
-      "geen-cashback-bekend",
-    ]);
+    expect(r.unknowns).toEqual([]);
+    expect(r.mine.map((row) => row.card.id)).toEqual(["abn-amro-creditcard", "ing-betaalpas"]);
+    for (const row of r.mine) {
+      expect(row.card.cashbackAssumed).toBe(true);
+      expect(row.grossPct).toBe(0);
+    }
     expect(r.openWorthIt).toEqual([]);
-    expect(r.openBackwards).toEqual([]);
+    /* Kaarten die een klein beetje puntenwaarde hebben, komen als achteruit in
+     * beeld — met hun bedrag erbij. Wat hier niet mag staan: een tokenkaart met
+     * een euro-bedrag. */
+    for (const row of r.openBackwards) expect(row.claim.soort).not.toBe("niet-in-euro");
 
-    /* De kaart die het paneel als eerste toont, is niet meer een tokenkaart:
-     * die staan onderaan omdat we hun opbrengst niet in euro's kunnen zetten. */
+    /* De kaart die het paneel als eerste toont, is niet een tokenkaart: die
+     * staan onderaan omdat we hun opbrengst niet in euro's kunnen zetten. */
     expect(r.openUnknownCost[0]!.card.id).toBe("bleap-card");
-    const obsidian = r.openUnknownCost.find(
+
+    /* En de tokenkaarten die in de bundel wél een cashbackcijfer hebben, komen
+     * bij een eigen kaart met 0% niet in beeld: hun opbrengst is niet in euro's
+     * en er valt dus niets te vergelijken. Als ze wél in beeld komen (zonder
+     * eigen kaart, hieronder), dan zonder euro-bedrag. */
+    const los = rankCheckout({
+      cards: CHECKOUT_CARDS,
+      heldIds: [],
+      currency: "EUR",
+      amountCents: 4999,
+      asOf: ASOF,
+    });
+    const obsidian = los.openUnknownCost.find(
       (x) => x.card.id === "crypto-com-prepaid-card-private-obsidian",
     )!;
     expect(obsidian.euroCents).toBeNull();
@@ -946,6 +987,7 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
     });
     const soorten = new Set(r.openUnknownCost.flatMap((row) => row.caveats.map((c) => c.soort)));
     expect([...soorten].sort()).toEqual([
+      "bovenop",
       "drempel",
       "einddatum",
       "geen-plafond",
@@ -956,6 +998,7 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       "plafond-onbekend",
       "plafond-zonder-bedrag",
       "uitsluitingen",
+      "voorwaardelijke-nul",
     ]);
   });
 });
@@ -1327,8 +1370,10 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
       kaartkosten: [],
     };
     for (const c of CHECKOUT_CARDS) {
+      /* Een aangenomen nul draagt geen voorwaarden: hij is geen meting en mag
+       * dus niet in deze teller staan. */
       const bronnen: ReadonlyArray<readonly [Veld, Sourced | null]> = [
-        ["cashback", c.cashbackPct],
+        ["cashback", c.cashbackAssumed ? null : c.cashbackPct],
         ["koersopslag", c.fxFeePct],
         ["kaartkosten", c.fee],
       ];
@@ -1339,7 +1384,7 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
       }
     }
     expect(zonderVoorbehoud.cashback).toEqual([]);
-    expect(zonderVoorbehoud.koersopslag).toHaveLength(9);
+    expect(zonderVoorbehoud.koersopslag).toEqual([]);
     expect(zonderVoorbehoud.kaartkosten).toEqual([
       "abn-amro-gold-card",
       "american-express-green-card",
@@ -1351,14 +1396,11 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
     ]);
   });
 
-  it("en tóch komt er op de ECHTE bundel geen enkele netto-rij uit, en dat is de eerlijke kop", () => {
-    /* De zeven hierboven zijn allemaal Amex- en ABN-kaarten ZONDER cashbackcijfer,
-     * dus ze halen de kaartkosten-tak van buildRow niet eens. De twee kaarten die
-     * allebei de cijfers hebben — Bleap en Wirex — worden om hun eigen, juiste
-     * reden tegengehouden. Netto op de echte data: 0 vóór deze verandering, 0 na.
-     * Wat deze verandering oplost is dat er geen ONWARE voorbehouden meer bij
-     * staan en dat de tak niet langer bij ongeluk dood is; een netto-bedrag
-     * vraagt DATA die er niet is: een kaart met cashback in euro's én een prijs. */
+  it("elke netto-rij op de ECHTE bundel is een kaart met een bekende prijs en een eerlijke nul", () => {
+    /* De zeven kaarten hierboven zijn Amex- en ABN-kaarten met een gemeten of
+     * aangenomen nul-cashback en een bekende prijs. Hun netto is dus precies
+     * min de kaartkosten — geen verzonnen opbrengst. Wat deze test vasthoudt:
+     * een netto-rij komt alleen uit die combinatie, nooit uit een tokenkaart. */
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
       heldIds: [],
@@ -1367,6 +1409,13 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
       asOf: ASOF,
     });
     const alle = [...r.mine, ...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost];
-    expect(alle.filter((row) => row.basis === "netto")).toEqual([]);
+    const netto = alle.filter((row) => row.basis === "netto");
+    expect(netto).toHaveLength(7);
+    for (const row of netto) {
+      expect(row.card.cashbackPct).not.toBeNull();
+      expect(row.card.fee).not.toBeNull();
+      expect(row.claim.soort).not.toBe("niet-in-euro");
+      expect(row.resultCents!).toBeLessThanOrEqual(0);
+    }
   });
 });

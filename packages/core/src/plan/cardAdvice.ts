@@ -332,7 +332,10 @@ export type CardAdviceInput = {
   asOf: string;
 };
 
-const coveredNumber = (e: CatalogueEntryLike, key: string): CatalogValue | null => {
+/** The covered catalogue figure for one field, or null. Exported because the
+ *  checkout ranking must read the same catalogue fields as the yearly advice;
+ *  a second reader would drift. */
+export const coveredNumber = (e: CatalogueEntryLike, key: string): CatalogValue | null => {
   const v = e.fields?.[key];
   return v !== undefined && isCovered(v) && typeof v.value === "number" && v.value >= 0 ? v : null;
 };

@@ -64,7 +64,7 @@ function eis(voorwaarde, bericht) {
 
 if (!existsSync(join(DIST, "background.js"))) {
   console.error(
-    "[copy-static] dist/background.js ontbreekt. Draai eerst `tsc -p tsconfig.build.json`,\n" +
+    "[copy-static] dist/background.js ontbreekt. Draai eerst `node scripts/build.mjs`,\n" +
       "              of gebruik `bun run build` dat allebei doet.",
   );
   process.exit(1);
