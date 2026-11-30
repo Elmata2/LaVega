@@ -3,7 +3,7 @@
     {
       "key": "tria-card.fxFeePct",
       "since": "2026-11-22",
-      "reason": "Page says 1% Visa FX fee plus 0.5%, 1.5% in total, on every non-USD purchase (the card is in USD, so euro purchases too). The model reads 1%. Needs a person to set the figure and conditions."
+      "reason": "Decided 2026-11-30 (#391): set by hand to 1.5, as the page says (0.5% Tria fee plus 1% Visa FX fee on every non-USD purchase, euro included). The hold stays: the model reads 1, and a repeated read of 1 could replace 1.5. Remove it when the model reads 1.5."
     }
   ]
 }

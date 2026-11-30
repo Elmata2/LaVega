@@ -1937,6 +1937,10 @@ foreign exchange fee, so 1.5% in total". A second identical read would publish 1
   cut to 300 characters). Commit the file. The next run holds any differing read of that figure as `held-for-person`.
 - **Remove**: set the figure by hand in `catalog.json` (with the right conditions and source) and delete the entry.
   Without a removal the figure stays held for good.
+- **Keep after a decision**: when the model still reads the wrong figure, set the figure by hand and keep the entry,
+  with the decision in `reason`. A run that reads the hand-set figure confirms it; a different read stays held.
+  `tria-card.fxFeePct` is this case: set to 1.5 on 2026-11-30 (issue #391), the model reads 1. Without the entry,
+  only the model's cross-check ("is 1.5 still stated?") stands between a repeated read of 1 and a publish.
 - A missing or malformed file means no holds; the sweep prints one log line and goes on. The workflow only reads
   the file; it never changes it.
 - A held-for-person product is still read fresh next run (held last run, so no reuse of model replies).

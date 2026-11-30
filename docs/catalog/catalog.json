@@ -2450,11 +2450,11 @@
       "kind": "crypto",
       "fields": {
         "fxFeePct": {
-          "value": 0,
+          "value": 1.5,
           "route": "provider-page",
           "sourceUrl": "https://help.tria.so/en/articles/13513481-what-are-tria-cards",
-          "checkedAt": "2026-06-14",
-          "conditions": "Uitgesproken nul die de valutakosten met naam noemt, en die voor alle drie de tiers geldt — dus geen toewijzingsprobleem: \"Tria offers three tiers to match how you use your crypto. Every tier enjoys zero deposit fees and zero foreign exchange fees.\" DE NUL DEKT DE VALUTAKOSTEN VAN TRIA EN NIET DE CONVERSIE ZELF: de kaart zet crypto om op het moment van betalen (\"Real-time conversion: Your crypto is converted at payment time\") en welke spread daarbij wordt gerekend staat in geen enkel leesbaar document. De 0 is dus een tarief en geen totale prijs. De datum is de eigen dateModified uit de JSON-LD van het artikel. BESCHIKBAARHEID: state.json zet availableToNL op \"unverified\" en de uitgevende instelling wordt op geen enkele pagina genoemd; een aangetoond tarief bewijst niet dat hij de kaart kan houden.",
+          "checkedAt": "2026-11-18",
+          "conditions": "Met de hand vastgesteld op 30-11-2026 (issue #391). 1,5% op elke aankoop in een andere valuta dan USD: 0,5% Tria-kosten op elke kaartaankoop plus 1% valutakosten van Visa. De pagina zegt: \"Every card purchase has a 0.5% Tria fee. Purchases in a currency other than USD also carry a 1% Visa foreign exchange fee, so 1.5% in total.\" DE KAART STAAT IN USD, dus ook een aankoop in euro valt onder de 1,5%. Geldt voor alle drie de memberships (Lite, Pro, Max): \"On every membership, card purchases carry a 0.5% Tria fee, plus a 1% Visa foreign exchange fee on purchases in a currency other than USD (network fees may also apply).\" De eerdere 0 (\"zero foreign exchange fees\") staat niet meer op de pagina. Netwerkkosten en de koers bij het omzetten van crypto staan in geen enkel leesbaar document; de 1,5% is dus een tarief en geen totale prijs. De datum is de eigen dateModified uit de JSON-LD van het artikel. BESCHIKBAARHEID: state.json zet availableToNL op \"unverified\" en de uitgevende instelling wordt op geen enkele pagina genoemd; een aangetoond tarief bewijst niet dat hij de kaart kan houden.",
           "conditionsKnown": true
         }
       }

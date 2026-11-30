@@ -2128,8 +2128,8 @@
       "lastReason": "confirm: stored value not on page, change left to the guard",
       "docUrl": "https://help.tria.so/en/articles/13513481-what-are-tria-cards",
       "docKind": "html",
-      "docDate": "2026-06-14",
-      "docNote": "route-verified 2026-08-19; CONFIRMED verbatim, but the 0 must not be published as an unconditional FX rate. help.tria.so/en/articles/13513481 'What are Tria Cards?' se"
+      "docDate": "2026-11-18",
+      "docNote": "set by hand 2026-11-30 (issue #391): page now states 0.5% Tria fee plus 1% Visa FX fee, 1.5% in total, on purchases not in USD; the earlier zero is gone from the page. The model reads 1, so the figure stays on the manual hold list."
     },
     "bigbank-flexibel-sparen": {
       "product": "Bigbank Flexibel Sparen",
