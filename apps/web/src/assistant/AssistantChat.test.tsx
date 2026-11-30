@@ -381,10 +381,10 @@ test("D5: one short chat line says 'geen financieel advies', once, not the plan-
   expect(text).not.toContain("De vergelijking");
   expect(text).toContain(nl.intro);
   expect(view.querySelector('[data-testid="assistant-privacy"]')?.textContent).toBe(
-    "LaVega bewaart je gesprek niet. Rekeningnummers halen we eruit voordat er iets verstuurd wordt.",
+    "Voor het antwoord gaat een deel naar Mistral (EU). LaVega bewaart je gesprek niet. Rekeningnummers halen we eruit voordat er iets verstuurd wordt.",
   );
   expect(assistantCopy.en.chat.privacy).toBe(
-    "LaVega does not keep your conversation. We remove account numbers before anything is sent.",
+    "Part goes to Mistral (EU) for the answer. LaVega does not keep your conversation. We remove account numbers before anything is sent.",
   );
   await ask(view, "Hoeveel gaf ik uit aan eten?");
   expect((view.textContent ?? "").split(nl.notice).length - 1).toBe(1);
