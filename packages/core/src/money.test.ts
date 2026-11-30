@@ -24,6 +24,12 @@ test("toCents rounds half away from zero on BOTH signs", () => {
   expect(toCents(1234.56)).toBe(123456);
 });
 
+test("toCents keeps zero unsigned and preserves a negative zero input", () => {
+  expect(Object.is(toCents(0), 0)).toBe(true);
+  expect(Object.is(toCents(-0), -0)).toBe(true);
+  expect(Object.is(toCents(-0.001), -0)).toBe(true);
+});
+
 test("fromCents is the inverse of the integer representation", () => {
   expect(fromCents(1050)).toBe(10.5);
   expect(fromCents(-1)).toBe(-0.01);

@@ -42,7 +42,7 @@ const MAX_SEGMENT_LENGTH = 24;
 const PATH_KEEP_CATEGORIES = new Set(["navigation", "http", "fetch", "xhr"]);
 const TEXT_KEEP_CATEGORIES = PATH_KEEP_CATEGORIES;
 
-const IBAN = /\b[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]){10,30}\b/g;
+const IBAN = /\b[A-Za-z]{2}\d{2}(?:[A-Za-z0-9]{10,30}|(?: [A-Za-z0-9]{4}){2,7}(?: \d{1,4})?)\b/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const CURRENCY_AMOUNT = /(?:[€$]|\b(?:EUR|USD|GBP)\b)\s?-?\d[\d.,]*/gi;
 const DECIMAL_AMOUNT = /-?\d+[.,]\d+(?:\s?(?:EUR|€))?/gi;

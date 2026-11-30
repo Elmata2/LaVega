@@ -1,17 +1,19 @@
 import { expect, test } from "vitest";
 import {
   BTW_RULES_AS_OF,
+  NL_VAT_RATES,
   computeProfitTaxPrepayments,
   computeTaxReservations,
   computeVatSetAside,
   nextBtwDeadline,
   nextVatPeriod,
+  resolveVatSettings,
   vatPosition,
 } from "./tax.js";
 import { makeInvoice } from "./invoices.js";
 import { COUNTRY_OPTIONS, DE_TAX_PACK, TAX_PACKS, taxPack } from "./taxpacks/index.js";
 import { reservedCents } from "./scheduledFlows.js";
-import { sumTaxFigures, type TaxSheetRow } from "./taxSheet.js";
+import { sumTaxFigures, type TaxFigures, type TaxSheetRow } from "./taxSheet.js";
 import type { Invoice, Tx, VatSettings } from "./model.js";
 
 test("nextBtwDeadline quarterly: mid-Q2, Q1 filing already closed -> Q2 (deadline 07-31)", () => {
@@ -20,6 +22,14 @@ test("nextBtwDeadline quarterly: mid-Q2, Q1 filing already closed -> Q2 (deadlin
     periodStart: "2026-04-01",
     periodEnd: "2026-06-30",
     deadline: "2026-07-31",
+  });
+});
+test("nextBtwDeadline quarterly: Q3 is labelled and ended by the pack's own third quarter", () => {
+  expect(nextBtwDeadline("quarterly", "2026-08-15")).toEqual({
+    periodLabel: "Q3 2026",
+    periodStart: "2026-07-01",
+    periodEnd: "2026-09-30",
+    deadline: "2026-10-31",
   });
 });
 test("nextBtwDeadline quarterly: Q4 deadline rolls into next year (31 Jan)", () => {
@@ -62,6 +72,59 @@ test("nextBtwDeadline monthly: 5 Sep -> Aug return due 30 Sep", () => {
     deadline: "2026-09-30",
   });
 });
+test("nextBtwDeadline monthly: mid-January -> December of LAST year, not month zero", () => {
+  expect(nextBtwDeadline("monthly", "2026-01-15")).toEqual({
+    periodLabel: "dec 2025",
+    periodStart: "2025-12-01",
+    periodEnd: "2025-12-31",
+    deadline: "2026-01-31",
+  });
+});
+test("nextBtwDeadline monthly: jan through dec are the pack's own month names", () => {
+  const months = [
+    "jan",
+    "feb",
+    "mrt",
+    "apr",
+    "mei",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "okt",
+    "nov",
+    "dec",
+  ];
+  // Any day in the month after X still has X's return open, so it answers X.
+  const nextMonth = [
+    "2026-02-05",
+    "2026-03-05",
+    "2026-04-05",
+    "2026-05-05",
+    "2026-06-05",
+    "2026-07-05",
+    "2026-08-05",
+    "2026-09-05",
+    "2026-10-05",
+    "2026-11-05",
+    "2026-12-05",
+    "2027-01-05",
+  ];
+  months.forEach((month, i) => {
+    const p = nextBtwDeadline("monthly", nextMonth[i]);
+    expect(p.periodLabel).toBe(`${month} 2026`);
+    expect(p.periodStart).toBe(`2026-${String(i + 1).padStart(2, "0")}-01`);
+  });
+});
+test("nextBtwDeadline monthly: November's deadline is 31 December, not a year later", () => {
+  // total = 11 + 1 = 12: the year rolls exactly when the month wraps, and only once.
+  expect(nextBtwDeadline("monthly", "2026-12-05").deadline).toBe("2026-12-31");
+});
+test("nextBtwDeadline quarterly: the deadline day itself is still the open period", () => {
+  // 30 Apr 2026 is Q1's last filing day, so Q1 is still the one to file.
+  expect(nextBtwDeadline("quarterly", "2026-04-30").periodLabel).toBe("Q1 2026");
+  expect(nextBtwDeadline("quarterly", "2026-05-01").periodLabel).toBe("Q2 2026");
+});
 test("nextBtwDeadline yearly: 10 Feb -> prior-year return due 31 Mar", () => {
   expect(nextBtwDeadline("yearly", "2026-02-10")).toEqual({
     periodLabel: "2025",
@@ -78,8 +141,9 @@ test("nextBtwDeadline yearly: 10 May -> current year (prior return already filed
     deadline: "2027-03-31",
   });
 });
-test("has a verified-as-of date", () => {
+test("has a verified-as-of date and the NL rates it was checked against", () => {
   expect(BTW_RULES_AS_OF).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(NL_VAT_RATES).toEqual([21, 9, 0]);
 });
 
 const tx = (date: string, amount: number): Tx => ({
@@ -99,6 +163,16 @@ const settings = (o: Partial<VatSettings> = {}): VatSettings => ({
   defaultRatePct: 21,
   mixedRates: false,
   ...o,
+});
+
+test("a fresh entity takes the pack's defaults, and mixed rates start OFF", () => {
+  expect(resolveVatSettings({ entity: "BV1" })).toMatchObject({
+    entity: "BV1",
+    frequency: "quarterly",
+    defaultRatePct: 21,
+    mixedRates: false,
+    country: "NL",
+  });
 });
 
 test("computeVatSetAside: 21% net-VAT on Q2 margin, due 07-31", () => {
@@ -243,6 +317,19 @@ test("DE: told in April, the remaining Vorauszahlungen are dated and the passed 
   ]);
   // the four together are exactly the full liability, never more, never less
   expect(flows.reduce((s, f) => s + f.amountCents, 0)).toBe(10_000_000);
+  // every prepayment is money OUT, and an estimate is never "confirmed"
+  expect(flows.every((f) => f.sign === -1)).toBe(true);
+  expect(flows.every((f) => f.status === "expected")).toBe(true);
+});
+
+test("DE: profit is THIS year's, so last year's movements do not count", () => {
+  const flows = computeProfitTaxPrepayments(
+    [tx("2025-12-31", 1_000_000), tx("2026-02-01", 400_000)],
+    settings({ country: "DE", profitTaxRatePct: 25 }),
+    "2026-12-20",
+  );
+  expect(flows).toHaveLength(1);
+  expect(flows[0].amountCents).toBe(10_000_000); // 25% of € 400.000, not of € 1.400.000
 });
 
 test("DE: no profit yet -> no reservation at all", () => {
@@ -263,6 +350,42 @@ test("DE: an assessed Vorauszahlungsbescheid beats every estimate and is confirm
   expect(flows.every((f) => f.status === "confirmed")).toBe(true);
 });
 
+test("DE: an assessed zero reserves nothing at all", () => {
+  expect(
+    computeProfitTaxPrepayments(
+      [tx("2026-02-01", 1_000_000)],
+      settings({ country: "DE", profitTaxManualCents: 0 }),
+      "2026-06-20",
+    ),
+  ).toEqual([]);
+});
+
+test("DE: a prepayment due TODAY is still ahead, not carried into the settlement", () => {
+  const flows = computeProfitTaxPrepayments(
+    [],
+    settings({ country: "DE", profitTaxManualCents: 10_000 }),
+    "2026-03-10",
+  );
+  expect(flows.map((f) => [f.label, f.dueDate])).toEqual([
+    ["Vorauszahlung 1/4 2026", "2026-03-10"],
+    ["Vorauszahlung 2/4 2026", "2026-06-10"],
+    ["Vorauszahlung 3/4 2026", "2026-09-10"],
+    ["Vorauszahlung 4/4 2026", "2026-12-10"],
+  ]);
+});
+
+test("DE: an assessed amount with passed dates keeps its settlement confirmed", () => {
+  const flows = computeProfitTaxPrepayments(
+    [],
+    settings({ country: "DE", profitTaxManualCents: 10_000 }),
+    "2026-07-01",
+  );
+  const settlement = flows.find((f) => f.label === "Nachzahlung 2026")!;
+  expect(settlement.amountCents).toBe(5_000); // 10 March + 10 June had gone
+  expect(settlement.status).toBe("confirmed");
+  expect(settlement.sign).toBe(-1);
+});
+
 test("DE: the four prepayment dates are the pack's, not the engine's", () => {
   expect(DE_TAX_PACK.profitTax.prepayDates).toEqual(["03-10", "06-10", "09-10", "12-10"]);
 });
@@ -281,11 +404,38 @@ test("computeTaxReservations gives one entity everything its country demands", (
   expect(de[0].label).toBe("USt Q2 2026");
 });
 
+test("computeTaxReservations omits the VAT flow when there is none, and keeps the prepayments", () => {
+  const flows = computeTaxReservations({
+    txs: [],
+    settings: settings({ country: "DE", mixedRates: true, profitTaxManualCents: 10_000 }),
+    asOf: "2026-01-01",
+  });
+  expect(flows.map((f) => f.source)).toEqual([
+    "prepayment",
+    "prepayment",
+    "prepayment",
+    "prepayment",
+  ]);
+});
+
 /* ── item 5: the owner's own spreadsheet feeds the reservation ────────────── */
 
 const sheetRow = (date: string, o: Partial<TaxSheetRow> = {}): TaxSheetRow => ({
   period: date,
   date,
+  revenueCents: null,
+  expensesCents: null,
+  profitCents: null,
+  vatChargedCents: null,
+  vatPaidCents: null,
+  ...o,
+});
+
+/** The owner's figures for Q2 2026 unless the test says otherwise. */
+const taxFigures = (o: Partial<TaxFigures> = {}): TaxFigures => ({
+  from: "2026-04-01",
+  to: "2026-06-30",
+  rowCount: 1,
   revenueCents: null,
   expensesCents: null,
   profitCents: null,
@@ -339,6 +489,33 @@ test("DE prepayment sizes itself on the profit in his sheet, not on bank movemen
     figures,
   );
   expect(flows[0]).toMatchObject({ label: "Nachzahlung 2026", amountCents: 25_000_000 });
+});
+
+test("DE: a zero-row sheet does not supply a profit, however full its cells look", () => {
+  const flows = computeProfitTaxPrepayments(
+    [tx("2026-02-01", 12)],
+    settings({ country: "DE", profitTaxRatePct: 25 }),
+    "2026-12-20",
+    taxFigures({
+      from: "2026-01-01",
+      to: "2026-12-31",
+      rowCount: 0,
+      profitCents: 100_000_000,
+    }),
+  );
+  expect(flows[0].amountCents).toBe(300); // 25% of € 12 from the bank movements, not € 1M
+});
+
+test("DE: a sheet that starts mid-year is not this year's profit", () => {
+  const rows = [sheetRow("2026-07-01", { profitCents: 100_000_000 })];
+  const figures = sumTaxFigures(rows, "2026-07-01", "2026-12-31"); // H2, not the whole year
+  const flows = computeProfitTaxPrepayments(
+    [tx("2026-02-01", 12)],
+    settings({ country: "DE", profitTaxRatePct: 25 }),
+    "2026-12-20",
+    figures,
+  );
+  expect(flows[0].amountCents).toBe(300); // falls back to bank movements
 });
 
 /* ── Richting A: de BTW-positie vooruit in plaats van achteraf ─────────────
@@ -411,6 +588,53 @@ test("the margin proxy also points the other way instead of returning nothing", 
   expect(computeVatSetAside(txs, settings(), "2026-06-20")).toBeNull();
 });
 
+test("the proxy counts both ends of the window and ignores the days around it", () => {
+  const firstDay = vatPosition({
+    txs: [tx("2026-04-01", 12100)], // 1 April is Q2's first day
+    settings: settings(),
+    asOf: "2026-06-20",
+  });
+  expect(firstDay.netCents).toBe(210000);
+  expect(firstDay.note).toBeNull();
+
+  const lastDay = vatPosition({
+    txs: [tx("2026-06-30", 12100)], // 30 June is Q2's last day
+    settings: settings(),
+    asOf: "2026-06-20",
+  });
+  expect(lastDay.netCents).toBe(210000);
+  expect(lastDay.note).toBeNull();
+
+  const bothDays = vatPosition({
+    // The two days OUTSIDE Q2 are there to prove the window excludes them even
+    // when there is a real movement inside to build a margin from.
+    txs: [
+      tx("2026-04-01", 12100),
+      tx("2026-06-30", 12100),
+      tx("2026-03-31", 99999),
+      tx("2026-07-01", 99999),
+    ],
+    settings: settings(),
+    asOf: "2026-06-20",
+  });
+  expect(bothDays.netCents).toBe(420000); // 24200 * 21/121
+
+  const around = vatPosition({
+    txs: [tx("2026-03-31", 99999), tx("2026-07-01", 99999)],
+    settings: settings(),
+    asOf: "2026-06-20",
+  });
+  expect(around.basis).toBe("proxy");
+  expect(around.netCents).toBeNull();
+  expect(around.note).toBe("geen-banktransacties");
+});
+
+test("a proxy that nets to exactly zero is a real zero, but no outflow", () => {
+  const txs = [tx("2026-04-10", 1000), tx("2026-04-11", -1000)];
+  expect(vatPosition({ txs, settings: settings(), asOf: "2026-06-20" }).direction).toBe("betalen");
+  expect(computeVatSetAside(txs, settings(), "2026-06-20")).toBeNull();
+});
+
 test("gemengde tarieven: unknown stays null and says why — never a zero", () => {
   const p = vatPosition({
     txs: [tx("2026-05-01", 99999)],
@@ -420,6 +644,7 @@ test("gemengde tarieven: unknown stays null and says why — never a zero", () =
   expect(p.netCents).toBeNull();
   expect(p.chargedCents).toBeNull();
   expect(p.paidCents).toBeNull();
+  expect(p.basis).toBe("proxy");
   expect(p.direction).toBe("onbekend");
   expect(p.note).toBe("gemengde-tarieven");
 });
@@ -562,6 +787,31 @@ test("no purchase invoice with btw -> the voorbelasting is unknown, so the basis
   expect(p.note).toBe("voorbelasting-onbekend");
 });
 
+test("only voorbelasting invoices means the afdracht is unknown, so the basis is refused", () => {
+  const p = vatPosition({
+    txs: [tx("2026-04-10", 12100)],
+    settings: settings({ vatBasis: "factuurstelsel" }),
+    asOf: "2026-06-20",
+    invoices: [inv({ direction: "out", amount: 484, vatAmount: 84 })],
+  });
+  expect(p.coverage).toMatchObject({ withVat: 1, total: 1 });
+  expect(p.basis).toBe("proxy");
+  expect(p.note).toBe("omzetfacturen-onbekend");
+});
+
+test("no invoice in the window at all leaves the invoice basis unused, not empty", () => {
+  // coverage.total is 0, so there is nothing to refuse — but charged and paid are
+  // both null, and a null basis is not a zero owed.
+  const p = vatPosition({
+    txs: [tx("2026-04-10", 12100)],
+    settings: settings({ vatBasis: "factuurstelsel" }),
+    asOf: "2026-06-20",
+  });
+  expect(p.basis).toBe("proxy");
+  expect(p.note).toBeNull();
+  expect(p.netCents).toBe(210000);
+});
+
 test("coverage counts this entity's own invoices in this window, and no cancelled ones", () => {
   const invoices = [
     inv({ vatAmount: 210 }), // in window
@@ -582,6 +832,7 @@ test("coverage counts this entity's own invoices in this window, and no cancelle
 
 test("every figure this feature emits carries its provenance", () => {
   const p = vatPosition({ txs: [], settings: settings(), asOf: "2026-06-20" });
+  expect(p.basis).toBe("proxy");
   expect(p.rulesAsOf).toBe(taxPack("NL").rulesAsOf);
   expect(p.vatLabel).toBe("BTW");
   expect(
@@ -605,6 +856,76 @@ test("figures for the wrong window are refused AND the reason reaches the screen
   expect(p.note).toBe("boekhouding-andere-periode");
 });
 
+test("no bookkeeping at all does not claim the bookkeeping is from another period", () => {
+  const txs = [tx("2026-04-10", 12100)];
+
+  const absent = vatPosition({ txs, settings: settings(), asOf: "2026-06-20" });
+  expect(absent.note).toBeNull();
+
+  const empty = vatPosition({
+    txs,
+    settings: settings(),
+    asOf: "2026-06-20",
+    figures: sumTaxFigures([], "2026-04-01", "2026-06-30"),
+  });
+  expect(empty.note).toBeNull(); // a sheet with zero rows says nothing
+});
+
+test("a sheet that covers no rows is not used, however full its cells look", () => {
+  const p = vatPosition({
+    txs: [tx("2026-04-10", 12100)], // proxy: 2100
+    settings: settings(),
+    asOf: "2026-06-20",
+    figures: taxFigures({ rowCount: 0, vatChargedCents: 50000, vatPaidCents: 0 }),
+  });
+  expect(p.basis).toBe("proxy");
+  expect(p.netCents).toBe(210000);
+});
+
+test("a sheet must match BOTH ends of the window before it is used", () => {
+  const txs = [tx("2026-04-10", 12100)]; // proxy: 2100
+
+  const fromOtherPeriod = vatPosition({
+    txs,
+    settings: settings(),
+    asOf: "2026-06-20",
+    figures: taxFigures({ from: "2026-01-01", vatChargedCents: 310000, vatPaidCents: 0 }),
+  });
+  expect(fromOtherPeriod.basis).toBe("proxy");
+  expect(fromOtherPeriod.note).toBe("boekhouding-andere-periode");
+
+  const toOtherPeriod = vatPosition({
+    txs,
+    settings: settings(),
+    asOf: "2026-06-20",
+    figures: taxFigures({ to: "2026-12-31", vatChargedCents: 310000, vatPaidCents: 0 }),
+  });
+  expect(toOtherPeriod.basis).toBe("proxy");
+  expect(toOtherPeriod.note).toBe("boekhouding-andere-periode");
+});
+
+test("a sheet needs BOTH sides of the BTW, not the one it happens to have", () => {
+  const txs = [tx("2026-04-10", 12100)]; // proxy: 2100
+
+  const noCharged = vatPosition({
+    txs,
+    settings: settings(),
+    asOf: "2026-06-20",
+    figures: taxFigures({ vatChargedCents: null, vatPaidCents: 42000 }),
+  });
+  expect(noCharged.basis).toBe("proxy");
+  expect(noCharged.note).toBe("boekhouding-andere-periode");
+
+  const noPaid = vatPosition({
+    txs,
+    settings: settings(),
+    asOf: "2026-06-20",
+    figures: taxFigures({ vatChargedCents: 310000, vatPaidCents: null }),
+  });
+  expect(noPaid.basis).toBe("proxy");
+  expect(noPaid.note).toBe("boekhouding-andere-periode");
+});
+
 test("computeTaxReservations carries the invoices through to the BTW figure", () => {
   const invoices = [inv({ vatAmount: 210 }), inv({ direction: "out", amount: 484, vatAmount: 84 })];
   const flows = computeTaxReservations({
@@ -626,6 +947,7 @@ test("no bank movements in the window is UNKNOWN, not a measured zero", () => {
     asOf: "2026-06-20",
   });
   expect(p.netCents).toBeNull();
+  expect(p.basis).toBe("proxy");
   expect(p.direction).toBe("onbekend");
   expect(p.note).toBe("geen-banktransacties");
   // a window that DOES have movements which happen to net to zero is a real zero

@@ -35,21 +35,23 @@ Files in the pilot:
 in them, so they are not in the list. Assert those values directly in their own
 tests instead.
 
-## Baseline (2026-11-27)
+## Baseline (2026-11-30)
 
-| File             | Mutants tested | Score | Survived | No coverage |
-| ---------------- | -------------- | ----- | -------- | ----------- |
-| `money.ts`       | 15             | 93.3% | 1        | 0           |
-| `tax.ts`         | 354            | 81.1% | 62       | 5           |
-| `costBasis.ts`   | 532            | 67.3% | 153      | 21          |
-| `redact.ts`      | 4              | 100%  | 0        | 0           |
-| `sentryScrub.ts` | 246            | 87.4% | 31       | 0           |
-| `fx.ts`          | 124            | 78.2% | 27       | 0           |
-| `splits.ts`      | 56             | 71.4% | 16       | 0           |
-| All files        | 1331           | 76.3% | 290      | 26          |
+| File             | Mutants tested | Score  | Survived | No coverage |
+| ---------------- | -------------- | ------ | -------- | ----------- |
+| `money.ts`       | 15             | 93.3%  | 1        | 0           |
+| `tax.ts`         | 354            | 91.8%  | 29       | 0           |
+| `costBasis.ts`   | 532            | 91.2%  | 47       | 0           |
+| `redact.ts`      | 4              | 100.0% | 0        | 0           |
+| `sentryScrub.ts` | 246            | 99.2%  | 2        | 0           |
+| `fx.ts`          | 124            | 94.4%  | 7        | 0           |
+| `splits.ts`      | 56             | 89.3%  | 6        | 0           |
+| All files        | 1331           | 93.1%  | 92       | 0           |
 
-The full list runs in about 2.5 minutes with `concurrency: 4`. `costBasis.ts` is
-the weak spot: cost basis, fees and FX handling need tighter assertions.
+The full list runs in about 3.5 minutes with `concurrency: 4`. All 26
+no-coverage gaps from the initial 76.3% baseline (2026-11-27) are closed.
+Remaining survivors in `money.ts`, `sentryScrub.ts`, `fx.ts`, `splits.ts`, and
+`tax.ts` are equivalent mutants or static constants skipped by `ignoreStatic`.
 
 React views, copy, styling and API glue are out of scope. Mutation results for
 that code are slow and noisy, and the tests there assert behaviour less well.

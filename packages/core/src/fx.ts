@@ -52,7 +52,8 @@ export function crossRate(from: string, to: string, rate: FxRate): number {
   const perBase = (ccy: string): number => {
     if (ccy === rate.base) return 1;
     const v = rate.rates[ccy];
-    if (typeof v !== "number" || !(v > 0)) throw new UnknownCurrencyError(ccy);
+    if (typeof v !== "number" || !Number.isFinite(v) || !(v > 0))
+      throw new UnknownCurrencyError(ccy);
     return v;
   };
   return (perBase(target.code) * target.perMajor) / (perBase(source.code) * source.perMajor);
@@ -99,13 +100,13 @@ export function rateOn(
   const byDate = history[currency.trim().toUpperCase()];
   if (!byDate) return null;
   const exact = byDate[date];
-  if (typeof exact === "number" && exact > 0) return exact;
+  if (typeof exact === "number" && Number.isFinite(exact) && exact > 0) return exact;
   const cursor = new Date(`${date}T00:00:00Z`);
   for (let i = 0; i < 10; i++) {
     cursor.setUTCDate(cursor.getUTCDate() - 1);
     const iso = cursor.toISOString().slice(0, 10);
     const v = byDate[iso];
-    if (typeof v === "number" && v > 0) return v;
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
   }
   return null;
 }

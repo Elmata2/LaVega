@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { normalisePath, scrubBreadcrumb, scrubEvent, sentryOptions } from "./sentryScrub.js";
+import {
+  normalisePath,
+  scrubBreadcrumb,
+  scrubEvent,
+  scrubText,
+  sentryOptions,
+} from "./sentryScrub.js";
 
 const IBAN = "NL91ABNA0417164300";
 const EMAIL = "jan.jansen@example.nl";
@@ -275,4 +281,160 @@ test("exception values lose quoted strings and ticker symbols but keep the diagn
     "fetch https://api.example.com/positions/[SYMBOL] failed: HTTP 500 JSON EUR",
   );
   expect(value('bad `tpl` and "x"')).toBe('bad "…" and "…"');
+});
+
+test("allowlisted scalars keep their own type, so a wrong-typed value is dropped", () => {
+  expect(
+    scrubEvent({
+      event_id: 42,
+      level: "error",
+      platform: false,
+      release: {},
+      environment: ["prod"],
+    }),
+  ).toStrictEqual({ level: "error" });
+  expect(scrubEvent({ event_id: "abc", timestamp: 1700000000 })).toStrictEqual({
+    event_id: "abc",
+    timestamp: 1700000000,
+  });
+});
+
+test("a non-finite number is not a usable timestamp", () => {
+  expect(scrubEvent({ timestamp: Number.NaN })).toStrictEqual({});
+  expect(scrubEvent({ timestamp: Number.POSITIVE_INFINITY })).toStrictEqual({});
+  expect(scrubEvent({ timestamp: 0 })).toStrictEqual({ timestamp: 0 });
+});
+
+test("non-boolean in_app and handled are dropped instead of coerced", () => {
+  const frames = (frame: unknown) =>
+    scrubEvent({ exception: { values: [{ type: "Error", stacktrace: { frames: [frame] } }] } })
+      .exception?.values?.[0]?.stacktrace?.frames;
+  const mechanism = (handled: unknown) =>
+    scrubEvent({
+      exception: { values: [{ type: "Error", mechanism: { type: "onerror", handled } }] },
+    }).exception?.values?.[0]?.mechanism;
+
+  expect(frames({ in_app: "yes" })).toStrictEqual([{}]);
+  expect(frames({ in_app: false })).toStrictEqual([{ in_app: false }]);
+  expect(frames({ in_app: true })).toStrictEqual([{ in_app: true }]);
+  expect(mechanism("no")).toStrictEqual({ type: "onerror" });
+  expect(mechanism(false)).toStrictEqual({ type: "onerror", handled: false });
+  expect(mechanism(true)).toStrictEqual({ type: "onerror", handled: true });
+});
+
+test("an array is not a record, so an array breadcrumb disappears", () => {
+  expect(scrubEvent({ breadcrumbs: [[]] }).breadcrumbs).toStrictEqual([]);
+  expect(scrubEvent({ contexts: { browser: ["Chrome"] } })).toStrictEqual({});
+});
+
+test("scrubText pins the [IBAN], [AMOUNT] and [NUMBER] placeholders", () => {
+  const value = (v: string) =>
+    scrubEvent({ exception: { values: [{ type: "Error", value: v }] } }).exception?.values?.[0]
+      ?.value;
+
+  expect(value("iban NL91ABNA0417164300")).toBe("iban [IBAN]");
+  expect(value("amount 1234.56 total")).toBe("amount [AMOUNT] total");
+  expect(value("row 12345 done")).toBe("row [NUMBER] done");
+});
+
+test("normalisePath keeps a segment exactly MAX_SEGMENT_LENGTH long and masks 25", () => {
+  expect(normalisePath(`/${"a".repeat(24)}`)).toBe(`/${"a".repeat(24)}`);
+  expect(normalisePath(`/${"a".repeat(25)}`)).toBe("/:id");
+});
+
+test("normalisePath only treats a leading scheme as the origin, not a scheme in the query", () => {
+  expect(normalisePath("/go?next=http://evil.test/p")).toBe("/go");
+  expect(normalisePath("http://evil.test/go?next=http://x.test/p")).toBe("http://evil.test/go");
+});
+
+test("frame filenames lose query and hash, and a missing filename is fine", () => {
+  const frames = (frame: unknown) =>
+    scrubEvent({ exception: { values: [{ type: "Error", stacktrace: { frames: [frame] } }] } })
+      .exception?.values?.[0]?.stacktrace?.frames;
+
+  expect(frames({ filename: "/app/dist/a.js?v=1#x" })).toStrictEqual([
+    { filename: "/app/dist/a.js" },
+  ]);
+  expect(frames({ filename: "/app/dist/a.js" })).toStrictEqual([{ filename: "/app/dist/a.js" }]);
+  expect(frames({ function: "parse", lineno: 1 })).toStrictEqual([
+    { function: "parse", lineno: 1 },
+  ]);
+  // `.*$` stops at a newline, so the tail survives exactly as written.
+  expect(frames({ filename: "/a.js?x=1\nnext" })).toStrictEqual([{ filename: "/a.js?x=1\nnext" }]);
+});
+
+test("an exception entry without a value is kept as-is, not scrubbed", () => {
+  expect(scrubEvent({ exception: { values: [{ type: "Error" }] } })).toStrictEqual({
+    exception: { values: [{ type: "Error" }] },
+  });
+  expect(scrubEvent({ exception: { values: [{ type: "SyntaxError" }] } })).toStrictEqual({
+    exception: { values: [{ type: "SyntaxError" }] },
+  });
+  expect(scrubEvent({ exception: { values: [{}] } })).toStrictEqual({
+    exception: { values: [{}] },
+  });
+});
+
+test("a mechanism that is not a record, or an entry that is not a record, adds nothing", () => {
+  expect(
+    scrubEvent({ exception: { values: [{ type: "Error", mechanism: "boom" }] } }),
+  ).toStrictEqual({ exception: { values: [{ type: "Error" }] } });
+  expect(scrubEvent({ exception: { values: ["boom"] } })).toStrictEqual({
+    exception: { values: [{}] },
+  });
+});
+
+test("a context group with no name or version disappears", () => {
+  expect(scrubEvent({ contexts: { browser: { blob: "x" } } })).toStrictEqual({});
+  expect(scrubEvent({ contexts: { os: {} } })).toStrictEqual({});
+});
+
+test("a breadcrumb without a category does not throw and keeps its level", () => {
+  expect(scrubBreadcrumb({ message: "hi" })).toStrictEqual({});
+  expect(scrubBreadcrumb({ category: "custom", level: "warn" })).toStrictEqual({
+    category: "custom",
+    level: "warn",
+  });
+});
+
+test("only a text-keep category keeps a message, and only when the message exists", () => {
+  expect(scrubBreadcrumb({ category: "custom", message: "row 12345" })).toStrictEqual({
+    category: "custom",
+  });
+  expect(scrubBreadcrumb({ message: "row 12345" })).toStrictEqual({});
+  expect(scrubBreadcrumb({ category: "fetch", message: "row 12345" })).toStrictEqual({
+    category: "fetch",
+    message: "row [NUMBER]",
+  });
+});
+
+test("an event without contexts does not carry an undefined contexts key", () => {
+  expect(Object.keys(scrubEvent({ level: "error" }))).toStrictEqual(["level"]);
+});
+
+test("null is not a record, so a null container is ignored and never read", () => {
+  expect(
+    scrubEvent({ sdk: null, tags: null, request: null, contexts: null, exception: null }),
+  ).toStrictEqual({});
+  expect(scrubEvent({ exception: { values: [null] } })).toStrictEqual({
+    exception: { values: [{}] },
+  });
+  expect(scrubBreadcrumb({ category: "custom", data: null })).toStrictEqual({
+    category: "custom",
+  });
+});
+
+test("IBAN scrubbing preserves trailing words after both compact and spaced IBANs", () => {
+  expect(scrubText("iban NL91ABNA0417164300 failed now")).toBe("iban [IBAN] failed now");
+  expect(scrubText("iban NL91 ABNA 0417 1643 00 failed now")).toBe("iban [IBAN] failed now");
+  expect(scrubText("iban DE89 3704 0044 0532 0130 00 ok")).toBe("iban [IBAN] ok");
+});
+
+test("a request with only a method or only a url keeps exactly that field", () => {
+  expect(scrubEvent({ request: { method: "GET" } })).toStrictEqual({ request: { method: "GET" } });
+  expect(scrubEvent({ request: { url: "/api/accounts/42?x=1" } })).toStrictEqual({
+    request: { url: "/api/accounts/:id" },
+  });
+  expect(scrubEvent({ request: { method: 7, url: false } })).toStrictEqual({});
+  expect(scrubEvent({ request: "not a record" })).toStrictEqual({});
 });
