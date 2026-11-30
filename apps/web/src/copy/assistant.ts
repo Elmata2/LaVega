@@ -162,9 +162,9 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
     },
     chat: {
       intro:
-        "Vraag naar je eigen geld. De berekeningen gebeuren in je browser; voor het antwoord gaat een deel naar Mistral (EU).",
+        "Vraag naar je eigen geld.",
       privacy:
-        "LaVega bewaart je gesprek niet. Rekeningnummers halen we eruit voordat er iets verstuurd wordt.",
+        "Voor het antwoord gaat een deel naar Mistral (EU). LaVega bewaart je gesprek niet. Rekeningnummers halen we eruit voordat er iets verstuurd wordt.",
       notice: "De assistent geeft informatie over je eigen cijfers, geen financieel advies.",
       optIn: {
         title: "Slim antwoorden aanzetten?",
@@ -259,9 +259,9 @@ export const assistantCopy: Record<Locale, AssistantCopy> = {
     },
     chat: {
       intro:
-        "Ask about your own money. Calculations run in your browser; part goes to Mistral (EU) for the answer.",
+        "Ask about your own money.",
       privacy:
-        "LaVega does not keep your conversation. We remove account numbers before anything is sent.",
+        "Part goes to Mistral (EU) for the answer. LaVega does not keep your conversation. We remove account numbers before anything is sent.",
       notice: "The assistant gives information about your own figures, not financial advice.",
       optIn: {
         title: "Turn on smart answers?",
