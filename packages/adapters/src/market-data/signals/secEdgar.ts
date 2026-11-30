@@ -117,13 +117,38 @@ const valueOf = (block: string, tag: string): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+const XML_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  "#39": "'",
+};
+
 const decodeEntities = (value: string): string =>
-  value
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'");
+  value.replace(
+    /&(amp|lt|gt|quot|apos|#39);/g,
+    (match, name: string) => XML_ENTITIES[name] ?? match,
+  );
+
+function extractTagBlocks(xml: string, tag: string): string[] {
+  const lower = xml.toLowerCase();
+  const openTag = `<${tag.toLowerCase()}>`;
+  const closeTag = `</${tag.toLowerCase()}>`;
+  const blocks: string[] = [];
+  let cursor = 0;
+  while (cursor < lower.length) {
+    const start = lower.indexOf(openTag, cursor);
+    if (start === -1) break;
+    const contentStart = start + openTag.length;
+    const end = lower.indexOf(closeTag, contentStart);
+    if (end === -1) break;
+    blocks.push(xml.slice(contentStart, end));
+    cursor = end + closeTag.length;
+  }
+  return blocks;
+}
 
 function roleOf(xml: string): string | null {
   const title = textOf(xml, "officerTitle");
@@ -142,9 +167,7 @@ export function parseForm4Document(
 ): InsiderTrade[] {
   const insiderName = textOf(xml, "rptOwnerName");
   const role = roleOf(xml);
-  const blocks = [
-    ...xml.matchAll(/<nonDerivativeTransaction>([\s\S]*?)<\/nonDerivativeTransaction>/gi),
-  ].map((match) => match[1] ?? "");
+  const blocks = extractTagBlocks(xml, "nonDerivativeTransaction");
   const transactions: RawTransaction[] = blocks.map((block) => ({
     code: (textOf(block, "transactionCode") ?? "").toUpperCase(),
     shares: valueOf(block, "transactionShares"),
