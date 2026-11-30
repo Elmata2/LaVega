@@ -3,7 +3,8 @@ import type { Account } from "@lavega/core";
 import { accountType, accountTypeKind, isCardAccount, type AccountTypeKind } from "@lavega/core";
 import type { View } from "../../App";
 import { formatEuroIn } from "../../format.js";
-import { BANK_LOGOS, type BankLogo } from "../../assets/bank-logos.generated.js";
+import { bankLogo } from "../ui/bankLogo.js";
+import CardFace, { BankLogoChip, sheenTransform } from "../ui/CardFace.js";
 import useBrandRamps from "../../useBrandRamps.js";
 import Module from "../Module.js";
 import Button from "../ui/Button.js";
@@ -113,56 +114,7 @@ const FACES = [
   "var(--card-face-4)",
 ];
 
-/* Corporate-form words, dropped before matching. `account.bank` arrives as "ING"
- * from a CSV profile, as "ING Bank N.V." from an Enable Banking ASPSP name and as
- * "Coöperatieve Rabobank U.A." from another — all three mean the same issuer. */
-const CORPORATE = new Set([
-  "bank",
-  "banken",
-  "nv",
-  "bv",
-  "ua",
-  "ag",
-  "sa",
-  "sas",
-  "uab",
-  "gmbh",
-  "as",
-  "ab",
-  "plc",
-  "ltd",
-  "limited",
-  "group",
-  "cooperatieve",
-  "cooperatief",
-  "the",
-]);
-
-/** The keys a bank name may be known by: the whole name, and the name without
- *  its legal form. Both are compared for EQUALITY against the bundled aliases —
- *  never a substring, so "Rabo" does not become Rabobank and "Bank Van Nergens"
- *  does not become a bank we happen to have a logo for. */
-function matchKeys(bank: string): string[] {
-  const cleaned = (bank ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\./g, "");
-  const tokens = cleaned.split(/[^a-z0-9]+/).filter(Boolean);
-  if (!tokens.length) return [];
-  const core = tokens.filter((t) => !CORPORATE.has(t));
-  const keys = new Set<string>([tokens.join("")]);
-  if (core.length) keys.add(core.join(""));
-  return [...keys];
-}
-
-/** The bundled logo for this bank, or null. Null is a real answer: the card then
- *  shows the name on the existing colours. */
-export function bankLogo(bank: string, logos: BankLogo[] = BANK_LOGOS): BankLogo | null {
-  const keys = matchKeys(bank);
-  if (!keys.length) return null;
-  return logos.find((l) => l.aliases.some((a) => keys.includes(a))) ?? null;
-}
+export { bankLogo };
 
 /** The last four characters of a real IBAN, or null when there is no IBAN.
  *  Never a placeholder — an unknown number is stated, not filled in. */
@@ -171,22 +123,7 @@ export function ibanTail(iban: string): string | null {
   return clean.length >= 4 ? clean.slice(-4) : null;
 }
 
-/** Waar de glans moet staan als de cursor op (x, y) binnen `rect` zit.
- *
- *  Puur en apart, want dit is het enige rekenwerk in de hele interactie en het
- *  is met een muis niet te toetsen. Het antwoord is een transform-string omdat
- *  die rechtstreeks op het element wordt gezet: een CSS-variabele op de KAART
- *  zou de stijl van elk kind laten hertekenen bij elke muisbeweging, en een
- *  kaart heeft er een stuk of acht. */
-export function sheenTransform(
-  rect: { left: number; top: number },
-  clientX: number,
-  clientY: number,
-): string {
-  const x = Math.round(clientX - rect.left);
-  const y = Math.round(clientY - rect.top);
-  return `translate3d(${x}px, ${y}px, 0)`;
-}
+export { sheenTransform };
 
 /* .bank-card itself, .bank-card-sheen and the hover/focus-within box-shadow
  * stay hand-written CSS (blocks.css): the sheen's two feature media queries
@@ -263,52 +200,19 @@ export default function KaartenBlock({
           {cards.map(({ account, kind }, i) => {
             const tail = isCardAccount(account) ? null : ibanTail(account.iban);
             const logo = bankLogo(account.bank);
-            // De eigen huisstijl waar die bestaat, anders het tokenvlak.
-            const face = (logo ? ramps[logo.slug]?.gradient : undefined) ?? FACES[i % FACES.length];
             return (
-              <article
-                className="bank-card"
+              <CardFace
                 key={account.key}
-                style={{ background: face }}
+                size="lg"
+                bank={account.bank}
+                product={account.name}
+                ramps={ramps}
+                fallback={FACES[i % FACES.length]!}
                 aria-label={c.cardAria(account.bank || c.onbekendeBank, typeLabel(typesCopy, kind))}
-                /* De glans volgt de cursor. De transform gaat RECHTSTREEKS op de
-                 * laag en niet via React-state: bij state zou elke muisbeweging
-                 * een render van de hele kaartenrij zijn. Zo raakt hij alleen
-                 * zichzelf, en blijft hij op de GPU. */
-                onPointerMove={(e) => {
-                  if (e.pointerType !== "mouse") return;
-                  const sheen = e.currentTarget.querySelector<HTMLElement>(".bank-card-sheen");
-                  if (!sheen) return;
-                  const r = e.currentTarget.getBoundingClientRect();
-                  sheen.style.transform = sheenTransform(r, e.clientX, e.clientY);
-                }}
               >
-                {/* Puur decoratief: een schermlezer heeft niets aan een lichtvlek. */}
-                <span className="bank-card-sheen" aria-hidden="true" />
                 <header className="flex items-baseline justify-between gap-3">
                   <span className="font-bold text-[0.95rem] overflow-hidden text-ellipsis whitespace-nowrap">
-                    {logo ? (
-                      /* Decorative: the bank's name is right next to it, so a
-                       * screen reader should not read the mark twice. The white
-                       * chip keeps every logo legible on all four card faces. */
-                      <img
-                        src={logo.dataUri}
-                        alt=""
-                        className="bank-logo"
-                        width={16}
-                        height={16}
-                        style={{
-                          width: 16,
-                          height: 16,
-                          objectFit: "contain",
-                          background: "var(--card-text)",
-                          borderRadius: 3,
-                          padding: 1,
-                          marginRight: 6,
-                          verticalAlign: "-3px",
-                        }}
-                      />
-                    ) : null}
+                    {logo ? <BankLogoChip logo={logo} /> : null}
                     {account.bank || c.onbekendeBank}
                     {account.source === "file" && (
                       <span
@@ -355,7 +259,7 @@ export default function KaartenBlock({
                     </div>
                   </div>
                 </footer>
-              </article>
+              </CardFace>
             );
           })}
           {placeholders.map((p) => {
@@ -374,25 +278,7 @@ export default function KaartenBlock({
               >
                 <header className="flex items-baseline justify-between gap-3">
                   <span className="font-bold text-[0.95rem] overflow-hidden text-ellipsis whitespace-nowrap">
-                    {logo ? (
-                      <img
-                        src={logo.dataUri}
-                        alt=""
-                        className="bank-logo"
-                        width={16}
-                        height={16}
-                        style={{
-                          width: 16,
-                          height: 16,
-                          objectFit: "contain",
-                          background: "var(--card-text)",
-                          borderRadius: 3,
-                          padding: 1,
-                          marginRight: 6,
-                          verticalAlign: "-3px",
-                        }}
-                      />
-                    ) : null}
+                    {logo ? <BankLogoChip logo={logo} /> : null}
                     {p.name}
                   </span>
                 </header>

@@ -549,10 +549,12 @@
   /* Decorative card face: fixed width, ratio 1.586, so every card is the same size
    * whatever the column or text. Hover/press is a restrained lift: transform only,
    * 160ms ease-out, mouse devices only, nothing under reduced motion. */
+  /* The same element also carries .bank-card (gradient, sheen, hover ring); this
+   * is the small size of it. */
   .card-art {
-    position: relative;
-    flex: none;
+    display: block;
     width: 160px;
+    min-height: 0;
     aspect-ratio: 1.586;
     border-radius: 12px;
     padding: 12px 14px;
@@ -561,11 +563,13 @@
     box-shadow:
       0 1px 2px rgba(0, 0, 0, 0.18),
       0 6px 14px rgba(0, 0, 0, 0.12);
-    overflow: hidden;
   }
-  .card-art[data-finish="black"]::after,
-  .card-art[data-finish="graphite"]::after,
-  .card-art[data-finish="silver"]::after {
+  .card-art .bank-card-sheen {
+    width: 110px;
+    height: 110px;
+    margin: -55px 0 0 -55px;
+  }
+  .card-art[data-metal="true"]::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -582,6 +586,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    position: relative;
   }
   .card-art-chip {
     position: absolute;
