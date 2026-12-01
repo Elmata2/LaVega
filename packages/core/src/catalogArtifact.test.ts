@@ -97,7 +97,18 @@ test("elke accountFee in het artefact komt door de toelatingseis", () => {
   expect(withFee.length).toBeGreaterThanOrEqual(89);
 });
 
-test("geen enkele accountFee draagt de dag waarop hij is toegevoegd als datum", () => {
+test("geen enkele accountFee draagt een datum in de toekomst of een niet-leesbare datum", () => {
+  // Was: `checkedAt < "2026-08-21"`, een momentopname van de dag waarop de test
+  // is geschreven. Die grens gaf één bescherming: een rij die NA 21 augustus is
+  // toegevoegd met de dag van toevoegen als datum, liep tegen de test aan. Die
+  // bescherming is hier WEG. Ze hield ook elke latere, door de bron zelf genoemde
+  // datum tegen, en de sweep zet zelf `today` als het document geen datum draagt
+  // (catalog-sweep.ts, readDocumentDate(text) ?? today): elke gewijzigde
+  // accountFee had de test op de sweep-commit laten falen. Wat blijft: een
+  // leesbare datum die niet in de toekomst ligt. "Vandaag" wordt hier in UTC
+  // bepaald, dus één dag speling, anders faalt een rij met de lokale datum van
+  // Amsterdam in de uren na middernacht.
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   // De datum is die van het DOCUMENT. De ophaaldag invullen maakt van een
   // onbekende een cijfer, en dat is de fout die de rondes van 20 en 21 augustus
   // 2026 allebei expliciet hebben geweigerd: 21 rijen bleven buiten de catalogus
@@ -107,7 +118,7 @@ test("geen enkele accountFee draagt de dag waarop hij is toegevoegd als datum", 
     const v = readAccountFee(e);
     if (v === null) continue;
     expect(v.checkedAt).toMatch(/^\d{4}-\d{2}(-\d{2})?$/);
-    expect(v.checkedAt < "2026-08-21").toBe(true);
+    expect(v.checkedAt <= tomorrow).toBe(true);
   }
 });
 

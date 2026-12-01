@@ -94,21 +94,26 @@ export type FeeCondition =
       otherwiseCents: number;
     }
   | {
-      /** The card is sold with a bank package whose price is not in the card fee.
-       *  The price is read from the catalogue row `packageId` (kind betaalpakket or
-       *  betaalrekening) when the advice is computed: one source for the number.
-       *  A missing or uncovered package price makes the card not comparable. */
+      /** The card is sold with a bank package, or needs a membership, whose price is
+       *  not in the card fee. The price is read from the catalogue row `packageId`
+       *  (kind betaalpakket, betaalrekening or lidmaatschap) when the advice is
+       *  computed: one source for the number. A missing or uncovered price makes
+       *  the card not comparable. */
       kind: "package";
-      /** Display name of the package. */
+      /** Display name of the package or membership. */
       name: string;
-      /** Catalogue id of the row that carries the package's accountFee. */
+      /** Catalogue id of the row that carries the price as its accountFee. */
       packageId: string;
-    }
-  | {
-      /** The fee depends on something the catalogue does not price. */
-      kind: "unknown";
-      why: "anwb-membership" | "package-price-unknown";
+      /** The row is a membership, not a bank package: the screen words it so. */
+      membership?: true;
     };
+
+const ANWB_MEMBERSHIP: FeeCondition = {
+  kind: "package",
+  name: "ANWB-lidmaatschap",
+  packageId: "anwb-lidmaatschap",
+  membership: true,
+};
 
 export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
   // "Bij een minimale besteding van EUR 3.000 per jaar. Anders kost de kaart EUR 35 per jaar."
@@ -141,10 +146,11 @@ export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
     name: "RegioBank Betaalrekening Plus Betalen",
     packageId: "regiobank-plus-betalen",
   },
-  // "exclusief de kosten van een ANWB lidmaatschap" (price in neither document)
-  "anwb-visa-classic-card": { kind: "unknown", why: "anwb-membership" },
-  "anwb-visa-silver-card": { kind: "unknown", why: "anwb-membership" },
-  "anwb-visa-gold-card": { kind: "unknown", why: "anwb-membership" },
+  // "exclusief de kosten van een ANWB lidmaatschap"; the price is the catalogue row
+  // anwb-lidmaatschap (ANWB's own tariff page).
+  "anwb-visa-classic-card": ANWB_MEMBERSHIP,
+  "anwb-visa-silver-card": ANWB_MEMBERSHIP,
+  "anwb-visa-gold-card": ANWB_MEMBERSHIP,
 };
 
 /** What the fee condition did to this card's yearly fee, for the screen. */
@@ -159,8 +165,10 @@ export type FeeNote =
       asOf: string | null;
       sourceUrl: string | null;
       applied: boolean;
+      /** True when the row is a membership, not a bank package. */
+      membership: boolean;
     }
-  | { kind: "unknown"; why: "anwb-membership" | "package-price-unknown" };
+  | { kind: "unknown"; why: "package-price-unknown" };
 
 export type CardOption = {
   cardId: string;
@@ -452,11 +460,9 @@ function optionFor(
           asOf: pkgFee.checkedAt,
           sourceUrl: pkgFee.sourceUrl,
           applied,
+          membership: cond.membership === true,
         };
       }
-    } else if (cond?.kind === "unknown") {
-      feeNote = { kind: "unknown", why: cond.why };
-      reasons.push("fee-condition-unknown");
     }
     sources.push({ field: "fee", asOf: fee.checkedAt, sourceUrl: fee.sourceUrl });
   }

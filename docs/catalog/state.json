@@ -1790,6 +1790,28 @@
       "docDate": "2026-05",
       "docNote": "skeptic-confirmed 2026-08-19; OUTSIDE MY ASSIGNED LIST — dedupe against the ANWB owner. Currently empty. Like ICS Visa World Card Gold, this is the one ANWB card whose page prints "
     },
+    "anwb-lidmaatschap": {
+      "product": "ANWB-lidmaatschap",
+      "issuer": "ANWB",
+      "kind": "lidmaatschap",
+      "termsUrl": null,
+      "availableToNL": true,
+      "httpStatus": "plain curl with a generic User-Agent, 200, server-rendered HTML, no JavaScript needed — measured 2026-12-01; the year is in the URL (/tarieven/2026), so the page moves to /tarieven/2027 in January 2027",
+      "readable": "yes",
+      "route": "agent",
+      "fieldsOnPage": [
+        "accountFee"
+      ],
+      "conditionalHeadlineRate": null,
+      "lastChecked": "2026-12-01",
+      "lastValue": null,
+      "lastRoute": null,
+      "lastReason": null,
+      "docUrl": "https://www.anwb.nl/service-en-contact/tarieven/2026",
+      "docKind": "html",
+      "docDate": "2026-01-01",
+      "docNote": "toegevoegd 2026-12-01 voor de drie ANWB-kaarten: ze kosten het lidmaatschap erbovenop (FEE_CONDITIONS, packageId anwb-lidmaatschap). Soort lidmaatschap: elke lijst van rekeningen, pakketten en passen kiest op soort en slaat dit over. De sweep bevestigt alleen accountFee op docUrl; geen FX- of rentevraag. Per januari 2027 naar /tarieven/2027, prijs 18,00."
+    },
     "crypto-com-prepaid-card-basic-midnight-blue": {
       "product": "Crypto.com Prepaid Card — Basic (Midnight Blue)",
       "issuer": "Crypto.com (EEA entity; prepaid Visa, issuing bank not named on the page)",

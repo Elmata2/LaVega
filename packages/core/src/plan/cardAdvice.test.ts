@@ -682,6 +682,7 @@ describe("review fixes", () => {
       asOf: "2026-08-20",
       sourceUrl: "https://example.test/src",
       applied: true,
+      membership: false,
     });
     const held = computeCardAdvice(input({ catalogue: cat, heldIds: ["rabobank-creditcard"] }))
       .options[0]!;
@@ -786,13 +787,69 @@ describe("review fixes", () => {
     });
   });
 
-  test("M4: a fee that depends on something the catalogue does not price is not comparable", () => {
-    const cat = [entry("anwb-visa-gold-card", { fee: [52, "jaar"], fx: 0, ppe: 0 })];
-    const a = computeCardAdvice(input({ catalogue: cat }));
-    expect(a.options).toEqual([]);
-    expect(a.notComparable[0]).toMatchObject({
-      reasons: ["fee-condition-unknown"],
-      feeNote: { kind: "unknown", why: "anwb-membership" },
+  describe("ANWB membership is read from the catalogue like a package price", () => {
+    const ANWB: [string, number][] = [
+      // card id, card fee a year in euro
+      ["anwb-visa-classic-card", 31.7],
+      ["anwb-visa-silver-card", 41.7],
+      ["anwb-visa-gold-card", 53.7],
+    ];
+    const cards = ANWB.map(([id, f]) => entry(id, { fee: [f, "jaar"], fx: 0, ppe: 0 }));
+    const membership = pkg("anwb-lidmaatschap", [17.75, "jaar"]);
+
+    test.each(ANWB)("%s: fee = card fee + membership", (id, f) => {
+      const o = find(computeCardAdvice(input({ catalogue: [...cards, membership] })), id)!;
+      expect(o.comparable).toBe(true);
+      expect(o.feeCents).toBe(Math.round(f * 100) + 1_775);
+      expect(o.feeNote).toMatchObject({
+        kind: "package",
+        packageId: "anwb-lidmaatschap",
+        yearlyCents: 1_775,
+        applied: true,
+      });
+    });
+
+    test("the membership price comes from the catalogue row, not a constant", () => {
+      const dearer = pkg("anwb-lidmaatschap", [20, "jaar"]);
+      const o = find(
+        computeCardAdvice(input({ catalogue: [...cards, dearer] })),
+        "anwb-visa-classic-card",
+      )!;
+      expect(o.feeCents).toBe(3_170 + 2_000);
+      expect(o.feeNote).toMatchObject({ yearlyCents: 2_000 });
+      const monthly = pkg("anwb-lidmaatschap", [2, "maand"]);
+      const m = find(
+        computeCardAdvice(input({ catalogue: [...cards, monthly] })),
+        "anwb-visa-classic-card",
+      )!;
+      expect(m.feeCents).toBe(3_170 + 2_400);
+    });
+
+    test("membership row missing, without fee or not covered: the cards are not ranked, never priced at 0", () => {
+      for (const [label, rows] of [
+        ["row missing", []],
+        ["fee missing", [pkg("anwb-lidmaatschap")]],
+        ["fee not covered", [pkg("anwb-lidmaatschap", [17.75, "jaar"], { uncovered: true })]],
+      ] as const) {
+        const a = computeCardAdvice(input({ catalogue: [...cards, ...rows] }));
+        expect(a.options, label).toEqual([]);
+        for (const [id] of ANWB)
+          expect(find(a, id), `${label} ${id}`).toMatchObject({
+            comparable: false,
+            reasons: ["fee-condition-unknown"],
+            netCents: null,
+            feeNote: { kind: "unknown", why: "package-price-unknown" },
+          });
+      }
+    });
+
+    test("one held ANWB card pays the membership once: the other ANWB cards do not add it again", () => {
+      const a = computeCardAdvice(
+        input({ catalogue: [...cards, membership], heldIds: ["anwb-visa-classic-card"] }),
+      );
+      expect(find(a, "anwb-visa-classic-card")!.feeCents).toBe(3_170);
+      expect(find(a, "anwb-visa-gold-card")!.feeCents).toBe(5_370);
+      expect(find(a, "anwb-visa-gold-card")!.feeNote).toMatchObject({ applied: false });
     });
   });
 
@@ -942,6 +999,25 @@ describe("real catalogue", () => {
         bad.push(`${cardId}: ${c.packageId} has no covered accountFee`);
     }
     expect(bad).toEqual([]);
+  });
+
+  test("the real catalogue ranks the three ANWB cards with the membership price from the catalogue", () => {
+    const a = computeCardAdvice(input({ catalogue: entries }));
+    const want: [string, number][] = [
+      ["anwb-visa-classic-card", 3_170 + 1_775],
+      ["anwb-visa-silver-card", 4_170 + 1_775],
+      ["anwb-visa-gold-card", 5_370 + 1_775],
+    ];
+    for (const [id, feeCents] of want) {
+      const o = a.options.find((x) => x.cardId === id);
+      expect(o, id).toBeDefined();
+      expect(o!.feeCents, id).toBe(feeCents);
+      expect(o!.feeNote, id).toMatchObject({
+        kind: "package",
+        packageId: "anwb-lidmaatschap",
+        yearlyCents: 1_775,
+      });
+    }
   });
 
   test("the real catalogue ranks the three cards that used to wait for a package price", () => {
