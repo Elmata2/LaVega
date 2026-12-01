@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createWhatsAppClient, WindowClosedError, WINDOW_MS } from "./client.js";
+import { createWhatsAppClient, WhatsAppSendError, WindowClosedError, WINDOW_MS } from "./client.js";
 
 const ok = () => new Response(JSON.stringify({ messages: [{ id: "wamid.OUT" }] }), { status: 200 });
 const setup = () => {
@@ -70,4 +70,37 @@ test("a failed send throws an error that carries the status and no body", async 
   const client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "t" }, fetchImpl);
   const error = await client.sendTemplate("3", "n", "nl", []).catch((e: Error) => e);
   expect((error as Error).message).toBe("WhatsApp send failed with status 400");
+});
+
+test("the Meta error code is read from the error body, the body text is not kept", async () => {
+  const body = JSON.stringify({ error: { code: 132001, message: "secret detail" } });
+  const fetchImpl = vi.fn<typeof fetch>(async () => new Response(body, { status: 404 }));
+  const client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "t" }, fetchImpl);
+  const error = (await client
+    .sendTemplate("3", "n", "nl", [])
+    .catch((e) => e)) as WhatsAppSendError;
+  expect(error.status).toBe(404);
+  expect(error.code).toBe(132001);
+  expect(error.message).not.toContain("secret");
+});
+
+test("the request goes to the pinned Graph version", async () => {
+  const { fetchImpl, client } = setup();
+  await client.sendTemplate("3", "n", "nl", []);
+  expect(fetchImpl.mock.calls[0]![0]).toBe("https://graph.facebook.com/v27.0/123/messages");
+});
+
+test.each([
+  ["a string code", JSON.stringify({ error: { code: "132001" } }), 404],
+  ["an empty body", "", 404],
+  ["an HTML 5xx body", "<html><body>Bad gateway</body></html>", 502],
+])("%s gives code undefined and the unchanged message", async (_name, body, status) => {
+  const fetchImpl = vi.fn<typeof fetch>(async () => new Response(body, { status }));
+  const client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "t" }, fetchImpl);
+  const error = (await client
+    .sendTemplate("3", "n", "nl", [])
+    .catch((e) => e)) as WhatsAppSendError;
+  expect(error).toBeInstanceOf(WhatsAppSendError);
+  expect(error.code).toBeUndefined();
+  expect(error.message).toBe(`WhatsApp send failed with status ${status}`);
 });

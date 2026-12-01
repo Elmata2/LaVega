@@ -679,7 +679,7 @@ test("scan detects a leak in a model prompt", async () => {
 
 test("scan detects a leak in an outbound http body", async () => {
   const { A } = await setup();
-  await fetch("https://graph.facebook.com/v21.0/pn-1/messages", {
+  await fetch("https://graph.facebook.com/v27.0/pn-1/messages", {
     method: "POST",
     body: JSON.stringify({ text: { body: SENTINEL } }),
   });

@@ -1,6 +1,6 @@
 import type { RenderedMessage } from "@lavega/core";
 import type { createAgentRepository } from "@lavega/database";
-import { whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
+import { whatsappClientFromEnv, WhatsAppSendError, type WhatsAppClient } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
 
 /* The WhatsApp channel of the instinct agent. Proactive = one approved utility
@@ -28,6 +28,10 @@ export function isWhatsappLinkExpired(
   return lastSeen > 0 && nowMs - lastSeen > LINK_MAX_IDLE_DAYS * DAY_MS;
 }
 
+/* Meta error 132001: the template does not exist in the requested language, or is not approved
+ * there (https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes). */
+const TEMPLATE_MISSING_CODE = 132001;
+
 export async function sendWhatsAppDaily(
   _userId: string,
   _msg: RenderedMessage,
@@ -40,6 +44,7 @@ export async function sendWhatsAppDaily(
   if (!template || !client) return "failed";
 
   let wamid: string;
+  let fallbackTried = false;
   try {
     const link = await repo.getLink();
     if (!link) return "failed";
@@ -58,15 +63,34 @@ export async function sendWhatsAppDaily(
     /* The Cloud API takes the number as digits only. Zero template parameters:
      * the template itself carries the fixed generic notice in the user's locale. */
     const to = link.phone.replace(/\D/g, "");
-    ({ wamid } = await client.sendTemplate(to, template, locale, []));
+    try {
+      ({ wamid } = await client.sendTemplate(to, template, locale, []));
+    } catch (error) {
+      if (!(error instanceof WhatsAppSendError) || error.code !== TEMPLATE_MISSING_CODE)
+        throw error;
+      /* One retry in the other language. The notice is generic in both, so the same data leaves. */
+      const used = locale === "nl" ? "en" : "nl";
+      fallbackTried = true;
+      ({ wamid } = await client.sendTemplate(to, template, used, []));
+      console.log(
+        JSON.stringify({
+          event: "instinct.whatsapp_template_language_fallback",
+          requested: locale,
+          used,
+        }),
+      );
+    }
   } catch (error) {
-    /* Event name, error name and HTTP status only: never the number, text or params. */
-    const status = (error as { status?: unknown }).status;
+    /* Event name, error name, HTTP status, Meta error code and the fallback flag: numbers and
+     * booleans only, never the number, text, params or response body. */
+    const { status, code } = error as { status?: unknown; code?: unknown };
     console.log(
       JSON.stringify({
         event: "instinct.whatsapp_failed",
         kind: error instanceof Error ? error.name : "UnknownError",
         ...(typeof status === "number" ? { status } : {}),
+        ...(typeof code === "number" ? { code } : {}),
+        ...(fallbackTried ? { fallbackTried } : {}),
       }),
     );
     return "failed";

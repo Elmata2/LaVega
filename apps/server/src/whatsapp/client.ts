@@ -2,7 +2,7 @@
  * proactive daily message), free text inside the 24 h window, and reply
  * buttons. Never logs a number, a text or an API response body. */
 
-export const GRAPH_VERSION = "v21.0";
+export const GRAPH_VERSION = "v27.0";
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export class WindowClosedError extends Error {
@@ -13,7 +13,12 @@ export class WindowClosedError extends Error {
 }
 
 export class WhatsAppSendError extends Error {
-  constructor(readonly status: number) {
+  /* `code` is Meta's numeric error code from the error body, when there is one. Only the number
+   * is kept, never the body or its message. */
+  constructor(
+    readonly status: number,
+    readonly code?: number,
+  ) {
     super(`WhatsApp send failed with status ${status}`);
     this.name = "WhatsAppSendError";
   }
@@ -57,7 +62,13 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
         ...payload,
       }),
     });
-    if (!response.ok) throw new WhatsAppSendError(response.status);
+    if (!response.ok) {
+      const failure = (await response.json().catch(() => null)) as {
+        error?: { code?: unknown };
+      } | null;
+      const code = failure?.error?.code;
+      throw new WhatsAppSendError(response.status, typeof code === "number" ? code : undefined);
+    }
     const json = (await response.json().catch(() => null)) as {
       messages?: { id?: unknown }[];
     } | null;
