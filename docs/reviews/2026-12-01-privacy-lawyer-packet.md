@@ -5,7 +5,8 @@
 | **What this is** | A text-accuracy pass on `apps/server/src/legal.ts` plus the open questions for a lawyer. Not legal advice and not a sign-off. |
 | **Status** | The `DRAFT: owner legal review pending` marker stays in place. Issue #348 stays open until a lawyer answers section 4. |
 | **Basis** | Code at `origin/master` f23169bd, branch `fix/issue-348-privacy-gaps`, 1 Dec 2026. Every claim of the 18 Nov gap check was re-read against current code; line numbers below are current. |
-| **Not changed on purpose** | Controller identity, contact address, age statement, consent sentence (`instinctConsent.ts`), `CONSENT_VERSION` (`2026-11-v4`). |
+| **Not changed on purpose** | Contact address, age statement. |
+| **Changed afterwards (1 Dec 2026)** | Consent sentence and `CONSENT_VERSION` (now `2026-12-v5`: turn-off deletes what the daily message stores, the bank link stays; the two explanatory notes after the sentence were removed). Controller named as Alexander Steunenberg Consulting (LaVega is the product name). The two UI texts in section 6 (`erase.warning`, `resetPersonal.bankConsent`) were corrected in `apps/web/src/copy/admin.ts`. |
 | **Legend** | **V** = verified in this repo at file:line. **NV** = cannot be verified from this repo. |
 
 ## 1. Claims changed in the policy
@@ -45,11 +46,11 @@
 - Sentry "EU-regio" and "IP-adressen worden niet opgeslagen": `sendDefaultPii: false` is V (`packages/core/src/sentryScrub.ts:265`); the region depends on the DSN, which is NV. Text unchanged, listed for the owner.
 - Mistral "EU (Frankrijk)": endpoint is `api.mistral.ai` (`apps/server/src/agent/mistral.ts:5`); processing location and retention NV. Text unchanged.
 - Age statement (16+): no age field or check in the sign-up form. Not changed, see 3.
-- Consent sentence v4: consistent with the code for the daily read, retention, channels and generic push. One observation, not edited: the sentence says "dan verwijderen we alles" when turned off, but the bank link (`personal.eb_sessions`) is not part of that deletion because the app also uses it for refresh. The policy now says so; the lawyer should decide whether the consent sentence needs the same exception (a change would bump `CONSENT_VERSION`, which the owner decides).
+- Consent sentence v5 (1 Dec 2026): consistent with the code for the daily read, retention, channels and generic push. The last clause now says that turning the daily message off deletes what the daily message stores and that the bank link stays; the lawyer can confirm the wording. One small item stays after turn-off: a per-user daily read counter (`personal.eb_daily_reads`, a number and a date, no content), which the app also uses for bank refresh; it is deleted with the account.
 
 ## 3. Open for the owner (not decided here)
 
-1. Controller entity name, legal form, KvK number, postal address. The policy still says "LaVega" only.
+1. Controller: the name "Alexander Steunenberg Consulting" is done and on the page. Still missing: legal form, KvK number, full postal address (street, number, postal code, city).
 2. A privacy contact address. The policy still uses the existing contact address for both support and privacy.
 3. Age check: whether to add a field or check, or keep the statement only.
 4. Regions of PostHog and TypeSafe; Sentry region; Mistral processing location.

@@ -61,7 +61,7 @@ Create ONE template in WhatsApp Manager, category **Utility**, with the same nam
 - The code sends the language code `nl` or `en` literally (`apps/server/src/whatsapp/channel.ts`). A template approved only as `en_US` is not found. Codes: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/supported-languages
 - If a user's language has no approved entry, Meta answers error 132001 (https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes). The code has no fallback to the other language; that user's daily send fails. Create both.
 - What gets a utility template re-classified as marketing: mixed content (for example a promotion next to a status), or unclear content. Since 9 Apr 2025 a template Meta judges to be marketing is approved as marketing, charged at the marketing rate, with about one day of notice. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization . Keep the body as above: no link, no offer, no emoji, no variable.
-- Review can take up to 24 hours (same templates overview page). Whether a body with zero variables and only five words is accepted: not confirmed; if it is rejected, the wording is a product decision. Do not add variables: the 0-variable text is what consent version `2026-11-v4` promises.
+- Review can take up to 24 hours (same templates overview page). Whether a body with zero variables and only five words is accepted: not confirmed; if it is rejected, the wording is a product decision. Do not add variables: the 0-variable text is what consent version `2026-12-v5` promises.
 - Check: both entries show status Approved and category Utility.
 
 ### 7. Vercel variables (Production, and Preview if you test there)
@@ -120,7 +120,7 @@ Apply as the schema owner, a role with `BYPASSRLS` (0040 and 0041 refuse to run 
 
 ### 10. Legal gate (issue #348)
 
-Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2026-11-v4`. A WhatsApp link made under an older consent line must be unlinked and linked again: the user presses "Ontkoppel WhatsApp" and links again with the AI consent box. Users on an older consent version get a fixed "confirm the new consent" reply instead of an answer.
+Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2026-12-v5`. A WhatsApp link made under an older consent line must be unlinked and linked again: the user presses "Ontkoppel WhatsApp" and links again with the AI consent box. Users on an older consent version get a fixed "confirm the new consent" reply instead of an answer.
 
 - Check: #348 is closed; `apps/server/src/legal.ts` no longer holds the `DRAFT: owner legal review pending` marker.
 

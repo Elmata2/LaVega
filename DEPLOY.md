@@ -430,8 +430,8 @@ done and its environment variables are set.
 
 Done (11 Nov 2026): the five tips are reviewed (`packages/core/src/instinct/tips.ts`;
 a NEW tip starts with `reviewedAt: null` and is never sent until reviewed), and
-the consent wording is decided (`CONSENT_VERSION` now "2026-11-v4", changed 27 Nov 2026 because the daily WhatsApp template is now generic like push with 0 variables; previously v3 on 18 Nov 2026 because the daily run no longer follows a chosen hour and the sentence names what is stored, the channels and that push/daily WhatsApp say only "new message"; sentences in
-`apps/server/src/instinctConsent.ts`; users on v1–v3 must consent again, and the
+the consent wording is decided (`CONSENT_VERSION` now "2026-12-v5", changed 1 Dec 2026 because the last sentence said turning the daily message off deletes "alles", but only the agent tables go and the bank link stays, so it now says what is deleted and that the bank link stays; previously v4 on 27 Nov 2026 because the daily WhatsApp template is now generic like push with 0 variables; previously v3 on 18 Nov 2026 because the daily run no longer follows a chosen hour and the sentence names what is stored, the channels and that push/daily WhatsApp say only "new message"; sentences in
+`apps/server/src/instinctConsent.ts`; users on v1–v4 must consent again, and the
 cron and WhatsApp answers skip them until they do). The
 WhatsApp bank read is authorised by the separate WhatsApp AI consent line
 (`whatsappAiConsent`, which now names the read and the cap of 3 a day); a WhatsApp

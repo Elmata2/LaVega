@@ -168,7 +168,7 @@ test("a disabled user is skipped before any bank call or claim", async () => {
 });
 
 test("a user on an older consent text gets no fetch and no send (F4)", async () => {
-  await repoFor("a").putSettings(settings({ consentVersion: "2026-01-v0" }));
+  await repoFor("a").putSettings(settings({ consentVersion: "2026-11-v4" }));
   const fetchOutcome = vi.fn();
   const { deps, sent } = setup(okOutcome);
   expect(await runForUser({ ...deps, fetchOutcome }, "a")).toBe("skipped");

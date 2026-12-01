@@ -280,6 +280,14 @@ test("the erase warning names the daily message data in both languages", () => {
   expect(adminCopy.nl.backup.server.erase.warning).toContain("pushkoppelingen");
   expect(adminCopy.en.backup.server.erase.warning).toContain("daily alerts");
   expect(adminCopy.en.backup.server.erase.warning).toContain("push subscriptions");
+  expect(adminCopy.nl.backup.server.erase.warning).toContain("inlog en sessies");
+  expect(adminCopy.nl.backup.server.erase.warning).not.toContain("alles");
+  expect(adminCopy.en.backup.server.erase.warning).toContain("login and sessions");
+  expect(adminCopy.en.backup.server.erase.warning).not.toContain("everything");
+  expect(adminCopy.nl.backup.resetPersonal.bankConsent).toContain("180 dagen");
+  expect(adminCopy.nl.backup.resetPersonal.bankConsent).not.toContain("90 dagen");
+  expect(adminCopy.en.backup.resetPersonal.bankConsent).toContain("180 days");
+  expect(adminCopy.en.backup.resetPersonal.bankConsent).not.toContain("90 days");
 });
 
 /* ---- reset personal data -------------------------------------------------- */
@@ -337,7 +345,7 @@ test("the reset control sits above the full erase and asks inline: closes tabs f
   expect(text).toContain("doelen, thesissen");
   expect(text).toContain("Dit kun je niet terugdraaien");
   expect(text).toContain("eigen kopie");
-  expect(text).toContain("90 dagen");
+  expect(text).toContain("180 dagen");
   expect(button("Ja, wis mijn persoonlijke gegevens")).toBeDefined();
   expect(button("Annuleer")).toBeDefined();
 });
