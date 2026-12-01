@@ -63,7 +63,10 @@ const pkg = (
     fee === undefined
       ? {}
       : ({
-          accountFee: cv(fee[0], { period: fee[1], ...(o.uncovered ? { conditionsKnown: false } : {}) }),
+          accountFee: cv(fee[0], {
+            period: fee[1],
+            ...(o.uncovered ? { conditionsKnown: false } : {}),
+          }),
         } as CatalogueEntryLike["fields"]),
 });
 /** The four packages the old hardcoded table priced, at the catalogue's own figures. */
@@ -713,7 +716,11 @@ describe("review fixes", () => {
       ["ing-creditcard-extra", "ing-go", 4_800],
       ["regiobank-creditcard", "regiobank-plus-betalen", 4_800],
     ];
-    const packages = [...OLD_PACKAGES, pkg("ing-go", [4, "maand"]), pkg("regiobank-plus-betalen", [4, "maand"])];
+    const packages = [
+      ...OLD_PACKAGES,
+      pkg("ing-go", [4, "maand"]),
+      pkg("regiobank-plus-betalen", [4, "maand"]),
+    ];
     const cards = CARDS.map(([id]) => entry(id, { fee: [2, "maand"], fx: 0, ppe: 0 }));
 
     test.each(CARDS)("%s: fee = card fee + package %s price", (id, _pkg, pkgCents) => {
@@ -724,16 +731,20 @@ describe("review fixes", () => {
     });
 
     test("changing the catalogue price of the package changes the result", () => {
-      const dearer = packages.map((p) =>
-        p.id === "ing-go" ? pkg("ing-go", [10, "maand"]) : p,
-      );
-      const o = find(computeCardAdvice(input({ catalogue: [...cards, ...dearer] })), "ing-creditcard-more")!;
+      const dearer = packages.map((p) => (p.id === "ing-go" ? pkg("ing-go", [10, "maand"]) : p));
+      const o = find(
+        computeCardAdvice(input({ catalogue: [...cards, ...dearer] })),
+        "ing-creditcard-more",
+      )!;
       expect(o.feeCents).toBe(2_400 + 12_000);
     });
 
     test("a yearly package price is not multiplied", () => {
       const yearly = packages.map((p) => (p.id === "ing-go" ? pkg("ing-go", [48, "jaar"]) : p));
-      const o = find(computeCardAdvice(input({ catalogue: [...cards, ...yearly] })), "ing-creditcard-more")!;
+      const o = find(
+        computeCardAdvice(input({ catalogue: [...cards, ...yearly] })),
+        "ing-creditcard-more",
+      )!;
       expect(o.feeCents).toBe(2_400 + 4_800);
     });
 
@@ -742,7 +753,10 @@ describe("review fixes", () => {
       for (const [label, pk] of [
         ["row missing", without("ing-go")],
         ["fee missing", [...without("ing-go"), pkg("ing-go")]],
-        ["fee not covered", [...without("ing-go"), pkg("ing-go", [4, "maand"], { uncovered: true })]],
+        [
+          "fee not covered",
+          [...without("ing-go"), pkg("ing-go", [4, "maand"], { uncovered: true })],
+        ],
       ] as const) {
         const a = computeCardAdvice(input({ catalogue: [...cards, ...pk] }));
         const o = find(a, "ing-creditcard-more")!;
@@ -752,7 +766,10 @@ describe("review fixes", () => {
           netCents: null,
           feeNote: { kind: "unknown", why: "package-price-unknown" },
         });
-        expect(a.options.map((x) => x.cardId), label).not.toContain("ing-creditcard-more");
+        expect(
+          a.options.map((x) => x.cardId),
+          label,
+        ).not.toContain("ing-creditcard-more");
         // the other package cards are unaffected
         expect(find(a, "rabobank-creditcard")!.comparable, label).toBe(true);
       }
@@ -1080,8 +1097,12 @@ describe("ING credit cards in the committed catalogue", () => {
     );
     for (const id of ["ing-creditcard-more", "ing-creditcard-extra"]) {
       const o = a.options.find((x) => x.cardId === id);
-      expect(o?.feeNote).toMatchObject({ kind: "package", packageId: "ing-go", applied: true });
-      expect((o?.feeNote as { yearlyCents: number }).yearlyCents).toBe(goYearly);
+      expect(o?.feeNote).toMatchObject({
+        kind: "package",
+        packageId: "ing-go",
+        applied: true,
+        yearlyCents: goYearly,
+      });
     }
   });
 

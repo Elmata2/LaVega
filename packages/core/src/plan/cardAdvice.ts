@@ -124,7 +124,11 @@ export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
   "ing-creditcard": { kind: "package", name: "ING OranjePakket", packageId: "ing-oranjepakket" },
   "ing-platinumcard": { kind: "package", name: "ING OranjePakket", packageId: "ing-oranjepakket" },
   // "dus bovenop de EUR 6,00 per maand van de Knab Priverekening"
-  "knab-creditcard": { kind: "package", name: "Knab Privérekening", packageId: "knab-priverekening" },
+  "knab-creditcard": {
+    kind: "package",
+    name: "Knab Privérekening",
+    packageId: "knab-priverekening",
+  },
   // "Alleen binnen het ING Max-pakket (EUR 44,99 per maand)"
   "ing-creditcard-max": { kind: "package", name: "ING Max", packageId: "ing-max" },
   // "Prijs geldt bij ING Go; bij ING More is de kaart inbegrepen in het pakket"
@@ -428,7 +432,8 @@ function optionFor(
       // covered-only reading as the card's fee. No covered price: the card is not
       // ranked, the price never becomes a zero.
       const pkgEntry = byId.get(cond.packageId);
-      const pkgFee = pkgEntry === undefined ? null : readAccountFee(pkgEntry as AccountFeeEntryLike);
+      const pkgFee =
+        pkgEntry === undefined ? null : readAccountFee(pkgEntry as AccountFeeEntryLike);
       if (pkgFee === null) {
         feeCents = null;
         feeNote = { kind: "unknown", why: "package-price-unknown" };
