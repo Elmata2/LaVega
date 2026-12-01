@@ -225,3 +225,105 @@ test("a failing unlink still sends nothing and returns failed", async () => {
   expect(client.sendTemplate).not.toHaveBeenCalled();
   expect(JSON.stringify(log.mock.calls)).not.toContain("3161234");
 });
+
+/* Language fallback for the daily template (Meta error 132001: template missing in the language). */
+const TEMPLATE_MISSING = () => new WhatsAppSendError(404, 132001);
+
+test("template missing in nl, approved in en: one retry in en, sent, fallback logged", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const repo = repoWith({ phone: NUMBER });
+  const sendTemplate = vi
+    .fn<
+      (to: string, name: string, lang: "nl" | "en", vars: string[]) => Promise<{ wamid: string }>
+    >()
+    .mockRejectedValueOnce(TEMPLATE_MISSING())
+    .mockResolvedValueOnce({ wamid: "wamid.2" });
+  const client = { sendTemplate, sendText: vi.fn(), sendButtons: vi.fn() };
+  expect(await sendWhatsAppDaily("u", msg, "nl", repo, { client })).toBe("sent");
+  expect(sendTemplate).toHaveBeenCalledTimes(2);
+  expect(sendTemplate.mock.calls[0]![2]).toBe("nl");
+  expect(sendTemplate.mock.calls[1]![2]).toBe("en");
+  const line = JSON.stringify(log.mock.calls);
+  expect(line).toContain("instinct.whatsapp_template_language_fallback");
+  expect(line).toContain('\\"requested\\":\\"nl\\"');
+  expect(line).toContain('\\"used\\":\\"en\\"');
+  expect(line).not.toContain("31612345678");
+  expect(line).not.toContain("EUR 84");
+  const event = repo.appendEvent.mock.calls[0]![0] as { dedupeKey?: string };
+  expect(event.dedupeKey).toBe("wa-out:wamid.2");
+});
+
+test("template missing in en falls back to nl", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const sendTemplate = vi
+    .fn<
+      (to: string, name: string, lang: "nl" | "en", vars: string[]) => Promise<{ wamid: string }>
+    >()
+    .mockRejectedValueOnce(TEMPLATE_MISSING())
+    .mockResolvedValueOnce({ wamid: "wamid.3" });
+  const client = { sendTemplate, sendText: vi.fn(), sendButtons: vi.fn() };
+  expect(await sendWhatsAppDaily("u", msg, "en", repoWith({ phone: NUMBER }), { client })).toBe(
+    "sent",
+  );
+  expect(sendTemplate.mock.calls.map((c) => c[2])).toEqual(["en", "nl"]);
+});
+
+test("template missing in both languages: failed after exactly two calls", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const client = clientWith(async () => {
+    throw TEMPLATE_MISSING();
+  });
+  expect(await sendWhatsAppDaily("u", msg, "nl", repoWith({ phone: NUMBER }), { client })).toBe(
+    "failed",
+  );
+  expect(client.sendTemplate).toHaveBeenCalledTimes(2);
+  const failed = JSON.parse(String(log.mock.calls[0]![0]));
+  expect(failed).toEqual({
+    event: "instinct.whatsapp_failed",
+    kind: "WhatsAppSendError",
+    status: 404,
+    code: 132001,
+    fallbackTried: true,
+  });
+});
+
+test.each([
+  ["auth", new WhatsAppSendError(401, 190)],
+  ["rate limit", new WhatsAppSendError(429, 130429)],
+  ["window", new WhatsAppSendError(400, 131047)],
+  ["server error", new WhatsAppSendError(500)],
+  ["no code", new WhatsAppSendError(404)],
+])("%s error: no retry, exactly one call", async (_name, error) => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const client = clientWith(async () => {
+    throw error;
+  });
+  expect(await sendWhatsAppDaily("u", msg, "nl", repoWith({ phone: NUMBER }), { client })).toBe(
+    "failed",
+  );
+  expect(client.sendTemplate).toHaveBeenCalledTimes(1);
+});
+
+test("a 401 failed line carries its code and no fallback flag", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const client = clientWith(async () => {
+    throw new WhatsAppSendError(401, 190);
+  });
+  await sendWhatsAppDaily("u", msg, "nl", repoWith({ phone: NUMBER }), { client });
+  expect(JSON.parse(String(log.mock.calls[0]![0]))).toEqual({
+    event: "instinct.whatsapp_failed",
+    kind: "WhatsAppSendError",
+    status: 401,
+    code: 190,
+  });
+});
+
+test("success first time: one call, no fallback log", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const client = clientWith();
+  expect(await sendWhatsAppDaily("u", msg, "nl", repoWith({ phone: NUMBER }), { client })).toBe(
+    "sent",
+  );
+  expect(client.sendTemplate).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("fallback");
+});
