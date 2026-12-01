@@ -490,8 +490,19 @@ owner legal review pending`, above the privacy policy. Review together: the
    keeps conversations until the user deletes them or 90 days pass, that copies
    already delivered by e-mail, push or WhatsApp are outside LaVega's control,
    and that the investing chat, letter, judgment and cash-flow suggestions send
-   the portfolio summary to OpenRouter and TypeSafe. Remove the marker when the
-   review is done.
+   the portfolio summary to OpenRouter and TypeSafe. Since 1 Dec 2026 the text
+   also names the stored bank link (sealed session and account list; it works
+   while the bank consent lasts and is not deleted at a fixed time, only on a new
+   linking, when the app finds the consent ended or refused, or by a delete
+   action), Neon in Frankfurt, Resend and the push
+   services in the transfer section, which button deletes what ("Servergegevens
+   verwijderen" also deletes the login; "Persoonlijke gegevens wissen" keeps it),
+   that giving data is optional, the suggestion statement and the one-month
+   term for rights requests. Still open for the owner: controller entity, legal
+   form, KvK, postal address, a privacy contact address, the PostHog and
+   TypeSafe regions, and every processor agreement. The packet for the lawyer is
+   `docs/reviews/2026-12-01-privacy-lawyer-packet.md`. Remove the marker when
+   the review is done.
 6. **Review the phrase lists** in `apps/server/src/whatsapp/copy.ts`
    (`FRAMING_PHRASES`, NL and EN): the fixed greetings and closings that
    WhatsApp answers can use.

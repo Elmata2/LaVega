@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { CONSENT_TEXT_EN, CONSENT_TEXT_NL } from "./instinctConsent.js";
 import { privacyHtml, termsHtml } from "./legal.js";
@@ -75,7 +76,8 @@ test("the policy tells the user how to erase what is on the server", () => {
   // Wiping browser storage no longer removes everything, so the policy has to
   // say what survives it and what removes that.
   expect(privacyHtml).not.toContain("het wissen van de browseropslag verwijdert alles definitief");
-  expect(privacyHtml).toContain("verwijderen van je gegevens op de server");
+  // The label is the UI name; the old gloss "het verwijderen van je gegevens op de server" was circular next to it.
+  expect(privacyHtml).toContain("Servergegevens verwijderen");
   expect(privacyHtml).toContain("Autoriteit Persoonsgegevens");
 });
 
@@ -139,7 +141,7 @@ test("the policy states the stored copy, retention, reminder, filter limits and 
     "zeven dagen voordat je bankkoppeling verloopt",
     "burgerservicenummers die de elfproef doorstaan",
     "Andere persoonlijke tekst die je zelf typt herkennen we niet",
-    "een korte lijst van wat we je al meldden, 30 dagen",
+    "een korte lijst van wat we je al meldden, versleuteld",
     "tot je de melding uitzet, het nummer ontkoppelt of je account verwijdert",
     "Je vragen via WhatsApp bewaren we zoals je ze typte",
     "een generieke tekst zonder namen of bedragen",
@@ -366,4 +368,222 @@ test("D4: the 'you see what is sent first' sentence has the exception for the as
   const intro = /<p>LaVega heeft vijf functies[^]*?<\/p>/.exec(privacyHtml)?.[0] ?? "";
   expect(intro).toContain("wat er verstuurd wordt krijg je eerst te zien ter bevestiging");
   expect(intro).toMatch(/Uitzondering: de assistent[^<]*zonder bevestiging per bericht/);
+});
+
+/* #348: the text matches what the code does (re-verified 2026-12-01). */
+const plain = () => privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+const IBAN_LIST =
+  "de rekeninglijst zoals Enable Banking die teruggeeft, met rekeningnummers (IBAN) als je bank die geeft";
+
+test("#348 Banktoegang names the stored bank link, what is encrypted and what is readable (nl)", () => {
+  const section = privacyHtml.slice(
+    privacyHtml.indexOf("<h2>Banktoegang"),
+    privacyHtml.indexOf("<h2>AI-functies"),
+  );
+  const text = section.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(text).toContain("Wat we wel bewaren. De bankkoppeling zelf");
+  expect(text).toContain(IBAN_LIST);
+  expect(text).toContain("Die twee staan versleuteld met onze serversleutel");
+  expect(text).toContain(
+    "de einddatum van je toestemming en, tijdens het koppelen, de naam en het land van de bank",
+  );
+  // True for every row, legacy rows included: the bank refuses a dead consent.
+  expect(text).toContain("De koppeling werkt alleen zolang je toestemming bij je bank loopt");
+  expect(text).toContain("vragen we je bank om een toestemming van ten hoogste 180 dagen");
+  expect(text).not.toContain("ten hoogste 180 dagen na het koppelen");
+  expect(text).toContain("We verwijderen de koppeling niet op een vast tijdstip");
+  expect(text).toContain("als je een bank koppelt");
+  expect(text).toContain(
+    "bij het openen of verversen van je rekeningen ziet dat je toestemming is afgelopen of dat de bank hem weigert",
+  );
+  expect(text).toContain("een van de twee verwijderacties onder Jouw controle");
+  expect(text).toContain("nog in de database staan nadat je toestemming is afgelopen");
+  expect(text).not.toContain("pas als je");
+  expect(text).not.toContain("niet automatisch op die datum");
+  expect(text).not.toContain("ze worden niet blijvend op onze server bewaard");
+  expect(text).not.toContain("zodra je ververst");
+});
+
+test("#348 no sentence claims a hard 181-day limit or deletion on refresh", () => {
+  const text = plain();
+  expect(text).not.toContain("181");
+  expect(text).not.toContain("nooit langer dan");
+  expect(text).not.toContain("no longer than");
+  expect(text).not.toContain("zodra je ververst");
+});
+
+test("#348 the bank link is stated in the daily-message bullets and the English paragraph", () => {
+  const text = plain();
+  expect(text).toContain("De bankkoppeling bewaren we wel");
+  expect(text).toContain("We store the bank link");
+  expect(text).toContain("We do not delete it at a fixed time");
+  expect(text).toContain(
+    "when you link a bank, when the app finds on opening or refreshing your accounts that the consent has ended or the bank refuses it, or through one of the two delete actions",
+  );
+  expect(text).toContain("The link works only while your consent at the bank lasts");
+  expect(text).toContain("It can therefore still be in the database after the consent has ended");
+  expect(text).not.toContain("only when you link a bank");
+  expect(text).not.toContain(
+    "De transacties, saldi en rekeningnummers blijven alleen in het werkgeheugen",
+  );
+});
+
+test("#348 turning the daily message off does not delete the bank link (nl and en), next to the consent sentence too", () => {
+  const text = plain();
+  const off = /<strong>Uitzetten\.<\/strong>[^<]*<\/li>/.exec(privacyHtml)?.[0] ?? "";
+  expect(off).toContain("Dit verwijdert de bankkoppeling niet");
+  expect(off).toContain("Banktoegang");
+  expect(text).toContain(
+    'In de zin hierboven betekent "dan verwijderen we alles" alles wat de dagelijkse melding zelf bewaart. De bankkoppeling valt daar niet onder',
+  );
+  expect(text).toContain(
+    'In the sentence above, "we then delete everything" means everything the daily message itself stores; the bank link is not part of it',
+  );
+  expect(text).toContain(
+    "and the WhatsApp link, at once. This does not include the bank link, which stays",
+  );
+});
+
+test("#348 the bank link is in the Derden row, the server-role sentence and the lists of what is stored", () => {
+  const row =
+    /<tr><td><strong>Enable Banking<\/strong><\/td>[\s\S]*?<\/tr>/.exec(privacyHtml)?.[0] ?? "";
+  expect(row).toContain("bankkoppeling");
+  const text = plain();
+  expect(text).not.toContain("kortstondige sessietokens");
+  expect(text).toContain("bewaart de bankkoppeling");
+  expect(text).toContain("tenzij je zelf een back-up maakt. Wat wel op de server staat");
+  const stored = privacyHtml.slice(
+    privacyHtml.indexOf("<h2>Wat er wél op de server staat"),
+    privacyHtml.indexOf("<h2>Derden"),
+  );
+  expect(stored).toContain("De bankkoppeling.");
+  expect(stored).toContain("De dagelijkse melding.");
+  const retention = privacyHtml.slice(
+    privacyHtml.indexOf("<h2>Bewaartermijnen"),
+    privacyHtml.indexOf("<h2>Doorgifte"),
+  );
+  expect(retention).toContain("Bankkoppeling");
+  expect(retention).toContain("geen vaste verwijdertijd");
+  expect(retention).not.toContain("geen automatische opruiming");
+  expect(retention).toContain("Dagelijkse melding");
+});
+
+test("#348 Vercel is not described as all-Frankfurt", () => {
+  const row = /<tr><td><strong>Vercel<\/strong>[\s\S]*?<\/tr>/.exec(privacyHtml)?.[0] ?? "";
+  expect(row).toContain("serverfuncties in Frankfurt");
+  const text = plain();
+  expect(text).toContain(
+    "Waar Vercel bestanden, cache en logboeken verwerkt, hebben we nog niet vastgelegd",
+  );
+});
+
+test("#348 the legal qualification stays off the page; the factual sentence stays", () => {
+  const text = plain();
+  expect(text).not.toContain("laten wij nog juridisch beoordelen");
+  expect(text).not.toMatch(/profilering|geautomatiseerde besluitvorming/);
+  expect(text).toContain("Welke dagelijkse melding je krijgt, kiest de server met vaste regels");
+  expect(text).toContain("berekening op basis van je uitgaven");
+});
+
+test("#348 the opt-in sentence names only functions the code gates, and the pending-auth rows are described", () => {
+  const text = plain();
+  expect(text).toContain(
+    "Je zet zelf aan: de dagelijkse melding, vragen via WhatsApp, het factuuradres, en het uitlezen van facturen en het categoriseren van transacties met AI.",
+  );
+  expect(text).not.toContain("zet je zelf aan, en het uitlezen");
+});
+
+test("#348 the English date and category-list sentence, and the English button labels", () => {
+  const text = plain();
+  expect(text).toContain("today's date and our fixed list of category names are also sent");
+  expect(text).toContain('"Delete server data"');
+  expect(text).toContain('"Clear personal data"');
+  expect(text).toContain("the Backup screen");
+});
+
+test("#348 the transfer section names Neon as hosted in Frankfurt and adds Resend and the push services", () => {
+  const section = privacyHtml.slice(
+    privacyHtml.indexOf("<h2>Doorgifte"),
+    privacyHtml.indexOf("<h2>Beveiliging"),
+  );
+  expect(section).toContain("Frankfurt");
+  expect(section).toContain("Resend");
+  for (const push of ["Google", "Apple", "Mozilla"]) expect(section).toContain(push);
+  expect(section).not.toContain("hangt de regio af van de configuratie");
+  expect(section).toContain("PostHog");
+  expect(section).toContain("TypeSafe");
+  expect(privacyHtml).not.toMatch(/<strong>Neon<\/strong> \(VS\)/);
+  expect(privacyHtml).toMatch(/<strong>Neon<\/strong> \(Frankfurt/);
+});
+
+test("#348 account deletion: the policy says which action deletes the login", () => {
+  const text = plain();
+  expect(text).not.toContain("Je account zelf (je inlog) verwijderen we op verzoek");
+  expect(text).toContain("Servergegevens verwijderen");
+  expect(text).toContain("Persoonlijke gegevens wissen");
+  expect(text).toMatch(/Servergegevens verwijderen[^.]*verwijdert[^.]*je account zelf/);
+  expect(text).toMatch(/Persoonlijke gegevens wissen[\s\S]*?Je login[^.]*blijven/);
+});
+
+test("#348 art. 13: optional data, suggestion statement, how to exercise rights within a month", () => {
+  const text = plain();
+  expect(text).toContain("Het geven van deze gegevens is niet verplicht");
+  expect(text).toContain("berekening op basis van je uitgaven");
+  expect(text).toContain("binnen één maand");
+  expect(text).toContain("within one month");
+  expect(text).toContain("We store the bank link");
+  // No legal conclusion about art. 22 is asserted in the text.
+  expect(text).not.toMatch(/art(ikel)?\.? 22/i);
+  expect(text).not.toContain("geen geautomatiseerd besluit");
+  expect(text).not.toContain("art. 22");
+});
+
+test("#348 the sent-keys list: encrypted, used 30 days, kept until the next message or turn-off", () => {
+  const text = plain();
+  expect(text).toContain("een korte lijst van wat we je al meldden, versleuteld");
+  expect(text).toContain("Die gebruiken we 30 dagen om herhaling te voorkomen");
+  expect(text).toContain(
+    "blijft staan tot we de volgende melding schrijven of je de melding uitzet",
+  );
+  expect(text).toContain("kan de naam van een tegenpartij en een bedrag bevatten");
+});
+
+test("#348 the update date moved and the DRAFT marker is still in the source", () => {
+  expect(privacyHtml).toContain("2026-12-01");
+  const source = readFileSync(new URL("./legal.ts", import.meta.url), "utf8");
+  expect(source).toContain("// DRAFT: owner legal review pending");
+});
+
+test("#348 Servergegevens verwijderen is not described as deleting everything, and no copy is promised away", () => {
+  const text = plain();
+  expect(text).toMatch(
+    /Servergegevens verwijderen verwijdert in één keer deze gegevens van je account:/,
+  );
+  expect(text).not.toContain("alles wat de server over je bewaart");
+  expect(text).not.toContain("wij bewaren daarna geen kopie");
+  expect(text).toContain("Wij houden zelf geen kopie bij");
+  expect(text).not.toContain("het verwijderen van je gegevens op de server");
+});
+
+test("#348 the transfer section does not promise a legal check", () => {
+  const text = plain();
+  expect(text).not.toContain("na juridische controle");
+  expect(text).toContain("leggen we nog vast");
+});
+
+test("#348 the push subscription and sent-keys list are a sentence, not a fragment", () => {
+  const text = plain();
+  expect(text).toContain(
+    "De server bewaart daarnaast een pushabonnement als je pushmeldingen koos",
+  );
+  expect(text).not.toContain("Daarnaast een pushabonnement");
+});
+
+test("#348 the English text does not say the server data is deleted in full", () => {
+  const text = plain();
+  expect(text).toContain(
+    "deletes in one go the data the server links to your account, including your bank links and your login",
+  );
+  expect(text).not.toContain("deletes everything the server holds about you");
 });
