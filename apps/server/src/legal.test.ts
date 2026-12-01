@@ -429,17 +429,15 @@ test("#348 the bank link is stated in the daily-message bullets and the English 
   );
 });
 
-test("#348 turning the daily message off does not delete the bank link (nl and en), next to the consent sentence too", () => {
+test("#348 turning the daily message off does not delete the bank link (nl and en), the consent sentence says so too", () => {
   const text = plain();
   const off = /<strong>Uitzetten\.<\/strong>[^<]*<\/li>/.exec(privacyHtml)?.[0] ?? "";
   expect(off).toContain("Dit verwijdert de bankkoppeling niet");
   expect(off).toContain("Banktoegang");
-  expect(text).toContain(
-    'In de zin hierboven betekent "dan verwijderen we alles" alles wat de dagelijkse melding zelf bewaart. De bankkoppeling valt daar niet onder',
-  );
-  expect(text).toContain(
-    'In the sentence above, "we then delete everything" means everything the daily message itself stores; the bank link is not part of it',
-  );
+  expect(text).not.toContain("In de zin hierboven");
+  expect(text).not.toContain("In the sentence above");
+  expect(text).toContain("Je bankkoppeling blijft staan.");
+  expect(text).toContain("Your bank link stays.");
   expect(text).toContain(
     "and the WhatsApp link, at once. This does not include the bank link, which stays",
   );
@@ -586,4 +584,13 @@ test("#348 the English text does not say the server data is deleted in full", ()
     "deletes in one go the data the server links to your account, including your bank links and your login",
   );
   expect(text).not.toContain("deletes everything the server holds about you");
+});
+
+test("#348 the policy names Alexander Steunenberg Consulting as controller and LaVega as the product", () => {
+  const text = plain();
+  expect(text).toContain(
+    "LaVega is de naam van het product. Alexander Steunenberg Consulting is de verwerkingsverantwoordelijke",
+  );
+  expect(text).not.toContain("LaVega is de verwerkingsverantwoordelijke");
+  expect(text).not.toContain("NOG INVULLEN");
 });
