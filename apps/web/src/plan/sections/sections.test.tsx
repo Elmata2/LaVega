@@ -1021,7 +1021,14 @@ test("rarely paying in full with the only card marked paid in full: warning and 
         at: AS_OF,
       },
     },
-    { catalogue: [card("ing-creditcard", 100), card("cheap-card", 0)] },
+    {
+      catalogue: [
+        card("ing-creditcard", 100),
+        card("cheap-card", 0),
+        // the package price ING Creditcard is sold with is read from its own catalogue row
+        { ...card("ing-oranjepakket", 48), kind: "betaalpakket" },
+      ],
+    },
   );
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);

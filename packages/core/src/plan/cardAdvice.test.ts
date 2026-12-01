@@ -12,6 +12,7 @@ import {
 import { emptyPlanPreferences } from "./preferences.js";
 import catalog from "../../../../docs/catalog/catalog.json";
 import { FEE_CONDITIONS } from "./cardAdvice.js";
+import { readAccountFee, type AccountFeeEntryLike } from "../accountCosts.js";
 
 const cv = (value: number, extra: Record<string, unknown> = {}) => ({
   value,
@@ -47,6 +48,31 @@ const entry = (
     ...(o.cb === undefined ? {} : { cashbackPct: cv(o.cb) }),
   } as CatalogueEntryLike["fields"],
 });
+
+/** A bank package row of the catalogue (kind betaalpakket), the way the engine reads package prices. */
+const pkg = (
+  id: string,
+  fee?: [number, "maand" | "jaar"],
+  o: { uncovered?: boolean } = {},
+): CatalogueEntryLike => ({
+  id,
+  product: id.toUpperCase(),
+  issuer: "Test Bank N.V.",
+  kind: "betaalpakket",
+  fields:
+    fee === undefined
+      ? {}
+      : ({
+          accountFee: cv(fee[0], { period: fee[1], ...(o.uncovered ? { conditionsKnown: false } : {}) }),
+        } as CatalogueEntryLike["fields"]),
+});
+/** The four packages the old hardcoded table priced, at the catalogue's own figures. */
+const OLD_PACKAGES = [
+  pkg("rabo-standaard", [3.45, "maand"]),
+  pkg("ing-oranjepakket", [4, "maand"]),
+  pkg("knab-priverekening", [6, "maand"]),
+  pkg("ing-max", [44.99, "maand"]),
+];
 
 // 6 months, EUR 6.000 cardable (= EUR 12.000 a year), EUR 600 of it foreign (= EUR 1.200 a year)
 const SPEND = { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 };
@@ -639,13 +665,19 @@ describe("review fixes", () => {
   });
 
   test("M4: a package the card needs is added for a card the user does not hold, not for one he holds", () => {
-    const cat = [entry("rabobank-creditcard", { fee: [2, "maand"], fx: 0, ppe: 0 })];
+    const cat = [
+      entry("rabobank-creditcard", { fee: [2, "maand"], fx: 0, ppe: 0 }),
+      pkg("rabo-standaard", [3.45, "maand"]),
+    ];
     const notHeld = computeCardAdvice(input({ catalogue: cat })).options[0]!;
     expect(notHeld.feeCents).toBe(2_400 + 4_140);
     expect(notHeld.feeNote).toEqual({
       kind: "package",
       name: "Rabo Standaard",
+      packageId: "rabo-standaard",
       yearlyCents: 4_140,
+      asOf: "2026-08-20",
+      sourceUrl: "https://example.test/src",
       applied: true,
     });
     const held = computeCardAdvice(input({ catalogue: cat, heldIds: ["rabobank-creditcard"] }))
@@ -659,12 +691,82 @@ describe("review fixes", () => {
       entry("ing-creditcard", { fee: [2, "maand"], fx: 0, ppe: 0 }),
       entry("ing-platinumcard", { fee: [10, "maand"], fx: 0, ppe: 0 }),
       entry("rabobank-creditcard", { fee: [2, "maand"], fx: 0, ppe: 0 }),
+      ...OLD_PACKAGES,
     ];
     const a = computeCardAdvice(input({ catalogue: cat, heldIds: ["ing-platinumcard"] }));
     const ing = find(a, "ing-creditcard")!;
     expect(ing.feeCents).toBe(2_400);
     expect(ing.feeNote).toMatchObject({ kind: "package", applied: false });
     expect(find(a, "rabobank-creditcard")!.feeCents).toBe(2_400 + 4_140);
+  });
+
+  describe("package price is read from the catalogue", () => {
+    const CARDS: [string, string, number][] = [
+      // card id, package id, package cents a year
+      ["rabobank-creditcard", "rabo-standaard", 4_140],
+      ["rabo-goldcard", "rabo-standaard", 4_140],
+      ["ing-creditcard", "ing-oranjepakket", 4_800],
+      ["ing-platinumcard", "ing-oranjepakket", 4_800],
+      ["knab-creditcard", "knab-priverekening", 7_200],
+      ["ing-creditcard-max", "ing-max", 53_988],
+      ["ing-creditcard-more", "ing-go", 4_800],
+      ["ing-creditcard-extra", "ing-go", 4_800],
+      ["regiobank-creditcard", "regiobank-plus-betalen", 4_800],
+    ];
+    const packages = [...OLD_PACKAGES, pkg("ing-go", [4, "maand"]), pkg("regiobank-plus-betalen", [4, "maand"])];
+    const cards = CARDS.map(([id]) => entry(id, { fee: [2, "maand"], fx: 0, ppe: 0 }));
+
+    test.each(CARDS)("%s: fee = card fee + package %s price", (id, _pkg, pkgCents) => {
+      const o = find(computeCardAdvice(input({ catalogue: [...cards, ...packages] })), id)!;
+      expect(o.comparable).toBe(true);
+      expect(o.feeCents).toBe(2_400 + pkgCents);
+      expect(o.feeNote).toMatchObject({ kind: "package", yearlyCents: pkgCents, applied: true });
+    });
+
+    test("changing the catalogue price of the package changes the result", () => {
+      const dearer = packages.map((p) =>
+        p.id === "ing-go" ? pkg("ing-go", [10, "maand"]) : p,
+      );
+      const o = find(computeCardAdvice(input({ catalogue: [...cards, ...dearer] })), "ing-creditcard-more")!;
+      expect(o.feeCents).toBe(2_400 + 12_000);
+    });
+
+    test("a yearly package price is not multiplied", () => {
+      const yearly = packages.map((p) => (p.id === "ing-go" ? pkg("ing-go", [48, "jaar"]) : p));
+      const o = find(computeCardAdvice(input({ catalogue: [...cards, ...yearly] })), "ing-creditcard-more")!;
+      expect(o.feeCents).toBe(2_400 + 4_800);
+    });
+
+    test("package row missing, fee missing or fee not covered: card is not ranked, never priced at 0", () => {
+      const without = (id: string) => packages.filter((p) => p.id !== id);
+      for (const [label, pk] of [
+        ["row missing", without("ing-go")],
+        ["fee missing", [...without("ing-go"), pkg("ing-go")]],
+        ["fee not covered", [...without("ing-go"), pkg("ing-go", [4, "maand"], { uncovered: true })]],
+      ] as const) {
+        const a = computeCardAdvice(input({ catalogue: [...cards, ...pk] }));
+        const o = find(a, "ing-creditcard-more")!;
+        expect(o, label).toMatchObject({
+          comparable: false,
+          reasons: ["fee-condition-unknown"],
+          netCents: null,
+          feeNote: { kind: "unknown", why: "package-price-unknown" },
+        });
+        expect(a.options.map((x) => x.cardId), label).not.toContain("ing-creditcard-more");
+        // the other package cards are unaffected
+        expect(find(a, "rabobank-creditcard")!.comparable, label).toBe(true);
+      }
+    });
+
+    test("a held card whose package price is unknown blocks the baseline instead of counting 0", () => {
+      const a = computeCardAdvice(
+        input({
+          catalogue: [...cards, ...packages.filter((p) => p.id !== "ing-go")],
+          heldIds: ["ing-creditcard-more"],
+        }),
+      );
+      expect(a.baseline.kind).toBe("unknown");
+    });
   });
 
   test("M4: a fee that depends on something the catalogue does not price is not comparable", () => {
@@ -811,6 +913,26 @@ describe("real catalogue", () => {
     const ids = new Set(entries.map((e) => e.id));
     expect(Object.keys(FEE_CONDITIONS).filter((id) => !ids.has(id))).toEqual([]);
   });
+
+  test("every package a fee condition points at is a covered, priced package row of the catalogue", () => {
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    const bad: string[] = [];
+    for (const [cardId, c] of Object.entries(FEE_CONDITIONS)) {
+      if (c.kind !== "package") continue;
+      const row = byId.get(c.packageId);
+      if (row === undefined) bad.push(`${cardId}: no catalogue row ${c.packageId}`);
+      else if (readAccountFee(row as AccountFeeEntryLike) === null)
+        bad.push(`${cardId}: ${c.packageId} has no covered accountFee`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  test("the real catalogue ranks the three cards that used to wait for a package price", () => {
+    const a = computeCardAdvice(input({ catalogue: entries }));
+    const ranked = new Set(a.options.map((o) => o.cardId));
+    for (const id of ["ing-creditcard-more", "ing-creditcard-extra", "regiobank-creditcard"])
+      expect(ranked.has(id), id).toBe(true);
+  });
 });
 
 describe("cashback has three states", () => {
@@ -950,12 +1072,16 @@ describe("ING credit cards in the committed catalogue", () => {
     expect(find(a, "ing-creditcard")?.comparable).toBe(true);
   });
 
-  test("ING Creditcard More and Extra stay unranked: their package price is unknown", () => {
+  test("ING Creditcard More and Extra are ranked with the ING Go package price from the catalogue", () => {
     const a = computeCardAdvice(input({ catalogue: entries, spend }));
+    const go = entries.find((e) => e.id === "ing-go")!;
+    const goYearly = Math.round(
+      ((go.fields as Record<string, { value: number }>).accountFee!.value * 100 * 12) / 1,
+    );
     for (const id of ["ing-creditcard-more", "ing-creditcard-extra"]) {
-      const o = a.notComparable.find((x) => x.cardId === id);
-      expect(o?.reasons).toContain("fee-condition-unknown");
-      expect(o?.reasons).not.toContain("points-unknown");
+      const o = a.options.find((x) => x.cardId === id);
+      expect(o?.feeNote).toMatchObject({ kind: "package", packageId: "ing-go", applied: true });
+      expect((o?.feeNote as { yearlyCents: number }).yearlyCents).toBe(goYearly);
     }
   });
 

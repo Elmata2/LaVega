@@ -94,10 +94,15 @@ export type FeeCondition =
       otherwiseCents: number;
     }
   | {
-      /** The card is sold with a bank package whose price is not in the card fee. */
+      /** The card is sold with a bank package whose price is not in the card fee.
+       *  The price is read from the catalogue row `packageId` (kind betaalpakket or
+       *  betaalrekening) when the advice is computed: one source for the number.
+       *  A missing or uncovered package price makes the card not comparable. */
       kind: "package";
+      /** Display name of the package. */
       name: string;
-      yearlyCents: number;
+      /** Catalogue id of the row that carries the package's accountFee. */
+      packageId: string;
     }
   | {
       /** The fee depends on something the catalogue does not price. */
@@ -113,20 +118,25 @@ export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
     otherwiseCents: 3_500,
   },
   // "Bovenop de EUR 3,45 per maand van Rabo Standaard."
-  "rabobank-creditcard": { kind: "package", name: "Rabo Standaard", yearlyCents: 4_140 },
-  "rabo-goldcard": { kind: "package", name: "Rabo Standaard", yearlyCents: 4_140 },
+  "rabobank-creditcard": { kind: "package", name: "Rabo Standaard", packageId: "rabo-standaard" },
+  "rabo-goldcard": { kind: "package", name: "Rabo Standaard", packageId: "rabo-standaard" },
   // "Bovenop de EUR 4,00 per maand van het ING OranjePakket."
-  "ing-creditcard": { kind: "package", name: "ING OranjePakket", yearlyCents: 4_800 },
-  "ing-platinumcard": { kind: "package", name: "ING OranjePakket", yearlyCents: 4_800 },
+  "ing-creditcard": { kind: "package", name: "ING OranjePakket", packageId: "ing-oranjepakket" },
+  "ing-platinumcard": { kind: "package", name: "ING OranjePakket", packageId: "ing-oranjepakket" },
   // "dus bovenop de EUR 6,00 per maand van de Knab Priverekening"
-  "knab-creditcard": { kind: "package", name: "Knab Privérekening", yearlyCents: 7_200 },
+  "knab-creditcard": { kind: "package", name: "Knab Privérekening", packageId: "knab-priverekening" },
   // "Alleen binnen het ING Max-pakket (EUR 44,99 per maand)"
-  "ing-creditcard-max": { kind: "package", name: "ING Max", yearlyCents: 53_988 },
-  // "Prijs geldt bij ING Go" (the package price is not in the catalogue)
-  "ing-creditcard-more": { kind: "unknown", why: "package-price-unknown" },
-  "ing-creditcard-extra": { kind: "unknown", why: "package-price-unknown" },
+  "ing-creditcard-max": { kind: "package", name: "ING Max", packageId: "ing-max" },
+  // "Prijs geldt bij ING Go; bij ING More is de kaart inbegrepen in het pakket"
+  "ing-creditcard-more": { kind: "package", name: "ING Go", packageId: "ing-go" },
+  // "Prijs geldt bij ING Go. Bij ING More EUR 2,18 (50% korting), bij ING Extra inbegrepen."
+  "ing-creditcard-extra": { kind: "package", name: "ING Go", packageId: "ing-go" },
   // "Tarief bij Betaalrekening Plus Betalen"
-  "regiobank-creditcard": { kind: "unknown", why: "package-price-unknown" },
+  "regiobank-creditcard": {
+    kind: "package",
+    name: "RegioBank Betaalrekening Plus Betalen",
+    packageId: "regiobank-plus-betalen",
+  },
   // "exclusief de kosten van een ANWB lidmaatschap" (price in neither document)
   "anwb-visa-classic-card": { kind: "unknown", why: "anwb-membership" },
   "anwb-visa-silver-card": { kind: "unknown", why: "anwb-membership" },
@@ -136,7 +146,16 @@ export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
 /** What the fee condition did to this card's yearly fee, for the screen. */
 export type FeeNote =
   | { kind: "min-spend"; thresholdCents: number; otherwiseCents: number; met: boolean }
-  | { kind: "package"; name: string; yearlyCents: number; applied: boolean }
+  | {
+      kind: "package";
+      name: string;
+      packageId: string;
+      yearlyCents: number;
+      /** Date and source of the package price, from its catalogue row. */
+      asOf: string | null;
+      sourceUrl: string | null;
+      applied: boolean;
+    }
   | { kind: "unknown"; why: "anwb-membership" | "package-price-unknown" };
 
 export type CardOption = {
@@ -378,6 +397,7 @@ function optionFor(
   annualForeignCents: number,
   preferences: PlanPreferences,
   paidPackages: ReadonlySet<string>,
+  byId: ReadonlyMap<string, CatalogueEntryLike>,
 ): CardOption {
   const reasons: NotComparableReason[] = [];
   const sources: SourceRef[] = [];
@@ -404,9 +424,31 @@ function optionFor(
     } else if (cond?.kind === "package") {
       // A package the user already pays (through this card or another held card on
       // the same package) is a cost he has anyway: only a new package is added.
-      const applied = !held && !paidPackages.has(cond.name);
-      feeCents = applied ? base + cond.yearlyCents : base;
-      feeNote = { kind: "package", name: cond.name, yearlyCents: cond.yearlyCents, applied };
+      // The price comes from the package's own catalogue row, under the same
+      // covered-only reading as the card's fee. No covered price: the card is not
+      // ranked, the price never becomes a zero.
+      const pkgEntry = byId.get(cond.packageId);
+      const pkgFee = pkgEntry === undefined ? null : readAccountFee(pkgEntry as AccountFeeEntryLike);
+      if (pkgFee === null) {
+        feeCents = null;
+        feeNote = { kind: "unknown", why: "package-price-unknown" };
+        reasons.push("fee-condition-unknown");
+      } else {
+        const yearlyCents = Math.round(
+          (Math.round(pkgFee.value * 100) * FULL_YEAR_MONTHS) / FEE_PERIOD_MONTHS[pkgFee.period],
+        );
+        const applied = !held && !paidPackages.has(cond.packageId);
+        feeCents = applied ? base + yearlyCents : base;
+        feeNote = {
+          kind: "package",
+          name: cond.name,
+          packageId: cond.packageId,
+          yearlyCents,
+          asOf: pkgFee.checkedAt,
+          sourceUrl: pkgFee.sourceUrl,
+          applied,
+        };
+      }
     } else if (cond?.kind === "unknown") {
       feeNote = { kind: "unknown", why: cond.why };
       reasons.push("fee-condition-unknown");
@@ -624,11 +666,12 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
   const paidPackages = new Set(
     heldIds.flatMap((id) => {
       const cond = FEE_CONDITIONS[id];
-      return cond?.kind === "package" ? [cond.name] : [];
+      return cond?.kind === "package" ? [cond.packageId] : [];
     }),
   );
   const universe = i.catalogue.filter((e) => e.kind === "creditcard" && isConsumerCard(e));
   const names = new Map(i.catalogue.map((e) => [e.id, e.product]));
+  const byId = new Map(i.catalogue.map((e) => [e.id, e]));
 
   const all =
     state === "ok"
@@ -640,6 +683,7 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
             annualForeignCents,
             i.preferences,
             paidPackages,
+            byId,
           ),
         )
       : [];
