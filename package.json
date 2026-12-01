@@ -24,6 +24,7 @@
     "db:migrate:check": "tsx --env-file-if-exists=apps/server/.env scripts/migrate.ts check",
     "db:migrate:status": "tsx --env-file-if-exists=apps/server/.env scripts/migrate.ts status",
     "db:migrate:baseline": "tsx --env-file-if-exists=apps/server/.env scripts/migrate.ts baseline",
+    "whatsapp:preflight": "tsx apps/server/src/whatsapp/preflight-cli.ts",
     "db:migrate:adopt": "tsx --env-file-if-exists=apps/server/.env scripts/migrate.ts adopt",
     "lint": "oxlint . --ignore-pattern \"repos/**\" --max-warnings 0",
     "check:attribution": "node scripts/check-attribution.mjs",

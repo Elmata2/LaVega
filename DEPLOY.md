@@ -357,6 +357,8 @@ locally, create your own Neon branch and put its connection string, a
   amounts) and exist in both `nl` and `en` under the same name.
   `WHATSAPP_NUMBER_DISPLAY` — the number users send their link code to. The
   webhook URL is `https://<host>/api/whatsapp/webhook`; subscribe to `messages`.
+  The GET handshake answers 403 both when `WHATSAPP_VERIFY_TOKEN` is unset and when
+  it does not match. Full steps: `docs/runbooks/whatsapp-go-live.md`.
 - `RESEND_API_KEY`, `AUTH_EMAIL_FROM` — send the account mail: email
   confirmation, password reset, password changed, and welcome. Each goes out in
   Dutch or English, chosen by the `lavega_locale` cookie, then
@@ -468,16 +470,13 @@ Still open for the owner, in this order:
      `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_TEMPLATE_DAILY`,
      `WHATSAPP_NUMBER_DISPLAY` (see the variable list above and
      `apps/server/.env.example`).
-4. **Set up Meta** (WhatsApp Cloud API): a verified business, a WhatsApp
-   Business account, a phone number, a permanent system-user token
-   (`WHATSAPP_ACCESS_TOKEN`) and the app secret (`WHATSAPP_APP_SECRET`). Create
-   ONE utility template with 0 body variables (a fixed generic notice like push,
-   e.g. "Je hebt een nieuwe melding." / "You have a new message.", with no
-   counterparty names or amounts), in BOTH `nl` and `en`, under the same name
-   (`WHATSAPP_TEMPLATE_DAILY`), and wait for approval. Set the webhook URL to
-   `https://<host>/api/whatsapp/webhook`, enter your `WHATSAPP_VERIFY_TOKEN` as
-   the verify token, and subscribe to `messages`. Check Meta's rate card for NL
-   before launch.
+4. **Set up Meta** (WhatsApp Cloud API): follow
+   `docs/runbooks/whatsapp-go-live.md`. It has the ordered Meta steps, the exact
+   `nl` and `en` template text (0 body variables), the variable list, the smoke test
+   and how to switch the channel off. Check the environment with
+   `bun run whatsapp:preflight -- --from=<pulled env file>` (names and status
+   only, no network). The code sends language codes `nl` and `en`; a template
+   approved only as `en_US` is not found.
 5. **Legal review.** `apps/server/src/legal.ts` carries one marker, `DRAFT:
 owner legal review pending`, above the privacy policy. Review together: the
    whole policy (controller identity, legal bases, retention, transfers and the

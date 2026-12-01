@@ -1,0 +1,161 @@
+# WhatsApp channel: go-live runbook
+
+Owner steps to switch on the Instinct agent's WhatsApp channel (issue #364). The code is on `master` and switched off. Written 1 Dec 2026 against the code at `f23169bd`.
+
+Meta facts carry a source. "Confirm in the Meta console" means the official docs did not state it on 1 Dec 2026; look at the screen before relying on it.
+
+## What the code does (so you know what you are switching on)
+
+- Link: the user asks for a code in the app (needs the WhatsApp AI consent box), sends the code to LaVega's number, the webhook matches it and stores the link.
+- Question: a linked user's text goes to `POST /api/whatsapp/webhook`. The signature is checked on the raw bytes, then consent version, the WhatsApp AI consent, a bank read (cap 3 a day), a Mistral tool choice, and a reply made only of computed facts.
+- Daily message: the Vercel cron `0 7 * * *` UTC (08:00 Amsterdam in winter, 09:00 in summer) sends one approved template with 0 variables per linked user, in `nl` or `en`.
+- Nothing outside the 24 h window is sent except that template (`apps/server/src/whatsapp/client.ts`, `WindowClosedError`).
+- A link with no message from the user for 90 days is removed.
+
+## Order of work
+
+Do the steps in this order. Steps 1 to 6 are Meta, 7 is Vercel, 8 is the Meta webhook (needs 7 first), 9 is the database, 10 is the legal gate, 11 is the test.
+
+### 1. Meta business portfolio and business verification
+
+Create or pick a Meta business portfolio. Start business verification (company documents) in Business Settings, Security Center.
+
+- Meta describes verification as the way to raise limits: a new portfolio starts at 250 unique users per rolling 24 h outside the customer service window; verification, or 2,000 delivered template messages to unique users in 30 days, raises it to 2,000. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits
+- Whether verification is mandatory before messaging real users: not confirmed in the docs. Confirm in the Meta console.
+- Check: Business Settings shows the portfolio as verified, or you know the limit you start with.
+
+### 2. Meta app and WhatsApp Business Account (WABA)
+
+In the App Dashboard choose "Create App", use case "Connect with customers through WhatsApp", attach the portfolio, then "Start using the API" to create or connect the WhatsApp Business Account. Source: https://developers.facebook.com/docs/whatsapp/cloud-api/get-started
+
+- Check: the app has the WhatsApp product and shows one WABA.
+
+### 3. Phone number
+
+Register the business number users will message (`WHATSAPP_NUMBER_DISPLAY`).
+
+- It must be owned by you, have a country and area code, and receive SMS or voice calls. A number already used with the WhatsApp app cannot be registered unless that account is deleted first. A display name is required, and you set a two-step verification PIN. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/phone-numbers
+- Note the **Phone number ID** (digits, not the phone number). It becomes `WHATSAPP_PHONE_NUMBER_ID`.
+- Check: the number shows as Connected in WhatsApp Manager, display name approved. Whether display-name approval blocks sending is not confirmed; confirm in the Meta console.
+
+### 4. System user and permanent token
+
+Business Settings, Users, System users, Add. Assign assets: the app (Manage app) and the WhatsApp account (Manage WhatsApp Business accounts). Generate token with `whatsapp_business_messaging`, `whatsapp_business_management` and `business_management`. Source: https://developers.facebook.com/docs/whatsapp/cloud-api/get-started
+
+- Pick "never expires" if offered; confirm in the Meta console.
+- The token is `WHATSAPP_ACCESS_TOKEN`. Copy it once into Vercel. Do not paste it in chat, an issue or a file in the repo.
+- Check: after step 7, `bun run whatsapp:preflight` reports it as ok. The first real send in step 11 proves it.
+
+### 5. App secret
+
+The Meta app secret signs every webhook. It becomes `WHATSAPP_APP_SECRET`. The dashboard location (App settings, Basic) is not confirmed in the pages read; confirm in the Meta console. Signature scheme (HMAC-SHA256 of the raw body, header `X-Hub-Signature-256: sha256=...`): https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint
+
+### 6. Utility template, `nl` and `en`
+
+Create ONE template in WhatsApp Manager, category **Utility**, with the same name in two languages. Language entries of one name are separate templates, each counting against the template limit. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview
+
+- Name: lowercase letters, digits and underscores, at most 512 characters. Example: `lavega_daily_notice`. This is `WHATSAPP_TEMPLATE_DAILY`.
+- Body, 0 variables, exactly the text the code stores as the sent notice (`apps/server/src/whatsapp/copy.ts`, `dailyNotice`):
+  - Dutch, language "Dutch" (code `nl`): `Je hebt een nieuwe melding.`
+  - English, language "English" (code `en`, NOT "English (US)" which is `en_US`): `You have a new message.`
+- The code sends the language code `nl` or `en` literally (`apps/server/src/whatsapp/channel.ts`). A template approved only as `en_US` is not found. Codes: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/supported-languages
+- If a user's language has no approved entry, Meta answers error 132001 (https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes). The code has no fallback to the other language; that user's daily send fails. Create both.
+- What gets a utility template re-classified as marketing: mixed content (for example a promotion next to a status), or unclear content. Since 9 Apr 2025 a template Meta judges to be marketing is approved as marketing, charged at the marketing rate, with about one day of notice. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization . Keep the body as above: no link, no offer, no emoji, no variable.
+- Review can take up to 24 hours (same templates overview page). Whether a body with zero variables and only five words is accepted: not confirmed; if it is rejected, the wording is a product decision. Do not add variables: the 0-variable text is what consent version `2026-11-v4` promises.
+- Check: both entries show status Approved and category Utility.
+
+### 7. Vercel variables (Production, and Preview if you test there)
+
+Names come from the code; never put values in the repo. Generate:
+
+| Variable                   | Value                                                                      |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `AGENT_DEDUPE_HMAC_KEY`    | `openssl rand -hex 32`                                                     |
+| `AGENT_PHONE_HMAC_KEY`     | `openssl rand -hex 32` (changing it later unlinks every phone)             |
+| `LAVEGA_ENCRYPTION_KEY`    | already set; same value in every environment                               |
+| `CRON_SECRET`              | `openssl rand -hex 32`                                                     |
+| `MISTRAL_API_KEY`          | from Mistral (without it WhatsApp questions are stored but never answered) |
+| `WHATSAPP_PHONE_NUMBER_ID` | step 3                                                                     |
+| `WHATSAPP_ACCESS_TOKEN`    | step 4                                                                     |
+| `WHATSAPP_APP_SECRET`      | step 5                                                                     |
+| `WHATSAPP_VERIFY_TOKEN`    | `openssl rand -hex 24`, same as step 8                                     |
+| `WHATSAPP_TEMPLATE_DAILY`  | step 6 name                                                                |
+| `WHATSAPP_NUMBER_DISPLAY`  | the number shown to users, e.g. `+31 6 1234 5678`                          |
+
+Redeploy after changing variables.
+
+**Check, without printing values:**
+
+```
+vercel env pull .env.whatsapp-check --environment=production
+bun run whatsapp:preflight -- --from=.env.whatsapp-check
+rm .env.whatsapp-check
+```
+
+With `--from` it checks only what is in that file, not your shell. Without `--from` it checks the current shell environment. It prints one line per variable name with `ok`, `missing` or `malformed`, in two groups: required for the channel, and needed for the full product (`MISTRAL_API_KEY`, `WHATSAPP_NUMBER_DISPLAY` are optional in code). It exits 1 when anything in either group is not ok, and 2 when the file cannot be read. It makes no network call. It checks shape only; it cannot tell a wrong token from a right one.
+
+### 8. Webhook in Meta
+
+App Dashboard, WhatsApp, Configuration (or Use cases, Customize, Configuration).
+
+- Callback URL: `https://www.lavega.dev/api/whatsapp/webhook`
+- Verify token: a random string you invent. It becomes `WHATSAPP_VERIFY_TOKEN`, same value in Vercel.
+- Subscribe to the field `messages`.
+- The endpoint must be public HTTPS with a valid certificate and the app must be Live. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint
+- Whether the WABA also needs a separate app subscription (`subscribed_apps`): not confirmed; confirm in the Meta console that a test message to the number reaches the webhook (see step 11).
+- This step comes after step 7 (Vercel variables, redeployed) because Meta calls the URL right away and the handshake only succeeds when `WHATSAPP_VERIFY_TOKEN` is set on the deployed environment.
+- Retries: Meta retries a non-200 answer over 7 days and may deliver duplicates; the code stores each message id once, so a retry is safe. The answer time limit is not confirmed in the docs.
+
+### 9. Migrations 0039, 0040, 0041 on BOTH Neon branches
+
+Not verified on 1 Dec 2026 whether they are applied. Check:
+
+```
+bun run db:migrate:status      # with MIGRATION_DATABASE_URL set to the owner role of each branch
+```
+
+Apply as the schema owner, a role with `BYPASSRLS` (0040 and 0041 refuse to run otherwise): `bun run db:migrate:preview` and `bun run db:migrate:prod` (see `DEPLOY.md`). If the SQL editor says "Failed transaction", run `ROLLBACK;` first. Apply to the `preview` branch in the same step so the verify skills keep working. A deploy refuses to build while a migration is pending (`scripts/vercel-build.mjs`).
+
+- Check: `bun run db:migrate:check` exits 0 for each branch.
+
+### 10. Legal gate (issue #348)
+
+Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2026-11-v4`. A WhatsApp link made under an older consent line must be unlinked and linked again: the user presses "Ontkoppel WhatsApp" and links again with the AI consent box. Users on an older consent version get a fixed "confirm the new consent" reply instead of an answer.
+
+- Check: #348 is closed; `apps/server/src/legal.ts` no longer holds the `DRAFT: owner legal review pending` marker.
+
+### 11. Smoke test with your own phone
+
+1. Meta console: the webhook shows Verified. A GET answers 403 both when `WHATSAPP_VERIFY_TOKEN` is unset and when it does not match, so a 403 alone does not say which; run the preflight.
+2. In the app, go to Meldingen, section "Dagelijkse melding". Connect a bank first if the app asks (`Koppel eerst een bank, dan kun je dit aanzetten.`). Tick "Ik snap dit en geef toestemming" and press "Zet aan". The WhatsApp checkbox stays disabled with `Koppel eerst je nummer om dit te kiezen.` until a number is linked (`apps/web/src/views/AgentSettings.tsx`: `disabled={wa.status !== "linked"}`).
+3. Tick the WhatsApp consent box (starts "Stel je via WhatsApp een vraag, dan leest LaVega...") and press "Koppel WhatsApp". The app shows "Jouw code", the number to message, and "Wachten op je bericht...". The button is marked disabled until the box is ticked.
+   Send the code from your phone to the LaVega number. Expect "Gekoppeld. Ik stuur je voortaan hier je dagelijkse bericht." on the phone and "WhatsApp is gekoppeld." in the app, then "Gekoppeld aan +...". Not received: Meta console webhook logs, then Vercel function logs for `whatsapp.inbound_failed`.
+   Now tick the checkbox "WhatsApp" and press "Bewaar instellingen" (expect "Bewaard."). Only now is WhatsApp a daily channel: the save adds `whatsapp` to the channels only when the link exists. Skip this and the daily message in step 5 never goes to WhatsApp.
+4. Send "Wat gaf ik uit gisteren?". Expect an answer made of computed figures (needs a connected bank and `MISTRAL_API_KEY`).
+5. Trigger the daily message once (Vercel, Cron Jobs, run `/api/cron/instinct`) and expect the template text on your phone. Logs show only `instinct.whatsapp_failed` with an HTTP status when it fails: 400/404 is usually a template name or language problem, 401 the token.
+6. Meta pricing: rate for utility templates in the Netherlands is not confirmed here. The pricing is per delivered message since 1 Jul 2025 (https://developers.facebook.com/docs/whatsapp/pricing) and the rate card is a download on that page; read the NL (country code 31) utility row. The page says utility messages sent inside an open customer service window were free from 1 Jul 2025 and charged from 1 Oct 2026; that conflicts with the older marketing page, so confirm in the console.
+
+## Known limits you should decide on
+
+- Graph API version in the code is `v21.0` (`apps/server/src/whatsapp/client.ts`). Meta's changelog lists v21.0 as available until 21 Jan 2027 and the latest as v27.0 (https://developers.facebook.com/docs/graph-api/changelog). What happens to calls after that date is not confirmed. Plan a version bump before 21 Jan 2027; it needs its own test pass.
+- No fallback language for the daily template (see step 6).
+- The webhook answers after the whole reply is made (up to a 30 s deadline). The message id is stored before answering, so a Meta retry cannot produce a second answer.
+
+## Switching the channel off
+
+What each variable does when it is missing (checked in code, not run against Meta):
+
+| Remove                                                | Effect                                                                                                                                                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WHATSAPP_APP_SECRET`                                 | Every webhook POST answers 401 (`webhook.ts`, fails closed). Nothing inbound is stored or answered.                                                                                              |
+| `WHATSAPP_ACCESS_TOKEN` or `WHATSAPP_PHONE_NUMBER_ID` | `whatsappClientFromEnv` returns null (`client.ts`). All outbound stops: no daily template, no answer, no link confirmation. A code sent in still links (the link stands without a confirmation). |
+| `WHATSAPP_TEMPLATE_DAILY`                             | Only the daily send stops; it returns "failed" for each linked user (`channel.ts`), not a clean stop. Answers keep working.                                                                      |
+| `WHATSAPP_VERIFY_TOKEN`                               | Only the Meta handshake (GET) fails with 403. Existing deliveries are unaffected.                                                                                                                |
+
+Full stop, fastest first:
+
+1. Meta console: unsubscribe the `messages` field (or set the app to Development mode). No message arrives any more.
+2. Vercel: delete `WHATSAPP_APP_SECRET` AND `WHATSAPP_ACCESS_TOKEN`, then redeploy. Inbound is refused and nothing is sent.
+3. Per user, to stop the daily "failed" sends: "Ontkoppel WhatsApp" in the app removes the link, or the user unticks the WhatsApp channel and saves. Turning the agent off deletes all server-side agent state for that user.
+
+What users still see in the app in the full-stop state: the link panel still works. `POST /api/agent/whatsapp/link-code` only needs `AGENT_PHONE_HMAC_KEY` (`assertWhatsappConfig`, `instinct-routes.ts`), so the app still shows a code and, while `WHATSAPP_NUMBER_DISPLAY` is set, the number to message. A user who sends it gets a link but no confirmation, and then no daily message. Deleting `WHATSAPP_NUMBER_DISPLAY` makes the app say "Stuur deze code op WhatsApp naar het LaVega-nummer." without a number, which still offers linking. Only deleting `AGENT_PHONE_HMAC_KEY` makes the code request fail (503, the app shows "WhatsApp koppelen is nu niet gelukt."), but it also breaks inbound lookups for linked users; restoring the same value restores them, a new value unlinks everyone. Not run against the app; read from code. Proposed follow-up: the app should not offer linking while the channel is off.
