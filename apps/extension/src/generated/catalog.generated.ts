@@ -2051,13 +2051,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: null,
     centsPerPoint: null,
     fee: {
-      value: 29.95,
+      value: 31.7,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260305072213id_/https://www.icscards.nl/anwb/anwb-info/faq-jaarbijdrage-verhoging-anwb",
-      checkedAt: "2025-11-01",
+      sourceUrl: "https://www.anwb.nl/creditcard/visa-card",
+      checkedAt: "2026-11-01",
       conditions:
-        '"... de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2025", rij "ANWB Visa Card of ANWB Mastercard": "De bijdrage wijzigt van € 24,95 in € 29,95 per jaar"; Extra Card € 29,95 per jaar. Bovenop de kaartprijs komt een verplicht ANWB-lidmaatschap: anwb.nl/creditcard/informatie/kosten zet bij deze drie bedragen "De hierboven aangegeven prijzen zijn exclusief de kosten van een ANWB lidmaatschap", en wat dat lidmaatschap kost staat in geen van beide documenten. Per 1 november 2026 gaat de bijdrage naar € 31,70. De live pagina gaat al over die verhoging, dus gelezen is de Wayback-kopie van 5 maart 2026.',
+        '"Voor de ANWB Visa Classic Card betaal je een jaarbijdrage van € 31,70." en "Jaarlijkse kosten ANWB Visa Classic Card: € 31,70" (rekenvoorbeeld, totaalprijs € 49,45 met lidmaatschap). Extra Card € 29,95 per jaar. Bovenop de kaartprijs komt een verplicht ANWB-lidmaatschap (€ 17,75 per jaar; zie de rij anwb-lidmaatschap); ANWB zet bij deze prijzen "De prijzen hieronder zijn exclusief de kosten van een ANWB lidmaatschap". Ingangsdatum volgens de uitgever: ICS schrijft op https://www.icscards.nl/anwb/anwb-info/faq-jaarbijdrage-verhoging-anwb "de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2026" en "De bijdrage wijzigt van € 29,95 in € 31,70 per jaar"; dat is de checkedAt-datum. De anwb.nl-pagina zelf noemt geen datum.',
     },
   },
   {
@@ -2089,13 +2088,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: null,
     centsPerPoint: null,
     fee: {
-      value: 39.95,
+      value: 41.7,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260305072213id_/https://www.icscards.nl/anwb/anwb-info/faq-jaarbijdrage-verhoging-anwb",
-      checkedAt: "2025-11-01",
+      sourceUrl: "https://www.anwb.nl/creditcard/silver-card",
+      checkedAt: "2026-11-01",
       conditions:
-        '"... de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2025", rij "ANWB Visa Silver Card": "De bijdrage wijzigt van € 34,95 in € 39,95 per jaar"; Extra Card € 19,95 per jaar. Bovenop de kaartprijs komt een verplicht ANWB-lidmaatschap: anwb.nl/creditcard/informatie/kosten zet bij deze drie bedragen "De hierboven aangegeven prijzen zijn exclusief de kosten van een ANWB lidmaatschap", en wat dat lidmaatschap kost staat in geen van beide documenten. Per 1 november 2026 gaat de bijdrage naar € 41,70. De live pagina gaat al over die verhoging, dus gelezen is de Wayback-kopie van 5 maart 2026.',
+        '"Voor de ANWB Visa Silver Card betaal je een jaarbijdrage van € 41,70." en "Jaarlijkse kosten ANWB Visa Silver Card: € 41,70" (rekenvoorbeeld, totaalprijs € 59,45 met lidmaatschap). Extra Card € 19,95 per jaar. Bovenop de kaartprijs komt een verplicht ANWB-lidmaatschap (€ 17,75 per jaar; zie de rij anwb-lidmaatschap); ANWB zet bij deze prijzen "De prijzen hieronder zijn exclusief de kosten van een ANWB lidmaatschap". Ingangsdatum volgens de uitgever: ICS schrijft op https://www.icscards.nl/anwb/anwb-info/faq-jaarbijdrage-verhoging-anwb "de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2026" en "De bijdrage wijzigt van € 39,95 in € 41,70 per jaar"; dat is de checkedAt-datum. De anwb.nl-pagina zelf noemt geen datum.',
     },
   },
   {
@@ -2128,13 +2126,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: null,
     centsPerPoint: null,
     fee: {
-      value: 51.95,
+      value: 53.7,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260305072213id_/https://www.icscards.nl/anwb/anwb-info/faq-jaarbijdrage-verhoging-anwb",
-      checkedAt: "2025-11-01",
+      sourceUrl: "https://www.anwb.nl/creditcard/gold-card",
+      checkedAt: "2026-11-01",
       conditions:
-        '"... de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2025", rij "ANWB Visa Gold Card": "De bijdrage wijzigt van € 46,95 in € 51,95 per jaar"; Extra Card € 19,95 per jaar. Bovenop de kaartprijs komt een verplicht ANWB-lidmaatschap: anwb.nl/creditcard/informatie/kosten zet bij deze drie bedragen "De hierboven aangegeven prijzen zijn exclusief de kosten van een ANWB lidmaatschap", en wat dat lidmaatschap kost staat in geen van beide documenten. Per 1 november 2026 gaat de bijdrage naar € 53,70. De live pagina gaat al over die verhoging, dus gelezen is de Wayback-kopie van 5 maart 2026.',
+        '"Voor de ANWB Visa Gold Card betaal je een jaarbijdrage van € 53,70. Het eerste jaar ontvang je 50% korting op de jaarbijdrage en betaal je € 26,85" (rekenvoorbeeld: jaar 1 € 26,85, daarna € 53,70; totaalprijs na jaar 1 € 71,45 met lidmaatschap). De opgeslagen waarde is het gewone bedrag € 53,70, niet het eerste jaar met korting. Extra Card € 19,95 per jaar. Bovenop de kaartprijs komt een verplicht ANWB-lidmaatschap (€ 17,75 per jaar; zie de rij anwb-lidmaatschap); ANWB zet bij deze prijzen "De prijzen hieronder zijn exclusief de kosten van een ANWB lidmaatschap". Ingangsdatum volgens de uitgever: ICS schrijft op https://www.icscards.nl/anwb/anwb-info/faq-jaarbijdrage-verhoging-anwb "de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2026" en "De bijdrage wijzigt van € 51,95 in € 53,70 per jaar"; dat is de checkedAt-datum. De anwb.nl-pagina zelf noemt geen datum.',
     },
   },
   {

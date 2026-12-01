@@ -140,12 +140,14 @@ const nl: CardAdviceCopy = {
     n.kind === "min-spend"
       ? `De jaarkosten hangen af van je uitgaven op de kaart: vanaf ${cents(n.thresholdCents, f)} per jaar gelden de kosten van de catalogus, eronder ${f.eurExact(n.otherwiseCents)} per jaar. Jouw uitgaven: ${cents(annual, f)} per jaar, dus ${n.met ? "de lage kosten gelden" : "de hogere kosten gelden"}.`
       : n.kind === "package"
-        ? n.applied
-          ? `Deze kaart hoort bij het pakket ${n.name}; de ${f.eurExact(n.yearlyCents)} per jaar voor dat pakket zijn erbij opgeteld. Heb je het pakket al, dan vervalt dat bedrag.`
-          : `Deze kaart hoort bij het pakket ${n.name} (${f.eurExact(n.yearlyCents)} per jaar). Dat pakket heb je al, dus het is niet bijgeteld.`
-        : n.why === "anwb-membership"
-          ? "Bij deze kaart hoort een ANWB-lidmaatschap. De prijs daarvan staat niet in de catalogus."
-          : "De prijs van het bankpakket waar deze kaart bij hoort staat niet in de catalogus.",
+        ? n.membership
+          ? n.applied
+            ? `Voor deze kaart heb je het ${n.name} nodig; de ${f.eurExact(n.yearlyCents)} per jaar daarvoor zijn erbij opgeteld. Ben je al lid, dan vervalt dat bedrag.`
+            : `Voor deze kaart heb je het ${n.name} nodig (${f.eurExact(n.yearlyCents)} per jaar). Dat heb je al, dus het is niet bijgeteld.`
+          : n.applied
+            ? `Deze kaart hoort bij het pakket ${n.name}; de ${f.eurExact(n.yearlyCents)} per jaar voor dat pakket zijn erbij opgeteld. Heb je het pakket al, dan vervalt dat bedrag.`
+            : `Deze kaart hoort bij het pakket ${n.name} (${f.eurExact(n.yearlyCents)} per jaar). Dat pakket heb je al, dus het is niet bijgeteld.`
+        : "De prijs van het pakket of lidmaatschap waar deze kaart bij hoort staat niet in de catalogus.",
   optionLine: (o, a, f) => {
     const base = a.baseline.kind === "unknown" ? null : a.baseline.netCents;
     const isBaseline = a.baseline.kind === "best-held" && a.baseline.cardId === o.cardId;
@@ -384,12 +386,14 @@ const en: CardAdviceCopy = {
     n.kind === "min-spend"
       ? `The annual fee depends on your spending on the card: from ${cents(n.thresholdCents, f)} a year the catalogue fee applies, below it ${f.eurExact(n.otherwiseCents)} a year. Your spending: ${cents(annual, f)} a year, so ${n.met ? "the low fee applies" : "the higher fee applies"}.`
       : n.kind === "package"
-        ? n.applied
-          ? `This card comes with the ${n.name} package; its ${f.eurExact(n.yearlyCents)} a year has been added. If you already have the package, that amount drops.`
-          : `This card comes with the ${n.name} package (${f.eurExact(n.yearlyCents)} a year). You already have it, so it is not added.`
-        : n.why === "anwb-membership"
-          ? "This card requires an ANWB membership. Its price is not in the catalogue."
-          : "The price of the bank package this card comes with is not in the catalogue.",
+        ? n.membership
+          ? n.applied
+            ? `This card needs ${membershipEn(n.name)}; its ${f.eurExact(n.yearlyCents)} a year has been added. If you are already a member, that amount drops.`
+            : `This card needs ${membershipEn(n.name)} (${f.eurExact(n.yearlyCents)} a year). You already have it, so it is not added.`
+          : n.applied
+            ? `This card comes with the ${n.name} package; its ${f.eurExact(n.yearlyCents)} a year has been added. If you already have the package, that amount drops.`
+            : `This card comes with the ${n.name} package (${f.eurExact(n.yearlyCents)} a year). You already have it, so it is not added.`
+        : "The price of the package or membership this card comes with is not in the catalogue.",
   optionLine: (o, a, f) => {
     const base = a.baseline.kind === "unknown" ? null : a.baseline.netCents;
     const isBaseline = a.baseline.kind === "best-held" && a.baseline.cardId === o.cardId;
@@ -579,6 +583,12 @@ const en: CardAdviceCopy = {
   editSaved: "Saved.",
   editFailed: "Saving did not work. Please try again.",
   noCardsToEdit: "Say which credit cards you have in the intake first.",
+};
+
+/** English name of a membership row: the catalogue names it in Dutch ("ANWB-lidmaatschap"). */
+const membershipEn = (name: string): string => {
+  const en = name.replace(/-?lidmaatschap$/i, " membership").trim();
+  return `${/^[aeiou]/i.test(en) ? "an" : "a"} ${en}`;
 };
 
 export const cardAdviceCopy: Record<Locale, CardAdviceCopy> = { nl, en };

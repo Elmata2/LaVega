@@ -1059,6 +1059,19 @@ unanswerable for two days.
 - **Conditions** — Not obtainable. Affiliate sites quote three paid tiers (Virtual $25/yr, Signature $109/yr, Premium $250/yr) and 'up to 6% on a capped monthly spend' — none of that is on tria.so, so it is unsourced.
 - **Trap** — Real, live product (homepage 200, server-rendered, advertises 'spend with your Visa card' and 'up to 15% APY'), but there is NO card page: www.tria.so/cards is 404, and the homepage carries no rate, no fee and no country list. availableToNL is flagged UNVERIFIED rather than guessed — an unconfirmed product is not a product. The row exists so the next stage knows to look, not so anyone prices it.
 
+### Memberships (1)
+
+A membership is not a bank product. It has its own kind, `lidmaatschap`, which no list of accounts, packages
+or cards selects. A card's fee condition reads its price (`FEE_CONDITIONS` in `cardAdvice.ts`).
+
+#### ANWB-lidmaatschap
+
+- **Issuer** — ANWB
+- **Terms** — <https://www.anwb.nl/service-en-contact/tarieven/2026>
+- **Measured** — `200` · readable: **yes** (plain HTML, no JavaScript) · fields on page: accountFee
+- **Conditions** — €17,75 per jaar (table "ANWB-lidmaatschap", footer "Prijzen per jaar"). Partner or youth variant €5,70. Needed for every ANWB Creditcard.
+- **Trap** — The year is in the URL. From 1 January 2027 the price is €18,00 on <https://www.anwb.nl/service-en-contact/tarieven/2027> (partner or youth €5,90). In January 2027 move the URL and the price in `catalog.json`, `state.json` (`docUrl`) and here. Until then the `/2026` page keeps saying €17,75, so a sweep confirm will not notice the change by itself.
+
 ---
 
 ## Readable by fetch (101 products, 82 URLs)

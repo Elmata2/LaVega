@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Account } from "./model.js";
+import { holdingCostOfProduct } from "./netBenefit.js";
+import catalog from "../../../docs/catalog/catalog.json";
 import {
   accountCosts,
   accountFees,
@@ -760,5 +762,62 @@ describe("een kaart die de gebruiker zelf heeft benoemd (statedCardId)", () => {
     const report = accountCosts([cc({ statedCardId: "not-credit" })], [BLUE, GOLD]);
     expect(report.rows).toEqual([]);
     expect(report.total).toEqual({ kind: "none" });
+  });
+});
+
+/* DE LIDMAATSCHAPSRIJ IS GEEN BANKPRODUCT. `anwb-lidmaatschap` draagt een
+ * accountFee (de kaartrekening leest die als pakketprijs), maar mag in geen enkele
+ * lijst van rekeningen, pakketten of passen staan die een gebruiker te zien krijgt.
+ * Die lijsten kiezen op soort (betaalrekening/betaalpakket, creditcard, betaalpas);
+ * de soort `lidmaatschap` valt daar buiten. */
+describe("het ANWB-lidmaatschap in de echte catalogus", () => {
+  const entries = (catalog as unknown as { entries: AccountFeeEntryLike[] }).entries;
+  const ID = "anwb-lidmaatschap";
+
+  test("de rij is geen bankproduct en valt in groep overig", () => {
+    const row = entries.find((e) => e.id === ID)!;
+    expect(row.kind).toBe("lidmaatschap");
+    expect(accountFees(entries).find((f) => f.productId === ID)?.group).toBe("overig");
+  });
+
+  test.each(["Betaalrekening", "Creditcard"] as const)(
+    "geen %s bij ANWB of een andere bank krijgt het lidmaatschap als kandidaat of besparing",
+    (type) => {
+      for (const bank of ["ANWB", "ING", "Rabobank", "ICS"]) {
+        const report = accountCosts([account({ type, bank, name: `${bank} ${type}` })], entries);
+        for (const row of report.rows) {
+          expect(row.candidates.map((f) => f.productId)).not.toContain(ID);
+          expect(row.cheaperAtProvider?.fee.productId).not.toBe(ID);
+          expect(row.cheaperElsewhere?.fee.productId).not.toBe(ID);
+        }
+      }
+    },
+  );
+});
+
+describe("de ANWB-kaarten dragen het lidmaatschap in hun voorwaarden", () => {
+  const entries = (catalog as unknown as { entries: AccountFeeEntryLike[] }).entries;
+  const IDS = ["anwb-visa-classic-card", "anwb-visa-silver-card", "anwb-visa-gold-card"];
+
+  test.each(IDS)("%s is niet op zichzelf geprijsd en geeft geen kaal bedrag als kosten", (id) => {
+    const fee = accountFees(entries).find((f) => f.productId === id)!;
+    expect(fee.pricedOnItsOwn).toBe(false);
+    expect(holdingCostOfProduct(fee)).toEqual({ kind: "unknown", reason: "needs-another-product" });
+    expect(holdingCostOfProduct(productFeesById(entries).get(id))).toMatchObject({
+      kind: "unknown",
+    });
+  });
+
+  test("de ANWB-kaarten komen niet in de poel van goedkopere alternatieven", () => {
+    for (const bank of ["ING", "Rabobank", "ICS"]) {
+      const report = accountCosts(
+        [account({ type: "Creditcard", bank, name: `${bank} creditcard` })],
+        entries,
+      );
+      for (const row of report.rows) {
+        expect(IDS).not.toContain(row.cheaperAtProvider?.fee.productId);
+        expect(IDS).not.toContain(row.cheaperElsewhere?.fee.productId);
+      }
+    }
   });
 });

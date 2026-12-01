@@ -1099,6 +1099,16 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
     "knab-creditcard",
   ];
 
+  it.each(["anwb-visa-classic-card", "anwb-visa-silver-card", "anwb-visa-gold-card"])(
+    "%s: het verplichte ANWB-lidmaatschap komt bovenop de kaartprijs, dus geen kaal nettobedrag",
+    (id) => {
+      const rij = rijMetPrijs(echteFee(id));
+      expect(prijsvoorbehouden(rij)).toContain("bovenop");
+      expect(rij.basis).toBe("bruto");
+      expect(rij.charge).toBeNull();
+    },
+  );
+
   it.each(VIJF_NIEUWE)("%s: de prijs komt bovenop de rekening, dus geen kaal nettobedrag", (id) => {
     const rij = rijMetPrijs(echteFee(id));
     expect(prijsvoorbehouden(rij)).toContain("bovenop");
