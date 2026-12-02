@@ -95,6 +95,27 @@ one hour, then uses the exact report facts. It does not fetch company data again
 unrelated holdings. `LAVEGA_ENCRYPTION_KEY` signs deployed reports; local single-tenant
 development can use a process-local secret. No database migration is needed.
 
+## Research Skill presets
+
+Four curated presets sit above the conversation as one-click buttons: **Thesis Stress-Test**,
+**Earnings Prep**, **Valuation Check** and **Portfolio Concentration & Risk Audit**. A click
+sends the preset's prompt into the conversation; it is not a saved prompt the owner edits
+first. Code: `apps/investing-web/src/lib/researchPresets.ts` (data and prompt builder) and
+`apps/investing-web/src/components/ResearchSkillPresets.tsx` (the strip).
+
+- Each preset binds an id, a label, a short description, a recommended persona, the tools
+  that ground its answer (`requiredTools`) and `buildPrompt(context)`.
+- The prompt names the LaVega terms from `docs/CONTEXT.md` (Thesis, Observation, Position
+  detail, Closed position) and requires `"Unavailable"` with a reason for any figure the
+  conversation does not carry. It never asks the model to estimate one.
+- Persona: a lens the owner picked by hand wins; otherwise the preset's recommended persona
+  runs it. `resolvePresetPersona` in the same module owns that rule.
+- This workspace reads one signed company report and has no position tools, so the presets
+  say so. The overlap, sector drift and drawdown steps of the concentration audit report
+  `"Unavailable"` here and run fully in the portfolio agent chat.
+- The strip is disabled while a run is streaming or the report has expired, and says why.
+  No new palette, tool, persona or migration.
+
 The existing chat model settings and persona philosophies apply. The personas are
 educational approximations, not statements by the real investors. Refresh research when
 the report expires or newer facts are needed.

@@ -53,6 +53,26 @@ The chat is one agent per conversation. It never calls the six-persona judgment;
 - Tagged storage: the thread stays under the host (`body.agentId`), because the database refuses a thread written under another agent. The reply is stored under the host with `metadata.agentId` set to the speaker. A guest turn has no memory tools and no memory brief, so it writes nothing to the host's memory.
 - Errors: an unknown persona, an empty message, or (with a database) a missing thread id answers `400`. A model failure mid-stream arrives as an `error` event, and the UI shows `Agent reply failed.`
 
+## Research skills
+
+The persona chat also offers the four Research Skill presets from
+[Stock research](STOCK-RESEARCH.md): **Thesis Stress-Test**, **Earnings Prep**,
+**Valuation Check** and **Portfolio Concentration & Risk Audit**. They sit above the
+conversation list (`AgentThreads`) and stay visible when the server keeps no memory.
+
+- One click sends the preset's grounded prompt as the next user message. Code:
+  `apps/investing-web/src/lib/researchPresets.ts`, `ResearchSkillPresets.tsx`, wired in
+  `AgentView` in `apps/investing-web/src/app.tsx`.
+- Persona: the persona whose page the owner opened is an explicit choice and runs the
+  preset; `resolvePresetPersona` only falls back to the preset recommendation when that
+  persona is not on offer. Switching personas silently is not allowed.
+- The prompts here use the portfolio brief and the real tools (`get_positions`,
+  `get_price`, `compute_portfolio_value`, `get_fundamentals`, `get_sector_exposure`,
+  `get_risk`, `get_trades`, `recall_memory`), and they ask for the saved Thesis through
+  `recall_memory`. Every missing fact is written as `"Unavailable"` with its reason.
+- The strip is disabled while a reply streams, and says why. No new tool, persona or
+  migration.
+
 ## Memory
 
 Agents remember the owner across conversations. Storage and data model: [ADR 0007](../adr/0007-agent-memory-in-neon.md). Terms: the investing glossary in [`docs/CONTEXT.md`](../CONTEXT.md). Memory needs `DATABASE_URL`; without it the chat runs as before and `/api/memory` answers `503`.
