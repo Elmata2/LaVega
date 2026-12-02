@@ -243,6 +243,32 @@ describe("createHostedInspector", () => {
       );
       expect(csrfLogin.status).toBe(403);
 
+      const crossSiteLogin = await handler(
+        new Request(`${ORIGIN}/board/login`, {
+          method: "POST",
+          headers: {
+            "sec-fetch-site": "cross-site",
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ token: ALEX_TOKEN }),
+        }),
+      );
+      expect(crossSiteLogin.status).toBe(403);
+
+      const safariNullOriginLogin = await handler(
+        new Request(`${ORIGIN}/board/login`, {
+          method: "POST",
+          headers: {
+            origin: "null",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: `token=${encodeURIComponent(ALEX_TOKEN)}`,
+        }),
+      );
+      expect(safariNullOriginLogin.status).toBe(303);
+
       const badLogin = await handler(
         new Request(`${ORIGIN}/board/login`, {
           method: "POST",

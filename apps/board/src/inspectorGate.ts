@@ -9,7 +9,7 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
-  "referrer-policy": "no-referrer",
+  "referrer-policy": "same-origin",
 };
 
 function deriveSigningKey(token: string): Buffer {
@@ -81,13 +81,34 @@ function findUserByToken(token: string, users: ReadonlyArray<BoardUser>): BoardU
 }
 
 function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite !== null) {
+    if (fetchSite === "same-origin") return true;
+    return false;
+  }
+
+  let expectedOrigin: string;
   try {
-    return origin === new URL(request.url).origin;
+    expectedOrigin = new URL(request.url).origin;
   } catch {
     return false;
   }
+
+  const origin = request.headers.get("origin");
+  if (origin && origin !== "null") {
+    return origin === expectedOrigin;
+  }
+
+  const referer = request.headers.get("referer");
+  if (referer) {
+    try {
+      return new URL(referer).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 function buildCookieHeader(
