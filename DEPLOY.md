@@ -344,8 +344,9 @@ locally, create your own Neon branch and put its connection string, a
 - `AGENT_PHONE_HMAC_KEY` — 32 bytes, 64 hex characters (`openssl rand -hex 32`).
   Keys the HMAC that looks up a linked WhatsApp number
   (`personal.agent_whatsapp.phone_hash`) and the one-time link codes. No
-  default: without it, linking and inbound lookups fail closed (the two
-  `/api/agent/whatsapp` routes answer `503 whatsapp-unavailable`). Rotating it
+  default: without it, linking and inbound lookups fail closed
+  (`GET /api/agent/whatsapp` and `POST /api/agent/whatsapp/link-code` answer
+  `503 whatsapp-unavailable`). Rotating it
   unlinks every phone (users link again).
 - `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` — WhatsApp Cloud API sender.
   `WHATSAPP_APP_SECRET` — Meta app secret; `POST /api/whatsapp/webhook` verifies

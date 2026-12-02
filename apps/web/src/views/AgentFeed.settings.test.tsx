@@ -162,3 +162,53 @@ test("a configured WhatsApp channel still offers the link action", async () => {
   expect(el.textContent).toContain(c.whatsappAiConsent);
   expect(el.textContent).not.toContain(c.whatsappUnavailable);
 });
+
+test("switching WhatsApp off mid-linking stops polling and switches to unavailable", async () => {
+  vi.useFakeTimers();
+  try {
+    let polls = 0;
+    const api = enabledApi({
+      getWhatsapp: vi.fn(async () => {
+        polls += 1;
+        if (polls === 1)
+          return { kind: "ok" as const, linked: false, phone: null, number: "+31 6 0000 0000" };
+        return { kind: "unavailable" as const };
+      }),
+      createLinkCode: vi.fn(async () => ({
+        kind: "ok" as const,
+        code: "LV-123456",
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        number: "+31 6 0000 0000",
+      })),
+    });
+    const el = await render(false, api);
+    const aiLabel = [...el.querySelectorAll("label")].find((l) =>
+      l.textContent?.includes(c.whatsappAiConsent),
+    );
+    const aiBox = aiLabel?.querySelector<HTMLInputElement>("input") ?? null;
+    expect(aiBox).not.toBeNull();
+    await act(async () => aiBox!.click());
+    const linkBtn = [...el.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === c.whatsappLink,
+    );
+    expect(linkBtn).toBeDefined();
+    await act(async () => linkBtn!.click());
+    expect(el.textContent).toContain("LV-123456");
+
+    // Next poll returns 503 unavailable: polling stops and link UI is replaced with unavailable copy.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(el.textContent).toContain(c.whatsappUnavailable);
+    expect(hasButton(el, c.whatsappLink)).toBe(false);
+    const callsAfterUnavailable = (api.getWhatsapp as ReturnType<typeof vi.fn>).mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect((api.getWhatsapp as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+      callsAfterUnavailable,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});

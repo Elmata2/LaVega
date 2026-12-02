@@ -201,7 +201,13 @@ export default function AgentSettings({
       inFlight = true;
       void api.getWhatsapp().then((res) => {
         inFlight = false;
-        if (stopped || !alive.current || res.kind !== "ok" || !res.linked) return;
+        if (stopped || !alive.current) return;
+        if (res.kind === "unavailable") {
+          clearInterval(id);
+          setWa({ status: "unavailable" });
+          return;
+        }
+        if (res.kind !== "ok" || !res.linked) return;
         clearInterval(id);
         setWa({ status: "linked", phone: res.phone, number: res.number, justLinked: true });
       });
