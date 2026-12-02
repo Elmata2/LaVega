@@ -77,7 +77,11 @@ export type EbFlowStore = {
     userId: string,
     ttlMs: number,
   ): Promise<Array<{ sessionId: string; payload: EbSession; createdAt: string }>>;
-  getSession(userId: string, sessionId: string, ttlMs: number): Promise<EbSession | null>;
+  getSession(
+    userId: string,
+    sessionId: string,
+    ttlMs: number,
+  ): Promise<{ payload: EbSession; createdAt: string } | null>;
   deleteSession(userId: string, sessionId: string): Promise<void>;
   takeFetchBudget(userId: string, today: string, max: number): Promise<boolean>;
 };
@@ -406,17 +410,27 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
     const session = await store.getSession(userId, sessionId, SESSION_TTL_MS);
     if (!session)
       return c.json({ error: "Sessie onbekend of verlopen — koppel de bank opnieuw." }, 404);
-    if (session.validUntil && !consentLive(session, "", Date.now())) {
+    /* THE SAME CONSENT CHECK THE REFRESH PATH MAKES, and it used to be a
+     * weaker one here: `if (session.validUntil && !consentLive(...))` skipped
+     * the check entirely for every row stored before `validUntil` existed.
+     * Those rows then stayed readable until the row's own TTL ran out, so a
+     * consent that had really lapsed kept answering — and kept being written
+     * on — instead of telling the user to reconnect. `consentExpiresAt` takes
+     * the stated `validUntil` when there is one and falls back to the row's
+     * `created_at` + CONSENT_DAYS when there is not, which is exactly the
+     * legacy case. */
+    const entity = session.payload;
+    if (!consentLive(entity, session.createdAt, Date.now())) {
       await store.deleteSession(userId, sessionId);
       return c.json({ error: "Sessie onbekend of verlopen — koppel de bank opnieuw." }, 404);
     }
     try {
-      const items = await fetchSessionItems(cfg, session, syncWindowDays(session));
+      const items = await fetchSessionItems(cfg, entity, syncWindowDays(entity));
       await store.putSession(userId, sessionId, {
-        ...session,
+        ...entity,
         lastSyncedAt: new Date().toISOString(),
       });
-      return c.json({ aspsp: session.aspsp, items });
+      return c.json({ aspsp: entity.aspsp, items });
     } catch (e) {
       if (isConsentRejection(e)) {
         await store.deleteSession(userId, sessionId);
@@ -593,8 +607,9 @@ export function consentLive(session: EbSession, createdAt: string, now: number):
 
 /** Rows that a newer row for the same bank replaces. The callback keeps one
  *  row per bank, but rows stored before it did can still sit side by side; the
- *  older one is a dead consent that fails on every refresh. `createdAt` moves
- *  on every successful write, so the newest row is the one that works. */
+ *  older one is a dead consent that fails on every refresh. `createdAt` is the
+ *  day the consent was granted (it no longer moves on refresh writes, see
+ *  `putSession`), so the newest row is the one that works. */
 export function supersededSessions<T extends { payload: EbSession; createdAt: string }>(
   sessions: readonly T[],
 ): T[] {
