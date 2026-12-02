@@ -25,9 +25,11 @@ import {
   TRAVEL_SMALL_WITHDRAWAL,
   smallWithdrawal,
   usesEuro,
+  productOf,
 } from "./travel.js";
 import { describeNetBenefit } from "./netBenefit.js";
 import type { CatalogueEntryLike } from "./catalogRates.js";
+import realCatalogue from "../../../docs/catalog/catalog.json";
 import { makeFact, upsertFacts } from "./facts.js";
 import type { LearnedFact } from "./facts.js";
 
@@ -2074,5 +2076,54 @@ describe("usesEuro: an explicit set of euro-using countries", () => {
   test("case-insensitive and trimmed", () => {
     expect(usesEuro(" ee ")).toBe(true);
     expect(usesEuro("gb")).toBe(false);
+  });
+});
+
+describe("the market rankings over the real catalogue do not offer a card the issuer no longer sells", () => {
+  const REAL = (realCatalogue as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const OLD_ING = ["ing-creditcard", "ing-platinumcard"];
+
+  test("marketCardOffers: absent for a non-holder, present and held for a holder", () => {
+    const ids = marketCardOffers(REAL, []).map((o) => o.productId);
+    for (const id of OLD_ING) expect(ids, id).not.toContain(id);
+    const mine = marketCardOffers(REAL, [{ provider: "ING creditcard", fxFeePct: 2 }]);
+    expect(mine.find((o) => o.productId === "ing-creditcard")?.held).toBe(true);
+  });
+
+  test("marketWithdrawOptions: absent for a non-holder, present and held for a holder", () => {
+    const ids = marketWithdrawOptions(REAL, []).map((o) => o.productId);
+    for (const id of OLD_ING) expect(ids, id).not.toContain(id);
+    const mine = marketWithdrawOptions(REAL, [{ provider: "ING creditcard", fxFeePct: 2 }]);
+    expect(mine.find((o) => o.productId === "ing-creditcard")?.held).toBe(true);
+  });
+
+  test("a holder of an old ING card, in the shape the app passes (productOf), still sees it as held", () => {
+    // The app never passes "ING Platinumcard": a held account becomes "{bank} creditcard"
+    // (productOf) with the surcharge already known for it. Every candidate that surcharge
+    // cannot rule out counts as his, so the closed card is not dropped for its holder.
+    const ing = {
+      key: "NL01INGB0001",
+      iban: "NL01INGB0001",
+      name: "ING creditcard",
+      bank: "ING",
+      entity: "Prive",
+      currency: "EUR",
+      balance: 0,
+      type: "Creditcard",
+    } as unknown as Account;
+    const provider = productOf(ing);
+    expect(provider).toBe("ING creditcard");
+    for (const [fx, id] of [
+      [0, "ing-platinumcard"],
+      [2, "ing-creditcard"],
+      [null, "ing-platinumcard"],
+      [null, "ing-creditcard"],
+    ] as const) {
+      const offers = marketCardOffers(REAL, [{ provider, fxFeePct: fx }]);
+      expect(offers.find((o) => o.productId === id)?.held, `${id} fx=${fx}`).toBe(true);
+      const cash = marketWithdrawOptions(REAL, [{ provider, fxFeePct: fx }]);
+      const row = cash.find((o) => o.productId === id);
+      if (row) expect(row.held, `${id} fx=${fx} cash`).toBe(true);
+    }
   });
 });

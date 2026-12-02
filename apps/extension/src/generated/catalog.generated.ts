@@ -7,8 +7,8 @@
  *   16 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
  *   62 met een puntencijfer,
- *   41 met kaartkosten inclusief periode (maand of jaar),
- *   34 met cashback én kaartkosten.
+ *   42 met kaartkosten inclusief periode (maand of jaar),
+ *   35 met cashback én kaartkosten.
  *
  * De velden, de kaartkosten en de puntenvaluatie komen uit
  * checkoutCardsFromCatalogue in @lavega/core: dezelfde lezer als
@@ -52,6 +52,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     product: "ING creditcard",
     issuer: "International Card Services (ICS)",
     kind: "creditcard",
+    closedToNew: true,
     fxFeePct: {
       value: 2,
       sourceUrl:
@@ -83,7 +84,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "https://assets.ing.com/m/a4631974e5e7bab1/original/ING_Informatiedocument-OranjePakket.pdf",
       checkedAt: "2026-01-01",
       conditions:
-        "Bovenop de € 4,00 per maand van het ING OranjePakket: dit document is het Informatiedocument van die betaalrekening en de kaart is er een 'aan uw betaalrekening gekoppelde dienst'. Een extra Creditcard kost € 1,25 per maand. Koersopslag 2,00% per transactie in vreemde valuta; geldopname met de creditcard 4,00% van het opgenomen bedrag met een minimum van € 4,50, in vreemde valuta plus 2,00% koersopslag; daglimiet € 400. LET OP DE NAAMOVERLAP: het ING Kostenoverzicht van 15 juni 2026 kent deze naam niet meer en zet op precies dezelfde twee bedragen 'ING Creditcard More € 2,00' en 'extra ING Creditcard More € 1,25'. Zie 'openstaandeVragen' in het verslag — dit is vermoedelijk dezelfde kaart onder een oude naam.",
+        "Bovenop de € 4,00 per maand van het ING OranjePakket: dit document is het Informatiedocument van die betaalrekening en de kaart is er een 'aan uw betaalrekening gekoppelde dienst'. Een extra Creditcard kost € 1,25 per maand. Koersopslag 2,00% per transactie in vreemde valuta; geldopname met de creditcard 4,00% van het opgenomen bedrag met een minimum van € 4,50, in vreemde valuta plus 2,00% koersopslag; daglimiet € 400. LET OP DE NAAMOVERLAP: het ING Kostenoverzicht van 15 juni 2026 kent deze naam niet meer en zet op precies dezelfde twee bedragen 'ING Creditcard More € 2,00' en 'extra ING Creditcard More € 1,25'. Zie 'openstaandeVragen' in het verslag — dit is vermoedelijk dezelfde kaart onder een oude naam. NIET MEER AAN TE VRAGEN, alleen voor bestaande klanten. Bron: het ING Kostenoverzicht https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf (\"Deze brochure is geldig vanaf 15 juni 2026\") noemt als creditcards alleen ING Creditcard More, Extra en Max. Op gezag van de eigenaar (2 december 2026): ook ING's voorwaarden van 1 juni 2026 kennen alleen die drie, en dit werd Creditcard More (zelfde € 2,00 en € 1,25, zelfde 2,00% koersopslag). De bedragen in deze rij komen uit oudere documenten dan dat overzicht. Blijft een echte prijs voor wie de kaart heeft; wordt niemand aangeboden.",
     },
   },
   {
@@ -91,6 +92,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     product: "ING Platinumcard",
     issuer: "International Card Services (ICS)",
     kind: "creditcard",
+    closedToNew: true,
     fxFeePct: {
       value: 0,
       sourceUrl:
@@ -116,7 +118,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "https://assets.ing.com/m/a4631974e5e7bab1/original/ING_Informatiedocument-OranjePakket.pdf",
       checkedAt: "2026-01-01",
       conditions:
-        "Bovenop de € 4,00 per maand van het ING OranjePakket. Een extra Platinumcard kost € 2,60 per maand. Hetzelfde document draagt al de koersopslag van deze rij: 0% voor transacties tot € 1.000 per maandelijkse incassoperiode, daarna 2,00% per transactie; opnamelimiet € 1.000 per dag in plaats van € 400. LET OP DE NAAMOVERLAP: het ING Kostenoverzicht van 15 juni 2026 kent de naam Platinumcard niet meer en zet op precies dezelfde twee bedragen 'ING Creditcard Extra € 4,35' en 'additionele ING Creditcard Extra € 2,60', met dezelfde 0%-tot-€1.000-clausule. Zie 'openstaandeVragen' in het verslag.",
+        "Bovenop de € 4,00 per maand van het ING OranjePakket. Een extra Platinumcard kost € 2,60 per maand. Hetzelfde document draagt al de koersopslag van deze rij: 0% voor transacties tot € 1.000 per maandelijkse incassoperiode, daarna 2,00% per transactie; opnamelimiet € 1.000 per dag in plaats van € 400. LET OP DE NAAMOVERLAP: het ING Kostenoverzicht van 15 juni 2026 kent de naam Platinumcard niet meer en zet op precies dezelfde twee bedragen 'ING Creditcard Extra € 4,35' en 'additionele ING Creditcard Extra € 2,60', met dezelfde 0%-tot-€1.000-clausule. Zie 'openstaandeVragen' in het verslag. NIET MEER AAN TE VRAGEN, alleen voor bestaande klanten. Bron: het ING Kostenoverzicht https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf (\"Deze brochure is geldig vanaf 15 juni 2026\") noemt als creditcards alleen ING Creditcard More, Extra en Max; het woord Platinumcard komt er niet in voor. Op gezag van de eigenaar (2 december 2026): ook ING's voorwaarden van 1 juni 2026 kennen alleen die drie, en de Platinumcard werd Creditcard Extra. De bedragen in deze rij komen uit oudere documenten dan dat overzicht. Blijft een echte prijs voor wie de kaart heeft; wordt niemand aangeboden.",
     },
   },
   {
@@ -754,10 +756,11 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     kind: "creditcard",
     fxFeePct: {
       value: 0.5,
-      sourceUrl: "https://help.bunq.com/articles/whats-zerofx-and-how-does-it-save-me-money",
-      checkedAt: "2026-08-19",
+      sourceUrl:
+        "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
+      checkedAt: "2026-11-16",
       conditions:
-        "bunq Free users can make up to €1,000 ZeroFX payments per year in foreign currencies. All payments beyond the €1,000 are subject to regular 3% currency conversion fees.&nbsp; bunq Core, Pro, and Elite users can make unlimited ZeroFX payments per year.",
+        'Rij \'Kaartbetaling (vreemde valuta)\' van bunq\'s Tarieven - Informatie over kosten van 16 november 2026: "De werkelijke Mastercard wisselkoers en 0,5% valutaschommelingen preventie" voor bunq Elite, Pro en Core, zonder jaarlimiet. Voor bunq Free staat in dezelfde rij: "Dit geldt voor €1.000 per jaar, daarna bedragen de kosten 1,5% van het transactiebedrag". Het cijfer 0,5% geldt dus zonder limiet vanaf bunq Core (€ 3,99 per maand); de kaartvergelijking telt dat abonnement mee. De eerdere 3% voor bunq Free uit het helpartikel is vervangen door dit document. De sheet noemt geen aparte rij voor de creditcard; bunq geeft één kaarttype uit (Mastercard). De sheet noemt geen marktuurvoorbehoud; de bunq-planpagina\'s (Core, Elite) noemen "wanneer de markten open zijn", en dat voorbehoud kan dus ook hier gelden.',
     },
     cashbackPct: {
       value: 0,
@@ -775,7 +778,13 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     },
     programId: null,
     centsPerPoint: null,
-    fee: null,
+    fee: {
+      value: 0,
+      period: "jaar",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/features/credit-cards",
+      checkedAt: "2026-12-02",
+      conditions: "Uitgesproken nul.",
+    },
   },
   {
     id: "bunq-free-business-betaalpas",

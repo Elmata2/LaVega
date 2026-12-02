@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import {
+  computeCardAdvice,
+  emptyPlanPreferences,
   CATALOGUE_KINDS_FOR,
   TRAVEL_AGENT,
   factEntry,
@@ -256,4 +258,48 @@ test("without stated cards the output is the bank cards only", () => {
     statedCreditIds: [],
   });
   expect(b).toEqual(a);
+});
+
+test("an account named like a bunq plan reaches the card advice as a plan the rate holds on", () => {
+  // The real caller path: the account becomes a held card (buildHeldCards), its
+  // catalogue id goes into heldIds (cards.ts), and the advice must see the plan.
+  const bunq = (name: string, o: Partial<Account> = {}) =>
+    acct("bunq-" + name, { name, bank: "bunq", ...o });
+  const ids = (a: Account) =>
+    buildHeldCards({
+      accounts: [a],
+      facts: [],
+      entries: CATALOGUE_ENTRIES,
+      rewards: [],
+      assumptionOn: false,
+    }).flatMap((c) => (c.catalogueId ? [c.catalogueId] : []));
+  const heldIds = [
+    ...ids(bunq("bunq Core")),
+    ...ids(bunq("x", { statedCardId: "bunq-free-betaalpas" })),
+  ];
+  expect(heldIds).toEqual(["bunq-core", "bunq-free-betaalpas"]);
+  const note = (held: string[]) =>
+    computeCardAdvice({
+      spend: { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 },
+      catalogue: CATALOGUE_ENTRIES,
+      heldIds: held,
+      hasOtherCard: false,
+      cardBalances: [],
+      cardRepayment: null,
+      rewards: [],
+      preferences: emptyPlanPreferences(),
+      rates: [],
+      buffer: null,
+      asOf: "2026-12-02",
+    }).options.find((o) => o.cardId === "bunq-creditcard")!.feeNote;
+  expect(note(["bunq-creditcard", ...ids(bunq("bunq Core"))])).toMatchObject({
+    applied: false,
+    seenPlan: "paid",
+  });
+  expect(
+    note(["bunq-creditcard", ...ids(bunq("x", { statedCardId: "bunq-free-betaalpas" }))]),
+  ).toMatchObject({
+    applied: true,
+    seenPlan: "free",
+  });
 });

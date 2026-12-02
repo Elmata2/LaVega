@@ -239,6 +239,46 @@ describe("rankFxRoutes — one row per bank, cheapest first, over the whole cata
   });
 });
 
+describe("a product the issuer no longer sells is not offered as a route", () => {
+  const closedCard = (): CatalogueEntryLike => {
+    const c = card("old-platinum", "Foo creditcard", "Foo Bank N.V.", 0);
+    return {
+      ...c,
+      kind: "creditcard",
+      fields: {
+        ...c.fields,
+        accountFee: {
+          value: 4,
+          period: "maand",
+          route: "provider-pdf",
+          sourceUrl: "https://example.test/fee",
+          checkedAt: "2026-06-15",
+          conditions: "Niet meer aan te vragen: alleen voor bestaande klanten.",
+          conditionsKnown: true,
+        },
+      } as CatalogueEntryLike["fields"],
+    };
+  };
+  const open = card("new-card", "New Card", "Foo Bank N.V.", 2);
+
+  test("a bank he does not hold is ranked on its open products only", () => {
+    const rows = ranked({ accounts: [], facts: [], entries: [closedCard(), open] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ product: "New Card", pct: 2, collapsed: 1 });
+  });
+
+  test("the holder keeps his own closed product as his figure", () => {
+    const rows = ranked({
+      accounts: [acc("NL01", "Foo creditcard", "Foo", "Creditcard")],
+      facts: [],
+      entries: [closedCard(), open],
+    });
+    const foo = rows.find((r) => r.bank === "Foo")!;
+    expect(foo.mine).toBe(true);
+    expect(foo.product).toBe("Foo creditcard");
+  });
+});
+
 describe("a bank whose products all agree needs no 'which one is yours' caveat", () => {
   const AMEX = [
     card("amex-green", "American Express Green Card", "American Express", 2.5, {

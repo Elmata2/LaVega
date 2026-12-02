@@ -235,6 +235,16 @@ export function readAccountFee(entry: AccountFeeEntryLike): AccountFeeValue | nu
 const CLOSED_TO_NEW =
   /niet meer te openen|niet meer aan te vragen|niet meer verkrijgbaar|gesloten voor nieuwe klanten|alleen voor bestaande klanten/i;
 
+/** Is dit product niet meer te krijgen, volgens zijn eigen prijsvoorwaarden? Eén
+ *  lezer voor elk scherm dat aanbiedt: de kaartvergelijking, de kassa en de
+ *  valutaroutes mogen een gesloten product niet aan iemand voorstellen die het
+ *  niet heeft, en wie het wél heeft blijft herkend. Leest de voorwaarden van de
+ *  toegelaten accountFee; een rij zonder toegelaten prijs is nooit "gesloten". */
+export function closedToNewCustomers(entry: AccountFeeEntryLike): boolean {
+  const v = readAccountFee(entry);
+  return v !== null && v.conditions !== null && CLOSED_TO_NEW.test(v.conditions);
+}
+
 /** HET BEDRAG IS DE PRIJS VAN IETS ANDERS.
  *
  *  Vijf vormen in de ronde van augustus 2026, en elk ervan zou een onwaar
@@ -311,7 +321,7 @@ export function accountFees(entries: readonly AccountFeeEntryLike[]): ProductFee
       group: feeGroup(e.kind),
       amount: amountOf(v),
       conditions: v.conditions,
-      openToNewCustomers: !(v.conditions !== null && CLOSED_TO_NEW.test(v.conditions)),
+      openToNewCustomers: !closedToNewCustomers(e),
       pricedOnItsOwn: isPricedOnItsOwn(e.product, v.conditions),
       route: v.route,
       sourceUrl: v.sourceUrl,

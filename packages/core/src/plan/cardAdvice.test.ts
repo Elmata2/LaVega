@@ -12,7 +12,7 @@ import {
 import { emptyPlanPreferences } from "./preferences.js";
 import catalog from "../../../../docs/catalog/catalog.json";
 import { FEE_CONDITIONS } from "./cardAdvice.js";
-import { readAccountFee, type AccountFeeEntryLike } from "../accountCosts.js";
+import { closedToNewCustomers, readAccountFee, type AccountFeeEntryLike } from "../accountCosts.js";
 
 const cv = (value: number, extra: Record<string, unknown> = {}) => ({
   value,
@@ -27,6 +27,8 @@ const entry = (
   id: string,
   o: {
     fee?: [number, "maand" | "jaar"];
+    /** The catalogue's own words about the fee. */
+    feeConditions?: string;
     fx?: number;
     ppe?: number;
     cb?: number;
@@ -40,7 +42,14 @@ const entry = (
   issuer: o.issuer ?? "ING Bank N.V.",
   kind: "creditcard",
   fields: {
-    ...(o.fee === undefined ? {} : { accountFee: cv(o.fee[0], { period: o.fee[1] }) }),
+    ...(o.fee === undefined
+      ? {}
+      : {
+          accountFee: cv(o.fee[0], {
+            period: o.fee[1],
+            ...(o.feeConditions === undefined ? {} : { conditions: o.feeConditions }),
+          }),
+        }),
     ...(o.fx === undefined
       ? {}
       : { fxFeePct: cv(o.fx, o.uncoveredFx ? { conditionsKnown: false } : {}) }),
@@ -683,6 +692,9 @@ describe("review fixes", () => {
       sourceUrl: "https://example.test/src",
       applied: true,
       membership: false,
+      forRate: false,
+      alternative: null,
+      seenPlan: null,
     });
     const held = computeCardAdvice(input({ catalogue: cat, heldIds: ["rabobank-creditcard"] }))
       .options[0]!;
@@ -1028,6 +1040,148 @@ describe("real catalogue", () => {
   });
 });
 
+describe("bunq creditcard and the closed ING card names, over the real catalogue", () => {
+  const entries = (catalog as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const SPEND_REAL = {
+    windowCents: 600_000,
+    months: 6,
+    foreignCents: 60_000,
+    excludedForeignCount: 0,
+  };
+  const OLD_ING = ["ing-creditcard", "ing-platinumcard"];
+
+  test("bunq creditcard: card fee 0, plus the bunq Core plan its 0,5% rate needs, sourced and dated", () => {
+    const a = computeCardAdvice(input({ catalogue: entries, spend: SPEND_REAL }));
+    const o = a.options.find((x) => x.cardId === "bunq-creditcard");
+    expect(o).toBeDefined();
+    // The card itself costs 0 (owner-confirmed zero); the plan is added on top.
+    expect(o!.feeCents).toBe(4_788);
+    expect(o!.feeNote).toMatchObject({
+      kind: "package",
+      packageId: "bunq-core",
+      yearlyCents: 4_788,
+      applied: true,
+      forRate: true,
+      alternative: { name: "bunq Free", limitCents: 100_000, overPct: 1.5 },
+    });
+    expect(o!.sources.find((s) => s.field === "fee")).toEqual({
+      field: "fee",
+      asOf: "2026-12-02",
+      sourceUrl: "https://www.bunq.com/nl-nl/personal/features/credit-cards",
+    });
+    const fx = o!.sources.find((s) => s.field === "fx");
+    expect(fx?.sourceUrl).toBe(
+      "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
+    );
+    // 0,5% of the yearly foreign spend: a zero or a wrong figure here must not pass.
+    expect(o!.fxCostCents).toBe(Math.round(a.spend.annualForeignCents * 0.005));
+    expect(o!.fxCostCents).toBeGreaterThan(0);
+  });
+
+  test("the bunq plan price follows the plan, not the card: holding the card does not drop it", () => {
+    const fee = (heldIds: string[]) => {
+      const o = find(
+        computeCardAdvice(input({ catalogue: entries, spend: SPEND_REAL, heldIds })),
+        "bunq-creditcard",
+      )!;
+      return { applied: (o.feeNote as { applied: boolean }).applied, feeCents: o.feeCents };
+    };
+    // Card alone (it exists on bunq Free), card plus the free plan, and a non-holder: charged.
+    for (const heldIds of [
+      [],
+      ["bunq-creditcard"],
+      ["bunq-creditcard", "bunq-free-betaalpas"],
+      ["bunq-creditcard", "bunq-free"],
+    ])
+      expect(fee(heldIds), heldIds.join()).toEqual({ applied: true, feeCents: 4_788 });
+    // Any plan the rate holds on, stated or connected: not charged, with or without the card.
+    // The plan rows themselves (what an account named like a plan resolves to) count too.
+    for (const plan of [
+      "bunq-core",
+      "bunq-pro",
+      "bunq-elite",
+      "bunq-core-betaalpas",
+      "bunq-pro-betaalpas",
+      "bunq-elite-betaalpas",
+    ]) {
+      expect(fee([plan]), plan).toEqual({ applied: false, feeCents: 0 });
+      expect(fee(["bunq-creditcard", plan]), `card + ${plan}`).toEqual({
+        applied: false,
+        feeCents: 0,
+      });
+    }
+  });
+
+  test("the note says which plan was seen: a paid one, bunq Free, or none", () => {
+    const seen = (heldIds: string[]) =>
+      (
+        find(
+          computeCardAdvice(input({ catalogue: entries, spend: SPEND_REAL, heldIds })),
+          "bunq-creditcard",
+        )!.feeNote as { seenPlan: string | null }
+      ).seenPlan;
+    expect(seen([])).toBeNull();
+    expect(seen(["bunq-creditcard"])).toBeNull();
+    for (const id of ["bunq-free", "bunq-free-betaalpas"])
+      expect(seen(["bunq-creditcard", id])).toBe("free");
+    for (const id of ["bunq-core", "bunq-pro-betaalpas"])
+      expect(seen(["bunq-creditcard", id])).toBe("paid");
+    // A paid plan wins when both are seen.
+    expect(seen(["bunq-free", "bunq-pro"])).toBe("paid");
+  });
+
+  test("the old ING card names are never offered to a user who does not hold them", () => {
+    for (const heldIds of [[], ["ing-creditcard-more"], ["ics-mastercard-classic"]]) {
+      const a = computeCardAdvice(input({ catalogue: entries, spend: SPEND_REAL, heldIds }));
+      const shown = [...a.options, ...a.notComparable].map((o) => o.cardId);
+      for (const id of OLD_ING) expect(shown, `${id} held=${heldIds}`).not.toContain(id);
+      if (a.verdict.kind === "switch") expect(OLD_ING).not.toContain(a.verdict.best.cardId);
+    }
+  });
+
+  test("a holder of an old ING card name still has that card recognised and compared", () => {
+    for (const id of OLD_ING) {
+      const a = computeCardAdvice(input({ catalogue: entries, spend: SPEND_REAL, heldIds: [id] }));
+      const o = find(a, id);
+      expect(o, id).toMatchObject({ cardId: id, held: true });
+      if (a.baseline.kind === "unknown")
+        for (const b of a.baseline.blockers) expect(b.reasons).not.toContain("not-in-catalogue");
+    }
+    // ing-creditcard has every figure, so its holder gets a real verdict.
+    const a = computeCardAdvice(
+      input({ catalogue: entries, spend: SPEND_REAL, heldIds: ["ing-creditcard"] }),
+    );
+    expect(a.baseline.kind).toBe("best-held");
+    expect(a.verdict.kind).not.toBe("unknown-baseline");
+  });
+
+  test("the closed marker is read from the catalogue text, so rewording it cannot reopen the cards silently", () => {
+    for (const id of OLD_ING) {
+      const e = (entries as unknown as AccountFeeEntryLike[]).find((x) => x.id === id)!;
+      expect(closedToNewCustomers(e), id).toBe(true);
+    }
+    const open = (entries as unknown as AccountFeeEntryLike[]).filter(
+      (x) => x.kind === "creditcard" && closedToNewCustomers(x),
+    );
+    expect(open.map((x) => x.id).sort()).toEqual(OLD_ING);
+  });
+
+  test("a closed card is offered to nobody and held by one: synthetic rows", () => {
+    const closed = entry("old-card", {
+      fee: [10, "jaar"],
+      fx: 0,
+      ppe: 0,
+      cb: 0,
+      feeConditions: "Niet meer aan te vragen; alleen voor bestaande klanten.",
+    });
+    const free = entry("free-card2", { fee: [0, "jaar"], fx: 3, ppe: 0, cb: 0 });
+    const off = computeCardAdvice(input({ catalogue: [closed, free] }));
+    expect([...off.options, ...off.notComparable].map((o) => o.cardId)).toEqual(["free-card2"]);
+    const held = computeCardAdvice(input({ catalogue: [closed, free], heldIds: ["old-card"] }));
+    expect(find(held, "old-card")).toMatchObject({ held: true, comparable: true });
+  });
+});
+
 describe("cashback has three states", () => {
   const one = (id: string, issuer: string, cb?: number) =>
     computeCardAdvice(
@@ -1185,7 +1339,10 @@ describe("ING credit cards in the committed catalogue", () => {
   test("ING Platinumcard keeps points unknown: the earn table does not name it", () => {
     const row = entries.find((e) => e.id === "ing-platinumcard");
     expect((row!.fields as Record<string, unknown>).pointsPerEuro).toBeUndefined();
-    const a = computeCardAdvice(input({ catalogue: entries, spend }));
+    // Closed to new customers: it is only on the comparison for the user who holds it.
+    const a = computeCardAdvice(
+      input({ catalogue: entries, spend, heldIds: ["ing-platinumcard"] }),
+    );
     expect(a.notComparable.find((x) => x.cardId === "ing-platinumcard")?.reasons).toContain(
       "points-unknown",
     );

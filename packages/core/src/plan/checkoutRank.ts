@@ -75,7 +75,7 @@
  * De ZINNEN staan niet hier maar in lines.ts. Dit bestand levert alleen de
  * bevindingen; een bevinding is nog geen uitspraak op een scherm. */
 
-import { readAccountFee, type FeePeriod } from "../accountCosts.js";
+import { closedToNewCustomers, readAccountFee, type FeePeriod } from "../accountCosts.js";
 import { mayAssumeNoCashback } from "../assumedCashback.js";
 import type { CatalogValue } from "../catalog.js";
 import type { CatalogueEntryLike } from "../catalogRates.js";
@@ -124,6 +124,9 @@ export type CheckoutCard = {
   centsPerPoint?: number | null;
   /** Vaste kosten om de kaart te hebben, met periode. null = we weten het niet. */
   fee: CardFee | null;
+  /** De uitgever verkoopt de kaart niet meer. Hij blijft in de bundel zodat een
+   *  houder hem kan aanvinken, maar wordt niemand aangeboden die hem niet heeft. */
+  closedToNew?: true;
 };
 
 /* ── de horizonregel ──────────────────────────────────────────────────────── */
@@ -269,6 +272,7 @@ export function checkoutCardsFromCatalogue(
       product: e.product,
       issuer: e.issuer ?? "",
       kind,
+      ...(closedToNewCustomers(e) ? { closedToNew: true as const } : {}),
       fxFeePct: sourcedOf(fx),
       cashbackPct: assumed
         ? { value: 0, sourceUrl: "", checkedAt: "", conditions: null }
@@ -1515,6 +1519,8 @@ export function rankCheckout(input: RankInput): Ranking {
 
   for (const card of input.cards) {
     const isHeld = held.has(card.id);
+    // Een kaart die niet meer te krijgen is, is geen kaart om te openen.
+    if (!isHeld && card.closedToNew === true) continue;
     const row = buildRow(card, isHeld, input, horizonMonths);
     if (isUnknown(row)) {
       /* Alleen zijn EIGEN kaarten melden we als onbekend. Van de kaarten in de

@@ -8,7 +8,12 @@ import type { CatalogValue } from "./catalog.js";
 import { isCovered } from "./catalog.js";
 import { issuerToBank, type CatalogueEntryLike } from "./catalogRates.js";
 import { splitProductName, bankNameMatches } from "./bankNl.js";
-import { productFeesById, type FeePeriod } from "./accountCosts.js";
+import {
+  closedToNewCustomers,
+  productFeesById,
+  type AccountFeeEntryLike,
+  type FeePeriod,
+} from "./accountCosts.js";
 import {
   MIN_HORIZON_MONTHS,
   describeNetBenefit,
@@ -1717,6 +1722,8 @@ export function marketCardOffers(
     const cashback = coveredField(e, "cashbackPct");
     const withdrawal = parseWithdrawalFee(fx.conditions);
     const isHeld = held.has(e.id);
+    // Een product dat de uitgever niet meer verkoopt is een optie voor wie het heeft.
+    if (!isHeld && closedToNewCustomers(e as AccountFeeEntryLike)) continue;
     const holdingCost = marginalHoldingCost(holdingCostOfProduct(fees.get(e.id)), isHeld);
     const over = netBenefit({
       // Nul voordeel: hier wordt niets vergeleken, alleen de KOSTEN van deze kaart
@@ -1869,6 +1876,7 @@ export function marketWithdrawOptions(
     const costOnReference = withdrawalCost(fee, TRAVEL_REFERENCE_WITHDRAWAL);
     if (!fee.known || costOnReference === null) continue;
     const isHeld = held.has(e.id);
+    if (!isHeld && closedToNewCustomers(e as AccountFeeEntryLike)) continue;
     const holdingCost = marginalHoldingCost(holdingCostOfProduct(fees.get(e.id)), isHeld);
     const over = netBenefit({
       benefit: { kind: "one-off", cents: 0 },

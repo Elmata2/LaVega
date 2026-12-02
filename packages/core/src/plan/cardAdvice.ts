@@ -1,4 +1,9 @@
-import { FEE_PERIOD_MONTHS, readAccountFee, type AccountFeeEntryLike } from "../accountCosts.js";
+import {
+  FEE_PERIOD_MONTHS,
+  closedToNewCustomers,
+  readAccountFee,
+  type AccountFeeEntryLike,
+} from "../accountCosts.js";
 import { isIsoDate, daysBetween } from "../advisor/months.js";
 import type { CardBalance, CardRepayment } from "../advisor/profile.js";
 import { mayAssumeNoCashback } from "../assumedCashback.js";
@@ -106,6 +111,16 @@ export type FeeCondition =
       packageId: string;
       /** The row is a membership, not a bank package: the screen words it so. */
       membership?: true;
+      /** The card does not come with this plan: the plan is what the card's
+       *  exchange-rate figure holds on, without a yearly limit. The screen words it so.
+       *  Holding the CARD does not drop the price (the card exists on the free plan too);
+       *  only a held plan from `plans` does. */
+      forRate?: {
+        /** Catalogue ids of every plan the figure holds on without a yearly limit. */
+        plans: readonly string[];
+        /** The free way in: the same figure up to a yearly limit, then a higher one. */
+        alternative: { name: string; limitCents: number; overPct: number };
+      };
     };
 
 const ANWB_MEMBERSHIP: FeeCondition = {
@@ -151,7 +166,39 @@ export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
   "anwb-visa-classic-card": ANWB_MEMBERSHIP,
   "anwb-visa-silver-card": ANWB_MEMBERSHIP,
   "anwb-visa-gold-card": ANWB_MEMBERSHIP,
+  // bunq's own cost sheet (16 Nov 2026): 0,5% on every plan, but on bunq Free only for the
+  // first EUR 1.000 a year, then 1,5%. Core, Pro and Elite carry it with no yearly limit;
+  // the engine cannot model the Free tier, so the cheapest of them is charged and the Free
+  // way in is named in the note.
+  "bunq-creditcard": {
+    kind: "package",
+    name: "bunq Core",
+    packageId: "bunq-core",
+    forRate: {
+      plans: ["bunq-core", "bunq-pro", "bunq-elite"],
+      alternative: { name: "bunq Free", limitCents: 100_000, overPct: 1.5 },
+    },
+  },
 };
+
+/** Catalogue rows that are, by name, one paid bunq plan: the plan row itself (what an
+ *  account named "bunq Core" resolves to) and its debit-card row (what a stated debit
+ *  card resolves to). A user who has one of them pays that plan, which is how the engine
+ *  can see a held plan at all. */
+export const PLAN_OF_HELD_CARD: Readonly<Record<string, string>> = {
+  "bunq-core": "bunq-core",
+  "bunq-pro": "bunq-pro",
+  "bunq-elite": "bunq-elite",
+  "bunq-core-betaalpas": "bunq-core",
+  "bunq-pro-betaalpas": "bunq-pro",
+  "bunq-elite-betaalpas": "bunq-elite",
+};
+
+/** The same for the free plan: seen, it changes what the note may say, not the price. */
+export const FREE_PLAN_HELD_CARDS: ReadonlySet<string> = new Set([
+  "bunq-free",
+  "bunq-free-betaalpas",
+]);
 
 /** What the fee condition did to this card's yearly fee, for the screen. */
 export type FeeNote =
@@ -167,6 +214,14 @@ export type FeeNote =
       applied: boolean;
       /** True when the row is a membership, not a bank package. */
       membership: boolean;
+      /** True when the plan is what the card's exchange-rate figure needs. */
+      forRate: boolean;
+      /** The free way in for a `forRate` note; null otherwise. */
+      alternative: { name: string; limitCents: number; overPct: number } | null;
+      /** `forRate` only: which plan the user's held ids show. "paid" is a plan the rate
+       *  holds on (no plan price added); "free" is the free plan (price still added,
+       *  the tier is not modelled); null is nothing seen. */
+      seenPlan: "paid" | "free" | null;
     }
   | { kind: "unknown"; why: "package-price-unknown" };
 
@@ -409,6 +464,7 @@ function optionFor(
   annualForeignCents: number,
   preferences: PlanPreferences,
   paidPackages: ReadonlySet<string>,
+  freePlanSeen: boolean,
   byId: ReadonlyMap<string, CatalogueEntryLike>,
 ): CardOption {
   const reasons: NotComparableReason[] = [];
@@ -450,7 +506,12 @@ function optionFor(
         const yearlyCents = Math.round(
           (Math.round(pkgFee.value * 100) * FULL_YEAR_MONTHS) / FEE_PERIOD_MONTHS[pkgFee.period],
         );
-        const applied = !held && !paidPackages.has(cond.packageId);
+        // The price of a plan the card's rate needs follows the PLAN, never the card:
+        // the card exists on the free plan, so holding it says nothing about the plan.
+        const applied =
+          cond.forRate !== undefined
+            ? !cond.forRate.plans.some((p) => paidPackages.has(p))
+            : !held && !paidPackages.has(cond.packageId);
         feeCents = applied ? base + yearlyCents : base;
         feeNote = {
           kind: "package",
@@ -461,6 +522,10 @@ function optionFor(
           sourceUrl: pkgFee.sourceUrl,
           applied,
           membership: cond.membership === true,
+          forRate: cond.forRate !== undefined,
+          alternative: cond.forRate?.alternative ?? null,
+          seenPlan:
+            cond.forRate === undefined ? null : !applied ? "paid" : freePlanSeen ? "free" : null,
         };
       }
     }
@@ -677,10 +742,25 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
   const paidPackages = new Set(
     heldIds.flatMap((id) => {
       const cond = FEE_CONDITIONS[id];
-      return cond?.kind === "package" ? [cond.packageId] : [];
+      return cond?.kind === "package" && cond.forRate === undefined ? [cond.packageId] : [];
     }),
   );
-  const universe = i.catalogue.filter((e) => e.kind === "creditcard" && isConsumerCard(e));
+  // A paid plan he states or connects (as its debit-card row) is a plan he pays, whatever
+  // card he holds. `i.heldIds` is read unfiltered here: the filter above keeps credit cards.
+  for (const id of i.heldIds) {
+    const plan = PLAN_OF_HELD_CARD[id];
+    if (plan !== undefined) paidPackages.add(plan);
+  }
+  const freePlanSeen = i.heldIds.some((id) => FREE_PLAN_HELD_CARDS.has(id));
+  // A card ING (or any issuer) no longer sells is offered to nobody, but it stays here
+  // for the user who holds it: dropping it would make his card "not in the catalogue"
+  // and blank his verdict.
+  const universe = i.catalogue.filter(
+    (e) =>
+      e.kind === "creditcard" &&
+      isConsumerCard(e) &&
+      (held.has(e.id) || !closedToNewCustomers(e as AccountFeeEntryLike)),
+  );
   const names = new Map(i.catalogue.map((e) => [e.id, e.product]));
   const byId = new Map(i.catalogue.map((e) => [e.id, e]));
 
@@ -694,6 +774,7 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
             annualForeignCents,
             i.preferences,
             paidPackages,
+            freePlanSeen,
             byId,
           ),
         )
