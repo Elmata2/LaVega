@@ -4,6 +4,11 @@
   "bunVersion": "1.x",
   "buildCommand": "bun scripts/vercel-build.mjs",
   "installCommand": "bun install --frozen-lockfile",
+  "git": {
+    "deploymentEnabled": {
+      "ui-proof-assets": false
+    }
+  },
   "env": {
     "INVESTING_SECTOR_STORE_FILE": "/tmp/lavega-sectors.json",
     "INVESTING_MOUNT": "1",

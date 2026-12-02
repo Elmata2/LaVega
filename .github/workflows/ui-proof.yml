@@ -99,11 +99,13 @@ jobs:
           fi
 
           rm -rf "$WORK/pr-$PR"
-          mkdir -p "$WORK/pr-$PR"
+          mkdir -p "$WORK/pr-$PR" "$WORK/apps/board"
           cp -R .artifacts/ui-proof/* "$WORK/pr-$PR/"
+          printf '{\n  "git": {\n    "deploymentEnabled": false\n  }\n}\n' > "$WORK/vercel.json"
+          printf '{\n  "git": {\n    "deploymentEnabled": false\n  }\n}\n' > "$WORK/apps/board/vercel.json"
           git -C "$WORK" add -A
           if ! git -C "$WORK" diff --cached --quiet; then
-            git -C "$WORK" commit -m "chore(ui-proof): update screenshots for PR #$PR ($SHA)"
+            git -C "$WORK" commit -m "chore(ui-proof): update screenshots for PR #$PR ($SHA) [skip ci]"
             git -C "$WORK" push origin ui-proof-assets
           fi
 
