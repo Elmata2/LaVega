@@ -14,8 +14,7 @@
       "maxDuration": 60
     },
     "api/inspect.ts": {
-      "maxDuration": 60,
-      "includeFiles": "node_modules/@vercel/board/dist/inspect/**"
+      "maxDuration": 60
     }
   }
 }
