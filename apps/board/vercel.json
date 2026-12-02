@@ -5,11 +5,17 @@
   "outputDirectory": "public",
   "rewrites": [
     { "source": "/api/board", "destination": "/api/board" },
-    { "source": "/api/board/(.*)", "destination": "/api/board" }
+    { "source": "/api/board/(.*)", "destination": "/api/board" },
+    { "source": "/board", "destination": "/api/inspect" },
+    { "source": "/board/(.*)", "destination": "/api/inspect" }
   ],
   "functions": {
     "api/board.ts": {
       "maxDuration": 60
+    },
+    "api/inspect.ts": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/@vercel/board/dist/inspect/**"
     }
   }
 }

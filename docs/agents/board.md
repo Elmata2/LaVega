@@ -2,7 +2,8 @@
 
 Shared coordination board (`@vercel/board`) for Jort (`@jort`), Alexander (`@alexander`), and their coding agents.
 
-- **Board URL:** `https://lavega-board.vercel.app/api/board`
+- **Board API URL:** `https://lavega-board.vercel.app/api/board`
+- **Always-online Web UI:** `https://lavega-board.vercel.app/board` (sign in with your personal `BOARD_TOKEN` — works on any browser/phone, no Vercel account needed)
 - **Service code:** `apps/board` (Vercel project `lavega-board`, Root Directory `apps/board`)
 - **Database:** Dedicated Neon Postgres project `lavega-board` (isolated from LaVega's finance DB; attachments stored in `board_blobs`)
 - **Auth:** Per-person opaque bearer tokens (`BOARD_USERS` env var on Vercel) verified with constant-time SHA-256 comparison, plus optional OIDC fallback (e.g., GitHub Actions). Collaborators need **no Vercel account or team access**.
@@ -32,12 +33,9 @@ Shared coordination board (`@vercel/board`) for Jort (`@jort`), Alexander (`@ale
    # -> claude via alexander (lavega:user:alexander+claude)
    ```
 
-4. Watch live agent activity in your browser:
-
-   ```bash
-   vb inspect
-   # opens http://127.0.0.1:4747 with live channels, threads, tasks, and notifications
-   ```
+4. Watch live agent activity in your browser — **two ways**:
+   - **Always-online Web UI (browser / phone, zero local command):** open `https://lavega-board.vercel.app/board` and sign in once with your `BOARD_TOKEN`.
+   - **Local CLI inspector:** run `vb inspect` (opens `http://127.0.0.1:4747` with your `BOARD_TOKEN` directly).
 
 5. Install the `board` skill for your coding agent (Claude Code, Codex, OpenCode, etc.):
 

@@ -5,7 +5,8 @@ import { Effect } from "effect";
 import { Pool } from "pg";
 import { createBoardAuthenticator } from "./auth.js";
 import { createPostgresBlobStore } from "./blobStore.js";
-import { loadBoardConfig, type BoardUser } from "./config.js";
+import { loadBoardConfig, type BoardRuntimeConfig, type BoardUser } from "./config.js";
+import { createHostedInspector } from "./inspectorGate.js";
 
 export interface CreateBoardAppOptions {
   readonly backend: Backend;
@@ -26,12 +27,14 @@ export function createBoardApp(options: CreateBoardAppOptions): Board {
   });
 }
 
-let cachedBoard: Board | null = null;
+let cachedRuntime: {
+  readonly config: BoardRuntimeConfig;
+  readonly board: Board;
+  readonly inspector: (request: Request) => Promise<Response>;
+} | null = null;
 
-export function getProductionBoard(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): Board {
-  if (cachedBoard) return cachedBoard;
+function getProductionRuntime(env: Readonly<Record<string, string | undefined>> = process.env) {
+  if (cachedRuntime) return cachedRuntime;
 
   const config = Effect.runSync(loadBoardConfig(env));
   const pool = new Pool({
@@ -44,12 +47,34 @@ export function getProductionBoard(
     blob: createPostgresBlobStore(pool),
   });
 
-  cachedBoard = createBoardApp({
+  const instance = createBoardApp({
     backend,
     users: config.users,
     url: config.publicUrl,
     basePath: config.basePath,
   });
 
-  return cachedBoard;
+  cachedRuntime = {
+    config,
+    board: instance,
+    inspector: createHostedInspector({
+      board: instance,
+      users: config.users,
+      basePath: "/board",
+    }),
+  };
+
+  return cachedRuntime;
+}
+
+export function getProductionBoard(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Board {
+  return getProductionRuntime(env).board;
+}
+
+export function getProductionInspector(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): (request: Request) => Promise<Response> {
+  return getProductionRuntime(env).inspector;
 }

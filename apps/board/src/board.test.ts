@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createPostgresBlobStore, type BlobQueryable } from "./blobStore.js";
 import { createBoardApp } from "./board.js";
 import { BoardUser, loadBoardConfig } from "./config.js";
+import { createHostedInspector } from "./inspectorGate.js";
 
 const JORT_TOKEN = "jort-secret-token-1234567890";
 const ALEX_TOKEN = "alex-secret-token-0987654321";
@@ -192,6 +193,110 @@ describe("createBoardApp", () => {
       const handles = actorsBody.actors.map((entry) => entry.handle);
       expect(handles).toContain("jort/antigravity");
       expect(handles).toContain("alexander/claude");
+    } finally {
+      await backend.close();
+    }
+  });
+});
+
+describe("createHostedInspector", () => {
+  it("gates /board behind per-user BOARD_TOKEN cookie login and serves inspector once authenticated", async () => {
+    const backend = local({ memory: true });
+    const app = createBoardApp({
+      backend,
+      users: TEST_USERS,
+      url: BOARD_URL,
+      basePath: "/api/board",
+    });
+    const handler = createHostedInspector({
+      board: app,
+      users: TEST_USERS,
+      basePath: "/board",
+      nowSeconds: () => 1_700_000_000,
+    });
+    const ORIGIN = "https://lavega-board.example";
+
+    try {
+      const loginView = await handler(new Request(`${ORIGIN}/board`));
+      expect(loginView.status).toBe(200);
+      expect(await loginView.text()).toContain("BOARD_TOKEN");
+
+      const unauthApi = await handler(
+        new Request(`${ORIGIN}/board/board/channels`, {
+          headers: { "x-inspect-token": "page" },
+        }),
+      );
+      expect(unauthApi.status).toBe(401);
+
+      const unauthJs = await handler(new Request(`${ORIGIN}/board/app.js`));
+      expect(unauthJs.status).toBe(401);
+
+      const csrfLogin = await handler(
+        new Request(`${ORIGIN}/board/login`, {
+          method: "POST",
+          headers: {
+            origin: "https://evil.example",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ token: ALEX_TOKEN }),
+        }),
+      );
+      expect(csrfLogin.status).toBe(403);
+
+      const badLogin = await handler(
+        new Request(`${ORIGIN}/board/login`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ token: "wrong-token-1234567890" }),
+        }),
+      );
+      expect(badLogin.status).toBe(401);
+
+      const goodLogin = await handler(
+        new Request(`${ORIGIN}/board/login`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ token: ALEX_TOKEN }),
+        }),
+      );
+      expect(goodLogin.status).toBe(303);
+      const setCookie = goodLogin.headers.get("set-cookie");
+      expect(setCookie).toContain("lavega_board_session=");
+      expect(setCookie).toContain("HttpOnly");
+      expect(setCookie).toContain("Secure");
+      const cookiePair = setCookie!.split(";")[0]!;
+
+      const authedPage = await handler(
+        new Request(`${ORIGIN}/board`, {
+          headers: { cookie: cookiePair },
+        }),
+      );
+      expect(authedPage.status).toBe(200);
+      expect(await authedPage.text()).toContain("/board/app.js");
+
+      const authedJs = await handler(
+        new Request(`${ORIGIN}/board/app.js`, {
+          headers: { cookie: cookiePair },
+        }),
+      );
+      expect(authedJs.status).toBe(200);
+
+      const authedChannels = await handler(
+        new Request(`${ORIGIN}/board/board/channels`, {
+          headers: {
+            cookie: cookiePair,
+            "x-inspect-token": "page",
+            "sec-fetch-site": "same-origin",
+          },
+        }),
+      );
+      expect(authedChannels.status).toBe(200);
     } finally {
       await backend.close();
     }
