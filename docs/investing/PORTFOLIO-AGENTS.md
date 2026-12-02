@@ -44,7 +44,7 @@ The chat is one agent per conversation. It never calls the six-persona judgment;
 
 - Code: `apps/investing-server/src/portfolioChat.ts` builds a `ToolLoopAgent` (at most 5 steps). The route streams it with `createAgentUIStreamResponse`, and `AgentView` renders it with `useChat`. One `Chat` instance per persona lives for the page's lifetime, so a reply keeps streaming into its own conversation while the reader looks at another persona.
 - Persona: `apps/investing-server/src/personaProfiles.ts` holds conversational rewrites of the persona sources in [`agents/`](./agents/README.md), plus shared rules: stay in voice, use the brief and tools, never invent a number, educational and not advice.
-- Tools: `get_positions`, `get_price`, `compute_portfolio_value`, `get_fundamentals`, `get_sector_exposure`, `get_risk` and `get_trades`, plus the memory tools below. All read the signed-in tenant's data only.
+- Tools: `get_positions`, `get_price`, `get_portfolio_value`, `get_fundamentals`, `get_signals`, `get_sector_exposure`, `get_risk`, `get_trades` and `get_agent_memory`, plus the memory tools below. All read the signed-in tenant's data only.
 - Prefetch: before the model is called, the server renders a portfolio brief and fetches fundamentals in parallel for up to 3 symbols the message names and the 5 largest holdings (5 second cap each). The first answer rarely waits on a tool round trip.
 - Fundamentals: `FundamentalsProvider` in `@lavega/core`, with Yahoo Finance (`quoteSummary` plus timeseries) as the only adapter. FactSet is a possible later adapter behind the same seam. Results are cached for 24 hours per symbol, misses included, and concurrent reads share one fetch. Fundamentals are read only after the user accepts market-data consent; without it, the tool reports them as unavailable.
 - Model: `LAVEGA_AGENT_MODEL`, default `mistralai/mistral-small-2603`. On OpenRouter the request also sends `models` with `qwen/qwen3.8-flash` as fallback, because Mistral's shared OpenRouter pool often answers 429. Key: `LAVEGA_AGENT_API_KEY`, then `OPENROUTER_API_KEY`. Base URL: `LAVEGA_AGENT_BASE_URL`. The provider is created with `supportsStructuredOutputs`, so `Output.object` callers — the portfolio letter and the stock-research reasons — get schema-shaped JSON instead of prose.
@@ -52,6 +52,27 @@ The chat is one agent per conversation. It never calls the six-persona judgment;
 - Tagging: the owner types `@` in a chat to tag one of the other five agents (`MentionInput`). A tag is `@` at the start of the text or after whitespace, followed by a full name, first name or last name, in any case. Only the first tag in the last user message answers. The rule lives once in `@lavega/core` (`findMentions` in `investing/mentions.ts`); the server binds it to the six personas (`agentMentions.ts`) and the web app binds it to the loaded catalog, so the name in the "is reading positions…" status line is the agent that answers. The tagged agent answers in its own persona inside the same thread. The prompt carries the thread with each assistant reply labelled `[Display Name]:` (`attributeHistory`), plus a guest section naming the host.
 - Tagged storage: the thread stays under the host (`body.agentId`), because the database refuses a thread written under another agent. The reply is stored under the host with `metadata.agentId` set to the speaker. A guest turn has no memory tools and no memory brief, so it writes nothing to the host's memory.
 - Errors: an unknown persona, an empty message, or (with a database) a missing thread id answers `400`. A model failure mid-stream arrives as an `error` event, and the UI shows `Agent reply failed.`
+
+## Research skills
+
+The persona chat also offers the four Research Skill presets from
+[Stock research](STOCK-RESEARCH.md): **Thesis Stress-Test**, **Earnings Prep**,
+**Valuation Check** and **Portfolio Concentration & Risk Audit**. They sit above the
+conversation list (`AgentThreads`) and stay visible when the server keeps no memory.
+
+- One click sends the preset's grounded prompt as the next user message. Code:
+  `apps/investing-web/src/lib/researchPresets.ts`, `ResearchSkillPresets.tsx`, wired in
+  `AgentView` in `apps/investing-web/src/app.tsx`.
+- Persona: the persona whose page the owner opened is an explicit choice and runs the
+  preset; `resolvePresetPersona` only falls back to the preset recommendation when that
+  persona is not on offer. Switching personas silently is not allowed.
+- The prompts here use the portfolio brief and the real tools (`get_positions`,
+  `get_price`, `get_portfolio_value`, `get_fundamentals`, `get_signals`,
+  `get_sector_exposure`, `get_risk`, `get_trades`, `get_agent_memory`, and
+  `recall_memory` when memory is enabled), and they ask for the saved Thesis through
+  `recall_memory`. Every missing fact is written as `"Unavailable"` with its reason.
+- The strip is disabled while a reply streams, and says why. No new tool, persona or
+  migration.
 
 ## Memory
 

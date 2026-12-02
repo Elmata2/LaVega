@@ -243,3 +243,108 @@ test("omits the follow-up section when the stream returns no questions", async (
   });
   await act(async () => root.unmount());
 });
+
+/* The chat transport reads the answer as a UI message stream. A minimal one is
+ * enough here: this test proves which prompt and persona the click produced. */
+function answeredStream() {
+  const encoder = new TextEncoder();
+  const frames = [
+    { type: "start" },
+    { type: "start-step" },
+    { type: "text-start", id: "reply" },
+    { type: "text-delta", id: "reply", delta: "Earnings preview." },
+    { type: "text-end", id: "reply" },
+    { type: "finish-step" },
+    { type: "finish" },
+  ]
+    .map((frame) => `data: ${JSON.stringify(frame)}\n\n`)
+    .join("");
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(`${frames}data: [DONE]\n\n`));
+      controller.close();
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
+function routedFetch(stream: ControlledStream) {
+  return vi.fn((input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("/conversation")) return Promise.resolve(answeredStream());
+    return Promise.resolve(stream.response);
+  });
+}
+
+test("one click on a research skill sends its prompt into the recommended persona's chat", async () => {
+  const stream = controlledStream();
+  const fetchMock = routedFetch(stream);
+  vi.stubGlobal("fetch", fetchMock);
+  const { container, root } = render();
+
+  await start(container);
+  await push(stream, "fundamentals", FUNDAMENTALS);
+  await push(stream, "signals", SIGNALS);
+  await push(stream, "reasons", REASONS);
+  await push(stream, "followUps", FOLLOW_UPS);
+
+  const presetButton = () =>
+    container.querySelector<HTMLButtonElement>('[data-research-preset="earnings-prep"]');
+  expect(container.textContent).toContain("Research skills");
+  // A run is still streaming, so the strip cannot start a second one yet.
+  expect(presetButton()?.disabled).toBe(true);
+
+  await act(async () => {
+    stream.push(sse("done", { ok: true }));
+    stream.close();
+  });
+  await settle();
+  expect(presetButton()?.disabled).toBe(false);
+
+  await act(async () => presetButton()!.click());
+  await settle();
+
+  // Stanley Druckenmiller is the recommended persona for Earnings Prep, and no
+  // lens was picked by hand, so his conversation opens and receives the prompt.
+  expect(container.textContent).toContain("Talk with Stanley Druckenmiller");
+  const conversation = fetchMock.mock.calls.find(([input]) =>
+    String(input).includes("/api/agents/research/conversation"),
+  );
+  expect(conversation).toBeDefined();
+  const body = JSON.parse(String(conversation![1]?.body)) as {
+    messages: { role: string; parts: { type: string; text: string }[] }[];
+  };
+  const last = body.messages.at(-1)!;
+  expect(last.role).toBe("user");
+  expect(last.parts[0]!.text).toContain("Research skill: Earnings Prep for Apple Inc. (AAPL).");
+  expect(last.parts[0]!.text).toContain('"Unavailable"');
+
+  // Clicking a second preset in the same mounted conversation must still send
+  // (monotonic prefillSeq) and keep the already-selected persona override.
+  const secondPreset = container.querySelector<HTMLButtonElement>(
+    '[data-research-preset="valuation-check"]',
+  );
+  expect(secondPreset).not.toBeNull();
+  expect(secondPreset?.disabled).toBe(false);
+  await act(async () => secondPreset!.click());
+  await settle();
+
+  const conversationCalls = fetchMock.mock.calls.filter(([input]) =>
+    String(input).includes("/api/agents/research/conversation"),
+  );
+  expect(conversationCalls).toHaveLength(2);
+  expect(container.textContent).toContain("Talk with Stanley Druckenmiller");
+  const secondBody = JSON.parse(String(conversationCalls[1]![1]?.body)) as {
+    agentId: string;
+    messages: { role: string; parts: { type: string; text: string }[] }[];
+  };
+  expect(secondBody.agentId).toBe("stanley_druckenmiller");
+  expect(secondBody.messages.at(-1)!.parts[0]!.text).toContain(
+    "Research skill: Valuation Check for Apple Inc. (AAPL).",
+  );
+
+  await act(async () => root.unmount());
+});

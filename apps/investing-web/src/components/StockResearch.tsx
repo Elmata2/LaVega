@@ -1,10 +1,16 @@
 import { useChat, type Chat } from "@ai-sdk/react";
 import type { CompanyFundamentals, SignalsSnapshot } from "@lavega/core";
 import type { UIMessage } from "ai";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AgentMessageText } from "./AgentMessageText.js";
 import { FairValueCard } from "./FairValueCard.js";
+import { ResearchSkillPresets } from "./ResearchSkillPresets.js";
+import {
+  resolvePresetPersona,
+  type ResearchPreset,
+  type ResearchPresetContext,
+} from "../lib/researchPresets.js";
 import {
   createStockResearchChat,
   parseResearchError,
@@ -124,6 +130,9 @@ function ResearchConversation({
   expired,
   followUps,
   prefill,
+  presetContext,
+  onRunPreset,
+  onPrefillApplied,
   onFollowUp,
   onRefresh,
 }: {
@@ -131,7 +140,10 @@ function ResearchConversation({
   judgment: StockJudgment;
   expired: boolean;
   followUps: string[];
-  prefill: { text: string; nonce: number } | null;
+  prefill: { text: string; nonce: number; send: boolean } | null;
+  presetContext: ResearchPresetContext;
+  onRunPreset: (preset: ResearchPreset, prompt: string) => void;
+  onPrefillApplied: () => void;
   onFollowUp: (question: string) => void;
   onRefresh: () => void;
 }) {
@@ -151,9 +163,17 @@ function ResearchConversation({
   useEffect(() => {
     if (!prefill || appliedPrefill.current === prefill.nonce) return;
     appliedPrefill.current = prefill.nonce;
-    setInput(prefill.text);
-    form.current?.querySelector<HTMLInputElement>("input")?.focus();
-  }, [prefill]);
+    /* A Research Skill preset is one click: it sends at once. A suggested
+     * follow-up only fills the field, so the owner can edit it first. A draft
+     * in the field survives a preset click. */
+    if (prefill.send) {
+      clearError();
+      void sendMessage({ text: prefill.text });
+    }
+    setInput((current) => (prefill.send ? current : prefill.text));
+    if (!prefill.send) form.current?.querySelector<HTMLInputElement>("input")?.focus();
+    onPrefillApplied();
+  }, [prefill, clearError, sendMessage, onPrefillApplied]);
 
   return (
     <div className="flex min-h-[380px] flex-col">
@@ -161,6 +181,19 @@ function ResearchConversation({
         <h2 className="font-display text-3xl">Talk with {judgment.displayName}</h2>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">{judgment.reasoning}</p>
       </div>
+      <ResearchSkillPresets
+        className="border-b border-border py-4"
+        context={presetContext}
+        onRun={onRunPreset}
+        disabled={sending || needsRefresh}
+        disabledReason={
+          needsRefresh
+            ? "Refresh research to run a skill against current facts."
+            : sending
+              ? "Wait for the reply to finish before running another skill."
+              : null
+        }
+      />
       <div
         className="max-h-[520px] flex-1 space-y-4 overflow-y-auto py-5"
         aria-label={`${judgment.displayName} conversation`}
@@ -272,7 +305,9 @@ type ResearchSession = {
   followUps: string[];
   chats: Map<string, Chat<UIMessage>>;
   selectedAgentId: string | null;
-  prefill: { agentId: string; text: string; nonce: number } | null;
+  prefill: { agentId: string; text: string; nonce: number; send: boolean } | null;
+  /** Monotonic counter so clearing `prefill` after apply never resets the next nonce to 1. */
+  prefillSeq: number;
 };
 
 type ResearchPhase =
@@ -313,7 +348,8 @@ type ResearchAction =
   | { type: "finish" }
   | { type: "fail"; message: string }
   | { type: "selectAgent"; agentId: string | null }
-  | { type: "prefill"; agentId: string; text: string }
+  | { type: "prefill"; agentId: string; text: string; send?: boolean }
+  | { type: "clearPrefill" }
   | { type: "tick"; now: number };
 
 function currentSession(phase: ResearchPhase): ResearchSession | null {
@@ -338,6 +374,7 @@ function emptySession(symbol: string): ResearchSession {
     chats: new Map(),
     selectedAgentId: null,
     prefill: null,
+    prefillSeq: 0,
   };
 }
 
@@ -430,12 +467,23 @@ function researchReducer(state: ResearchState, action: ResearchAction): Research
     case "prefill": {
       const session = currentSession(state.phase);
       if (!session) return state;
-      const nonce = (session.prefill?.nonce ?? 0) + 1;
+      const nonce = session.prefillSeq + 1;
       return withSession(state, {
         ...session,
         selectedAgentId: action.agentId,
-        prefill: { agentId: action.agentId, text: action.text, nonce },
+        prefillSeq: nonce,
+        prefill: {
+          agentId: action.agentId,
+          text: action.text,
+          nonce,
+          send: action.send ?? false,
+        },
       });
+    }
+    case "clearPrefill": {
+      const session = currentSession(state.phase);
+      if (!session?.prefill) return state;
+      return withSession(state, { ...session, prefill: null });
     }
     case "tick":
       return { ...state, now: action.now };
@@ -449,6 +497,7 @@ export function StockResearch() {
     now: Date.now(),
   }));
   const activeChats = useRef(new Map<string, Chat<UIMessage>>());
+  const clearPrefill = useCallback(() => dispatch({ type: "clearPrefill" }), []);
   const runId = useRef(0);
   const abort = useRef<AbortController | null>(null);
 
@@ -536,6 +585,22 @@ export function StockResearch() {
     }
   }
 
+  /* One click: the preset's prompt is sent into the resolved persona's
+   * conversation. A selected lens is an explicit choice and wins; otherwise
+   * the preset's recommended persona runs it. */
+  function runPreset(preset: ResearchPreset, prompt: string) {
+    const active = currentSession(state.phase);
+    const activeReport = active?.report;
+    if (!activeReport) return;
+    const persona = resolvePresetPersona(
+      preset,
+      active.selectedAgentId,
+      activeReport.judgments.map((item) => item.agentId),
+    );
+    if (!persona) return;
+    dispatch({ type: "prefill", agentId: persona, text: prompt, send: true });
+  }
+
   function startFollowUp(question: string) {
     const active = currentSession(state.phase);
     const activeReport = active?.report;
@@ -556,6 +621,11 @@ export function StockResearch() {
   const selected = session?.selectedAgentId ?? null;
   const followUps = session?.followUps ?? [];
   const snapshot = company?.snapshot;
+  const presetContext: ResearchPresetContext = {
+    symbol: company?.symbol ?? state.symbol,
+    name: company?.name ?? null,
+    hasPortfolioTools: false,
+  };
   const judgment = report?.judgments.find((item) => item.agentId === selected);
   const expired = report ? Date.parse(report.expiresAt) <= state.now : false;
   const metrics =
@@ -709,6 +779,9 @@ export function StockResearch() {
                     expired={expired}
                     followUps={followUps}
                     prefill={prefill}
+                    presetContext={presetContext}
+                    onRunPreset={runPreset}
+                    onPrefillApplied={clearPrefill}
                     onFollowUp={startFollowUp}
                     onRefresh={() => void run(report?.symbol ?? company.symbol)}
                   />
@@ -731,6 +804,21 @@ export function StockResearch() {
                     quarters support these views. Select an investor to explore its reasoning and
                     ask what could change its conclusion.
                   </p>
+                  {report && (
+                    <ResearchSkillPresets
+                      className="border-t border-border pt-4"
+                      context={presetContext}
+                      onRun={runPreset}
+                      disabled={pending || expired}
+                      disabledReason={
+                        expired
+                          ? "Refresh research to run a skill against current facts."
+                          : pending
+                            ? "Wait for the research run to finish before running a skill."
+                            : null
+                      }
+                    />
+                  )}
                   <FollowUpSuggestions questions={followUps} onPick={startFollowUp} />
                 </div>
               )}
