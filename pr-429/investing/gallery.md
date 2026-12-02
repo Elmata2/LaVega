@@ -1,4 +1,4 @@
-# UI Proof — investing (2026-12-02T21-44-17)
+# UI Proof — investing (2026-12-02T21-51-12)
 
 App: `investing` | Engine: `playwright` | Modes: `overview, positions, position-aapl, research` | Viewports: `desktop, mobile`
 
