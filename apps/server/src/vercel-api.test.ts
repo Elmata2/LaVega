@@ -1,4 +1,6 @@
+import { createHmac } from "node:crypto";
 import { createServer, request } from "node:http";
+import { PassThrough } from "node:stream";
 import { afterEach, expect, test, vi } from "vitest";
 
 const serverFetch = vi.hoisted(() => vi.fn());
@@ -14,6 +16,7 @@ vi.mock("../../investing-server/src/credentialStore.js", () => ({
   },
 }));
 import handler from "../../../scripts/vercel-api.js";
+import { verifySignature } from "./whatsapp/webhook.js";
 
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
@@ -217,4 +220,69 @@ test("forwards a multipart upload as raw bytes", async () => {
   expect(file).toBeInstanceOf(File);
   expect((file as File).name).toBe("Transactions (1).csv");
   expect(await (file as File).text()).toBe("Datum,Tijd\n");
+});
+
+/* Copy of `addHelpers` in vercel/vercel packages/node/src/serverless-functions/helpers.ts
+ * (`restoreBody`, `readBody`, `addHelpers`): with a content-type the launcher buffers
+ * the whole stream, replays it through `req.on("data" | "end")` and `req.read`, and
+ * exposes the parsed JSON as `req.body`. */
+async function launcherEndpoint() {
+  const server = createServer((req, res) => {
+    void (async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = Buffer.concat(chunks);
+      const replay = new PassThrough();
+      const on = replay.on.bind(replay);
+      const originalOn = req.on.bind(req);
+      req.read = replay.read.bind(replay);
+      req.on = req.addListener = ((name: string, cb: (...args: unknown[]) => void) =>
+        name === "data" || name === "end" ? on(name, cb) : originalOn(name, cb)) as typeof req.on;
+      replay.write(body);
+      replay.end();
+      Object.assign(req, { body: JSON.parse(body.toString("utf8")) });
+      await handler(req, res);
+    })().catch(() => res.destroy());
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No server address");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+test("forwards the WhatsApp webhook body byte for byte so the signature still verifies", async () => {
+  let received: Uint8Array | undefined;
+  serverFetch.mockImplementation(async (request: Request) => {
+    received = new Uint8Array(await request.arrayBuffer());
+    return new Response(null, { status: 200 });
+  });
+  /* Meta signs the escaped form: "\u00e9" for non-ASCII, "\/" for a slash. */
+  const raw =
+    '{"entry":[{"changes":[{"value":{"messages":[{"id":"wamid.a\\/b","text":{"body":"caf\\u00e9 \\u20ac5 a\\/b"}}]}}]}]}';
+  const secret = "test-app-secret";
+  const signature = `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`;
+
+  const response = await fetch(`${await launcherEndpoint()}/api/whatsapp/webhook`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-hub-signature-256": signature },
+    body: raw,
+  });
+  expect(response.status).toBe(200);
+  expect(new TextDecoder().decode(received)).toBe(raw);
+  expect(verifySignature(received!, signature, secret)).toBe(true);
+});
+
+test("still rebuilds other JSON bodies from the parsed launcher body", async () => {
+  let received = "";
+  serverFetch.mockImplementation(async (request: Request) => {
+    received = await request.text();
+    return new Response(null, { status: 200 });
+  });
+  await fetch(`${await launcherEndpoint()}/api/agents/portfolio/conversation`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: '{ "a" : 1 }',
+  });
+  expect(received).toBe('{"a":1}');
 });
