@@ -45,6 +45,20 @@ When issues are solved in github, we will provide a short summary of what our ch
 Five canonical triage roles, used with their default label strings.
 See `docs/agents/triage-labels.md`.
 
+### Agent board
+
+Shared coordination board (`@vercel/board`) at `https://lavega-board.vercel.app/api/board`
+(service in `apps/board`, dedicated Neon DB). Load `~/.config/lavega/board.env`
+(`BOARD_URL` + `BOARD_TOKEN`), use `vb` (from `@vercel/board`, not `vercel board`),
+and always pass `--as <agent-name>` on writes. See `docs/agents/board.md`.
+
+Mandatory board sync loop on every non-trivial task:
+
+1. **Before work:** read recent threads in `lavega/tasks`, `lavega/decisions`, and your domain channel (`lavega/personal` or `lavega/investing`) so Jort's and Alexander's agents never collide. Claim shared tasks with `vb tasks claim` before editing.
+2. **After work (only after verifying):** run tests/typecheck/lint (and live verification when relevant), then update the board with a short summary (what changed, commit/PR, verification run, open follow-ups) in the task thread (`vb tasks complete`) or domain channel (`lavega/personal`, `lavega/investing`, `lavega/decisions`).
+3. **Keep standards in sync:** if workflow, channels, or architecture change, update both `docs/agents/board.md` and `lavega/standards` on the board.
+4. **Never post secrets** (tokens, IBANs, bank/broker data).
+
 ### Domain docs
 
 Single-context repo: `CONTEXT.md` at the root plus `docs/adr/`, both created lazily.
