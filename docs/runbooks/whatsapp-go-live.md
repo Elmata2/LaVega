@@ -50,6 +50,8 @@ Business Settings, Users, System users, Add. Assign assets: the app (Manage app)
 
 The Meta app secret signs every webhook. It becomes `WHATSAPP_APP_SECRET`. The dashboard location (App settings, Basic) is not confirmed in the pages read; confirm in the Meta console. Signature scheme (HMAC-SHA256 of the raw body, header `X-Hub-Signature-256: sha256=...`): https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint
 
+The signature is over the exact bytes Meta sends, so the bytes must reach the webhook untouched. Meta's Messenger webhook page says the signed payload is the escaped-unicode form (non-ASCII as lowercase `\uXXXX`): https://developers.facebook.com/docs/messenger-platform/webhooks/ . The WhatsApp page does not say this; treat it as not confirmed for WhatsApp. On Vercel, `scripts/vercel-api.ts` forwards the raw request bytes for `/api/whatsapp/webhook` instead of `JSON.stringify(req.body)`. This is covered by a unit test that emulates Vercel's launcher (`restoreBody` in the public vercel/vercel source); it has not been run on a real deployment. In the first live test, send a text with an accent, a euro sign and a slash, and check that it is answered. In the Vercel logs a 401 on the webhook means the signature failed; a request that times out means the launcher did not replay the body.
+
 ### 6. Utility template, `nl` and `en`
 
 Create ONE template in WhatsApp Manager, category **Utility**, with the same name in two languages. Language entries of one name are separate templates, each counting against the template limit. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview

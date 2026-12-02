@@ -61,6 +61,35 @@ function multipartBody(req: VercelRequest): BodyInit {
   return raw as unknown as BodyInit;
 }
 
+/* Meta signs the exact bytes it sends and the webhook checks that HMAC, so the
+ * bytes must arrive untouched. `JSON.stringify(req.body)` is a re-serialisation:
+ * any escape Meta used (its docs name non-ASCII as `\uXXXX`) comes out different
+ * and the message fails with 401.
+ *
+ * The launcher buffers the stream for `req.body`, then replays it through
+ * `req.on("data" | "end")` (`restoreBody` in vercel/vercel
+ * packages/node/src/serverless-functions/helpers.ts). Collect those events, not
+ * `for await`, which reads through `readable` events the launcher does not replay. */
+const RAW_BODY_PATHS = new Set(["/api/whatsapp/webhook"]);
+
+function needsRawBody(req: VercelRequest): boolean {
+  return RAW_BODY_PATHS.has(new URL(req.url ?? "/", "http://localhost").pathname);
+}
+
+/* Rejects when the client goes away mid-body, so a dropped connection cannot
+ * hold the function open until the platform timeout. */
+function rawBody(req: VercelRequest, signal: AbortSignal): Promise<BodyInit> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer | string) =>
+      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk),
+    );
+    req.on("end", () => resolve(Buffer.concat(chunks) as unknown as BodyInit));
+    req.on("error", reject);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+}
+
 export default async function handler(req: VercelRequest, res: ServerResponse) {
   const abort = new AbortController();
   const onClose = () => {
@@ -76,7 +105,9 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
           ? undefined
           : multipart
             ? multipartBody(req)
-            : JSON.stringify(req.body);
+            : needsRawBody(req)
+              ? await rawBody(req, abort.signal)
+              : JSON.stringify(req.body);
       const init: RequestInit & { duplex?: "half" } = {
         method,
         headers: new Headers(
