@@ -7,6 +7,7 @@ import { registerInstinctRoutes } from "../instinct-routes.js";
 import { createRateLimiter } from "../agent/rateLimit.js";
 import type { WhatsAppClient } from "./client.js";
 import { handleUnlinked, maskPhone } from "./linking.js";
+import { WHATSAPP_CHANNEL_VARS } from "./preflight.js";
 import { registerWhatsappWebhook, whatsappWebhookDependencies } from "./webhook.js";
 import { createHmac } from "node:crypto";
 
@@ -17,9 +18,17 @@ beforeAll(async () => {
   process.env.LAVEGA_ENCRYPTION_KEY = "22".repeat(32);
   process.env.AGENT_DEDUPE_HMAC_KEY = "33".repeat(32);
   process.env.AGENT_PHONE_HMAC_KEY = "44".repeat(32);
-  process.env.WHATSAPP_APP_SECRET = "app-secret";
+  setChannelEnv();
   ({ pglite, db } = await migratedTestDatabase());
 }, 60_000);
+
+/** Every variable the channel needs for linking AND sending: the routes answer 503 without all. */
+function setChannelEnv(): void {
+  process.env.WHATSAPP_APP_SECRET = "app-secret";
+  process.env.WHATSAPP_ACCESS_TOKEN = "EAAG-token";
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "123456789012345";
+  process.env.WHATSAPP_TEMPLATE_DAILY = "lavega_daily_notice";
+}
 afterAll(async () => {
   await pglite.close();
 });
@@ -213,6 +222,48 @@ test("link-code, settings (masked number) and unlink routes", async () => {
 
   expect((await call(A, "DELETE", "/api/agent/whatsapp")).status).toBe(204);
   expect(await userForPhone(db, phoneHash(`+${FROM_A}`))).toBeNull();
+});
+
+test("a missing or malformed channel variable makes both routes answer 503 unavailable", async () => {
+  await enable(A);
+  /* The phone key, then each Meta variable: no link code and no status read. */
+  for (const name of WHATSAPP_CHANNEL_VARS) {
+    const saved = process.env[name];
+    delete process.env[name];
+    try {
+      for (const res of [
+        await call(A, "POST", "/api/agent/whatsapp/link-code", { aiConsent: true }),
+        await call(A, "GET", "/api/agent/whatsapp"),
+      ]) {
+        expect(res.status, name).toBe(503);
+        expect(await res.json(), name).toEqual({
+          problems: ["WhatsApp is not available"],
+          code: "whatsapp-unavailable",
+        });
+      }
+    } finally {
+      if (saved === undefined) delete process.env[name];
+      else process.env[name] = saved;
+    }
+  }
+
+  const savedKey = process.env.AGENT_PHONE_HMAC_KEY!;
+  process.env.AGENT_PHONE_HMAC_KEY = "not-hex";
+  try {
+    const res = await call(A, "POST", "/api/agent/whatsapp/link-code", { aiConsent: true });
+    expect(res.status).toBe(503);
+    /* The refusal names no variable and carries no value. */
+    const body = await res.text();
+    expect(body).not.toContain("not-hex");
+    expect(body).not.toContain("AGENT_PHONE_HMAC_KEY");
+  } finally {
+    process.env.AGENT_PHONE_HMAC_KEY = savedKey;
+  }
+
+  /* All present again: linking and the status read work. */
+  const ok = await call(A, "POST", "/api/agent/whatsapp/link-code", { aiConsent: true });
+  expect(ok.status).toBe(200);
+  expect((await call(A, "GET", "/api/agent/whatsapp")).status).toBe(200);
 });
 
 test("after unlink, later messages from that number are ignored (no event stored)", async () => {

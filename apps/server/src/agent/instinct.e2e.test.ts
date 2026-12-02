@@ -130,6 +130,8 @@ beforeAll(async () => {
     AGENT_DEDUPE_HMAC_KEY: "33".repeat(32),
     AGENT_PHONE_HMAC_KEY: "44".repeat(32),
     WHATSAPP_APP_SECRET: APP_SECRET,
+    WHATSAPP_PHONE_NUMBER_ID: "1234567890",
+    WHATSAPP_ACCESS_TOKEN: "tok",
     WHATSAPP_TEMPLATE_DAILY: "daily_money",
     VAPID_PUBLIC_KEY: "pub",
     VAPID_PRIVATE_KEY: "priv",
@@ -723,6 +725,7 @@ test("answerLinkedText: with the WhatsApp and Mistral env unset it sends nothing
 
 test("answerLinkedText: with the env set it reaches answerInbound and replies on the open window", async () => {
   const { A } = await setup();
+  const saved = { ...process.env };
   Object.assign(process.env, {
     WHATSAPP_PHONE_NUMBER_ID: "pn-1",
     WHATSAPP_ACCESS_TOKEN: "tok",
@@ -740,8 +743,10 @@ test("answerLinkedText: with the env set it reaches answerInbound and replies on
     });
   } finally {
     vi.useRealTimers();
-    for (const k of ["WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN", "MISTRAL_API_KEY"])
-      delete process.env[k];
+    for (const k of ["WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN", "MISTRAL_API_KEY"]) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
   }
   // Any calls reached the fakes only: the stubbed fetch saw the Mistral or Graph request.
   expect(fetchCalls.length).toBeGreaterThan(before);

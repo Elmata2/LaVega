@@ -430,7 +430,12 @@ test("feed is always among the stored channels: a settings body without it gets 
 });
 
 test("the WhatsApp link code needs the explicit AI consent in the body (F2)", async () => {
+  /* The channel must be fully configured, otherwise the route answers 503 before it makes one. */
   process.env.AGENT_PHONE_HMAC_KEY = "44".repeat(32);
+  process.env.WHATSAPP_APP_SECRET = "app-secret";
+  process.env.WHATSAPP_ACCESS_TOKEN = "EAAG-token";
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "123456789012345";
+  process.env.WHATSAPP_TEMPLATE_DAILY = "lavega_daily_notice";
   await call("a", "PUT", "/api/agent/settings", enable);
   for (const body of [
     undefined,

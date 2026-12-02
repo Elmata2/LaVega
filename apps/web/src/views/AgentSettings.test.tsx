@@ -302,11 +302,25 @@ test("focus moves to the code on open, back to Koppel on Sluiten and on Ontkoppe
 
 test("a failed link-code request shows a reason", async () => {
   const api = fakeApi(load({ settings: on() }), {
-    createLinkCode: vi.fn(async () => ({ kind: "unavailable" as const })),
+    createLinkCode: vi.fn(async () => ({ kind: "error" as const })),
   });
   await render(api);
   await startLink();
   expect(container!.querySelector('[role="alert"]')!.textContent).toContain(c.whatsappLinkFailed);
+});
+
+test("a switched-off channel offers no link action and says so", async () => {
+  const api = fakeApi(load({ settings: on() }), {
+    getWhatsapp: vi.fn(async () => ({ kind: "unavailable" as const })),
+  });
+  await render(api);
+  expect(button(c.whatsappLink)).toBeUndefined();
+  expect(checkbox(c.whatsappAiConsent)).toBeUndefined();
+  expect(checkbox(c.whatsapp).disabled).toBe(true);
+  expect(container!.textContent).toContain(c.whatsappUnavailable);
+  expect(instinctCopy.en.whatsappUnavailable).toBe(
+    "WhatsApp is switched off. Linking is not possible right now.",
+  );
 });
 
 test("polling runs every 3 s, stops on linked and shows the result", async () => {

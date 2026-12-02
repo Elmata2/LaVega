@@ -1,7 +1,6 @@
 import type { Context, Hono } from "hono";
 import {
   assertAgentConfig,
-  assertWhatsappConfig,
   createAgentRepository,
   createEbFlowRepository,
   UnreadableAgentDataError,
@@ -10,15 +9,13 @@ import {
   type AgentRepository,
   type AgentSettings,
 } from "@lavega/database";
-import {
-  credentialsArePerTenant,
-  requireRuntimeDatabase,
-} from "@lavega/database";
+import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
 import { consentLive, SESSION_TTL_MS, type EbSession } from "./eb-routes.js";
 import { investingTenantId } from "./auth.js";
 import { CONSENT_VERSION } from "./instinctConsent.js";
 import { isWhatsappLinkExpired } from "./whatsapp/channel.js";
 import { maskPhone } from "./whatsapp/linking.js";
+import { isWhatsappChannelConfigured } from "./whatsapp/preflight.js";
 
 export { CONSENT_VERSION } from "./instinctConsent.js";
 
@@ -286,11 +283,15 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
     }),
   );
 
-  /* WhatsApp link. The number is only ever shown masked (last two digits). */
+  /* WhatsApp link. The number is only ever shown masked (last two digits).
+   * Both endpoints answer 503 while the channel is not fully configured: the app then
+   * hides the link action instead of offering a code nobody can use. */
+  const whatsappUnavailable = (c: Context) =>
+    c.json({ problems: ["WhatsApp is not available"], code: "whatsapp-unavailable" }, 503);
+
   app.post("/api/agent/whatsapp/link-code", (c) =>
     withAgent(c, async (repo) => {
       if (!(await isEnabled(repo))) return off(c);
-      assertWhatsappConfig();
       /* WhatsApp questions go to the AI provider (Mistral, EU) to pick a calculation. That is
        * a separate agreement from the daily message, so the code is refused without it. */
       const body = await readBody(c.req.raw);
@@ -299,6 +300,7 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
           { problems: ["AI consent is required to link WhatsApp"], code: "ai-consent-required" },
           400,
         );
+      if (!isWhatsappChannelConfigured()) return whatsappUnavailable(c);
       const created = await repo.createLinkCode();
       if (created === "skipped") return off(c);
       const { code, expiresAt } = created;
@@ -312,6 +314,7 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
 
   app.get("/api/agent/whatsapp", (c) =>
     withAgent(c, async (repo) => {
+      if (!isWhatsappChannelConfigured()) return whatsappUnavailable(c);
       let link = await repo.getLink();
       if (link && isWhatsappLinkExpired(link, now().getTime())) {
         await repo.unlink();

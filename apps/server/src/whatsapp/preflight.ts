@@ -112,6 +112,23 @@ export function whatsappPreflight(env: Env): PreflightItem[] {
   });
 }
 
+/* Everything the channel needs for BOTH linking and sending. `WHATSAPP_VERIFY_TOKEN` is
+ * absent on purpose: it gates only the Meta webhook handshake, not what the app offers.
+ * `WHATSAPP_NUMBER_DISPLAY` and `MISTRAL_API_KEY` are product extras, not required. */
+export const WHATSAPP_CHANNEL_VARS = [
+  "AGENT_PHONE_HMAC_KEY",
+  "WHATSAPP_APP_SECRET",
+  "WHATSAPP_ACCESS_TOKEN",
+  "WHATSAPP_PHONE_NUMBER_ID",
+  "WHATSAPP_TEMPLATE_DAILY",
+] as const;
+
+/** True only when every channel variable is present and well formed: no name, no value. */
+export function isWhatsappChannelConfigured(env: Env = process.env): boolean {
+  const status = new Map(whatsappPreflight(env).map((i) => [i.name, i.status]));
+  return WHATSAPP_CHANNEL_VARS.every((name) => status.get(name) === "ok");
+}
+
 const TITLES: Record<PreflightGroup, string> = {
   required: "Required for the channel to work",
   product: "Needed for the full product (optional in code)",

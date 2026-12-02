@@ -52,7 +52,12 @@ type WaState =
   | { status: "unlinked"; number: string | null }
   | { status: "linking"; code: string; expiresAt: string; number: string | null }
   | { status: "timed-out"; code: string; expiresAt: string; number: string | null }
-  | { status: "linked"; phone: string | null; number: string | null; justLinked: boolean };
+  | { status: "linked"; phone: string | null; number: string | null; justLinked: boolean }
+  /* The channel is switched off on the server: no code can be made, so no link action. */
+  | { status: "unavailable" };
+
+/** The number to message; the unavailable state carries none. */
+const waNumber = (w: WaState): string | null => ("number" in w ? w.number : null);
 
 const clock = (iso: string, locale: Locale) =>
   new Intl.DateTimeFormat(locale === "nl" ? "nl-NL" : "en-GB", {
@@ -150,7 +155,9 @@ export default function AgentSettings({
       else setPhase({ kind: res.kind });
     });
     void api.getWhatsapp().then((res) => {
-      if (alive.current && res.kind === "ok") {
+      if (!alive.current) return;
+      if (res.kind === "unavailable") setWa({ status: "unavailable" });
+      else if (res.kind === "ok") {
         setWa(
           res.linked
             ? { status: "linked", phone: res.phone, number: res.number, justLinked: false }
@@ -302,6 +309,10 @@ export default function AgentSettings({
     try {
       const res = await api.createLinkCode(true);
       if (!alive.current) return;
+      if (res.kind === "unavailable") {
+        setWa({ status: "unavailable" });
+        return;
+      }
       if (res.kind !== "ok") {
         setNotice("waLinkFailed");
         return;
@@ -311,7 +322,7 @@ export default function AgentSettings({
         status: "linking",
         code: res.code,
         expiresAt: res.expiresAt,
-        number: res.number ?? cur.number,
+        number: res.number ?? waNumber(cur),
       }));
     } finally {
       endBusy();
@@ -329,7 +340,7 @@ export default function AgentSettings({
         return;
       }
       focusAfter.current = "link";
-      setWa((w) => ({ status: "unlinked", number: w.number }));
+      setWa((w) => (w.status === "unavailable" ? w : { status: "unlinked", number: waNumber(w) }));
       setWaOn(false);
       if (settings?.enabled && !stale && settings.channels.includes("whatsapp")) {
         const input: AgentSettingsInput = {
@@ -424,7 +435,7 @@ export default function AgentSettings({
       setPush(false);
       setEmailOn(false);
       setWaOn(false);
-      setWa((w) => ({ status: "unlinked", number: w.number }));
+      setWa((w) => (w.status === "unavailable" ? w : { status: "unlinked", number: waNumber(w) }));
       setConsent(false);
       onEnabledChange?.(false);
     } finally {
@@ -536,7 +547,13 @@ export default function AgentSettings({
               </Button>
             </>
           ) : (
-            <span className="cell-sub">{enabled ? c.whatsappNeedsLink : c.whatsappNeedsOn}</span>
+            <span className="cell-sub">
+              {wa.status === "unavailable"
+                ? c.whatsappUnavailable
+                : enabled
+                  ? c.whatsappNeedsLink
+                  : c.whatsappNeedsOn}
+            </span>
           )}
         </p>
         <p role="status" data-testid="wa-status">
@@ -588,7 +605,9 @@ export default function AgentSettings({
               disabled={busy}
               onClick={() => {
                 focusAfter.current = "link";
-                setWa((w) => ({ status: "unlinked", number: w.number }));
+                setWa((w) =>
+                  w.status === "unavailable" ? w : { status: "unlinked", number: waNumber(w) },
+                );
               }}
             >
               {c.whatsappClose}
