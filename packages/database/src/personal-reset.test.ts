@@ -34,6 +34,9 @@ const DELETED = [
 const KEPT_BY_USER_ID = [
   "personal.vault_keys",
   "personal.ai_usage",
+  // Investing survives a personal reset, so its MCP tokens do too: a token is
+  // read-only Investing access (0027). Only the full erase removes them.
+  "investing.api_tokens",
   "investing.broker_vaults",
   "investing.preferences",
   "investing.sync_state",
@@ -110,6 +113,8 @@ async function seed(id: string, tag: string): Promise<void> {
 
     INSERT INTO investing.broker_vaults (user_id, broker, credentials_blob)
       VALUES (${e(id)}, 'ibkr', '\\x01');
+    INSERT INTO investing.api_tokens (user_id, token_hash, label)
+      VALUES (${e(id)}, ${e(tag === "a" ? "a".repeat(64) : "b".repeat(64))}, ${e(`laptop-${tag}`)});
     INSERT INTO investing.preferences (user_id) VALUES (${e(id)});
     INSERT INTO investing.sync_state (user_id, broker) VALUES (${e(id)}, 'ibkr');
     INSERT INTO investing.agent_runs (user_id, run_id, status) VALUES (${e(id)}, 'r1', 'queued');
@@ -141,6 +146,7 @@ beforeEach(async () => {
       DELETE FROM personal.agent_mirror; DELETE FROM personal.agent_state;
       DELETE FROM personal.agent_settings;
       DELETE FROM personal.ai_usage;
+      DELETE FROM investing.api_tokens;
       DELETE FROM investing.broker_vaults; DELETE FROM investing.preferences;
       DELETE FROM investing.sync_state; DELETE FROM investing.agent_runs;
       DELETE FROM investing.agent_threads; DELETE FROM investing.theses;
