@@ -703,6 +703,7 @@ function AgentView() {
             sending ? "Wait for the current reply to finish before running a skill." : null
           }
           onRunPreset={(prompt) => {
+            if (sending) return;
             void sendMessage({ text: prompt });
           }}
         />

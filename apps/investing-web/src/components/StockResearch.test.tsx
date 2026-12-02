@@ -322,5 +322,29 @@ test("one click on a research skill sends its prompt into the recommended person
   expect(last.parts[0]!.text).toContain("Research skill: Earnings Prep for Apple Inc. (AAPL).");
   expect(last.parts[0]!.text).toContain('"Unavailable"');
 
+  // Clicking a second preset in the same mounted conversation must still send
+  // (monotonic prefillSeq) and keep the already-selected persona override.
+  const secondPreset = container.querySelector<HTMLButtonElement>(
+    '[data-research-preset="valuation-check"]',
+  );
+  expect(secondPreset).not.toBeNull();
+  expect(secondPreset?.disabled).toBe(false);
+  await act(async () => secondPreset!.click());
+  await settle();
+
+  const conversationCalls = fetchMock.mock.calls.filter(([input]) =>
+    String(input).includes("/api/agents/research/conversation"),
+  );
+  expect(conversationCalls).toHaveLength(2);
+  expect(container.textContent).toContain("Talk with Stanley Druckenmiller");
+  const secondBody = JSON.parse(String(conversationCalls[1]![1]?.body)) as {
+    agentId: string;
+    messages: { role: string; parts: { type: string; text: string }[] }[];
+  };
+  expect(secondBody.agentId).toBe("stanley_druckenmiller");
+  expect(secondBody.messages.at(-1)!.parts[0]!.text).toContain(
+    "Research skill: Valuation Check for Apple Inc. (AAPL).",
+  );
+
   await act(async () => root.unmount());
 });

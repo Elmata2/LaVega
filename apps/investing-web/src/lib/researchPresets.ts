@@ -75,7 +75,7 @@ function subjectOf(context: ResearchPresetContext): string {
 function toolGrounding(context: ResearchPresetContext): string {
   if (context.hasPortfolioTools === false)
     return "Fact source: the signed company report in this conversation only (fundamentals, earnings and insider signals, deterministic fair value). This conversation has no position tools, no portfolio brief and no owner memory.";
-  return "Fact source: the portfolio brief in this conversation, plus the tools get_positions, get_price, compute_portfolio_value, get_fundamentals, get_sector_exposure, get_risk, get_trades and recall_memory.";
+  return "Fact source: the portfolio brief in this conversation, plus the tools get_positions, get_price, get_portfolio_value, get_fundamentals, get_signals, get_sector_exposure, get_risk, get_trades, get_agent_memory and (when memory is enabled) recall_memory.";
 }
 
 function thesisGrounding(context: ResearchPresetContext): string {
@@ -119,7 +119,7 @@ const THESIS_STRESS_TEST: ResearchPreset = {
       "Thesis Stress-Test",
       `1. Restate the saved Thesis in one line: why the owner owns it, what they think it is worth, and what they said would prove them wrong. If the Thesis has no answer for one of those, write "Unavailable" for that part.
 2. Test each claim against the current figures: revenue and earnings growth, margins, return on equity, free cash flow, the forward multiple and the deterministic fair value. Cite the figure and its period.
-3. Name the three strongest facts against the Thesis, and the single Observation that would falsify it.
+3. Name the three strongest facts against the Thesis, and the single fact that would falsify it.
 4. Say what would have to be true for the Thesis to hold, and how the evidence weighs against that.
 5. End with one question that would settle the argument.
 
@@ -134,7 +134,7 @@ const EARNINGS_PREP: ResearchPreset = {
   description:
     "Summarizes the next earnings date, the metrics to watch and the bull and bear expectations.",
   recommendedPersona: "stanley_druckenmiller",
-  requiredTools: ["get_fundamentals", "get_price", "get_positions"],
+  requiredTools: ["get_fundamentals", "get_signals", "get_price", "get_positions"],
   buildPrompt: (context) =>
     frame(
       context,
@@ -177,7 +177,7 @@ const CONCENTRATION_RISK_AUDIT: ResearchPreset = {
   recommendedPersona: "warren_buffett",
   requiredTools: [
     "get_positions",
-    "compute_portfolio_value",
+    "get_portfolio_value",
     "get_sector_exposure",
     "get_risk",
     "get_fundamentals",

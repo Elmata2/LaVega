@@ -75,8 +75,14 @@ test("the prompt states which fact source the conversation really has", () => {
   expect(company).not.toContain("recall_memory");
   const withTools = thesis.buildPrompt(PORTFOLIO);
   expect(withTools).toContain("get_positions");
+  expect(withTools).toContain("get_portfolio_value");
+  expect(withTools).toContain("get_signals");
   expect(withTools).toContain("recall_memory");
+  expect(withTools).not.toContain("compute_portfolio_value");
   expect(withTools).not.toContain("no position tools");
+  expect(earnings.requiredTools).toContain("get_signals");
+  expect(concentration.requiredTools).toContain("get_portfolio_value");
+  expect(concentration.requiredTools).not.toContain("compute_portfolio_value");
 });
 
 test("a saved Thesis in the context is quoted; without one the agent must recall it or say unavailable", () => {

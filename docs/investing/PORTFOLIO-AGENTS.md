@@ -44,7 +44,7 @@ The chat is one agent per conversation. It never calls the six-persona judgment;
 
 - Code: `apps/investing-server/src/portfolioChat.ts` builds a `ToolLoopAgent` (at most 5 steps). The route streams it with `createAgentUIStreamResponse`, and `AgentView` renders it with `useChat`. One `Chat` instance per persona lives for the page's lifetime, so a reply keeps streaming into its own conversation while the reader looks at another persona.
 - Persona: `apps/investing-server/src/personaProfiles.ts` holds conversational rewrites of the persona sources in [`agents/`](./agents/README.md), plus shared rules: stay in voice, use the brief and tools, never invent a number, educational and not advice.
-- Tools: `get_positions`, `get_price`, `compute_portfolio_value`, `get_fundamentals`, `get_sector_exposure`, `get_risk` and `get_trades`, plus the memory tools below. All read the signed-in tenant's data only.
+- Tools: `get_positions`, `get_price`, `get_portfolio_value`, `get_fundamentals`, `get_signals`, `get_sector_exposure`, `get_risk`, `get_trades` and `get_agent_memory`, plus the memory tools below. All read the signed-in tenant's data only.
 - Prefetch: before the model is called, the server renders a portfolio brief and fetches fundamentals in parallel for up to 3 symbols the message names and the 5 largest holdings (5 second cap each). The first answer rarely waits on a tool round trip.
 - Fundamentals: `FundamentalsProvider` in `@lavega/core`, with Yahoo Finance (`quoteSummary` plus timeseries) as the only adapter. FactSet is a possible later adapter behind the same seam. Results are cached for 24 hours per symbol, misses included, and concurrent reads share one fetch. Fundamentals are read only after the user accepts market-data consent; without it, the tool reports them as unavailable.
 - Model: `LAVEGA_AGENT_MODEL`, default `mistralai/mistral-small-2603`. On OpenRouter the request also sends `models` with `qwen/qwen3.8-flash` as fallback, because Mistral's shared OpenRouter pool often answers 429. Key: `LAVEGA_AGENT_API_KEY`, then `OPENROUTER_API_KEY`. Base URL: `LAVEGA_AGENT_BASE_URL`. The provider is created with `supportsStructuredOutputs`, so `Output.object` callers — the portfolio letter and the stock-research reasons — get schema-shaped JSON instead of prose.
@@ -67,8 +67,9 @@ conversation list (`AgentThreads`) and stay visible when the server keeps no mem
   preset; `resolvePresetPersona` only falls back to the preset recommendation when that
   persona is not on offer. Switching personas silently is not allowed.
 - The prompts here use the portfolio brief and the real tools (`get_positions`,
-  `get_price`, `compute_portfolio_value`, `get_fundamentals`, `get_sector_exposure`,
-  `get_risk`, `get_trades`, `recall_memory`), and they ask for the saved Thesis through
+  `get_price`, `get_portfolio_value`, `get_fundamentals`, `get_signals`,
+  `get_sector_exposure`, `get_risk`, `get_trades`, `get_agent_memory`, and
+  `recall_memory` when memory is enabled), and they ask for the saved Thesis through
   `recall_memory`. Every missing fact is written as `"Unavailable"` with its reason.
 - The strip is disabled while a reply streams, and says why. No new tool, persona or
   migration.

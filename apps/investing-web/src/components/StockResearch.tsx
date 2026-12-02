@@ -1,7 +1,7 @@
 import { useChat, type Chat } from "@ai-sdk/react";
 import type { CompanyFundamentals, SignalsSnapshot } from "@lavega/core";
 import type { UIMessage } from "ai";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AgentMessageText } from "./AgentMessageText.js";
 import { FairValueCard } from "./FairValueCard.js";
@@ -185,9 +185,9 @@ function ResearchConversation({
         className="border-b border-border py-4"
         context={presetContext}
         onRun={onRunPreset}
-        disabled={sending || expired}
+        disabled={sending || needsRefresh}
         disabledReason={
-          expired
+          needsRefresh
             ? "Refresh research to run a skill against current facts."
             : sending
               ? "Wait for the reply to finish before running another skill."
@@ -306,6 +306,8 @@ type ResearchSession = {
   chats: Map<string, Chat<UIMessage>>;
   selectedAgentId: string | null;
   prefill: { agentId: string; text: string; nonce: number; send: boolean } | null;
+  /** Monotonic counter so clearing `prefill` after apply never resets the next nonce to 1. */
+  prefillSeq: number;
 };
 
 type ResearchPhase =
@@ -372,6 +374,7 @@ function emptySession(symbol: string): ResearchSession {
     chats: new Map(),
     selectedAgentId: null,
     prefill: null,
+    prefillSeq: 0,
   };
 }
 
@@ -464,10 +467,11 @@ function researchReducer(state: ResearchState, action: ResearchAction): Research
     case "prefill": {
       const session = currentSession(state.phase);
       if (!session) return state;
-      const nonce = (session.prefill?.nonce ?? 0) + 1;
+      const nonce = session.prefillSeq + 1;
       return withSession(state, {
         ...session,
         selectedAgentId: action.agentId,
+        prefillSeq: nonce,
         prefill: {
           agentId: action.agentId,
           text: action.text,
@@ -493,6 +497,7 @@ export function StockResearch() {
     now: Date.now(),
   }));
   const activeChats = useRef(new Map<string, Chat<UIMessage>>());
+  const clearPrefill = useCallback(() => dispatch({ type: "clearPrefill" }), []);
   const runId = useRef(0);
   const abort = useRef<AbortController | null>(null);
 
@@ -776,7 +781,7 @@ export function StockResearch() {
                     prefill={prefill}
                     presetContext={presetContext}
                     onRunPreset={runPreset}
-                    onPrefillApplied={() => dispatch({ type: "clearPrefill" })}
+                    onPrefillApplied={clearPrefill}
                     onFollowUp={startFollowUp}
                     onRefresh={() => void run(report?.symbol ?? company.symbol)}
                   />
@@ -806,7 +811,11 @@ export function StockResearch() {
                       onRun={runPreset}
                       disabled={pending || expired}
                       disabledReason={
-                        expired ? "Refresh research to run a skill against current facts." : null
+                        expired
+                          ? "Refresh research to run a skill against current facts."
+                          : pending
+                            ? "Wait for the research run to finish before running a skill."
+                            : null
                       }
                     />
                   )}
