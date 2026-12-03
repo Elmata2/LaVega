@@ -84,6 +84,7 @@ For a held symbol with no close on a business day:
 - Reuse its last close for at most five consecutive business days.
 - Add the symbol to `forwardFilled` only while no later close exists yet (a session still settling). A gap followed by a later close was a closed market, and the reused close is the true value.
 - After five business days, exclude the symbol from `positionsValue` and add it to `unpriced`.
+- A bar date that is not a strict `YYYY-MM-DD` calendar day is never fresh, so it can never back a value. No parse failure may read as a zero-day-old quote.
 - Never replace missing value with zero.
 
 Compute cash on each date by walking from each `CashBalance` anchor through signed `CashFlow` and dividend records. Return `null` when the recorded history cannot reach that date. Add the affected `broker:currency` keys to `cashUnknown`.
