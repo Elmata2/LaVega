@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { rankCheckout, type Ranking, type CheckoutCard, type CardFee } from "@lavega/core";
 import {
+  caveatTekst,
   rowLine,
   headline,
   unknownLine,
@@ -508,5 +509,13 @@ describe("de doorklik onder de aanbiedingen", () => {
   it("zegt per bron wat je er doet", () => {
     expect(aanbodLink(ING_BRON).tekst).toBe("Ophalen in de ING Winkel");
     expect(aanbodLink(AMEX_BRON).tekst).toBe("Toevoegen bij American Express");
+  });
+});
+
+describe("caveatTekst: abonnement-nodig", () => {
+  it("zegt dat het tarief een abonnement nodig heeft en dat de prijs er niet in zit", () => {
+    expect(caveatTekst({ soort: "abonnement-nodig", veld: "kaartkosten", plan: "bunq Core" })).toBe(
+      "de koersopslag van deze kaart geldt zonder jaarlimiet alleen op bunq Core of hoger, en de prijs van dat abonnement zit niet in dit bedrag",
+    );
   });
 });

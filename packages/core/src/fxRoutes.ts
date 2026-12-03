@@ -61,7 +61,7 @@
  */
 import type { Account } from "./model.js";
 import { isCovered } from "./catalog.js";
-import { productFeesById } from "./accountCosts.js";
+import { closedToNewCustomers, productFeesById, type AccountFeeEntryLike } from "./accountCosts.js";
 import { issuerToBank, type CatalogueEntryLike } from "./catalogRates.js";
 import { factNumber, factEntry, type FactSource, type LearnedFact } from "./facts.js";
 import {
@@ -457,6 +457,9 @@ export function rankFxRoutes(input: {
     if (!isCovered(v) || !v) continue; // an uncovered figure is refused, not shown
     const brand = fxBrandOf(e.product, e.issuer);
     if (!brand) continue;
+    const mine = myProducts.has(e.product.toLowerCase());
+    // A product the issuer no longer sells is a route only for the one who holds it.
+    if (!mine && closedToNewCustomers(e as AccountFeeEntryLike)) continue;
     candidates.push({
       pct: v.value,
       product: e.product,
@@ -466,7 +469,7 @@ export function rankFxRoutes(input: {
       asOf: v.checkedAt,
       sourceUrl: v.sourceUrl,
       conditions: v.conditions,
-      mine: myProducts.has(e.product.toLowerCase()),
+      mine,
       kind: e.kind ?? null,
       fromCatalogue: true,
     });

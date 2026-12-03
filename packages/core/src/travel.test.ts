@@ -25,9 +25,11 @@ import {
   TRAVEL_SMALL_WITHDRAWAL,
   smallWithdrawal,
   usesEuro,
+  productOf,
 } from "./travel.js";
 import { describeNetBenefit } from "./netBenefit.js";
 import type { CatalogueEntryLike } from "./catalogRates.js";
+import realCatalogue from "../../../docs/catalog/catalog.json";
 import { makeFact, upsertFacts } from "./facts.js";
 import type { LearnedFact } from "./facts.js";
 
@@ -2074,5 +2076,91 @@ describe("usesEuro: an explicit set of euro-using countries", () => {
   test("case-insensitive and trimmed", () => {
     expect(usesEuro(" ee ")).toBe(true);
     expect(usesEuro("gb")).toBe(false);
+  });
+});
+
+describe("the market rankings over the real catalogue do not offer a card the issuer no longer sells", () => {
+  const REAL = (realCatalogue as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const OLD_ING = ["ing-creditcard", "ing-platinumcard"];
+
+  test("marketCardOffers: absent for a non-holder, present and held for a holder", () => {
+    const ids = marketCardOffers(REAL, []).map((o) => o.productId);
+    for (const id of OLD_ING) expect(ids, id).not.toContain(id);
+    const mine = marketCardOffers(REAL, [{ provider: "ING creditcard", fxFeePct: 2 }]);
+    expect(mine.find((o) => o.productId === "ing-creditcard")?.held).toBe(true);
+  });
+
+  test("marketWithdrawOptions: absent for a non-holder, present and held for a holder", () => {
+    const ids = marketWithdrawOptions(REAL, []).map((o) => o.productId);
+    for (const id of OLD_ING) expect(ids, id).not.toContain(id);
+    const mine = marketWithdrawOptions(REAL, [{ provider: "ING creditcard", fxFeePct: 2 }]);
+    expect(mine.find((o) => o.productId === "ing-creditcard")?.held).toBe(true);
+  });
+
+  test("a holder of an old ING card, in the shape the app passes (productOf), still sees it as held", () => {
+    // The app never passes "ING Platinumcard": a held account becomes "{bank} creditcard"
+    // (productOf) with the surcharge already known for it. Every candidate that surcharge
+    // cannot rule out counts as his, so the closed card is not dropped for its holder.
+    const ing = {
+      key: "NL01INGB0001",
+      iban: "NL01INGB0001",
+      name: "ING creditcard",
+      bank: "ING",
+      entity: "Prive",
+      currency: "EUR",
+      balance: 0,
+      type: "Creditcard",
+    } as unknown as Account;
+    const provider = productOf(ing);
+    expect(provider).toBe("ING creditcard");
+    for (const [fx, id] of [
+      [0, "ing-platinumcard"],
+      [2, "ing-creditcard"],
+      [null, "ing-platinumcard"],
+      [null, "ing-creditcard"],
+    ] as const) {
+      const offers = marketCardOffers(REAL, [{ provider, fxFeePct: fx }]);
+      expect(offers.find((o) => o.productId === id)?.held, `${id} fx=${fx}`).toBe(true);
+      const cash = marketWithdrawOptions(REAL, [{ provider, fxFeePct: fx }]);
+      const row = cash.find((o) => o.productId === id);
+      if (row) expect(row.held, `${id} fx=${fx} cash`).toBe(true);
+    }
+  });
+
+  test("bunq creditcard: the rate needs a plan; for a non-holder the holding cost is unknown, never net and never free-to-hold", () => {
+    const bunq = marketCardOffers(REAL, []).find((o) => o.productId === "bunq-creditcard")!;
+    expect(bunq.capNote).toEqual({ kind: "needs-plan", plan: "bunq Core" });
+    expect(bunq.holdingCost.kind).toBe("unknown");
+    expect(bunq.tripCostKnown).toBe(false);
+    // The reported input: own route at 2%, nothing held, bunq among the offers.
+    const rows = REAL.filter(
+      (e) =>
+        !["betaalpas", "creditcard", "prepaid", "crypto"].includes(String(e.kind)) ||
+        ["bunq-creditcard", "bunq-core-betaalpas", "revolut-plus-betaalpas"].includes(e.id),
+    );
+    const offers = marketCardOffers(rows, []);
+    const journeys = [
+      { known: true, costOnReference: 20, totalCostPct: 2, provider: "ABN", note: null },
+    ] as never;
+    const advice = bestPayAdvice(journeys, offers);
+    if (advice?.product === "bunq creditcard") expect(advice.benefit?.kind).not.toBe("net");
+    expect(advice?.benefit?.kind === "net" && advice.product === "bunq creditcard").toBe(false);
+  });
+
+  test("a card whose rate needs no plan is read exactly as before", () => {
+    const offers = marketCardOffers(REAL, []);
+    const withPlan = offers.filter((o) => o.capNote?.kind === "needs-plan").map((o) => o.productId);
+    expect(withPlan).toEqual(["bunq-creditcard"]);
+    const n26 = offers.find((o) => o.productId === "n26-standard-betaalpas");
+    expect(n26?.capNote?.kind).not.toBe("needs-plan");
+  });
+
+  test("a HELD bunq creditcard keeps a known trip cost, like any card he owns", () => {
+    const held = marketCardOffers(REAL, [{ provider: "bunq creditcard", fxFeePct: 0.5 }]);
+    const bunq = held.find((o) => o.productId === "bunq-creditcard")!;
+    expect(bunq.held).toBe(true);
+    expect(bunq.holdingCost.kind).toBe("known");
+    expect(bunq.tripCostKnown).toBe(true);
+    expect(bunq.capNote).toEqual({ kind: "needs-plan", plan: "bunq Core" });
   });
 });

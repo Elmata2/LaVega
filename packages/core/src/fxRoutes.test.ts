@@ -3,6 +3,7 @@ import type { Account } from "./model.js";
 import { TRAVEL_AGENT, productOf } from "./travel.js";
 import { makeFact } from "./facts.js";
 import type { CatalogueEntryLike } from "./catalogRates.js";
+import realCatalogue from "../../../docs/catalog/catalog.json";
 import {
   fxBankKey,
   fxBrandOf,
@@ -236,6 +237,46 @@ describe("rankFxRoutes — one row per bank, cheapest first, over the whole cata
       entries: CATALOGUE,
     });
     expect(rows.some((r) => r.bank === "Nexent")).toBe(false);
+  });
+});
+
+describe("a product the issuer no longer sells is not offered as a route", () => {
+  const closedCard = (): CatalogueEntryLike => {
+    const c = card("old-platinum", "Foo creditcard", "Foo Bank N.V.", 0);
+    return {
+      ...c,
+      kind: "creditcard",
+      fields: {
+        ...c.fields,
+        accountFee: {
+          value: 4,
+          period: "maand",
+          route: "provider-pdf",
+          sourceUrl: "https://example.test/fee",
+          checkedAt: "2026-06-15",
+          conditions: "Niet meer aan te vragen: alleen voor bestaande klanten.",
+          conditionsKnown: true,
+        },
+      } as CatalogueEntryLike["fields"],
+    };
+  };
+  const open = card("new-card", "New Card", "Foo Bank N.V.", 2);
+
+  test("a bank he does not hold is ranked on its open products only", () => {
+    const rows = ranked({ accounts: [], facts: [], entries: [closedCard(), open] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ product: "New Card", pct: 2, collapsed: 1 });
+  });
+
+  test("the holder keeps his own closed product as his figure", () => {
+    const rows = ranked({
+      accounts: [acc("NL01", "Foo creditcard", "Foo", "Creditcard")],
+      facts: [],
+      entries: [closedCard(), open],
+    });
+    const foo = rows.find((r) => r.bank === "Foo")!;
+    expect(foo.mine).toBe(true);
+    expect(foo.product).toBe("Foo creditcard");
   });
 });
 
@@ -639,5 +680,24 @@ describe("het bedrag waarop gerangschikt wordt", () => {
     expect(rows.map((r) => r.totalCostCents)).toEqual([0, 1690]);
     // En dan valt er niets over te stappen: er is geen lagere opslag te winnen.
     expect(fxRouteSwitch(fxRouteDefault(rows), rows)).toBeNull();
+  });
+});
+
+describe("a holder of an old ING credit card, in the real account shape, over the real catalogue", () => {
+  test("keeps his own ING row as on master; cheaperAtSameBank is no longer the closed Platinumcard", () => {
+    const REAL = (realCatalogue as unknown as { entries: CatalogueEntryLike[] }).entries;
+    // A linked ING credit-card account is "ING creditcard" to the ranking (productOf), for a
+    // Platinumcard holder as for an old Creditcard holder. On master the same row is his; the
+    // one change is `cheaperAtSameBank`: master named "ING Platinumcard", now the open
+    // "ING Creditcard Extra" (never a card the issuer no longer sells).
+    const rows = ranked({
+      accounts: [acc("NL01INGB", "ING creditcard", "ING", "Creditcard")],
+      facts: [],
+      entries: REAL,
+    });
+    const ing = rows.find((r) => r.bank === "ING")!;
+    expect(ing.mine).toBe(true);
+    expect(ing.product).toBe("ING creditcard");
+    expect(ing.cheaperAtSameBank?.product).not.toMatch(/Platinum|^ING creditcard$/);
   });
 });

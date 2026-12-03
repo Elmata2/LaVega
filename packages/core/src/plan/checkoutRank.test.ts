@@ -66,6 +66,107 @@ const MIJN_HALF = card({ id: "mijn-half", cashbackPct: sourced(0.5), fxFeePct: s
 const FX_ONBEKEND = card({ id: "fx-onbekend", cashbackPct: sourced(1) });
 const CASHBACK_ONBEKEND = card({ id: "cashback-onbekend", fxFeePct: sourced(1.4) });
 
+describe("een kaart die de uitgever niet meer verkoopt", () => {
+  const OUD = ["ing-creditcard", "ing-platinumcard"];
+  const rank = (heldIds: string[]) =>
+    rankCheckout({
+      cards: CHECKOUT_CARDS,
+      heldIds,
+      currency: "USD",
+      amountCents: 50_000,
+      asOf: ASOF,
+    });
+  const ids = (r: ReturnType<typeof rank>) =>
+    [...r.mine, ...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost].map((x) => x.card.id);
+
+  it("blijft in de bundel, zodat een houder hem kan aanvinken, en is als gesloten gemerkt", () => {
+    for (const id of OUD) expect(CHECKOUT_CARDS.find((c) => c.id === id)?.closedToNew).toBe(true);
+    expect(
+      CHECKOUT_CARDS.filter((c) => c.closedToNew === true)
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(OUD);
+  });
+
+  it("wordt niet aangeboden aan wie hem niet heeft", () => {
+    for (const held of [[], ["ing-creditcard-more"]]) {
+      const all = ids(rank(held));
+      for (const id of OUD) expect(all, id).not.toContain(id);
+    }
+  });
+
+  it("wordt wel gerangschikt voor wie hem heeft", () => {
+    for (const id of OUD) expect(rank([id]).mine.map((r) => r.card.id)).toContain(id);
+  });
+});
+
+describe("de bunq creditcard: een door de eigenaar vastgestelde nul aan de kassa", () => {
+  const rij = (kaarten = CHECKOUT_CARDS) => {
+    const r = rankCheckout({
+      cards: kaarten,
+      heldIds: [],
+      currency: "USD",
+      amountCents: 50_000,
+      asOf: ASOF,
+    });
+    return [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost].find(
+      (x) => x.card.id === "bunq-creditcard",
+    );
+  };
+
+  it("leest de kaartkosten als een echte nul: waarde 0, bekend, zonder eigen voorbehoud", () => {
+    const bunq = CHECKOUT_CARDS.find((c) => c.id === "bunq-creditcard")!;
+    expect(bunq.fee?.value).toBe(0);
+    expect(bunq.fee?.period).toBe("jaar");
+    expect(leesVoorwaarden(bunq.fee!.conditions, "kaartkosten", 0, ASOF)).toEqual([]);
+  });
+
+  it("zegt dat het tarief een abonnement nodig heeft waarvan de prijs er niet in zit", () => {
+    const bunq = rij()!;
+    expect(bunq).toBeDefined();
+    expect(bunq.caveats).toContainEqual({
+      soort: "abonnement-nodig",
+      veld: "kaartkosten",
+      plan: "bunq Core",
+    });
+    // Geen schone netto-rij: er is geen kaartprijs om af te trekken.
+    expect(bunq.basis).not.toBe("netto");
+    expect(bunq.charge).toBeNull();
+  });
+
+  it("bij een aankoop in euro's is het tarief niet aan de orde: geen voorbehoud, rij als zonder", () => {
+    const r = rankCheckout({
+      cards: CHECKOUT_CARDS,
+      heldIds: [],
+      currency: "EUR",
+      amountCents: 50_000,
+      asOf: ASOF,
+    });
+    const bunq = [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost].find(
+      (x) => x.card.id === "bunq-creditcard",
+    )!;
+    expect(bunq.caveats.filter((c) => c.soort === "abonnement-nodig")).toEqual([]);
+    expect(bunq.caveats.filter((c) => c.veld === "kaartkosten")).toEqual([]);
+    expect(bunq.basis).toBe("netto");
+    expect(bunq.charge?.cents).toBe(0);
+  });
+
+  it("alleen de kaarten met een abonnement-voor-het-tarief dragen dat voorbehoud", () => {
+    const r = rankCheckout({
+      cards: CHECKOUT_CARDS,
+      heldIds: [],
+      currency: "USD",
+      amountCents: 50_000,
+      asOf: ASOF,
+    });
+    const alle = [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost];
+    const metVoorbehoud = alle
+      .filter((x) => x.caveats.some((c) => c.soort === "abonnement-nodig"))
+      .map((x) => x.card.id);
+    expect(metVoorbehoud).toEqual(["bunq-creditcard"]);
+  });
+});
+
 describe("onbekend is nooit nul", () => {
   it("een eigen kaart zonder koersopslagcijfer wordt niet gerangschikt maar gemeld", () => {
     const r = rankCheckout({
@@ -844,13 +945,14 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      *
      * 84 producten kunnen aan de kassa worden gebruikt. 16 daarvan hebben een
      * GEMETEN cashbackcijfer; de andere 36 krijgen de aangenomen nul van
-     * mayAssumeNoCashback, net als in computeCardAdvice. 41 hebben kaartkosten
-     * met een leesbare periode, en 34 hebben cashback én een prijs. */
+     * mayAssumeNoCashback, net als in computeCardAdvice. 42 hebben kaartkosten
+     * met een leesbare periode, en 35 hebben cashback én een prijs (de bunq
+     * creditcard erbij, 2 december 2026). */
     expect(CHECKOUT_CARDS).toHaveLength(84);
     expect(metCashback).toHaveLength(52);
     expect(gemetenCashback).toHaveLength(16);
-    expect(metPrijs).toHaveLength(41);
-    expect(metAllebei).toHaveLength(34);
+    expect(metPrijs).toHaveLength(42);
+    expect(metAllebei).toHaveLength(35);
   });
 
   it("de netto-tak wordt nu wél bereikt, en alleen met eerlijke bedragen", () => {
@@ -878,6 +980,7 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       "abn-amro-gold-card",
       "american-express-gold-card",
       "american-express-green-card",
+      "bunq-creditcard",
       "flying-blue-american-express-entry-card",
       "flying-blue-american-express-gold-card",
       "flying-blue-american-express-platinum-card",
@@ -1370,6 +1473,22 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
 
   /* ── de teller die elke verbreding zichtbaar maakt ────────────────────── */
 
+  it("het woordenboek is niet verbreed: alleen de kale 'Uitgesproken nul.' bevestigt een nul", () => {
+    /* Een zin met alleen woorden uit het woordenboek ("De eigenaar betaalt het
+     * document niet.") is geen herkomst en mag een nul niet bevestigen. Wie een
+     * woord als "eigenaar" aan HERKOMST_WOORDEN toevoegt, laat deze zin als schone
+     * nul door, en dan valt deze test om. */
+    expect(leesVoorwaarden("Uitgesproken nul.", "kaartkosten", 0, ASOF)).toEqual([]);
+    expect(
+      leesVoorwaarden(
+        "Uitgesproken nul. De eigenaar betaalt het document niet.",
+        "kaartkosten",
+        0,
+        ASOF,
+      ),
+    ).not.toEqual([]);
+  });
+
   it("hoeveel velden in de BUNDEL geen enkel voorbehoud dragen, staat vast", () => {
     /* Elke regel die aan de herkomstlijst wordt toegevoegd, verplaatst velden
      * van "geen uitspraak" naar "vaste uitspraak". Dit is de teller die dat
@@ -1397,6 +1516,7 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
     expect(zonderVoorbehoud.koersopslag).toEqual([]);
     expect(zonderVoorbehoud.kaartkosten).toEqual([
       "abn-amro-gold-card",
+      "bunq-creditcard",
       "american-express-green-card",
       "american-express-gold-card",
       "flying-blue-american-express-entry-card",
@@ -1407,7 +1527,7 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
   });
 
   it("elke netto-rij op de ECHTE bundel is een kaart met een bekende prijs en een eerlijke nul", () => {
-    /* De zeven kaarten hierboven zijn Amex- en ABN-kaarten met een gemeten of
+    /* De acht kaarten hierboven zijn Amex-, ABN- en bunq-kaarten met een gemeten of
      * aangenomen nul-cashback en een bekende prijs. Hun netto is dus precies
      * min de kaartkosten — geen verzonnen opbrengst. Wat deze test vasthoudt:
      * een netto-rij komt alleen uit die combinatie, nooit uit een tokenkaart. */
@@ -1420,7 +1540,7 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
     });
     const alle = [...r.mine, ...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost];
     const netto = alle.filter((row) => row.basis === "netto");
-    expect(netto).toHaveLength(7);
+    expect(netto).toHaveLength(8);
     for (const row of netto) {
       expect(row.card.cashbackPct).not.toBeNull();
       expect(row.card.fee).not.toBeNull();

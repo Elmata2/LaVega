@@ -13,6 +13,7 @@ import {
   marketSavingsOptions,
   productWithoutBank,
   savingsBenchmarks,
+  type CatalogueEntryLike,
 } from "./catalogRates.js";
 import { bestRate, keptRate } from "./interest.js";
 
@@ -293,6 +294,26 @@ describe("names a saver would recognise", () => {
 });
 
 describe("what the whole market offers", () => {
+  test("marketFxOptions leaves out a product the issuer no longer sells", () => {
+    const row = (id: string, fields: Record<string, unknown>): CatalogueEntryLike => ({
+      id,
+      product: id,
+      issuer: "Bank A",
+      kind: "creditcard",
+      fields: fields as CatalogueEntryLike["fields"],
+    });
+    const closed = row("old", {
+      fxFeePct: covered({ value: 0 }),
+      accountFee: covered({
+        value: 4,
+        period: "maand",
+        conditions: "Niet meer aan te vragen: alleen voor bestaande klanten.",
+      }),
+    });
+    const open = row("open", { fxFeePct: covered({ value: 2 }) });
+    expect(marketFxOptions([closed, open]).map((o) => o.productId)).toEqual(["open"]);
+  });
+
   test("marketFxOptions asOf shows confirmedAt when present", () => {
     const e = {
       id: "a",

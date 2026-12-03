@@ -16,6 +16,7 @@
  */
 import type { CatalogValue } from "./catalog.js";
 import { isCovered } from "./catalog.js";
+import { closedToNewCustomers, type AccountFeeEntryLike } from "./accountCosts.js";
 import { lastConfirmed } from "./catalogAge.js";
 import type { RateBenchmark } from "./interest.js";
 import { assumeNoCashback, type CashbackKnowledge } from "./assumedCashback.js";
@@ -225,6 +226,8 @@ export function marketFxOptions(entries: readonly CatalogueEntryLike[]): MarketO
   for (const e of entries) {
     const v = e.fields?.fxFeePct;
     if (!isCovered(v) || !v) continue;
+    // This list is what the market offers (fxSwitchGain's "best"), never what he holds.
+    if (closedToNewCustomers(e as AccountFeeEntryLike)) continue;
     out.push(toOption(e, v));
   }
   return out.sort((a, b) => a.value - b.value);
