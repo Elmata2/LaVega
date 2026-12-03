@@ -78,6 +78,7 @@ import {
   resolveDocKind,
   type BreakerState,
 } from "./catalog/readerFetch.js";
+import { createBrowserReader, isBrowserEnabled, isPdfUrl } from "./catalog/browserFetch.js";
 import {
   buildExtractPrompt,
   capConditions,
@@ -176,6 +177,7 @@ const only = onlyList.length ? onlyList.join(",") : null;
 const matchesOnly = (id: string) =>
   onlyList.some((t) => (t.endsWith("$") ? id === t.slice(0, -1) : id.includes(t)));
 const dry = args.includes("--dry");
+const useBrowser = !args.includes("--no-browser") && isBrowserEnabled();
 /** Where to leave a RunSummary for scripts/catalog-report.ts. Absent = no summary. */
 const summaryOut = args.includes("--summary-out") ? args[args.indexOf("--summary-out") + 1] : null;
 /** The extractor model. The 2026-11-22 model test chose mistral-large-latest; see
@@ -446,6 +448,70 @@ async function getHtmlOrPdfText(url: string): Promise<string> {
   const bytes = await res.arrayBuffer();
   if (Buffer.from(bytes.slice(0, 5)).toString() === "%PDF-") return pdfToText(bytes);
   return strip(new TextDecoder("utf-8").decode(bytes));
+}
+
+/** One browser render per HTML URL per run, sharing one lazy Chromium instance. */
+const browserReader = createBrowserReader();
+const browserCache = new Map<string, Promise<string>>();
+let browserBreaker: BreakerState = { consecutive: 0, open: false };
+function readViaBrowser(url: string): Promise<string> {
+  if (!useBrowser) return Promise.reject(new Error("browser disabled"));
+  if (isPdfUrl(url)) return Promise.reject(new Error("browser skipped pdf"));
+  if (browserBreaker.open) return Promise.reject(new Error("browser unavailable this run"));
+  let hit = browserCache.get(url);
+  if (!hit) {
+    hit = browserReader.read(url).then((r) => {
+      const was = browserBreaker.open;
+      if (!r.ok) {
+        if (r.kind === "unavailable") {
+          browserBreaker = { consecutive: BREAKER_LIMIT, open: true };
+          if (!was) console.log(`  browser: ${r.reason}; skipping browser reader for this run`);
+        } else {
+          browserBreaker = nextBreakerState(
+            browserBreaker,
+            r.kind === "http" ? "http-error" : r.kind,
+          );
+        }
+      } else {
+        const doc = looksLikeDocument(r.text);
+        browserBreaker = nextBreakerState(browserBreaker, doc.ok ? "success" : "not-document");
+        if (!doc.ok) throw new Error(`browser gave no document: ${doc.reason}`);
+      }
+      if (!was && browserBreaker.open && r.ok !== false) {
+        console.log(
+          `  browser: ${BREAKER_LIMIT} network failures or timeouts in a row; skipping browser reader for the rest of this run`,
+        );
+      } else if (!was && browserBreaker.open && !r.ok && r.kind !== "unavailable") {
+        console.log(
+          `  browser: ${BREAKER_LIMIT} network failures or timeouts in a row; skipping browser reader for the rest of this run`,
+        );
+      }
+      if (!r.ok) throw new Error(r.reason);
+      return r.text;
+    });
+    browserCache.set(url, hit);
+  }
+  return hit;
+}
+
+/** Try headless Chromium first for HTML pages, then fall back to r.jina.ai. */
+async function readViaRendered(url: string): Promise<string> {
+  const reasons: string[] = [];
+  if (useBrowser && !browserBreaker.open && !isPdfUrl(url)) {
+    try {
+      return await readViaBrowser(url);
+    } catch (e) {
+      reasons.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (!readerBreaker.open) {
+    try {
+      return await readViaReader(url);
+    } catch (e) {
+      reasons.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  throw new Error(reasons.join("; ") || "rendered readers unavailable this run");
 }
 
 /** One reader fetch per URL per run, like pageCache. Throws with the reason so a
@@ -1265,7 +1331,7 @@ const EXTRA_LABEL: Record<ExtraField, string> = {
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The stored source document of a figure, read with the run's readers and caches: plain fetch
- *  (PDF or page, an archive address as it is), then the reader when plain fails and the breaker is closed. */
+ *  (PDF or page, an archive address as it is), then headless Chromium for HTML, then r.jina.ai. */
 async function readStoredDocument(url: string): Promise<string> {
   let plain: unknown;
   try {
@@ -1277,11 +1343,11 @@ async function readStoredDocument(url: string): Promise<string> {
   } catch (e) {
     plain = e;
   }
-  if (readerBreaker.open) throw plain;
+  if ((!useBrowser || browserBreaker.open || isPdfUrl(url)) && readerBreaker.open) throw plain;
   try {
-    return await readViaReader(url);
-  } catch (viaReader) {
-    throw new Error(`${messageOf(plain)}; reader: ${messageOf(viaReader)}`);
+    return await readViaRendered(url);
+  } catch (viaRendered) {
+    throw new Error(`${messageOf(plain)}; reader: ${messageOf(viaRendered)}`);
   }
 }
 
@@ -1926,13 +1992,15 @@ async function sweepProduct(id: string, index: number, log: Log): Promise<void> 
       attempts.push({
         route: "agent",
         run: async () => {
-          if (readerBreaker.open) throw new Error("reader: skipped, reader unavailable this run");
+          if ((!useBrowser || browserBreaker.open) && readerBreaker.open) {
+            throw new Error("reader: skipped, reader unavailable this run");
+          }
           const urls = readerUrls();
           if (!urls.length) return null; // every PDF was read by plain fetch
           readerRan = true;
           // At most ONE reader model call per product: the first candidate that
           // yields a document gets the question, whatever the model answers.
-          const doc = await firstDocument(urls, readViaReader);
+          const doc = await firstDocument(urls, readViaRendered);
           if (doc.url === null || doc.text === null) {
             throw new Error(`reader: ${doc.failures.join("; ")}`);
           }
@@ -2383,13 +2451,15 @@ function writeSummary(
 }
 
 /** A refused run persists nothing: no catalogue, no state, no pending. */
-function refuse(line: string): never {
+async function refuse(line: string): Promise<never> {
+  await browserReader.close();
   console.error(`\n${line}`);
   writeSummary("refused", line, [], readPrevCatalog().entries);
   process.exit(1);
 }
 
 if (dry) {
+  await browserReader.close();
   saveCache();
   console.log("\n--dry: nothing written");
   writeSummary("dry", null, [], readPrevCatalog().entries);
@@ -2409,7 +2479,7 @@ if (dry) {
 // vanished at once. Either way the run goes RED and writes nothing, because a
 // failed sweep must not be indistinguishable from a swept-and-found-nothing one.
 if (attemptsMade > 0 && httpResponses === 0) {
-  refuse(
+  await refuse(
     `REFUSING TO WRITE: ${attemptsMade} routes attempted, not one fetch answered. That is this machine's network, not the providers'.`,
   );
 }
@@ -2420,10 +2490,10 @@ if (attemptsMade > 0 && httpResponses === 0) {
 // A reused reply is an answer: a week in which every page is unchanged is a normal week. But
 // fresh calls that all fail are not hidden by it: see modelHealth. (Judged before the dry exit.)
 if (health.kind === "refuse") {
-  refuse(`REFUSING TO WRITE: ${health.text}`);
+  await refuse(`REFUSING TO WRITE: ${health.text}`);
 }
 if (figuresBefore > 0 && figuresFound === 0) {
-  refuse(
+  await refuse(
     `REFUSING TO WRITE: the previous run held ${figuresBefore} figures and this one found none. Something broke between here and the sources; an empty catalogue is not a finding.`,
   );
 }
@@ -2432,6 +2502,7 @@ if (figuresBefore > 0 && figuresFound === 0) {
 // by a debugging flag. The per-product state is still refreshed, since that is
 // keyed by id and only touches what was swept.
 if (only) {
+  await browserReader.close();
   // MERGE, do not refuse. Writing `entries` wholesale would delete every product
   // the subset did not look at; refusing to write at all was the first fix and
   // became its own trap — figures were paid for and stranded in state.json,
@@ -2451,6 +2522,7 @@ state.lastRun = today;
 // `entries` wholesale therefore deleted them. There is one merge for both paths
 // because two implementations would drift, and the one that drifted would be the
 // path nobody watches.
+await browserReader.close();
 const { total, kept, merged } = mergeSubset(entries, guarded, coverageResult);
 console.log(`\nwrote ${CATALOG} (${total} products) and ${STATE}`);
 writeSummary("written", null, kept, merged);
