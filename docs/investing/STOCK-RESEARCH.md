@@ -1,6 +1,6 @@
 # Stock research
 
-Open **Agents → Research Stock** at `/investing/agents/research`. Enter a company ticker,
+Open the Agents catalog and choose **Start stock research** at `/investing/agents/research`. Enter a company ticker,
 such as `AAPL`. The workspace shows company fundamentals on the left and six investment
 lenses on the right: Warren Buffett, Charlie Munger, Bill Ackman, Benjamin Graham,
 Peter Lynch and Stanley Druckenmiller. Existing portfolio agents remain available from the Agents catalog.
@@ -32,6 +32,13 @@ A failure after `fundamentals` arrives is reported as an `error` event with
 calls run in parallel. Each recovers on its own — reasons fall back to the rubric and
 follow-ups to an empty list — so a slow or dead chat model never removes the
 fundamentals or signals already sent. Neither call can change a signal or add a number.
+
+Up to three follow-up chips appear under the fundamentals card when `followUps` arrives;
+the section is absent when the list is empty. A click selects the lens the owner already
+chose, else the first judged lens with a view, else the first judgment, opens that lens
+conversation and fills its question field without sending, so the owner can edit the
+question first. That conversation is the same chat built from the `reportToken` — the
+click makes no new request and reuses the signed report.
 
 The report includes provider and fetch time, price currency, financial statement currency,
 typed judgments and model identity. It also carries a signals snapshot: the next earnings

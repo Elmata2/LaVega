@@ -40,6 +40,8 @@ Brokers supply positions and trades, not price series — external price and FX 
 
 **Unchanged across both tiers:** Frankfurter/ECB (free, keyless) for FX, OpenFIGI (free, MIT) for ISIN-to-instrument resolution.
 
+**Signals feed (issue #396): free primary sources, consent-gated.** Next earnings date and recent SEC Form 4 insider trades come from the SEC EDGAR submissions API and the Form 4 ownership XML, plus a public Yahoo earnings calendar for the date and EPS estimate. Both tiers read the same `SignalsProvider` seam in `packages/core/src/investing/signals.ts`; the adapter lives in `packages/adapters/src/market-data/signals/`. It sends a compliant `User-Agent` (override with `LAVEGA_SEC_USER_AGENT`), caches each symbol for 24 hours and coalesces concurrent requests for one symbol. Fetches are gated on the tenant's market-data consent, and a missing, rate-limited or unconsented feed answers `unavailable` with a reason, never an empty result that reads as "no insider activity". No key and no paid vendor is required.
+
 **Ruled out at any price, any tier:** Financial Modeling Prep (personal-tier ToS arguably bars embedding its data in any third-party-accessible app, including the self-hosted OSS default); Tiingo ($499/yr commercial tier is still Internal Use Only); Finnhub (needs a written commercial agreement by default); Polygon.io/Massive.com (no European coverage at any tier).
 
 ## Storage seams
