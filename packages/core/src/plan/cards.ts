@@ -713,6 +713,12 @@ export function computeCards(
     status = "attention";
     statusReason = { key: "card-baseline-unknown" };
   }
+  // A held card whose points nobody can value, next to a cheaper named alternative: the
+  // answer depends on what the points are worth, which is not "on track".
+  if (status === "on-track" && advice.verdict.kind === "points-break-even") {
+    status = "attention";
+    statusReason = { key: "card-points-depend" };
+  }
 
   const calc: CalcStep[] = [];
   if (held.length > 0)

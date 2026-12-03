@@ -198,7 +198,20 @@ type Case = {
 
 const CASES: Case[] = [
   {
-    name: "a switch: Amex Gold holder, file-fed statedCardId",
+    name: "a switch: Amex Gold holder at 250 a month, crossover above the cap",
+    input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR, 250), storeWith({})),
+    kind: "switch",
+    card: "American Express Blue Card",
+    euro: "236",
+    basis: "history",
+    debt: false,
+    identify: false,
+    // 3.000 euro a year: the Green Card beats Blue only above 0,3 + 7.350 / 1.500 = 5,2 cent a
+    // point, ABOVE the 3 cent cap: no field, a firm switch, and the offer goes out as on master.
+    offer: true,
+  },
+  {
+    name: "a switch: Amex Gold holder, file-fed statedCardId, Green overtakes Blue",
     input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR), storeWith({})),
     kind: "switch",
     card: "American Express Blue Card",
@@ -206,7 +219,22 @@ const CASES: Case[] = [
     basis: "history",
     debt: false,
     identify: false,
-    offer: true,
+    // 1.000 euro a month = 12.000 a year: the Green Card (same points, 16.200 cheaper) beats Blue
+    // above 0,3 + 6.000 / 6.000 = 1,3 cent a point, under the scan cap: the scan has two answers, no offer.
+    offer: false,
+  },
+  {
+    name: "a switch: Amex Gold holder at 1.500 a month, alternative under the cap",
+    input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR, 1500), storeWith({})),
+    kind: "switch",
+    card: "American Express Blue Card",
+    euro: "213",
+    basis: "history",
+    debt: false,
+    identify: false,
+    // 18.000 euro a year: Green beats Blue above 0,3 + 5.100 / 9.000 = 0,87 cent a point, under
+    // the scan cap: the scan has two answers, no unprompted offer.
+    offer: false,
   },
   {
     name: "a keep: Amex Blue holder, nothing better",
@@ -303,7 +331,9 @@ const CASES: Case[] = [
     basis: "history",
     debt: false,
     identify: false,
-    offer: true,
+    // The held Business Gold earns Membership Rewards points at the 0,3 cent reference, so the
+    // scan runs (Blue up to 1,3 cent, Green above): no unprompted offer.
+    offer: false,
   },
   {
     name: "business card only: a switch on screen, but never an unprompted offer",
@@ -363,6 +393,7 @@ const qa = (c: ParentNode, id: string) => c.querySelectorAll(`[data-testid="${id
 type Shown = {
   verdict: string;
   lines: string;
+  scan: string;
   stated: boolean;
   identify: number;
   interest: number;
@@ -393,6 +424,7 @@ const setupOn = (c: HTMLElement): SetupShown => {
 const shownOn = (c: HTMLElement): Shown => ({
   verdict: q(c, "plan-card-verdict")?.textContent ?? "(missing)",
   lines: q(c, "plan-card-verdict-lines")?.textContent ?? "",
+  scan: q(c, "plan-card-points-scan")?.textContent ?? "",
   stated: q(c, "plan-card-basis-stated") !== null,
   identify: qa(c, "plan-card-identify"),
   interest: qa(c, "plan-card-interest"),
@@ -492,7 +524,8 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
       advice.baseline.kind === "best-held" &&
       !/business|corporate/.test(advice.baseline.cardId) &&
       advice.basis === "history" &&
-      !advice.ignoresInterest;
+      !advice.ignoresInterest &&
+      advice.pointsScan === undefined;
     expect(offer !== null).toBe(mayOffer);
     expect(offer !== null).toBe(c.offer);
     if (offer !== null) {
@@ -511,9 +544,20 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
       );
     }
 
+    // The plan's scan finds the answer changing with the value of a point: Optimalisatie states
+    // no firm "pay with" and no gain, and the plan prints every card of the scan by name.
+    const dependsOnPoints = advice.pointsScan !== undefined;
+    if (dependsOnPoints) {
+      expect(setup.sentence).not.toContain("Betaal met");
+      expect(setup.sentence).toContain("hangt af van wat je punten waard zijn");
+      expect(setup.sentence).not.toContain("per jaar t.o.v. nu");
+      expect(setup.sentence).not.toContain("Blijf betalen");
+      for (const seg of advice.pointsScan!) expect(onPlan.scan).toContain(seg.cardName);
+    }
+
     // re-pinned: same card and euro figure word for word -> same card name in the sentence, and the
     // recommended column's net is the plan advice's own net for that card.
-    if (advice.verdict.kind === "switch") {
+    if (advice.verdict.kind === "switch" && !dependsOnPoints) {
       const best = advice.verdict.best;
       expect(best.netCents).not.toBeNull();
       const v = advice.verdict;

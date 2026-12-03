@@ -1327,14 +1327,14 @@
           "conditionsKnown": true
         },
         "accountFee": {
-          "value": 65,
+          "value": 75,
           "period": "maand",
-          "route": "provider-pdf",
-          "sourceUrl": "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
-          "checkedAt": "2024-07-04",
-          "conditions": "\"Overzicht Kaartlidmaatschapsbijdragen\", rij \"The Platinum Card € 65,00 per maand / Inclusief: 4 extra Green Cards\", met daarnaast \"Extra Platinum kaart (maximum 1 kaart): € 10 per maand\" en \"Extra Green kaart € 10 per maand\". Amex noemt deze bijdrage zelf per maand; er is niet omgerekend. De datum is het versiestempel FEE_CONS_V7_240704_NL dat boven de titel en in de voettekst van het document staat — hetzelfde stempel dat de zeven andere Amex-consumentenkaarten in deze catalogus dateert. LET OP HET VERSCHIL MET DE PRODUCTPAGINA: americanexpress.com/nl-nl/creditcard/platinum-card zegt \"Kosten: € 75 per maand\", maar die pagina draagt geen enkele datum (alleen \"Copyright © 2026\") en kwam daarom niet door de eis. Amex heeft de bijdrage dus vermoedelijk verhoogd van 65 naar 75 en dit bedrag is een ONDERGRENS, geen actuele prijs. Het gedateerde stuk is aangehouden omdat de eis de documentdatum voorschrijft; wie een nieuwer gedateerd tarievenblad vindt, hoort dit veld te vervangen. De rest van beide bronnen spreekt elkaar niet tegen: de extra Platinum-kaart staat op beide plaatsen op € 10 per maand en vier extra Green Cards zijn op beide plaatsen inbegrepen.",
+          "route": "provider-page",
+          "sourceUrl": "https://www.americanexpress.com/nl-nl/creditcard/platinum-card/",
+          "checkedAt": "2026-12-03",
+          "conditions": "Kaartbijdrage € 75 per maand (productpagina, in een browser gelezen op 3 december 2026; een gewone curl krijgt alleen een leeg omhulsel). Het tarievenblad FEE_CONS_V7_240704_NL van 4 juli 2024 noemde nog € 65 per maand; dat bedrag is achterhaald. Vastgesteld door de eigenaar op 03-12-2026 op basis van de kaartpagina.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-12-03"
         }
       }
     },

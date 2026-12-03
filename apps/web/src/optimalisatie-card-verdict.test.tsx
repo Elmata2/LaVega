@@ -85,7 +85,7 @@ const card = (
 const GOLD = "american-express-gold-card";
 const base: CardAdviceInput = {
   spend: { windowCents: 600_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
-  catalogue: [card(GOLD, 240, { ppe: 1 }), card("cheap-card", 0), card("pricey-card", 400)],
+  catalogue: [card(GOLD, 240), card("cheap-card", 0), card("pricey-card", 400)],
   heldIds: [GOLD],
   hasOtherCard: false,
   cardBalances: [],
@@ -204,10 +204,10 @@ test("credit-card block shows the same card and euro figure as the plan advice",
   // The held card is priced by the same advice: its net is the option's own net.
   const held = advice.options.find((o) => o.held)!;
   expect(netOf(c, "AMERICAN-EXPRESS-GOLD-CARD")).toBe(money(held.netCents!));
-  // The sentence with the card and "€204 meer" stays on Jouw plan.
+  // The sentence with the card and "€240 meer" (the Gold card has no points here) stays on Jouw plan.
   const plan = planText(advice);
   expect(plan).toContain("CHEAP-CARD");
-  expect(plan).toContain("€204 meer");
+  expect(plan).toContain("€240 meer");
 });
 
 test("a switch verdict shows the plan's caveats, and the page's disclaimer once", () => {

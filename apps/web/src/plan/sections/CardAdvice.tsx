@@ -9,6 +9,8 @@ import {
 import { useState } from "react";
 import IssueFlag from "../../components/ui/IssueFlag.js";
 import { cardAdviceCopy } from "../../copy/cardAdvice.js";
+import { planShellCopy } from "../../copy/plan/index.js";
+import { shellCopy } from "../../copy/shell.js";
 import { wizardCopy } from "../../copy/wizard.js";
 import StatusLine from "../../components/ui/StatusLine.js";
 import CardPicker from "../../intake/wizard/CardPicker.js";
@@ -54,6 +56,24 @@ export function CardVerdictLines({
       )}
       {showAmex && <li>{c.amexAcceptance}</li>}
     </ul>
+  );
+}
+
+/** What the engine would decide at other values of a Membership Rewards point, when that
+ *  differs from the verdict above. Rendered for every verdict kind. */
+export function PointsScanLine({ advice, locale }: { advice: CardAdvice; locale: "nl" | "en" }) {
+  const { fmt, a } = useSectionCopy();
+  const c = cardAdviceCopy[locale];
+  if (advice.pointsScan === undefined) return null;
+  return (
+    <p className="m-0 mt-1 text-[0.85rem]" data-testid="plan-card-points-scan">
+      {c.pointsScan(advice.pointsScan, fmt, {
+        points: shellCopy[locale].topBar.viewTitles.punten,
+        plan: shellCopy[locale].topBar.viewTitles.plan,
+        section: planShellCopy[locale].sectionTitles.cards,
+        label: a.cards.redemption.title,
+      })}
+    </p>
   );
 }
 
@@ -143,6 +163,9 @@ function VerdictFlags({ advice }: { advice: CardAdvice }) {
 
 /** The ranked list the unknown-baseline sentence announces. Exported so Optimalisatie
  *  prints the same list under the same sentence. */
+/** A business or corporate card the user holds: it is compared with personal spending. */
+const isBusinessCard = (o: CardOption): boolean => o.held && /business|corporate/.test(o.cardId);
+
 export function Ranked({ advice }: { advice: CardAdvice }) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
@@ -164,8 +187,11 @@ export function Ranked({ advice }: { advice: CardAdvice }) {
             {o.pointsUnvalued && (
               <span className="block text-muted text-[0.8rem]">{c.unvaluedPoints}</span>
             )}
-            {(o.pointsBasis === "reference" || o.pointsNoCash) && (
+            {(o.pointsBasis === "reference" || o.pointsNoCash || isBusinessCard(o)) && (
               <span className="mt-1 flex flex-wrap gap-1">
+                {isBusinessCard(o) && (
+                  <IssueFlag {...c.flags.business} data-testid="plan-card-flag-business" />
+                )}
                 {o.pointsBasis === "reference" && (
                   <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
                 )}
@@ -323,6 +349,7 @@ export default function CardAdviceBlock({
           {advice.verdict.kind === "switch" && (
             <CardVerdictLines verdict={advice.verdict} locale={locale} />
           )}
+          <PointsScanLine advice={advice} locale={locale} />
           <VerdictFlags advice={advice} />
           {advice.ignoresInterest && (
             <p className="m-0 mt-1 text-[0.85rem]" data-testid="plan-card-interest-ignored">

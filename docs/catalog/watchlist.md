@@ -440,6 +440,7 @@ unanswerable for two days.
 - **Measured** — `200` · readable: **yes** · fields on page: annualFee, points, interest, conditions
 - **Conditions** — €75 per maand. A supplementary Platinum Card is a separate €10 per maand. Charge card — 'Geen rente'.
 - **Trap** — Per-month pricing. 1 MR punt per euro. Worst page on the site for euro-figure noise: €2.400 benefits, €500 lounge value, €370/€210 Privium values, €3.000.000 medical cover, plus the €10 extra-card fee — five different euro amounts near the headline price.
+- **Fee correction (3 Dec 2026)** — `accountFee` was 65 per maand (the dated fee sheet FEE_CONS_V7_240704_NL, checkedAt 2024-07-04) and is now 75 per maand, `provider-page`, checkedAt and `confirmedAt` 2026-12-03, source <https://www.americanexpress.com/nl-nl/creditcard/platinum-card/>. The owner read "Kaartbijdrage € 75 per maand" in a browser on 3 Dec 2026 (plain curl gets an empty shell). The weekly sweep did NOT catch this: it kept re-reading the 2024 fee sheet, whose stamp is old but valid, while the undated product page already said 75, and the catalogue text had even recorded that difference without acting on it. A fee the issuer's own page contradicts needs a person, not another sweep. The Green card (6,50 per maand) and the Gold card (20 per maand) match their product pages and keep the dated sheet as source.
 
 #### Flying Blue - American Express Entry Card
 
@@ -1407,7 +1408,14 @@ betaalpas at 1,4%; Lloyds, NIBC, Ayvens and Klarna savings), not because anyone 
   no cash; flagged on the ING cards, and an unknown earn rate never blocks them. Flying Blue Miles have a real value
   nobody has verified: ranked on costs alone with the "points not valued" flag, and for a card the user HOLDS the
   verdict is a break-even (what a Mile must be worth for switching to pay), never a firm "switch" and never an Instinct
-  offer. A user's own redemption examples still outrank all of this for any programme except ING. ABN's ICS portal has merchant discounts ('8% bij
+  offer. A user's own redemption examples still outrank all of this for any programme except ING.
+  For a held Membership Rewards card the advice scans the engine's own decision for every value per point from 0,3 cent
+  up to 3 cent (`POINTS_SCAN_MAX_CENTS_PER_POINT`, a judgment confirmed by the owner on 3 Dec 2026, not a sourced market
+  figure) and, when the answer changes inside that range, names the card for each stretch. With such a scan there is no
+  Instinct offer. The value of a point to the user can be higher than 0,3 cent because points move to airline programmes:
+  Amex's Green Card page (read 3 Dec 2026, <https://www.americanexpress.com/nl-nl/creditcard/green-card/>) says points can
+  be transferred to 9 airline programmes "zoals Flying Blue". The Gold Card page (<https://www.americanexpress.com/nl-nl/creditcard/gold-card/>)
+  lists extras the comparison does not count: lounge access and a dinner for two "met een waarde tot € 100 per jaar". ABN's ICS portal has merchant discounts ('8% bij
   Expedia', 'tot 25% bij Samsung') — partner offers with marketing 'tot' ranges, not a card-wide earn rate.
 - **bunq has no cashback and no points on any product** (verified by grep across five bunq pages).
 - **Wise has no cashback, no points and no subscription tiers at all** — its own price list says 'geen

@@ -616,6 +616,38 @@ test("goal links: an orphan link to an account that no longer exists can be remo
   expect(spy.store.current.goals![0]!.value.accountRefs).toEqual([]);
 });
 
+test("the redemption form exists only once a points balance exists: a held card alone does not show it, a Membership Rewards balance does", () => {
+  const { ctx, result } = cardsCtx();
+  const none = {
+    ...result,
+    figures: { ...result.figures, balances: [] },
+  } as SectionResult<CardsFigures>;
+  const c1 = mount(<CardsSection result={none} ctx={ctx} />);
+  openAll(c1);
+  expect(q(c1, "plan-input-redeem-program")).toBeNull();
+  unmount();
+  const mr = {
+    ...result,
+    figures: {
+      ...result.figures,
+      balances: [
+        {
+          programId: "american express membership rewards",
+          points: 1000,
+          stale: false,
+          expiresOn: null,
+          valueRange: null,
+        },
+      ],
+    },
+  } as SectionResult<CardsFigures>;
+  const c2 = mount(<CardsSection result={mr} ctx={ctx} />);
+  openAll(c2);
+  const select = q(c2, "plan-input-redeem-program") as unknown as HTMLSelectElement;
+  expect([...select.options].map((o) => o.value)).toContain("american express membership rewards");
+  unmount();
+});
+
 test("redemption examples and points expiry: validated, stored through setPreference, removable", async () => {
   const { ctx, result } = cardsCtx();
   const withProgram = {

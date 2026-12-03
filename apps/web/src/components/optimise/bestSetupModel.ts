@@ -466,7 +466,14 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   let gainParts: { gains: Part[]; cost: Cost[] } = { gains: [], cost: [] };
   let gainEstimated = false;
   const v = advice?.verdict;
-  if (advice !== null && v !== undefined && v.kind === "switch") {
+  // The engine's answer changes with what a Membership Rewards point is worth (see Jouw plan):
+  // a firm "pay with", a "keep paying" and a gain would each contradict the plan's own scan.
+  const scanned = advice !== null && advice.pointsScan !== undefined;
+  if (scanned) {
+    sentences.push(s.pointsDependOpen);
+    paid = true;
+  }
+  if (!scanned && advice !== null && v !== undefined && v.kind === "switch") {
     const pointsOnly = v.parts.pointsCents > 0 && v.gainCents - v.parts.pointsCents <= 0;
     if (pointsOnly) {
       // The plan's own rule: a gain made of points only is not a recommendation, so
@@ -475,7 +482,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       paid = true;
     }
   }
-  if (recCard !== undefined && advice !== null && advice.verdict.kind === "switch") {
+  if (!scanned && recCard !== undefined && advice !== null && advice.verdict.kind === "switch") {
     const b = advice.verdict.best;
     columns.push(cardColumn(recCard));
     sentences.push(

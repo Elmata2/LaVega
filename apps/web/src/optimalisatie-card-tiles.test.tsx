@@ -64,7 +64,7 @@ const card = (
 const GOLD = "american-express-gold-card";
 const base: CardAdviceInput = {
   spend: { windowCents: 600_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
-  catalogue: [card(GOLD, 240, { ppe: 1, fx: 2 }), card("cheap-card", 0)],
+  catalogue: [card(GOLD, 240, { fx: 2 }), card("cheap-card", 0)],
   heldIds: [GOLD],
   hasOtherCard: false,
   cardBalances: [],

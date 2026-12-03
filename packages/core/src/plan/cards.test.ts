@@ -1204,6 +1204,22 @@ describe("the section status follows the card verdict (#356 step B, D1)", () => 
     expect(r.missing).toEqual([]);
   });
 
+  test("a held card whose points nobody can value: attention with its own reason, not on-track (mutation: drop the rule)", () => {
+    const r = computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [acct("FB", { type: "Creditcard", name: "Flying Blue Gold" })],
+        txs: spendOn("FB", 1_800_000),
+        heldCards: [
+          card("FB", { catalogueId: "flying-blue-american-express-gold-card", fee: fee(19_800) }),
+        ],
+        profile: { statedCardIds: ["flying-blue-american-express-gold-card"] },
+      }),
+    );
+    expect(r.figures.advice.verdict.kind).toBe("points-break-even");
+    expect(r).toMatchObject({ status: "attention", statusReason: { key: "card-points-depend" } });
+  });
+
   test("a verdict that can be judged keeps the status it had", () => {
     const r = computeCards(
       planInput({

@@ -11,6 +11,7 @@ import {
   type CatalogueEntryLike,
 } from "@lavega/core";
 import { cardAdviceCopy } from "../../copy/cardAdvice";
+import catalogueFile from "../../../../../docs/catalog/catalog.json";
 import CardAdviceBlock from "./CardAdvice";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,7 +114,7 @@ const base: CardAdviceInput = {
 test("a switch recommendation names the card, the net per year and the euro gain over the current card", () => {
   const c = mount(computeCardAdvice(base));
   const verdict = q(c, "plan-card-verdict")!.textContent!;
-  expect(verdict).toContain("Aanbeveling: CHEAP-CARD");
+  expect(verdict).toContain("anbeveling: CHEAP-CARD");
   // Gold nets 12.000 x 0,3 cent - 240 = -204; the free card nets 0: gain 204.
   expect(verdict).toContain("€204 meer");
   const options = qa(c, "plan-card-option").map((o) => o.textContent!);
@@ -191,7 +192,7 @@ test("not enough history: one honest line, no numbers invented", () => {
 test("English copy renders the same structure", () => {
   document.cookie = "lavega_locale=en";
   const c = mount(computeCardAdvice(base));
-  expect(q(c, "plan-card-verdict")!.textContent).toContain("Recommendation: CHEAP-CARD");
+  expect(q(c, "plan-card-verdict")!.textContent).toContain("ecommendation: CHEAP-CARD");
   expect(q(c, "plan-card-interest")!.textContent).toContain(
     "Recommendation: pay off the whole balance",
   );
@@ -345,6 +346,219 @@ test("English: the break-even sentence and the not-valued flag", () => {
     "worth less than 1.65 cent to you, switching surely pays",
   );
   expect(q(c, "plan-card-flag-not-valued")!.textContent).toContain("Points not valued");
+});
+
+// 17.700 euro a year at 1 point a euro = 17.700 points; the card costs 200 euro, so the break-even
+// is 20.000 / 17.700 = 1,12994 cent: the sentence says "less than 1,12", rounded down, so that
+// "switching surely pays" stays true (mutation: floor to ceil or round gives 1,13).
+const nonTerminating = () =>
+  computeCardAdvice({
+    ...base,
+    spend: { windowCents: 1_770_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+    catalogue: [
+      card("flying-blue-american-express-gold-card", 200, { ppe: 1 }),
+      card("cheap-card", 0),
+    ],
+    heldIds: ["flying-blue-american-express-gold-card"],
+    cardBalances: [],
+    rewards: [],
+  });
+
+test("the break-even is rounded down, never up: 1,12994 prints as 1,12 (NL)", () => {
+  const v = q(mount(nonTerminating()), "plan-card-verdict")!.textContent!;
+  expect(v).toContain("17.700 punten of miles");
+  expect(v).toContain("minder dan 1,12 cent waard, dan loont overstappen zeker");
+});
+
+test("the break-even is rounded down, never up: 1,12994 prints as 1.12 (EN)", () => {
+  document.cookie = "lavega_locale=en";
+  const v = q(mount(nonTerminating()), "plan-card-verdict")!.textContent!;
+  expect(v).toContain("worth less than 1.12 cent to you, switching surely pays");
+});
+
+// Held Gold (fee 240, 1 point a euro), Green (fee 78, 1 point a euro) and Blue (fee 0, 0,5 a euro),
+// 18.000 euro a year: Blue is the answer at 0,3 cent (net 2.700); Green earns twice the points and
+// overtakes it at 0,3 + (2.700 + 2.400) / 9.000 = 0,8667 cent. The sentence prints only what the
+// scan can vouch for, 0,005 cent away from the change: "up to 0,86" and "from 0,88".
+const scanned = (own = false) =>
+  computeCardAdvice({
+    ...base,
+    spend: { windowCents: 1_800_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+    catalogue: [
+      card("american-express-gold-card", 240, { ppe: 1 }),
+      card("american-express-green-card", 78, { ppe: 1 }),
+      card("american-express-blue-card", 0, { ppe: 0.5 }),
+    ],
+    heldIds: ["american-express-gold-card"],
+    cardBalances: [],
+    rewards: [],
+    ...(own
+      ? {
+          preferences: {
+            ...emptyPlanPreferences(),
+            redemptionExamples: [
+              {
+                id: "e1",
+                programId: "american express membership rewards",
+                pointsSpent: 10_000,
+                cashPriceSavedCents: 5_000,
+                at: "2026-10-01",
+              },
+            ],
+          },
+        }
+      : {}),
+  });
+
+test("the scan names every card, with a decimal comma, rounded into each stretch (NL)", () => {
+  const a = scanned();
+  expect(a.pointsScan?.map((s) => s.cardId)).toEqual([
+    "american-express-blue-card",
+    "american-express-green-card",
+  ]);
+  const t = q(mount(a), "plan-card-points-scan")!.textContent!;
+  expect(t).toContain("Dit hangt af van wat een punt je waard is.");
+  expect(t).toContain("Tot 0,86 cent: stap over op AMERICAN-EXPRESS-BLUE-CARD.");
+  expect(t).toContain("Van 0,88 tot 3 cent: stap over op AMERICAN-EXPRESS-GREEN-CARD.");
+  expect(t).toContain("Extra's zoals lounges en verzekeringen zijn niet meegeteld.");
+  expect(t).toContain(
+    'LaVega rekent met jouw waarde zodra je je Membership Rewards-saldo bij Punten zet en bij Jouw plan, onder Kaarten en punten, "Je eigen inwisselvoorbeelden" invult.',
+  );
+  expect(t).not.toMatch(/\d\.\d/);
+});
+
+test("the scan names every card, with a decimal point (EN)", () => {
+  document.cookie = "lavega_locale=en";
+  const t = q(mount(scanned()), "plan-card-points-scan")!.textContent!;
+  expect(t).toContain("Up to 0.86 cent: switch to AMERICAN-EXPRESS-BLUE-CARD.");
+  expect(t).toContain("From 0.88 to 3 cent: switch to AMERICAN-EXPRESS-GREEN-CARD.");
+  expect(t).toContain("Extras such as lounge access and insurance are not counted.");
+  expect(t).toContain("once you add your Membership Rewards balance under Points");
+});
+
+test("a keep stretch says keep and names the held card (NL)", () => {
+  const a = computeCardAdvice({
+    ...base,
+    spend: { windowCents: 1_800_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+    catalogue: [
+      card("american-express-green-card", 78, { ppe: 1 }),
+      card("american-express-blue-card", 0, { ppe: 0.5 }),
+    ],
+    heldIds: ["american-express-green-card"],
+    cardBalances: [],
+    rewards: [],
+  });
+  const t = q(mount(a), "plan-card-points-scan")!.textContent!;
+  expect(t).toContain("stap over op AMERICAN-EXPRESS-BLUE-CARD");
+  expect(t).toContain("houd AMERICAN-EXPRESS-GREEN-CARD");
+});
+
+const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+const realAdvice = (held: string[], euro: number, foreignShare: number): CardAdvice =>
+  computeCardAdvice({
+    ...base,
+    spend: {
+      windowCents: euro * 100,
+      months: 12,
+      foreignCents: Math.round(euro * 100 * foreignShare),
+      excludedForeignCount: 0,
+    },
+    catalogue: REAL,
+    heldIds: held,
+    cardBalances: [],
+    rewards: [],
+  });
+
+test("with a scan the headline holds at the reference value: blue, 8.000 euro, half foreign (NL)", () => {
+  const a = realAdvice(["american-express-blue-card"], 8_000, 0.5);
+  expect(a.pointsScan).toBeDefined();
+  expect(a.verdict.kind).toBe("switch");
+  const v = q(mount(a), "plan-card-verdict")!.textContent!;
+  expect(v).toMatch(/^Bij 0,3 cent per punt: aanbeveling: /);
+  expect(v).toContain("bunq creditcard");
+});
+
+test("with a scan the headline holds at the reference value (EN)", () => {
+  document.cookie = "lavega_locale=en";
+  const a = realAdvice(["american-express-blue-card"], 8_000, 0.5);
+  expect(q(mount(a), "plan-card-verdict")!.textContent!).toMatch(
+    /^At 0\.3 cent per point: recommendation: /,
+  );
+});
+
+test("a keep verdict with a scan is framed too; without a scan the headline is unchanged", () => {
+  const keep = realAdvice(["american-express-blue-card"], 18_000, 0);
+  expect(keep.verdict.kind).toBe("keep");
+  expect(keep.pointsScan).toBeDefined();
+  expect(q(mount(keep), "plan-card-verdict")!.textContent!).toMatch(
+    /^Bij 0,3 cent per punt: je kaart /,
+  );
+});
+
+test("without a scan the headline keeps today's wording", () => {
+  const a = realAdvice(["american-express-gold-card"], 3_000, 0);
+  expect(a.pointsScan).toBeUndefined();
+  const v = q(mount(a), "plan-card-verdict")!.textContent!;
+  expect(v.startsWith("Aanbeveling: ")).toBe(true);
+  expect(v).not.toContain("cent per punt");
+});
+
+test("the scan closes with what it did not look at: above 3 cent (NL, EN)", () => {
+  const nlText = q(mount(scanned()), "plan-card-points-scan")!.textContent!;
+  expect(nlText).toContain("Boven 3 cent is niet gekeken.");
+});
+
+test("the scan closes with what it did not look at: above 3 cent (EN)", () => {
+  document.cookie = "lavega_locale=en";
+  expect(q(mount(scanned()), "plan-card-points-scan")!.textContent!).toContain(
+    "Above 3 cent was not looked at.",
+  );
+});
+
+test("every held business card has the business flag on its row, not only the baseline (NL, EN)", () => {
+  const a = realAdvice(
+    ["american-express-blue-card", "american-express-business-gold-card"],
+    18_000,
+    0,
+  );
+  const c = mount(a);
+  const rows = qa(c, "plan-card-option");
+  const bizRow = rows.find((r) => r.textContent!.includes("Business Gold"))!;
+  expect(bizRow.querySelector('[data-testid="plan-card-flag-business"]')!.textContent).toContain(
+    "Zakelijke kaart",
+  );
+  const blueRow = rows.find((r) => r.textContent!.includes("Blue Card"))!;
+  expect(blueRow.querySelector('[data-testid="plan-card-flag-business"]')).toBeNull();
+});
+
+test("the business flag on a held business card row, in English", () => {
+  document.cookie = "lavega_locale=en";
+  const a = realAdvice(
+    ["american-express-blue-card", "american-express-business-gold-card"],
+    18_000,
+    0,
+  );
+  const rows = qa(mount(a), "plan-card-option");
+  const bizRow = rows.find((r) => r.textContent!.includes("Business Gold"))!;
+  expect(bizRow.querySelector('[data-testid="plan-card-flag-business"]')!.textContent).toContain(
+    "Business card",
+  );
+});
+
+test("no scan, no statement: one answer all the way", () => {
+  // 3.000 euro a year: the free card stays the answer at every value up to 3 cent (24.000 / 3.000 = 8).
+  const quiet = computeCardAdvice({
+    ...base,
+    spend: { windowCents: 300_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+  });
+  expect(quiet.pointsScan).toBeUndefined();
+  expect(q(mount(quiet), "plan-card-points-scan")).toBeNull();
+});
+
+test("no scan, no statement: the user's own redemption examples", () => {
+  const a = scanned(true);
+  expect(a.pointsScan).toBeUndefined();
+  expect(q(mount(a), "plan-card-points-scan")).toBeNull();
 });
 
 test("points valued at the issuer's reference carry the reference flag, ING points the no-cash flag", () => {
@@ -504,8 +718,10 @@ test("a switch to an American Express card shows the acceptance sentence", () =>
 
 test("a switch with no points part and no Amex card shows no extra verdict lines", () => {
   const c = mount(computeCardAdvice(base));
-  expect(q(c, "plan-card-verdict")!.textContent).toContain("Aanbeveling: CHEAP-CARD");
+  expect(q(c, "plan-card-verdict")!.textContent).toContain("anbeveling: CHEAP-CARD");
   expect(q(c, "plan-card-verdict-lines")).toBeNull();
+  // The held Gold's points are at the reference rate, so the scan statement stands apart.
+  expect(q(c, "plan-card-points-scan")).not.toBeNull();
 });
 
 test("English verdict lines", () => {
