@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { CONSENT_VERSION } from "../instinctConsent.js";
 import { runForUser, type InstinctDeps } from "./instinct.js";
 import { runInstinctCron, type CronDeps } from "./instinctCron.js";
+import type { RetentionSweepResult } from "./retentionSweep.js";
 
 const SECRET = "cron-secret";
 const T0 = Date.parse("2026-11-11T07:00:00Z"); // 08:00 in Amsterdam
@@ -30,6 +31,7 @@ function fakeDeps(over: Partial<CronDeps> = {}): CronDeps {
     run: async () => "sent",
     purge: async () => 0,
     purgeLinkAttempts: async () => 0,
+    sweepRetention: async () => ({ sessions: 0, events: 0, sentKeys: 0, failed: 0 }),
     budgetMs: 240_000,
     ...over,
   };
@@ -108,7 +110,13 @@ test("one throwing user does not stop the next, and the log holds the id and the
     request(SECRET),
     fakeDeps({ listDue: async () => [due("a"), due("b")], run, purge }),
   );
-  expect(await res.json()).toEqual({ due: 2, results: { sent: 1 }, failed: 1, skipped: 0 });
+  expect(await res.json()).toEqual({
+    due: 2,
+    results: { sent: 1 },
+    failed: 1,
+    skipped: 0,
+    retention: { sessions: 0, events: 0, sentKeys: 0, failed: 0 },
+  });
   expect(run).toHaveBeenCalledTimes(2);
   expect(purge).toHaveBeenCalledWith("b");
   expect(logs.join()).toContain('"userId":"a"');
@@ -189,6 +197,39 @@ test("the link-attempt purge runs once per run, even with nobody due, and a fail
   expect(logs.join()).toContain("instinct.purge_attempts_failed");
   expect(logs.join()).toContain("PgError");
   expect(logs.join()).not.toContain("secret detail");
+});
+
+test("the retention sweep runs once per run, even with nobody due, and its counts are in the answer (#417)", async () => {
+  const retention: RetentionSweepResult = { sessions: 2, events: 5, sentKeys: 1, failed: 0 };
+  const sweepRetention = vi.fn(async () => retention);
+  const res = await runInstinctCron(request(SECRET), fakeDeps({ sweepRetention }));
+  expect(sweepRetention).toHaveBeenCalledTimes(1);
+  expect((await res.json()).retention).toEqual(retention);
+
+  // A second run sweeps again: unlike the day claim, retention is not once a day.
+  await runInstinctCron(request(SECRET), fakeDeps({ sweepRetention }));
+  expect(sweepRetention).toHaveBeenCalledTimes(2);
+});
+
+test("a failing retention sweep only logs its error name and does not stop the run (#417)", async () => {
+  const logs: string[] = [];
+  vi.spyOn(console, "log").mockImplementation((line: string) => void logs.push(line));
+  const run = vi.fn(async () => "sent" as const);
+  const res = await runInstinctCron(
+    request(SECRET),
+    fakeDeps({
+      listDue: async () => [due("a")],
+      run,
+      sweepRetention: async () => {
+        throw Object.assign(new Error("sweep secret detail"), { name: "PgError" });
+      },
+    }),
+  );
+  expect(res.status).toBe(200);
+  expect(run).toHaveBeenCalledWith("a");
+  expect(logs.join()).toContain("instinct.retention_failed");
+  expect(logs.join()).toContain("PgError");
+  expect(logs.join()).not.toContain("sweep secret detail");
 });
 
 test("the run stops starting users once 80 percent of the function limit is used", async () => {

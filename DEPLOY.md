@@ -379,7 +379,10 @@ locally, create your own Neon branch and put its connection string, a
   guards `/api/cron/investing-sync` (daily, `0 4 * * *`) and the instinct
   agent's `/api/cron/instinct` (daily, `0 7 * * *` UTC, which is 08:00 in
   Amsterdam in winter and 09:00 in summer). Vercel sends the bearer on both
-  crons when `CRON_SECRET` is set. The GitHub workflow
+  crons when `CRON_SECRET` is set. The daily instinct run also runs the
+  retention sweep (issue #417, `apps/server/src/agent/retentionSweep.ts`), so
+  `CRON_SECRET` guards the job that deletes expired bank links and old agent
+  rows. The GitHub workflow
   `.github/workflows/instinct-cron.yml` is a manual trigger only (it sends the
   same secret as a bearer token). The route and its guard are unchanged.
 - `LAVEGA_ALLOW_UNAUTHENTICATED` — set to `1` ONLY for a run with no
@@ -449,11 +452,12 @@ Still open for the owner, in this order:
 1. **Preview database.** Migrations 0039 to 0041 (named 0027 to 0029 until the merge with master, then 0038 to 0040 on the branch; the runner will apply them again under the new names, all statements are rerunnable) were applied on 11 Nov 2026 to
    a throwaway Neon branch `instinct-preview` (created from `preview`) for
    local preview. Delete that branch after the preview.
-2. **Apply the migrations** `0039_instinct_agent.sql`, `0040_agent_due_users.sql`
-   and `0041_whatsapp_links.sql` on `preview` AND `main` (neither is migrated
-   yet). Connect as the schema owner, using a role with `BYPASSRLS` (or
-   superuser): 0040 and 0041 refuse to apply otherwise, because their lookup
-   functions run as the owner and must see past forced row-level security. If
+2. **Apply the migrations** `0039_instinct_agent.sql`, `0040_agent_due_users.sql`,
+   `0041_whatsapp_links.sql` and `0045_retention_sweep.sql` on `preview` AND
+   `main` (none of them is migrated yet). Connect as the schema owner, using a
+   role with `BYPASSRLS` (or superuser): 0040, 0041 and 0045 refuse to apply
+   otherwise, because their functions run as the owner and must see past forced
+   row-level security. If
    the SQL editor says "Failed transaction", run `ROLLBACK;` first. Then
    `bun run db:migrate:check`.
 3. **Set the env vars** on Vercel (Production and Preview):
@@ -522,6 +526,18 @@ owner legal review pending`, above the privacy policy. Review together: the
    `https://www.lavega.dev/api/cron/instinct`) and secret `CRON_SECRET` are used
    by that manual run only. A manual run after the daily one sends nothing (the
    day claim).
+   **The same daily run is the retention sweep (issue #417).** Before it lists
+   anybody it deletes, for every user whether or not that user is listed:
+   bank links past their consent end (`personal.eb_purge_expired_sessions`,
+   stored `expires_at` or `created_at` + 180 days for a legacy row), agent
+   events older than 90 days (`personal.agent_purge_events`) and sent-keys
+   entries older than 30 days (`pruneSentKeys`, per user from
+   `personal.list_agent_state_users`). Migration `0045_retention_sweep.sql`
+   adds the three functions and must be applied with the others below. No new
+   cron was added: Vercel Hobby allows two, and both are taken by
+   `/api/cron/investing-sync` and `/api/cron/instinct`. The answer carries a
+   `retention` object with the counts; a failing step logs
+   `retention.*_failed` with the error name and the other steps still run.
 8. **Verify on the preview deployment**: turn the agent on for a test account
    with a sandbox bank, call
    `curl -H "Authorization: Bearer $CRON_SECRET" https://<preview>/api/cron/instinct`,
