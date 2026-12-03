@@ -48,7 +48,8 @@ export function createAgentRunRepository(
           result?: unknown;
         };
         const startedAt = isoDate(row.started_at) ?? new Date(0).toISOString();
-        let status: AgentRunRow["status"] = AGENT_STATUS_FROM_COLUMN[row.status as string] ?? "error";
+        let status: AgentRunRow["status"] =
+          AGENT_STATUS_FROM_COLUMN[row.status as string] ?? "error";
         let error = runResult.error ?? null;
         if (
           status === "running" &&

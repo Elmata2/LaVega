@@ -19,13 +19,13 @@ Basis: the real-shaped labelled fixtures committed for WS2.4/WS2.10 (`bills/__fi
 real-shaped-vault.json`, `plan/__fixtures__/forecast-commitments-vault.json`). They copy the
 shape of the owner's Dutch ING data, not the data itself.
 
-| Metric                                     | Before | After                                                                          | Method                                                                                                                  |
-| ------------------------------------------ | ------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Forecast absolute error, 30-day checkpoint | 0.62%  | **0.01%**                                                                      | projected weekly close vs actual ledger, as % of the opening position (#290 fixture)                                    |
-| Forecast absolute error, 60-day checkpoint | 1.42%  | **0.01%**                                                                      | same                                                                                                                    |
-| Forecast absolute error, 90-day checkpoint | 2.18%  | **0.04%**                                                                      | same                                                                                                                    |
+| Metric                                     | Before | After                                                                          | Method                                                                                                              |
+| ------------------------------------------ | ------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Forecast absolute error, 30-day checkpoint | 0.62%  | **0.01%**                                                                      | projected weekly close vs actual ledger, as % of the opening position (#290 fixture)                                |
+| Forecast absolute error, 60-day checkpoint | 1.42%  | **0.01%**                                                                      | same                                                                                                                |
+| Forecast absolute error, 90-day checkpoint | 2.18%  | **0.04%**                                                                      | same                                                                                                                |
 | Internal-transfer match rate               | —      | **100%** (12/12 labelled same-day pairs auto-confirmed, 0 left as suggestions) | transfer matcher over the real-shaped vault; Sure's confirmed/(confirmed+rejected+suggested-after-30-days) analogue |
-| Uncategorized share                        | —      | **0%** (0 of 160 fixture rows)                                                 | built-in categorizer tiers over the real-shaped vault                                                                   |
+| Uncategorized share                        | —      | **0%** (0 of 160 fixture rows)                                                 | built-in categorizer tiers over the real-shaped vault                                                               |
 
 The uncategorized 0% is a property of the synthetic fixture: its counterparties are common
 Dutch merchants the built-in tiers know. The owner's share is the number that matters and

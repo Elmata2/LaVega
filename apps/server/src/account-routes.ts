@@ -1,9 +1,6 @@
 import type { Hono } from "hono";
 import { erasePersonalData, eraseUserData, type ErasureReport } from "@lavega/database";
-import {
-  credentialsArePerTenant,
-  requireRuntimeDatabase,
-} from "@lavega/database";
+import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
 import { investingTenantId } from "./auth.js";
 
 export type AccountRouteDependencies = {

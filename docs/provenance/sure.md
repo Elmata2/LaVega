@@ -49,13 +49,13 @@ adapted, keep its separate MIT notice: "Blueprint text © 2026 diegomarino, MIT"
 
 ## Appendix B — Related records
 
-| Need                                            | File                                                   |
-| ----------------------------------------------- | ------------------------------------------------------ |
-| Raw Sure core-domain notes                      | `docs/research/sure/00-core-domain.md`                 |
-| Raw Sure investing notes                        | `docs/research/sure/01-investing.md`                   |
-| Raw Sure agent/API/import notes                 | `docs/research/sure/02-platform-ai.md`                 |
-| LaVega state and gap analysis                   | `docs/research/sure/03-lavega-state.md`                |
-| Consolidated teardown                           | `docs/research/2026-11-10-sure-teardown.md`            |
-| Decision record                                 | `docs/adr/0010-sure-as-port-source-not-runtime.md`     |
-| Money and direction convention                  | `docs/adr/0011-money-direction-and-integer-cents.md`   |
-| MCP auth and tenant resolution                  | `docs/adr/0012-mcp-auth-and-tenant-resolution.md`      |
+| Need                            | File                                                 |
+| ------------------------------- | ---------------------------------------------------- |
+| Raw Sure core-domain notes      | `docs/research/sure/00-core-domain.md`               |
+| Raw Sure investing notes        | `docs/research/sure/01-investing.md`                 |
+| Raw Sure agent/API/import notes | `docs/research/sure/02-platform-ai.md`               |
+| LaVega state and gap analysis   | `docs/research/sure/03-lavega-state.md`              |
+| Consolidated teardown           | `docs/research/2026-11-10-sure-teardown.md`          |
+| Decision record                 | `docs/adr/0010-sure-as-port-source-not-runtime.md`   |
+| Money and direction convention  | `docs/adr/0011-money-direction-and-integer-cents.md` |
+| MCP auth and tenant resolution  | `docs/adr/0012-mcp-auth-and-tenant-resolution.md`    |

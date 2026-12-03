@@ -419,10 +419,7 @@ export function autoConfirmTransfers(input: TransferMatchInput): {
 }
 
 /** Valid transfer lifecycle transitions: `suggested -> confirmed | rejected` (plus idempotent self). */
-export function canTransitionTransferStatus(
-  from: TransferStatus,
-  to: TransferStatus,
-): boolean {
+export function canTransitionTransferStatus(from: TransferStatus, to: TransferStatus): boolean {
   if (from === to) return true;
   return from === "suggested" && (to === "confirmed" || to === "rejected");
 }

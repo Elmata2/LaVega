@@ -204,10 +204,8 @@ export default function Koppelingen({ fetchImpl, onNavigate }: KoppelingenProps)
         if (!mountedRef.current) return;
         if (outcome.kind === "taken") continue;
         if (outcome.kind === "already-set") {
-          adopt(
-            `${outcome.localPart}@${INVOICE_FORWARD_DOMAIN}`,
-            outcome.localPart,
-            () => c.forwardAddress.createAlreadySet(displayAddressFor(outcome.localPart)),
+          adopt(`${outcome.localPart}@${INVOICE_FORWARD_DOMAIN}`, outcome.localPart, () =>
+            c.forwardAddress.createAlreadySet(displayAddressFor(outcome.localPart)),
           );
           return;
         }

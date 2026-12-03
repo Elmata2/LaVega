@@ -15,9 +15,7 @@ export async function fetchDisposalLabels(): Promise<DisposalLabelEntry[]> {
   }
 }
 
-export async function saveDisposalLabels(
-  entries: readonly DisposalLabelEntry[],
-): Promise<boolean> {
+export async function saveDisposalLabels(entries: readonly DisposalLabelEntry[]): Promise<boolean> {
   try {
     const response = await fetch("/api/investing/disposal-labels", {
       method: "PUT",

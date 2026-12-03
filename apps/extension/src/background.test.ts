@@ -386,10 +386,7 @@ describe("wie er antwoord krijgt op een leesverzoek", () => {
     expect(a.soort).toBe("opnieuw");
     expect(opslag.has("amexLezing")).toBe(false);
 
-    const laatste = (await stuur(
-      { soort: "aanbod-vragen", laatstePoging: true },
-      AMEX_SENDER,
-    )) as {
+    const laatste = (await stuur({ soort: "aanbod-vragen", laatstePoging: true }, AMEX_SENDER)) as {
       soort: string;
       regel: string;
     };
@@ -638,7 +635,9 @@ describe("de ING Winkel staat naast Amex en niet in plaats van", () => {
   it("vervangt een bestaande kassa-registratie zodra excludeMatches verouderd is", async () => {
     toegestaan.add(KASSA_MATCH);
     opslag.set("enabledSiteIds", [IKEA.id]);
-    scripts = [{ id: KASSA_ID, matches: [KASSA_MATCH], js: ["content.js"], excludeMatches: [AMEX_MATCH] }];
+    scripts = [
+      { id: KASSA_ID, matches: [KASSA_MATCH], js: ["content.js"], excludeMatches: [AMEX_MATCH] },
+    ];
 
     await sync();
 
@@ -654,7 +653,8 @@ describe("de ING Winkel staat naast Amex en niet in plaats van", () => {
 
     toegestaan.delete(KASSA_MATCH);
     for (const cb of luister.verwijderd) cb();
-    for (const cb of luister.opslagWijziging) cb({ enabledSiteIds: { newValue: [IKEA.id] } }, "local");
+    for (const cb of luister.opslagWijziging)
+      cb({ enabledSiteIds: { newValue: [IKEA.id] } }, "local");
     for (let i = 0; i < 40; i++) await Promise.resolve();
 
     expect(opslag.get("enabledSiteIds")).toEqual([]);

@@ -261,10 +261,7 @@ const sendFixed = (ctx: Ctx, key: keyof (typeof WHATSAPP_COPY)["nl"]) =>
 
 async function complete(ctx: Ctx, input: Parameters<LlmProvider["complete"]>[0]): Promise<string> {
   throwIfAborted(ctx.signal);
-  const res = await raceAbort(
-    ctx.deps.llm.complete({ ...input, signal: ctx.signal }),
-    ctx.signal,
-  );
+  const res = await raceAbort(ctx.deps.llm.complete({ ...input, signal: ctx.signal }), ctx.signal);
   ctx.usage.calls += 1;
   ctx.usage.input += res.usage.input;
   ctx.usage.output += res.usage.output;

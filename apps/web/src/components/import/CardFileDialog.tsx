@@ -178,10 +178,7 @@ function bodyReducer(state: BodyState, action: BodyAction): BodyState {
       return {
         ...state,
         reading: state.reading + action.count,
-        stage:
-          state.stage.kind === "form"
-            ? { ...state.stage, failed: null }
-            : state.stage,
+        stage: state.stage.kind === "form" ? { ...state.stage, failed: null } : state.stage,
       };
     case "read-file":
       return {

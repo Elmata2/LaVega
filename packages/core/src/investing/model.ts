@@ -241,8 +241,7 @@ export type DisposalLabelEntry = {
 
 export function isDisposalLabelCategory(value: unknown): value is DisposalLabelCategory {
   return (
-    typeof value === "string" &&
-    (DISPOSAL_LABEL_CATEGORIES as readonly string[]).includes(value)
+    typeof value === "string" && (DISPOSAL_LABEL_CATEGORIES as readonly string[]).includes(value)
   );
 }
 

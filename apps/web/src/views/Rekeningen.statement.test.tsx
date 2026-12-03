@@ -144,5 +144,7 @@ test("without a file dialog the flag only opens its own sentence and promises no
   expect(flag.getAttribute("aria-expanded")).toBe("false");
   act(() => flag.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   expect(flag.getAttribute("aria-expanded")).toBe("true");
-  expect(host!.querySelector("[data-testid=issue-statement-detail]")?.textContent).toMatch(/afschrift/i);
+  expect(host!.querySelector("[data-testid=issue-statement-detail]")?.textContent).toMatch(
+    /afschrift/i,
+  );
 });
