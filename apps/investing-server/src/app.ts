@@ -1472,7 +1472,7 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
         return c.json({ problems: ["Vault could not be unlocked"] }, 401);
       return new Response(null, { status: 204 });
     } catch {
-      return c.json({ problems: ["Vault could not be unlocked"] }, 500);
+      return c.json({ problems: ["The credential vault file could not be read"] }, 500);
     }
   });
   /* DeGiro is imported from the user's own export files (issue #323): preview

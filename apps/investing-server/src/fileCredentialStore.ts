@@ -115,19 +115,25 @@ export function createFileCredentialStore(
     async unlock(passphrase) {
       return queue(async () => {
         const generation = lockGeneration;
+        const blob = await readBlob();
+        if (!blob) return false;
+        const candidateSalt = Uint8Array.from(Buffer.from(blob.salt, "base64"));
+        const candidateKey = await deriveKey(passphrase, candidateSalt, blob.iterations);
         try {
-          const blob = await readBlob();
-          if (!blob) return false;
-          const candidateSalt = Uint8Array.from(Buffer.from(blob.salt, "base64"));
-          const candidateKey = await deriveKey(passphrase, candidateSalt, blob.iterations);
           const decrypted = await decryptJSON<VaultData>(candidateKey, blob);
           if (generation !== lockGeneration) return false;
           key = candidateKey;
           salt = candidateSalt;
           data = decrypted;
           return true;
-        } catch {
-          return false;
+        } catch (error) {
+          /* Only WebCrypto auth-tag / decryption failure means wrong passphrase (401).
+           * Unreadable or corrupt vault files must reject so the route answers 500. */
+          const isAuthFailure =
+            error instanceof DOMException &&
+            (error.name === "OperationError" || error.name === "DataError");
+          if (isAuthFailure) return false;
+          throw error;
         }
       });
     },
