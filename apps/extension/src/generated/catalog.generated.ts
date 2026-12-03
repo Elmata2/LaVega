@@ -754,13 +754,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     product: "bunq creditcard",
     issuer: "bunq B.V. (self-issued, Mastercard) — notably NOT ICS",
     kind: "creditcard",
+    ratePlan: "bunq Core",
     fxFeePct: {
       value: 0.5,
       sourceUrl:
         "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
       checkedAt: "2026-11-16",
       conditions:
-        'Rij \'Kaartbetaling (vreemde valuta)\' van bunq\'s Tarieven - Informatie over kosten van 16 november 2026: "De werkelijke Mastercard wisselkoers en 0,5% valutaschommelingen preventie" voor bunq Elite, Pro en Core, zonder jaarlimiet. Voor bunq Free staat in dezelfde rij: "Dit geldt voor €1.000 per jaar, daarna bedragen de kosten 1,5% van het transactiebedrag". Het cijfer 0,5% geldt dus zonder limiet vanaf bunq Core (€ 3,99 per maand); de kaartvergelijking telt dat abonnement mee. De eerdere 3% voor bunq Free uit het helpartikel is vervangen door dit document. De sheet noemt geen aparte rij voor de creditcard; bunq geeft één kaarttype uit (Mastercard). De sheet noemt geen marktuurvoorbehoud; de bunq-planpagina\'s (Core, Elite) noemen "wanneer de markten open zijn", en dat voorbehoud kan dus ook hier gelden.',
+        'Rij \'Kaartbetaling (vreemde valuta)\' van bunq\'s Tarieven - Informatie over kosten van 16 november 2026: "De werkelijke Mastercard wisselkoers en 0,5% valutaschommelingen preventie" voor bunq Elite, Pro en Core, zonder jaarlimiet. Voor bunq Free staat in dezelfde rij: "Dit geldt voor €1.000 per jaar, daarna bedragen de kosten 1,5% van het transactiebedrag". Het cijfer 0,5% geldt dus zonder limiet vanaf bunq Core (€ 3,99 per maand); de kaartvergelijking in Optimalisatie telt de prijs van dat abonnement mee; het reisscherm en de kassa-extensie tellen die prijs niet mee en melden dat bij de rij. De eerdere 3% voor bunq Free uit het helpartikel is vervangen door dit document. De sheet noemt geen aparte rij voor de creditcard; bunq geeft één kaarttype uit (Mastercard). De sheet noemt geen marktuurvoorbehoud; de bunq-planpagina\'s (Core, Elite) noemen "wanneer de markten open zijn", en dat voorbehoud kan dus ook hier gelden.',
     },
     cashbackPct: {
       value: 0,

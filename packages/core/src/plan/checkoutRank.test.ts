@@ -101,7 +101,57 @@ describe("een kaart die de uitgever niet meer verkoopt", () => {
 });
 
 describe("de bunq creditcard: een door de eigenaar vastgestelde nul aan de kassa", () => {
-  it("telt de kaartkosten van nul mee, als netto, zonder voorbehoud over de kaartkosten", () => {
+  const rij = (kaarten = CHECKOUT_CARDS) => {
+    const r = rankCheckout({
+      cards: kaarten,
+      heldIds: [],
+      currency: "USD",
+      amountCents: 50_000,
+      asOf: ASOF,
+    });
+    return [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost].find(
+      (x) => x.card.id === "bunq-creditcard",
+    );
+  };
+
+  it("leest de kaartkosten als een echte nul: waarde 0, bekend, zonder eigen voorbehoud", () => {
+    const bunq = CHECKOUT_CARDS.find((c) => c.id === "bunq-creditcard")!;
+    expect(bunq.fee?.value).toBe(0);
+    expect(bunq.fee?.period).toBe("jaar");
+    expect(leesVoorwaarden(bunq.fee!.conditions, "kaartkosten", 0, ASOF)).toEqual([]);
+  });
+
+  it("zegt dat het tarief een abonnement nodig heeft waarvan de prijs er niet in zit", () => {
+    const bunq = rij()!;
+    expect(bunq).toBeDefined();
+    expect(bunq.caveats).toContainEqual({
+      soort: "abonnement-nodig",
+      veld: "kaartkosten",
+      plan: "bunq Core",
+    });
+    // Geen schone netto-rij: er is geen kaartprijs om af te trekken.
+    expect(bunq.basis).not.toBe("netto");
+    expect(bunq.charge).toBeNull();
+  });
+
+  it("bij een aankoop in euro's is het tarief niet aan de orde: geen voorbehoud, rij als zonder", () => {
+    const r = rankCheckout({
+      cards: CHECKOUT_CARDS,
+      heldIds: [],
+      currency: "EUR",
+      amountCents: 50_000,
+      asOf: ASOF,
+    });
+    const bunq = [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost].find(
+      (x) => x.card.id === "bunq-creditcard",
+    )!;
+    expect(bunq.caveats.filter((c) => c.soort === "abonnement-nodig")).toEqual([]);
+    expect(bunq.caveats.filter((c) => c.veld === "kaartkosten")).toEqual([]);
+    expect(bunq.basis).toBe("netto");
+    expect(bunq.charge?.cents).toBe(0);
+  });
+
+  it("alleen de kaarten met een abonnement-voor-het-tarief dragen dat voorbehoud", () => {
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
       heldIds: [],
@@ -109,13 +159,11 @@ describe("de bunq creditcard: een door de eigenaar vastgestelde nul aan de kassa
       amountCents: 50_000,
       asOf: ASOF,
     });
-    const rij = [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost].find(
-      (x) => x.card.id === "bunq-creditcard",
-    );
-    expect(rij).toBeDefined();
-    expect(rij!.basis).toBe("netto");
-    expect(rij!.charge).not.toBeNull();
-    expect(rij!.caveats.filter((c) => c.veld === "kaartkosten")).toEqual([]);
+    const alle = [...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost];
+    const metVoorbehoud = alle
+      .filter((x) => x.caveats.some((c) => c.soort === "abonnement-nodig"))
+      .map((x) => x.card.id);
+    expect(metVoorbehoud).toEqual(["bunq-creditcard"]);
   });
 });
 

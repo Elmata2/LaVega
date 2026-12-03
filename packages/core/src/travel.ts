@@ -14,6 +14,7 @@ import {
   type AccountFeeEntryLike,
   type FeePeriod,
 } from "./accountCosts.js";
+import { ratePlanOf } from "./plan/cardAdvice.js";
 import {
   MIN_HORIZON_MONTHS,
   describeNetBenefit,
@@ -238,6 +239,9 @@ export type StoreNote =
 export type TravelCaveat =
   | { kind: "capped"; cap: string }
   | { kind: "limited" }
+  /** The rate holds without a yearly limit only on a plan whose price is not in
+   *  this figure. No plan model here: the note only says so. `plan` is a name. */
+  | { kind: "needs-plan"; plan: string }
   | { kind: "quoted"; text: string };
 
 export type ConvertStepNote =
@@ -1705,6 +1709,8 @@ function heldCatalogueIds(
  * hele redenering achter de strikte match erbij.
  */
 
+const NEEDS_PLAN_COST = { kind: "unknown", reason: "needs-another-product" } as const;
+
 export function marketCardOffers(
   entries: readonly CatalogueEntryLike[],
   heldProducts: readonly HeldProduct[],
@@ -1724,7 +1730,16 @@ export function marketCardOffers(
     const isHeld = held.has(e.id);
     // Een product dat de uitgever niet meer verkoopt is een optie voor wie het heeft.
     if (!isHeld && closedToNewCustomers(e as AccountFeeEntryLike)) continue;
-    const holdingCost = marginalHoldingCost(holdingCostOfProduct(fees.get(e.id)), isHeld);
+    // Geen abonnementsmodel hier: een tarief dat een abonnement nodig heeft, waarvan de
+    // prijs niet in deze som zit, is een ondergrens en zegt dat erbij.
+    const ratePlan = ratePlanOf(e.id);
+    // His own card costs him nothing more (marginalHoldingCost). Not his: holding it
+    // includes the plan its rate needs, whose price is not in the catalogue row, so the
+    // cost is unknown, never the card's own zero.
+    const holdingCost = marginalHoldingCost(
+      ratePlan ? NEEDS_PLAN_COST : holdingCostOfProduct(fees.get(e.id)),
+      isHeld,
+    );
     const over = netBenefit({
       // Nul voordeel: hier wordt niets vergeleken, alleen de KOSTEN van deze kaart
       // over de horizon uitgerekend. Via `netBenefit` en niet met de hand, zodat
@@ -1757,7 +1772,7 @@ export function marketCardOffers(
       withdrawal,
       withdrawalOnReference: withdrawalCost(withdrawal, TRAVEL_REFERENCE_WITHDRAWAL),
       conditional: FX_CONDITIONAL.test(fx.conditions ?? ""),
-      capNote: fxCaveat(fx.conditions),
+      capNote: ratePlan ? { kind: "needs-plan", plan: ratePlan.name } : fxCaveat(fx.conditions),
       conditions: fx.conditions,
       sourceUrl: fx.sourceUrl,
       asOf: fx.checkedAt,

@@ -2126,4 +2126,41 @@ describe("the market rankings over the real catalogue do not offer a card the is
       if (row) expect(row.held, `${id} fx=${fx} cash`).toBe(true);
     }
   });
+
+  test("bunq creditcard: the rate needs a plan; for a non-holder the holding cost is unknown, never net and never free-to-hold", () => {
+    const bunq = marketCardOffers(REAL, []).find((o) => o.productId === "bunq-creditcard")!;
+    expect(bunq.capNote).toEqual({ kind: "needs-plan", plan: "bunq Core" });
+    expect(bunq.holdingCost.kind).toBe("unknown");
+    expect(bunq.tripCostKnown).toBe(false);
+    // The reported input: own route at 2%, nothing held, bunq among the offers.
+    const rows = REAL.filter(
+      (e) =>
+        !["betaalpas", "creditcard", "prepaid", "crypto"].includes(String(e.kind)) ||
+        ["bunq-creditcard", "bunq-core-betaalpas", "revolut-plus-betaalpas"].includes(e.id),
+    );
+    const offers = marketCardOffers(rows, []);
+    const journeys = [
+      { known: true, costOnReference: 20, totalCostPct: 2, provider: "ABN", note: null },
+    ] as never;
+    const advice = bestPayAdvice(journeys, offers);
+    if (advice?.product === "bunq creditcard") expect(advice.benefit?.kind).not.toBe("net");
+    expect(advice?.benefit?.kind === "net" && advice.product === "bunq creditcard").toBe(false);
+  });
+
+  test("a card whose rate needs no plan is read exactly as before", () => {
+    const offers = marketCardOffers(REAL, []);
+    const withPlan = offers.filter((o) => o.capNote?.kind === "needs-plan").map((o) => o.productId);
+    expect(withPlan).toEqual(["bunq-creditcard"]);
+    const n26 = offers.find((o) => o.productId === "n26-standard-betaalpas");
+    expect(n26?.capNote?.kind).not.toBe("needs-plan");
+  });
+
+  test("a HELD bunq creditcard keeps a known trip cost, like any card he owns", () => {
+    const held = marketCardOffers(REAL, [{ provider: "bunq creditcard", fxFeePct: 0.5 }]);
+    const bunq = held.find((o) => o.productId === "bunq-creditcard")!;
+    expect(bunq.held).toBe(true);
+    expect(bunq.holdingCost.kind).toBe("known");
+    expect(bunq.tripCostKnown).toBe(true);
+    expect(bunq.capNote).toEqual({ kind: "needs-plan", plan: "bunq Core" });
+  });
 });

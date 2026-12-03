@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import type { FeeNote } from "@lavega/core";
+import { computeCardAdvice, emptyPlanPreferences } from "@lavega/core";
+import { CATALOGUE_ENTRIES } from "../catalogue-rates";
 import { cardAdviceCopy } from "./cardAdvice";
+import { optimiseCopy } from "./optimise";
+import { planFmt } from "./plan/shared";
 import type { PlanFmt } from "./plan/shared.js";
 
 const f = { eurExact: (c: number) => `EUR ${(c / 100).toFixed(2)}` } as unknown as PlanFmt;
@@ -92,4 +96,47 @@ test("a plan the card's rate needs: neutral about plans the engine cannot see, a
     expect(onFree, locale).not.toMatch(/goedkoper uit|that is cheaper/);
     expect(onFree, locale).toMatch(locale === "nl" ? /je zit op/i : /you are on/i);
   }
+});
+
+test("the real bunq note, through the real formatter, in both languages", () => {
+  const advice = (heldIds: string[]) =>
+    computeCardAdvice({
+      spend: { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 },
+      catalogue: CATALOGUE_ENTRIES,
+      heldIds,
+      hasOtherCard: false,
+      cardBalances: [],
+      cardRepayment: null,
+      rewards: [],
+      preferences: emptyPlanPreferences(),
+      rates: [],
+      buffer: null,
+      asOf: "2026-12-02",
+    });
+  const noteOf = (heldIds: string[]) =>
+    advice(heldIds).options.find((o) => o.cardId === "bunq-creditcard")!.feeNote!;
+  for (const locale of ["nl", "en"] as const) {
+    const fmt = planFmt(locale);
+    const line = (n: FeeNote) => cardAdviceCopy[locale].feeNoteLine(n, 0, fmt);
+    const none = line(noteOf([]));
+    expect(none, locale).toContain("bunq Core");
+    expect(none, locale).toContain("bunq Free");
+    expect(none, locale).toMatch(/47[.,]88/);
+    expect(none, locale).toMatch(/1[.,]5\s?%/);
+    const paid = line(noteOf(["bunq-creditcard", "bunq-pro"]));
+    expect(paid, locale).not.toMatch(/47[.,]88/);
+    const onFree = line(noteOf(["bunq-creditcard", "bunq-free"]));
+    expect(onFree, locale).toContain("bunq Free");
+    expect(onFree, locale).toMatch(/47[.,]88/);
+  }
+});
+
+test("the travel caveat for a rate that needs a plan, NL and EN", () => {
+  const c = { kind: "needs-plan", plan: "bunq Core" } as const;
+  expect(optimiseCopy.nl.travel.caveat(c)).toBe(
+    "Dit tarief geldt zonder jaarlimiet alleen op bunq Core of hoger; de prijs van dat abonnement zit niet in dit bedrag.",
+  );
+  expect(optimiseCopy.en.travel.caveat(c)).toBe(
+    "This rate holds without a yearly limit only on bunq Core or higher; the price of that plan is not in this amount.",
+  );
 });

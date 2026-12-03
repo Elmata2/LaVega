@@ -303,3 +303,43 @@ test("an account named like a bunq plan reaches the card advice as a plan the ra
     seenPlan: "free",
   });
 });
+
+test("a linked ING credit-card account keeps its closed card as the held card, in the advice", () => {
+  // Real caller path: account -> buildHeldCards -> catalogue id -> heldIds -> advice. Same on master.
+  const ing = (name: string, o: Partial<Account> = {}) =>
+    acct("ing-" + name, { name, bank: "ING", type: "Creditcard", ...o });
+  const idOf = (a: Account) =>
+    buildHeldCards({
+      accounts: [a],
+      facts: [],
+      entries: CATALOGUE_ENTRIES,
+      rewards: [],
+      assumptionOn: false,
+    }).map((c) => c.catalogueId);
+  // A card named for what it is, or stated, resolves to the old row; a generic name to ing-creditcard.
+  expect(idOf(ing("Platinumcard"))).toEqual(["ing-platinumcard"]);
+  expect(idOf(ing("x", { statedCardId: "ing-platinumcard" }))).toEqual(["ing-platinumcard"]);
+  expect(idOf(ing("Creditcard"))).toEqual(["ing-creditcard"]);
+  const advice = (heldIds: string[]) =>
+    computeCardAdvice({
+      spend: { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 },
+      catalogue: CATALOGUE_ENTRIES,
+      heldIds,
+      hasOtherCard: false,
+      cardBalances: [],
+      cardRepayment: null,
+      rewards: [],
+      preferences: emptyPlanPreferences(),
+      rates: [],
+      buffer: null,
+      asOf: "2026-12-02",
+    });
+  const old = advice(["ing-creditcard"]);
+  expect(old.baseline.kind).toBe("best-held");
+  expect(old.options.find((o) => o.cardId === "ing-creditcard")?.held).toBe(true);
+  const plat = advice(["ing-platinumcard"]);
+  // Unranked on master too (no points figure); recognised, never "not in the catalogue".
+  expect(plat.notComparable.find((o) => o.cardId === "ing-platinumcard")?.held).toBe(true);
+  if (plat.baseline.kind === "unknown")
+    for (const b of plat.baseline.blockers) expect(b.reasons).not.toContain("not-in-catalogue");
+});

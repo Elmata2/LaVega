@@ -181,6 +181,14 @@ export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
   },
 };
 
+/** The plan a card's exchange-rate figure needs, or null. The one lookup the other
+ *  screens (checkout, travel) share, so none of them repeats a card id: they cannot
+ *  model a plan, but they can say the plan price is not in their figure. */
+export function ratePlanOf(cardId: string): { name: string } | null {
+  const cond = FEE_CONDITIONS[cardId];
+  return cond?.kind === "package" && cond.forRate !== undefined ? { name: cond.name } : null;
+}
+
 /** Catalogue rows that are, by name, one paid bunq plan: the plan row itself (what an
  *  account named "bunq Core" resolves to) and its debit-card row (what a stated debit
  *  card resolves to). A user who has one of them pays that plan, which is how the engine

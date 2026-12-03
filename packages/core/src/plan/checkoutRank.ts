@@ -80,7 +80,7 @@ import { mayAssumeNoCashback } from "../assumedCashback.js";
 import type { CatalogValue } from "../catalog.js";
 import type { CatalogueEntryLike } from "../catalogRates.js";
 import { norm } from "../hash.js";
-import { coveredNumber, pointValuation, programForCard } from "./cardAdvice.js";
+import { coveredNumber, pointValuation, programForCard, ratePlanOf } from "./cardAdvice.js";
 import type { PlanPreferences } from "./preferences.js";
 
 export type Currency = string;
@@ -127,6 +127,10 @@ export type CheckoutCard = {
   /** De uitgever verkoopt de kaart niet meer. Hij blijft in de bundel zodat een
    *  houder hem kan aanvinken, maar wordt niemand aangeboden die hem niet heeft. */
   closedToNew?: true;
+  /** Het tarief van deze kaart geldt zonder jaarlimiet alleen op een abonnement,
+   *  en de prijs daarvan zit niet in `fee`. Er is hier geen abonnementsmodel: de
+   *  rij zegt het alleen. */
+  ratePlan?: string;
 };
 
 /* ── de horizonregel ──────────────────────────────────────────────────────── */
@@ -273,6 +277,7 @@ export function checkoutCardsFromCatalogue(
       issuer: e.issuer ?? "",
       kind,
       ...(closedToNewCustomers(e) ? { closedToNew: true as const } : {}),
+      ...(ratePlanOf(e.id) ? { ratePlan: ratePlanOf(e.id)!.name } : {}),
       fxFeePct: sourcedOf(fx),
       cashbackPct: assumed
         ? { value: 0, sourceUrl: "", checkedAt: "", conditions: null }
@@ -357,6 +362,9 @@ export type Caveat =
   | { soort: "eenmalig"; veld: Veld }
   /** Het bedrag komt bovenop een ander verplicht product. */
   | { soort: "bovenop"; veld: Veld }
+  /** Het tarief geldt zonder jaarlimiet alleen op een abonnement, en de prijs
+   *  daarvan zit niet in het bedrag. Geen abonnementsmodel: alleen de melding. */
+  | { soort: "abonnement-nodig"; veld: Veld; plan: string }
   /** Er staat een voorwaarde die we niet machinaal konden duiden. */
   | { soort: "onbeoordeeld"; veld: Veld };
 
@@ -1329,6 +1337,12 @@ function buildRow(
     ...(fxBron ? leesVoorwaarden(fxBron.conditions, "koersopslag", fxBron.value, input.asOf) : []),
     ...(card.fee
       ? leesVoorwaarden(card.fee.conditions, "kaartkosten", card.fee.value, input.asOf)
+      : []),
+    /* Alleen bij een omrekening: in euro's speelt het tarief niet. Een tarief dat een abonnement nodig heeft, waarvan de prijs hier niet in zit,
+     * is geen schone nettorij: bij de kaartkosten zet dit een voorbehoud, dus
+     * `feeClaim` hieronder is niet "vast" en de rij blijft bruto. */
+    ...(card.ratePlan !== undefined && !euroPurchase
+      ? [{ soort: "abonnement-nodig" as const, veld: "kaartkosten" as const, plan: card.ratePlan }]
       : []),
   ];
 

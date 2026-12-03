@@ -3410,6 +3410,8 @@ const travelCopy_nl: TravelCopy = {
         return `Dit tarief geldt maar tot een grens: ${c.cap}.`;
       case "limited":
         return "Dit tarief geldt maar binnen een limiet of pakket. Lees de voorwaarden voordat je overstapt.";
+      case "needs-plan":
+        return `Dit tarief geldt zonder jaarlimiet alleen op ${c.plan} of hoger; de prijs van dat abonnement zit niet in dit bedrag.`;
       case "quoted":
         return c.text;
     }
@@ -3742,6 +3744,8 @@ const travelCopy_en: TravelCopy = {
         return `This rate only holds up to a limit: ${c.cap}.`;
       case "limited":
         return "This rate only holds within a limit or a package — read the terms before you switch.";
+      case "needs-plan":
+        return `This rate holds without a yearly limit only on ${c.plan} or higher; the price of that plan is not in this amount.`;
       case "quoted":
         return c.text;
     }

@@ -374,6 +374,8 @@ export function caveatTekst(c: Caveat): string {
       return "er komen eenmalige kosten bij";
     case "bovenop":
       return "dit bedrag komt bovenop een ander product dat je verplicht moet afnemen";
+    case "abonnement-nodig":
+      return `de koersopslag van deze kaart geldt zonder jaarlimiet alleen op ${c.plan} of hoger, en de prijs van dat abonnement zit niet in dit bedrag`;
     case "onbeoordeeld":
       return "er staat een voorwaarde bij die we niet machinaal konden beoordelen";
   }
