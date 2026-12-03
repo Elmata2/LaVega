@@ -1,9 +1,4 @@
-export {
-  fetchAuthSession,
-  postAuthJson,
-  postSignOut,
-  readAuthJson,
-} from "./auth.js";
+export { fetchAuthSession, postAuthJson, postSignOut, readAuthJson } from "./auth.js";
 export { Button, buttonVariants, type ButtonProps } from "./button.js";
 export { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./card.js";
 export { Dialog, type DialogProps } from "./dialog.js";

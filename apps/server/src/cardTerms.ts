@@ -198,7 +198,10 @@ function write(key: string, terms: ProviderTerms, source: TermsSource): boolean 
   else delete merged.checkedAt;
 
   const nextSource =
-    prev && prevFresh && PRECISION[prev.source] > PRECISION[source] && incomingDate - figureDate(prev) <= STALE_GAP_MS
+    prev &&
+    prevFresh &&
+    PRECISION[prev.source] > PRECISION[source] &&
+    incomingDate - figureDate(prev) <= STALE_GAP_MS
       ? prev.source
       : source;
   const agentTried = prev && prevFresh ? prev.agentTried : undefined;

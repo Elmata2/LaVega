@@ -931,7 +931,11 @@ export default function Facturen({
     setAiExtractionEnabled(next);
     if (!next) {
       setAiDraft((prev) =>
-        prev.status === "ready" ? { ...prev, note: null } : prev.status === "idle" ? { status: "idle", note: null } : prev,
+        prev.status === "ready"
+          ? { ...prev, note: null }
+          : prev.status === "idle"
+            ? { status: "idle", note: null }
+            : prev,
       );
     }
   }

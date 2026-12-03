@@ -24,7 +24,12 @@ function within<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 }
 
 export function createFrankfurterFxProvider(
-  input: { client?: FxHttpClient; now?: () => number; timeoutMs?: number; cacheTtlMs?: number } = {},
+  input: {
+    client?: FxHttpClient;
+    now?: () => number;
+    timeoutMs?: number;
+    cacheTtlMs?: number;
+  } = {},
 ): FrankfurterFxProvider {
   let cached: { rate: FxRate; at: number } | null = null;
   let historicalCache: { from: string; to: string; rates: FxRate[]; at: number } | null = null;

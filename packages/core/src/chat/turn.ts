@@ -187,7 +187,9 @@ function transitionAnswer(
   }
   if (!checks.numbers.ok) {
     if (phase.numberRegenUsed) {
-      return { phase: { kind: "done", outcome: { kind: "facts", lines: plainFacts(checks.results) } } };
+      return {
+        phase: { kind: "done", outcome: { kind: "facts", lines: plainFacts(checks.results) } },
+      };
     }
     return {
       phase: {

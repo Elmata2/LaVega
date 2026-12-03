@@ -184,7 +184,9 @@ export function CashFlowSuggestionsSection() {
               status: "ready",
               data: {
                 ...current.data,
-                pending: current.data.pending.filter((candidate) => suggestionKey(candidate) !== key),
+                pending: current.data.pending.filter(
+                  (candidate) => suggestionKey(candidate) !== key,
+                ),
                 rules: result.rules,
               },
             },
@@ -216,13 +218,14 @@ export function CashFlowSuggestionsSection() {
               status: "ready",
               data: {
                 ...current.data,
-                pending: current.data.pending.filter((candidate) => suggestionKey(candidate) !== key),
+                pending: current.data.pending.filter(
+                  (candidate) => suggestionKey(candidate) !== key,
+                ),
               },
             },
       );
     } catch {
-      if (mountedRef.current)
-        setRowErrors((current) => ({ ...current, [key]: copy.rejectFailed }));
+      if (mountedRef.current) setRowErrors((current) => ({ ...current, [key]: copy.rejectFailed }));
     } finally {
       if (mountedRef.current) setBusyRow(null);
     }
@@ -243,7 +246,9 @@ export function CashFlowSuggestionsSection() {
         return;
       }
       setLoad((current) =>
-        current.status !== "ready" ? current : { status: "ready", data: { ...current.data, rules } },
+        current.status !== "ready"
+          ? current
+          : { status: "ready", data: { ...current.data, rules } },
       );
     } finally {
       if (mountedRef.current) setBusyRule(null);

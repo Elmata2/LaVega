@@ -6,10 +6,7 @@ import {
   type OpaqueVaultRow,
   type OpaqueVaultWrite,
 } from "@lavega/database";
-import {
-  credentialsArePerTenant,
-  requireRuntimeDatabase,
-} from "@lavega/database";
+import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
 import { PBKDF2_ITERATIONS } from "@lavega/adapters";
 import { investingTenantId } from "./auth.js";
 

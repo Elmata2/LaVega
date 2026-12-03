@@ -247,8 +247,7 @@ export default function Transacties({
   const [aiState, setAiState] = useState<AiBatchState>({ phase: "idle", note: null, warn: null });
   const aiPhase = aiState.phase;
   const proposals = aiState.phase === "review" ? aiState.proposals : [];
-  const aiNote =
-    aiState.phase === "idle" || aiState.phase === "review" ? aiState.note : null;
+  const aiNote = aiState.phase === "idle" || aiState.phase === "review" ? aiState.note : null;
   const aiWarn = aiState.phase === "idle" ? aiState.warn : null;
   const mountedRef = useRef(true);
   const aiAbortRef = useRef<AbortController | null>(null);

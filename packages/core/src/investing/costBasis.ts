@@ -347,8 +347,7 @@ export function replayCostBasis(input: {
     return { status: "unknown", reason: "quantity-mismatch", firstBuyDate };
   if (held <= EPSILON)
     return { status: "known", totalCost: 0, quantity: 0, averageCost: null, firstBuyDate };
-  if (book.unknownCost)
-    return { status: "unknown", reason: "transfer-in", firstBuyDate };
+  if (book.unknownCost) return { status: "unknown", reason: "transfer-in", firstBuyDate };
   return {
     status: "known",
     totalCost: Math.max(0, book.totalCost),

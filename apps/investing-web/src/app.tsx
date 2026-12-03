@@ -328,91 +328,91 @@ function PositionList({
                     </span>
                   </Link>
                 </div>
-              <div role="cell" className="text-right text-sm tabular-nums">
-                {position.marketValue === null ? (
-                  <span className="text-muted-foreground">
-                    {position.priceStatus === "missing-fx" ? "FX rate missing" : "Value unknown"}
-                  </span>
-                ) : (
-                  <>
-                    <span className="font-semibold">
-                      {money(position.marketValue).replace(/^\+/, "")}
+                <div role="cell" className="text-right text-sm tabular-nums">
+                  {position.marketValue === null ? (
+                    <span className="text-muted-foreground">
+                      {position.priceStatus === "missing-fx" ? "FX rate missing" : "Value unknown"}
                     </span>
-                    {position.priceStatus === "forward-filled" && (
+                  ) : (
+                    <>
+                      <span className="font-semibold">
+                        {money(position.marketValue).replace(/^\+/, "")}
+                      </span>
+                      {position.priceStatus === "forward-filled" && (
+                        <span
+                          className="ml-2 text-xs font-medium text-warning"
+                          title="Price is estimated from latest available market data"
+                        >
+                          · <span aria-hidden="true">est.</span>
+                          <span className="sr-only">Estimated price</span>
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+                <div
+                  role="cell"
+                  className="text-xs text-muted-foreground tabular-nums sm:text-right sm:text-sm sm:text-foreground"
+                >
+                  {position.portfolioWeight === null ? (
+                    <span className="text-muted-foreground">Unavailable</span>
+                  ) : (
+                    <>
+                      {percent(position.portfolioWeight).replace(/^\+/, "")}
+                      <span className="sm:hidden"> of portfolio</span>
+                    </>
+                  )}
+                </div>
+                <div role="cell" className="text-right text-sm tabular-nums sm:pl-4">
+                  {position.returns.status === "broker-unrealized" &&
+                  position.returns.unrealizedGain !== null ? (
+                    <>
                       <span
-                        className="ml-2 text-xs font-medium text-warning"
-                        title="Price is estimated from latest available market data"
+                        className={
+                          position.returns.unrealizedGain >= 0
+                            ? "font-semibold text-positive"
+                            : "font-semibold text-negative"
+                        }
                       >
-                        · <span aria-hidden="true">est.</span>
-                        <span className="sr-only">Estimated price</span>
+                        {money(position.returns.unrealizedGain)}
                       </span>
-                    )}
-                  </>
-                )}
-              </div>
-              <div
-                role="cell"
-                className="text-xs text-muted-foreground tabular-nums sm:text-right sm:text-sm sm:text-foreground"
-              >
-                {position.portfolioWeight === null ? (
-                  <span className="text-muted-foreground">Unavailable</span>
-                ) : (
-                  <>
-                    {percent(position.portfolioWeight).replace(/^\+/, "")}
-                    <span className="sm:hidden"> of portfolio</span>
-                  </>
-                )}
-              </div>
-              <div role="cell" className="text-right text-sm tabular-nums sm:pl-4">
-                {position.returns.status === "broker-unrealized" &&
-                position.returns.unrealizedGain !== null ? (
-                  <>
-                    <span
-                      className={
-                        position.returns.unrealizedGain >= 0
-                          ? "font-semibold text-positive"
-                          : "font-semibold text-negative"
-                      }
-                    >
-                      {money(position.returns.unrealizedGain)}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      unrealized return on broker cost
-                    </span>
-                  </>
-                ) : position.returns.status === "available" &&
-                  position.returns.totalReturn !== null ? (
-                  <>
-                    <span
-                      className={
-                        position.returns.totalReturn >= 0
-                          ? "font-semibold text-positive"
-                          : "font-semibold text-negative"
-                      }
-                    >
-                      {money(position.returns.totalReturn)}
-                      {position.returns.totalReturnPercentage === null
-                        ? ""
-                        : ` (${percent(position.returns.totalReturnPercentage)})`}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">total return</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-medium text-muted-foreground">
-                      {position.returns.status === "missing-fx"
-                        ? "FX rate missing"
-                        : "Return unavailable"}
-                    </span>
-                    {position.returns.status === "missing-cost" && (
-                      <span className="block text-xs leading-5 text-muted-foreground">
-                        {basisUnknownCopy(position.basis) ??
-                          "Import earlier transactions or connect your other brokers to calculate return."}
+                      <span className="block text-xs text-muted-foreground">
+                        unrealized return on broker cost
                       </span>
-                    )}
-                  </>
-                )}
-              </div>
+                    </>
+                  ) : position.returns.status === "available" &&
+                    position.returns.totalReturn !== null ? (
+                    <>
+                      <span
+                        className={
+                          position.returns.totalReturn >= 0
+                            ? "font-semibold text-positive"
+                            : "font-semibold text-negative"
+                        }
+                      >
+                        {money(position.returns.totalReturn)}
+                        {position.returns.totalReturnPercentage === null
+                          ? ""
+                          : ` (${percent(position.returns.totalReturnPercentage)})`}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">total return</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-medium text-muted-foreground">
+                        {position.returns.status === "missing-fx"
+                          ? "FX rate missing"
+                          : "Return unavailable"}
+                      </span>
+                      {position.returns.status === "missing-cost" && (
+                        <span className="block text-xs leading-5 text-muted-foreground">
+                          {basisUnknownCopy(position.basis) ??
+                            "Import earlier transactions or connect your other brokers to calculate return."}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -862,7 +862,12 @@ function AppOpenSync({ onProblems }: { onProblems: (problems: string[]) => void 
           LaVega sends tickers and search terms to Yahoo Finance to fetch price history and
           benchmarks. Your choice is stored locally. Without consent, cached data remains visible.
         </p>
-        <Button type="button" className="mt-4" onClick={() => void acceptYahoo()} disabled={consent.busy}>
+        <Button
+          type="button"
+          className="mt-4"
+          onClick={() => void acceptYahoo()}
+          disabled={consent.busy}
+        >
           {consent.busy ? "Saving…" : "Allow Yahoo Finance"}
         </Button>
         {consent.error && (
@@ -904,10 +909,7 @@ function AppOpenSync({ onProblems }: { onProblems: (problems: string[]) => void 
   return null;
 }
 
-type HealthPhase =
-  | { kind: "loading" }
-  | { kind: "ok" }
-  | { kind: "error"; message: string };
+type HealthPhase = { kind: "loading" } | { kind: "ok" } | { kind: "error"; message: string };
 
 export function HealthStatus() {
   const [phase, setPhase] = useState<HealthPhase>({ kind: "loading" });
@@ -1795,9 +1797,7 @@ function CompletePositionDetail({ position }: { position: InvestingPositionDetai
         symbol={position.symbol}
         currency={position.priceCurrency}
         points={position.points}
-        averageCost={
-          position.currency === position.priceCurrency ? position.averageCost : null
-        }
+        averageCost={position.currency === position.priceCurrency ? position.averageCost : null}
         onMarkerActivate={activate}
       />
       <PositionActivityTable position={position} />

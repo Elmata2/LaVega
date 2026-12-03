@@ -35,13 +35,7 @@ function positionValue(
     position.marketValue ??
     (position.marketPrice === null ? null : position.quantity * position.marketPrice);
   if (value === null) return null;
-  return tryConvertCurrency(
-    value,
-    position.currency,
-    presentationCurrency,
-    position.asOf,
-    fxRates,
-  );
+  return tryConvertCurrency(value, position.currency, presentationCurrency, position.asOf, fxRates);
 }
 
 /** Group current holdings by instrument or legal entity in one presentation currency. */

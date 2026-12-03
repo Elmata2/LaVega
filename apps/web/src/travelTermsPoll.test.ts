@@ -4,7 +4,10 @@ import { runTravelTermsPoll } from "./travelTermsPoll.js";
 describe("runTravelTermsPoll", () => {
   it("stops polling and skips onTerms when aborted mid-flight", async () => {
     const controller = new AbortController();
-    let resolveFetch!: (v: { terms: Array<{ provider: string; fxFeePct?: number }>; pending: string[] }) => void;
+    let resolveFetch!: (v: {
+      terms: Array<{ provider: string; fxFeePct?: number }>;
+      pending: string[];
+    }) => void;
     const fetchTerms = vi.fn(
       () =>
         new Promise<{ terms: Array<{ provider: string; fxFeePct?: number }>; pending: string[] }>(

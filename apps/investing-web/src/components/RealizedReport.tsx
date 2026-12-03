@@ -410,7 +410,11 @@ export function RealizedReport({
           </p>
         ) : (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter disposals">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label="Filter disposals"
+            >
               {(
                 [
                   { id: "all", label: `All (${report.disposals.length})` },
@@ -467,7 +471,9 @@ export function RealizedReport({
                       const isEditing = editingDisposalId === disposal.id;
                       const rows = [
                         <tr key={disposal.id} className="border-b border-border/60 align-top">
-                          <td className="py-2 pr-4 whitespace-nowrap">{shortDate(disposal.date)}</td>
+                          <td className="py-2 pr-4 whitespace-nowrap">
+                            {shortDate(disposal.date)}
+                          </td>
                           <td className="py-2 pr-4">
                             <div className="font-semibold">{disposal.symbol}</div>
                             <div className="text-xs text-muted-foreground">

@@ -288,7 +288,12 @@ test("single settlement: recordFailure with billed usage settles once and subseq
   expect(afterFailure).toBeGreaterThan(0);
 
   await recordUsage(
-    { route: "extract-invoice", model: MISTRAL_SMALL, inputTokens: 1_000_000, outputTokens: 1_000_000 },
+    {
+      route: "extract-invoice",
+      model: MISTRAL_SMALL,
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+    },
     gate.reservation,
   );
   await releaseReservation(gate.reservation);
