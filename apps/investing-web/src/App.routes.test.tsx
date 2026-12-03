@@ -3,7 +3,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { buildRealizedReport, type Trade } from "@lavega/core";
 import { App } from "./app";
+import { DISPOSAL_LABELS_UNAVAILABLE_MESSAGE } from "./lib/disposalLabels";
 import { forgetDashboards } from "./lib/dashboardResource";
 import { forgetLayout } from "./lib/layoutResource";
 import { emptyResponseFor, dashboard } from "./test/fetchFixtures";
@@ -200,4 +202,106 @@ test("positions table exposes real links inside rows and /profile has an accessi
   const headings = [...container.querySelectorAll("h2")].map((h) => h.textContent);
   expect(headings).toContain("Profile");
   act(() => profileRoot.unmount());
+});
+
+/* Regression: GET /api/investing/disposal-labels failed, so the stored list is
+ * unknown. The server replaces the whole list on PUT, so a save built from an
+ * assumed-empty list would delete every saved label with a 200. Saving must
+ * therefore send no PUT and tell the owner the labels did not load. */
+test("a failed label GET blocks saving a label and sends no PUT", async () => {
+  const trades: Trade[] = [
+    {
+      id: "buy-1",
+      entity: "personal",
+      broker: "trading212",
+      account: "ISA",
+      date: "2026-03-02",
+      symbol: "AAPL",
+      side: "buy",
+      quantity: 10,
+      price: 100,
+      amount: 1000,
+      currency: "USD",
+      commission: 1,
+    },
+    {
+      id: "sell-1",
+      entity: "personal",
+      broker: "trading212",
+      account: "ISA",
+      date: "2026-04-01",
+      symbol: "AAPL",
+      side: "sell",
+      quantity: 5,
+      price: 120,
+      amount: 600,
+      currency: "USD",
+      commission: 1,
+      settlement: { currency: "USD", amount: 599 },
+    },
+  ];
+  const report = buildRealizedReport({
+    positions: [],
+    trades,
+    dividends: [],
+    cashFlows: [],
+    priceBars: [],
+    presentationCurrency: "EUR",
+    fxRates: [{ base: "EUR", date: "2026-03-02", rates: { USD: 1.1 } }],
+    today: "2026-06-01",
+  });
+  const puts: RequestInit[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/investing/disposal-labels") {
+        if (init?.method === "PUT") {
+          puts.push(init);
+          return Promise.resolve(new Response(JSON.stringify({ entries: [] })));
+        }
+        return Promise.resolve(new Response(JSON.stringify({}), { status: 503 }));
+      }
+      if (url.startsWith("/api/investing/dashboard"))
+        return Promise.resolve(new Response(JSON.stringify({ ...dashboard, realized: report })));
+      return Promise.resolve(emptyResponseFor(input, init));
+    }),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={["/reports"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  const disposals = container.querySelector('table[aria-label="Disposals"]');
+  expect(disposals).not.toBeNull();
+  const labelButton = [...(disposals?.querySelectorAll("button") ?? [])].find(
+    (button) => button.textContent === "Label",
+  );
+  expect(labelButton).toBeDefined();
+  await act(async () => {
+    labelButton!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const saveButton = [...(disposals?.querySelectorAll("button") ?? [])].find(
+    (button) => button.textContent === "Save label",
+  );
+  expect(saveButton).toBeDefined();
+  await act(async () => {
+    saveButton!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  expect(puts).toHaveLength(0);
+  const statuses = [...container.querySelectorAll('[role="status"]')].map(
+    (node) => node.textContent,
+  );
+  expect(statuses).toContain(DISPOSAL_LABELS_UNAVAILABLE_MESSAGE);
+  act(() => root.unmount());
 });

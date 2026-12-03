@@ -4,14 +4,23 @@ import {
   type DisposalLabelEntry,
 } from "@lavega/core";
 
-export async function fetchDisposalLabels(): Promise<DisposalLabelEntry[]> {
+/** Shown when the label list never loaded. Editing is blocked then: the server
+ *  replaces the whole list on PUT, so saving from an unknown base would delete
+ *  every label that is already stored. */
+export const DISPOSAL_LABELS_UNAVAILABLE_MESSAGE =
+  "Disposal labels could not be loaded. Reload before editing.";
+
+/** Reads the stored disposal labels. `null` means the read failed (HTTP error,
+ *  network failure, or a body that is not JSON) and the caller must not edit:
+ *  an empty array means the read succeeded and nothing is stored. */
+export async function fetchDisposalLabels(): Promise<DisposalLabelEntry[] | null> {
   try {
     const response = await fetch("/api/investing/disposal-labels");
-    if (!response.ok) return [];
+    if (!response.ok) return null;
     const body = (await response.json()) as { entries?: unknown };
     return validateDisposalLabels(body.entries);
   } catch {
-    return [];
+    return null;
   }
 }
 

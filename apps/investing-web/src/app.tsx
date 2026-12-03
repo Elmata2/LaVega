@@ -49,6 +49,7 @@ import { PositionSectorControl } from "./components/PositionSectorControl.js";
 import { RealizedReport } from "./components/RealizedReport.js";
 import { saveAccountWrappers, withWrapper } from "./lib/accountWrappers.js";
 import {
+  DISPOSAL_LABELS_UNAVAILABLE_MESSAGE,
   fetchDisposalLabels,
   saveDisposalLabels,
   withDisposalLabel,
@@ -1385,11 +1386,16 @@ function Positions() {
 function Reports() {
   const state = useDashboard();
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [disposalLabels, setDisposalLabels] = useState<DisposalLabelEntry[]>([]);
+  const [disposalLabels, setDisposalLabels] = useState<DisposalLabelEntry[] | null>(null);
   useEffect(() => {
     let active = true;
     void fetchDisposalLabels().then((entries) => {
-      if (active) setDisposalLabels(entries);
+      if (!active) return;
+      /* null: the GET failed, so the stored list is unknown. Keep it null and
+       * block every edit below — a PUT built from [] would erase the saved
+       * labels with a 200. */
+      setDisposalLabels(entries);
+      if (entries === null) setSaveError(DISPOSAL_LABELS_UNAVAILABLE_MESSAGE);
     });
     return () => {
       active = false;
@@ -1430,6 +1436,10 @@ function Reports() {
     category: DisposalLabelCategory;
     note?: string;
   }) => {
+    if (disposalLabels === null) {
+      setSaveError(DISPOSAL_LABELS_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const next = withDisposalLabel(
       disposalLabels,
       input.disposalId,
@@ -1446,6 +1456,10 @@ function Reports() {
     setDisposalLabels(next);
   };
   const clearLabel = async (disposalId: string) => {
+    if (disposalLabels === null) {
+      setSaveError(DISPOSAL_LABELS_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const next = withoutDisposalLabel(disposalLabels, disposalId);
     const saved = await saveDisposalLabels(next);
     if (!saved) {
@@ -1469,7 +1483,7 @@ function Reports() {
       <RealizedReport
         report={report}
         onSetWrapper={setWrapper}
-        disposalLabels={disposalLabels}
+        disposalLabels={disposalLabels ?? []}
         onSaveDisposalLabel={saveLabel}
         onClearDisposalLabel={clearLabel}
       />
