@@ -246,3 +246,28 @@ test("failed vault setup and mutations leave committed state unchanged", async (
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("unlock rejects on unreadable or corrupt vault file instead of reporting wrong passphrase", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lavega-corrupt-vault-"));
+  const filePath = join(directory, "credentials.json");
+  try {
+    await writeFile(filePath, "{not valid json", "utf8");
+    const corruptStore = createFileCredentialStore(filePath);
+    await expect(corruptStore.unlock("any-passphrase")).rejects.toThrow();
+
+    const failingFs = {
+      mkdir,
+      readFile: async () => {
+        const err = new Error("permission denied") as NodeJS.ErrnoException;
+        err.code = "EACCES";
+        throw err;
+      },
+      writeFile,
+      rename,
+    };
+    const unreadableStore = createFileCredentialStore(filePath, failingFs);
+    await expect(unreadableStore.unlock("any-passphrase")).rejects.toThrow("permission denied");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
