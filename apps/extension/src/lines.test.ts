@@ -16,6 +16,7 @@ import {
 import type { Aanbieding } from "./aanbod-kern.js";
 import { ING_BRON } from "./ing.js";
 import { AMEX_BRON } from "./amex.js";
+import { CHECKOUT_CARDS } from "./generated/catalog.generated.js";
 
 const ASOF = "2026-08-21";
 
@@ -457,6 +458,172 @@ describe("de kop belooft niets wat de lijst niet kan waarmaken", () => {
     const kop = headline(r);
     expect(kop).toContain("bij geen van deze kaarten kennen we een prijs");
     expect(kop).not.toContain("wat het openen kost");
+  });
+});
+
+/* ───────── als het eurobedrag ontbreekt, staat er geen euroteken ────────── */
+
+/* Issue #430. Bij een aankoop in een vreemde munt waarvan de KOERSOPSLAG een
+ * voorwaarde draagt die niet als "vast" te lezen is, noemt checkoutRank geen
+ * eurobedrag (`fxOnzeker`): een van de twee termen van de som staat dan ter
+ * discussie. headline() deed `euro(best.euroCents!)` en drukte daardoor
+ * "€ 0,00" af als de kosten van zijn goedkoopste kaart. Nul is daar geen
+ * uitkomst maar een ontbrekend getal, en dus staat er geen euroteken. */
+describe("zonder eurobedrag staat er geen euroteken in de kop", () => {
+  /* Dezelfde vorm als de echte bundel: een tarief met proza ernaast dat we niet
+   * konden beoordelen. Dat maakt fxClaim ongelijk aan "vast". */
+  const onzekereOpslag = (value: number) => ({
+    value,
+    sourceUrl: "https://voorbeeld.nl/tarieven",
+    checkedAt: "2026-01-15",
+    conditions: "Dit tarief geldt onder voorwaarden die wij niet konden beoordelen.",
+  });
+
+  it("de repro uit het issue: ING betaalpas, USD, 500,00", () => {
+    const r = rankCheckout({
+      cards: [...CHECKOUT_CARDS],
+      heldIds: ["ing-betaalpas"],
+      currency: "USD",
+      amountCents: 50000,
+      asOf: ASOF,
+    });
+    const best = r.mine[0]!;
+    /* De toestand waar het om gaat, eerst vastgesteld en niet aangenomen. */
+    expect(best.euroCents).toBeNull();
+    expect(best.claim.soort).toBe("vast");
+    expect(best.fxClaim.soort).not.toBe("vast");
+
+    const kop = headline(r);
+    expect(kop).not.toContain("€");
+    expect(kop).not.toContain("0,00");
+    /* Wel eerlijk: de kaart, en de koersopslag die het bedrag onzeker maakt. */
+    expect(kop).toContain("ING betaalpas");
+    expect(kop).toContain("1,4%");
+    expect(kop).toContain("koersopslag");
+  });
+
+  it("geldt voor de andere kaarten die het issue noemt", () => {
+    const gevallen: ReadonlyArray<readonly [string, string]> = [
+      ["ing-creditcard", "2%"],
+      ["abn-amro-creditcard", "2%"],
+      ["rabobank-betaalpas", "1,4%"],
+      ["rabobank-creditcard", "2%"],
+    ];
+    for (const [id, percentage] of gevallen) {
+      const r = rankCheckout({
+        cards: [...CHECKOUT_CARDS],
+        heldIds: [id],
+        currency: "USD",
+        amountCents: 50000,
+        asOf: ASOF,
+      });
+      const best = r.mine[0]!;
+      expect(best.euroCents, id).toBeNull();
+
+      const kop = headline(r);
+      expect(kop, id).not.toContain("€");
+      expect(kop, id).not.toContain("0,00");
+      expect(kop, id).toContain(best.card.product);
+      expect(kop, id).toContain(percentage);
+      expect(kop, id).toContain("koersopslag");
+    }
+  });
+
+  it("geldt voor elke kaart in de bundel, niet alleen voor de vijf uit het issue", () => {
+    /* Eén rangschikking met alles aangevinkt, en dan per rij de kop die hij zou
+     * krijgen als dat de beste kaart was. Zo dekt deze test elke kaart in de
+     * bundel zonder 84 rangschikkingen te bouwen. */
+    const alle = rankCheckout({
+      cards: [...CHECKOUT_CARDS],
+      heldIds: CHECKOUT_CARDS.map((c) => c.id),
+      currency: "USD",
+      amountCents: 50000,
+      asOf: ASOF,
+    });
+    const zonderBedrag = alle.mine.filter((x) => x.euroCents === null);
+    /* Zonder treffers test deze lus niets, en dan is de test een lege huls. */
+    expect(zonderBedrag.length).toBeGreaterThan(0);
+    for (const rij of zonderBedrag) {
+      const kop = headline({ ...alle, mine: [rij, ...alle.mine.filter((x) => x !== rij)] });
+      expect(kop, rij.card.id).not.toContain("€");
+      expect(kop, rij.card.id).not.toContain("0,00");
+    }
+  });
+
+  it("een positief percentage noemt hooguit, zonder bedrag", () => {
+    const hooguit = card({
+      id: "h",
+      product: "Kaart Hooguit",
+      cashbackPct: metVoorwaarde("Fair-usage cap of €500 per transaction.", 3),
+      fxFeePct: onzekereOpslag(1),
+    });
+    const r = rank([hooguit], ["h"], 50000, "USD");
+    const best = r.mine[0]!;
+    expect(best.claim.soort).toBe("hooguit");
+    expect(best.euroCents).toBeNull();
+
+    const kop = headline(r);
+    expect(kop).toBe(
+      "Betaal met Kaart Hooguit. Dat levert hooguit 2% op. " +
+        "Het bedrag in euro's staat er niet bij, want bij de koersopslag staat een voorwaarde.",
+    );
+    expect(kop).not.toContain("€");
+  });
+
+  it("een uitkomst van nul zegt dat de kaart niets extra kost", () => {
+    const nul = card({
+      id: "n",
+      product: "Kaart Nul",
+      cashbackPct: sourced(1),
+      fxFeePct: onzekereOpslag(1),
+    });
+    const r = rank([nul], ["n"], 50000, "USD");
+    expect(r.mine[0]!.grossPct).toBe(0);
+    expect(r.mine[0]!.euroCents).toBeNull();
+
+    const kop = headline(r);
+    expect(kop).toBe("Betaal met Kaart Nul. Die kost je hier niets extra.");
+    expect(kop).not.toContain("€");
+  });
+
+  it("een negatief percentage noemt de koersopslag, en geen bedrag", () => {
+    const duur = card({
+      id: "d",
+      product: "Kaart Zonder Cashback",
+      cashbackPct: sourced(0),
+      fxFeePct: onzekereOpslag(2),
+    });
+    const r = rank([duur], ["d"], 50000, "USD");
+    expect(r.mine[0]!.grossPct).toBe(-2);
+    expect(r.mine[0]!.euroCents).toBeNull();
+
+    const kop = headline(r);
+    expect(kop).toBe(
+      "Van jouw kaarten is Kaart Zonder Cashback de goedkoopste, en ook die kost je 2% aan koersopslag.",
+    );
+    expect(kop).not.toContain("€");
+  });
+
+  it("houdt de staart als er ook kaarten tussen zitten die niet in euro's uitkeren", () => {
+    const beste = card({
+      id: "b",
+      product: "Kaart Zonder Bedrag",
+      cashbackPct: metVoorwaarde("Fair-usage cap of €500 per transaction.", 3),
+      fxFeePct: onzekereOpslag(1),
+    });
+    const token = card({
+      id: "t",
+      product: "Tokenkaart",
+      cashbackPct: metVoorwaarde("PAID IN CRO, not euro.", 5),
+      fxFeePct: sourced(0),
+    });
+    const r = rank([beste, token], ["b", "t"], 50000, "USD");
+    expect(r.mine[0]!.claim.soort).toBe("hooguit");
+    expect(r.mine[0]!.euroCents).toBeNull();
+
+    const kop = headline(r);
+    expect(kop).toContain("Dat is het meeste van je kaarten die in euro's uitkeren.");
+    expect(kop).not.toContain("€");
   });
 });
 
