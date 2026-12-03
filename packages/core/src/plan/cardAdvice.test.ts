@@ -627,7 +627,7 @@ describe("review fixes", () => {
     }
   });
 
-  test("M3: a held card whose points cannot be valued is not compared, and nothing is recommended against it", () => {
+  test("M3: a held card whose points cannot be valued is compared on its costs, and no switch is recommended against it", () => {
     const cat = [
       entry("flying-blue-american-express-gold-card", { fee: [198, "jaar"], fx: 0, ppe: 1 }),
       entry("free-card", { fee: [0, "jaar"], fx: 0, ppe: 0 }),
@@ -635,13 +635,10 @@ describe("review fixes", () => {
     const a = computeCardAdvice(
       input({ catalogue: cat, heldIds: ["flying-blue-american-express-gold-card"] }),
     );
-    const held = a.notComparable.find((o) => o.cardId === "flying-blue-american-express-gold-card");
-    expect(held).toMatchObject({ comparable: false, reasons: ["points-unvalued"], netCents: null });
-    expect(a.baseline).toEqual({
-      kind: "unknown",
-      blockers: [{ name: "FLYING-BLUE-AMERICAN-EXPRESS-GOLD-CARD", reasons: ["points-unvalued"] }],
-    });
-    expect(a.verdict).toEqual({ kind: "unknown-baseline" });
+    const held = a.options.find((o) => o.cardId === "flying-blue-american-express-gold-card");
+    expect(held).toMatchObject({ comparable: true, pointsUnvalued: true, netCents: -19_800 });
+    expect(a.baseline).toMatchObject({ kind: "best-held", netCents: -19_800 });
+    expect(a.verdict.kind).toBe("points-break-even");
   });
 
   test("M3: with one held card comparable and another not, there is still no baseline", () => {
@@ -1336,16 +1333,19 @@ describe("ING credit cards in the committed catalogue", () => {
     }
   });
 
-  test("ING Platinumcard keeps points unknown: the earn table does not name it", () => {
+  test("ING Platinumcard has no points figure: it still does not block its holder", () => {
     const row = entries.find((e) => e.id === "ing-platinumcard");
     expect((row!.fields as Record<string, unknown>).pointsPerEuro).toBeUndefined();
     // Closed to new customers: it is only on the comparison for the user who holds it.
     const a = computeCardAdvice(
       input({ catalogue: entries, spend, heldIds: ["ing-platinumcard"] }),
     );
-    expect(a.notComparable.find((x) => x.cardId === "ing-platinumcard")?.reasons).toContain(
-      "points-unknown",
-    );
+    // ING points have no cash value (owner statement, 2 Dec 2026): an unknown earn
+    // rate does not block the card, so its holder gets a verdict.
+    expect(a.options.find((x) => x.cardId === "ing-platinumcard")).toMatchObject({
+      comparable: true,
+      pointsNoCash: true,
+    });
   });
 
   test("every ING credit card row in the ING Punten earn table states 0 points per euro with a source", () => {

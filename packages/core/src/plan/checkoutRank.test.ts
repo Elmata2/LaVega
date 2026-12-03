@@ -943,16 +943,17 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * verschuift. Sinds issue #380 leest deze file dezelfde catalogus als de app
      * (docs/catalog/catalog.json, 29 november 2026) via dezelfde lezer.
      *
-     * 84 producten kunnen aan de kassa worden gebruikt. 16 daarvan hebben een
+     * 84 producten kunnen aan de kassa worden gebruikt. 17 daarvan hebben een
      * GEMETEN cashbackcijfer; de andere 36 krijgen de aangenomen nul van
      * mayAssumeNoCashback, net als in computeCardAdvice. 42 hebben kaartkosten
-     * met een leesbare periode, en 35 hebben cashback én een prijs (de bunq
-     * creditcard erbij, 2 december 2026). */
+     * met een leesbare periode, en 36 hebben cashback én een prijs (de bunq
+     * creditcard erbij, 2 december 2026; de Business Gold-nul erbij, 3 december
+     * 2026, in afwachting van bevestiging door de eigenaar). */
     expect(CHECKOUT_CARDS).toHaveLength(84);
-    expect(metCashback).toHaveLength(52);
-    expect(gemetenCashback).toHaveLength(16);
+    expect(metCashback).toHaveLength(53);
+    expect(gemetenCashback).toHaveLength(17);
     expect(metPrijs).toHaveLength(42);
-    expect(metAllebei).toHaveLength(35);
+    expect(metAllebei).toHaveLength(36);
   });
 
   it("de netto-tak wordt nu wél bereikt, en alleen met eerlijke bedragen", () => {
@@ -1016,7 +1017,12 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
     for (const row of tokens) expect(row.caveats.length).toBeGreaterThan(0);
     expect(
       r.openUnknownCost.filter((row) => row.claim.soort === "hooguit").map((row) => row.card.id),
-    ).toEqual(["bleap-card", "american-express-platinum-card", "american-express-blue-card"]);
+    ).toEqual([
+      "bleap-card",
+      "american-express-platinum-card",
+      "american-express-blue-card",
+      "american-express-business-gold-card",
+    ]);
   });
 
   it("de Nederlandse doorsnee-gebruiker krijgt geen euro-bedrag te zien bij een kaart die in CRO uitkeert", () => {

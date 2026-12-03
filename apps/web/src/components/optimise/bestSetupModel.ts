@@ -532,6 +532,21 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     gainParts.gains.push(o.extraPerYearCents);
     gainParts.cost.push(withFx(costPart(o.net), fxCostUnknown));
   }
+  if (
+    !paid &&
+    advice !== null &&
+    advice.baseline.kind === "best-held" &&
+    advice.verdict.kind === "points-break-even"
+  ) {
+    // "Keep paying" would say the card wins; it only wins if the points are worth enough.
+    sentences.push(
+      s.pointsDepend(
+        advice.baseline.name,
+        fmt.num(Math.floor(advice.verdict.breakEvenCentsPerPoint * 100) / 100),
+      ),
+    );
+    paid = true;
+  }
   if (!paid && advice !== null && advice.baseline.kind === "best-held") {
     sentences.push(s.keepPaying(advice.baseline.name));
     paid = true;

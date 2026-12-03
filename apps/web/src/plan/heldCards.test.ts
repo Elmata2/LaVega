@@ -338,8 +338,9 @@ test("a linked ING credit-card account keeps its closed card as the held card, i
   expect(old.baseline.kind).toBe("best-held");
   expect(old.options.find((o) => o.cardId === "ing-creditcard")?.held).toBe(true);
   const plat = advice(["ing-platinumcard"]);
-  // Unranked on master too (no points figure); recognised, never "not in the catalogue".
-  expect(plat.notComparable.find((o) => o.cardId === "ing-platinumcard")?.held).toBe(true);
+  // No points figure, but ING points have no cash value (owner, 2 Dec 2026): ranked, held,
+  // never "not in the catalogue".
+  expect(plat.options.find((o) => o.cardId === "ing-platinumcard")?.held).toBe(true);
   if (plat.baseline.kind === "unknown")
     for (const b of plat.baseline.blockers) expect(b.reasons).not.toContain("not-in-catalogue");
 });

@@ -707,6 +707,13 @@ export function computeCards(
     missing.length = 0;
   }
 
+  // The body says the current cards cannot be compared, so the status cannot say
+  // "on track". Whichever path above produced it, the section needs a look.
+  if (status === "on-track" && advice.verdict.kind === "unknown-baseline") {
+    status = "attention";
+    statusReason = { key: "card-baseline-unknown" };
+  }
+
   const calc: CalcStep[] = [];
   if (held.length > 0)
     calc.push({

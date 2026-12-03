@@ -91,3 +91,21 @@ test("a card without a name gets a fallback, never an empty heading", () => {
   const tile = tilesFromAdvice(a, t, f).find((x) => x.accountKey === "CC1")!;
   expect(tile.name).toBe("Onbekende kaart");
 });
+
+test("a held card whose points are not valued shows its net with a visible 'without points' marker", () => {
+  const fb = {
+    ...card("flying-blue-american-express-gold-card", 198),
+    fields: { ...card("x", 198).fields, pointsPerEuro: cv(1) },
+  } as CatalogueEntryLike;
+  const a = computeCardAdvice({
+    ...base,
+    catalogue: [fb, card("best", 0)],
+    heldIds: ["flying-blue-american-express-gold-card"],
+  });
+  const tile = tilesFromAdvice(a, t, f).find((x) => x.tone === "held")!;
+  expect(tile.net).toBeDefined();
+  expect(tile.marker).toBe(t.pointsNotCounted);
+  // a held card without unvalued points carries no marker
+  const plain = tilesFromAdvice(computeCardAdvice(base), t, f).find((x) => x.tone === "held")!;
+  expect(plain.marker).toBeUndefined();
+});

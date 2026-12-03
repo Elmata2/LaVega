@@ -4,6 +4,8 @@ import type { HeldCashback } from "../assumedCashback.js";
 import { mkAccount, mkTx } from "../advisor/testkit.js";
 import type { Account, Tx } from "../model.js";
 import { makeRewardsBalance } from "../rewards.js";
+import catalogueFile from "../../../../docs/catalog/catalog.json";
+import type { CatalogueEntryLike } from "../catalogRates.js";
 import cardCases from "./__fixtures__/cardCases.json";
 import { CARDS_CALC_IDS, computeCards, netForCard } from "./cards.js";
 import { buildFactSheet } from "./factsheet.js";
@@ -1164,5 +1166,55 @@ describe("computeCards: advice", () => {
     const r = computeCards(planInput({ catalogue: CAT }));
     expect(r.status).toBe("not-enough-data");
     expect(r.figures.advice.state).toBe("short-history");
+  });
+});
+
+describe("the section status follows the card verdict (#356 step B, D1)", () => {
+  const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const attention = { status: "attention", statusReason: { key: "card-baseline-unknown" } };
+
+  test("an in-use card with a known net, but another card the app cannot compare: attention, not on-track", () => {
+    // The path where the in-use card nets a figure (status was set on-track right there).
+    const r = computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [acct("ICS", { type: "Creditcard", name: "ICS Mastercard Classic" })],
+        txs: spendOn("ICS", 100_000),
+        heldCards: [card("ICS", { catalogueId: "ics-mastercard-classic", fee: fee(3895) })],
+        profile: { statedCardIds: ["ics-mastercard-classic", "other"] },
+      }),
+    );
+    expect(r.figures.advice.verdict.kind).toBe("unknown-baseline");
+    expect(r.headline).not.toBeNull();
+    expect(r).toMatchObject(attention);
+  });
+
+  test("a connected card nobody can identify, and an in-use card without a known net: attention, not on-track", () => {
+    // The path of the override: not-enough-data became on-track because the advice has options.
+    const r = computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [acct("MYS", { type: "Creditcard", name: "Mystery Visa" })],
+        txs: spendOn("MYS", 100_000),
+        heldCards: [card("MYS", { catalogueId: null, cashback: unknownCb, fee: null })],
+      }),
+    );
+    expect(r.figures.advice.verdict.kind).toBe("unknown-baseline");
+    expect(r).toMatchObject(attention);
+    expect(r.missing).toEqual([]);
+  });
+
+  test("a verdict that can be judged keeps the status it had", () => {
+    const r = computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [acct("ICS", { type: "Creditcard", name: "ICS Mastercard Classic" })],
+        txs: spendOn("ICS", 100_000),
+        heldCards: [card("ICS", { catalogueId: "ics-mastercard-classic", fee: fee(3895) })],
+        profile: { statedCardIds: ["ics-mastercard-classic"] },
+      }),
+    );
+    expect(r.figures.advice.verdict.kind).not.toBe("unknown-baseline");
+    expect(r.status).toBe("on-track");
   });
 });

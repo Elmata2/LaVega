@@ -17,8 +17,11 @@ describe("the card verdict and the Instinct offer come from one plan", () => {
     const v = advice.verdict;
 
     expect(v.kind).toBe(c.expect.verdictKind);
-    expect(v.kind === "switch" ? v.best.cardId : null).toBe(c.expect.bestCardId);
+    expect("best" in v ? v.best.cardId : null).toBe(c.expect.bestCardId);
     expect("gainCents" in v ? v.gainCents : null).toBe(c.expect.gainCents);
+    expect(v.kind === "points-break-even" ? v.costDiffCents : undefined).toBe(
+      c.expect.costDiffCents,
+    );
     expect(advice.basis).toBe(c.expect.basis);
     expect(
       [...advice.options, ...advice.notComparable]
@@ -55,6 +58,8 @@ describe("the card verdict and the Instinct offer come from one plan", () => {
     expect(
       withheld.some((c) => c.expect.verdictKind === "switch" && c.expect.heldIds.length === 0),
     ).toBe(true);
+    // A held card whose points are not valued never produces an offer, on any screen.
+    expect(withheld.some((c) => c.expect.verdictKind === "points-break-even")).toBe(true);
     expect(CARD_VERDICT_CASES.some((c) => c.expect.offer !== null)).toBe(true);
   });
 });

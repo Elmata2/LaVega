@@ -259,24 +259,135 @@ test("paying the card always in full, with no balance, shows no interest-ignored
   expect(q(c, "plan-card-interest-ignored")).toBeNull();
 });
 
-test("an unvalued held card: no switch, and the reason is named", () => {
+const unvaluedHeld = () => {
   const cat = [
     { ...card("flying-blue-american-express-gold-card", 198, { ppe: 1 }) },
     card("cheap-card", 0),
   ];
-  const c = mount(
+  return computeCardAdvice({
+    ...base,
+    catalogue: cat,
+    heldIds: ["flying-blue-american-express-gold-card"],
+    cardBalances: [],
+    rewards: [],
+  });
+};
+
+test("an unvalued held card: no switch, the break-even is named and the flag shows", () => {
+  const c = mount(unvaluedHeld());
+  const v = q(c, "plan-card-verdict")!.textContent!;
+  expect(v).not.toContain("Aanbeveling:");
+  // 198 euro a year cheaper without points; 12.000 points a year: 1,65 cent each.
+  expect(v).toContain("12.000 punten of miles");
+  expect(v).toContain("CHEAP-CARD €198 per jaar goedkoper");
+  expect(v).toContain("minder dan 1,65 cent waard, dan loont overstappen zeker");
+  expect(v).toContain("De punten van CHEAP-CARD zijn daarbij niet meegeteld");
+  expect(q(c, "plan-card-flag-not-valued")!.textContent).toContain("Punten niet gewaardeerd");
+});
+
+test("under a break-even verdict no row prints a firm difference with the held unvalued card", () => {
+  const c = mount(unvaluedHeld());
+  const rows = qa(c, "plan-card-option").map((o) => o.textContent!);
+  expect(rows.length).toBeGreaterThan(1);
+  for (const r of rows) {
+    expect(r).not.toContain("verschil met");
+    expect(r).not.toMatch(/\+€/);
+  }
+});
+
+test("a held card whose points are valued at the reference gets the reference flag in the verdict area even when the held card has the larger points value", () => {
+  const cat = [card("american-express-gold-card", 100, { ppe: 1 }), card("cheap-card", 0)];
+  const a = computeCardAdvice({
+    ...base,
+    catalogue: cat,
+    heldIds: ["american-express-gold-card"],
+    cardBalances: [],
+    rewards: [],
+  });
+  expect(a.verdict.kind).toBe("switch");
+  const c = mount(a);
+  const area = q(c, "plan-card-verdict-flags")!;
+  expect(area.querySelector('[data-testid="plan-card-flag-reference"]')).not.toBeNull();
+});
+
+test("a keep whose held net includes reference-valued points carries the reference flag", () => {
+  const a = computeCardAdvice({
+    ...base,
+    catalogue: [card("american-express-blue-card", 0, { ppe: 1 }), card("pricey-card", 50)],
+    heldIds: ["american-express-blue-card"],
+    cardBalances: [],
+    rewards: [],
+  });
+  expect(a.verdict.kind).toBe("keep");
+  const c = mount(a);
+  expect(
+    q(c, "plan-card-verdict-flags")!.querySelector('[data-testid="plan-card-flag-reference"]'),
+  ).not.toBeNull();
+});
+
+test("a business card as the baseline shows the business flag on the verdict", () => {
+  const cat = [card("american-express-business-gold-card", 270, { ppe: 1 }), card("cheap-card", 0)];
+  const a = computeCardAdvice({
+    ...base,
+    catalogue: cat,
+    heldIds: ["american-express-business-gold-card"],
+    cardBalances: [],
+    rewards: [],
+  });
+  const c = mount(a);
+  expect(q(c, "plan-card-flag-business")!.textContent).toContain("Zakelijke kaart");
+});
+
+test("English: the break-even sentence and the not-valued flag", () => {
+  document.cookie = "lavega_locale=en";
+  const c = mount(unvaluedHeld());
+  expect(q(c, "plan-card-verdict")!.textContent).toContain(
+    "worth less than 1.65 cent to you, switching surely pays",
+  );
+  expect(q(c, "plan-card-flag-not-valued")!.textContent).toContain("Points not valued");
+});
+
+test("points valued at the issuer's reference carry the reference flag, ING points the no-cash flag", () => {
+  const c = mount(computeCardAdvice(base));
+  const gold = qa(c, "plan-card-option").find((o) =>
+    o.textContent!.includes("AMERICAN-EXPRESS-GOLD"),
+  )!;
+  expect(gold.querySelector('[data-testid="plan-card-flag-reference"]')!.textContent).toContain(
+    "Referentiewaarde",
+  );
+  const cheap = qa(c, "plan-card-option").find((o) => o.textContent!.includes("CHEAP-CARD"))!;
+  expect(cheap.querySelector('[data-testid="plan-card-flag-reference"]')).toBeNull();
+  const ing = mount(
     computeCardAdvice({
       ...base,
-      catalogue: cat,
-      heldIds: ["flying-blue-american-express-gold-card"],
+      catalogue: [
+        card("ing-creditcard-more", 24),
+        card("cheap-card", 0),
+        {
+          id: "ing-go",
+          product: "ING-GO",
+          kind: "betaalpakket",
+          fields: { accountFee: cv(5, { period: "maand" }) },
+        } as CatalogueEntryLike,
+      ],
+      heldIds: ["ing-creditcard-more"],
       cardBalances: [],
       rewards: [],
     }),
   );
-  const v = q(c, "plan-card-verdict")!.textContent!;
-  expect(v).toContain("niet te vergelijken");
-  expect(v).toContain("vul een inwisselvoorbeeld in");
-  expect(v).not.toContain("Aanbeveling:");
+  const row = qa(ing, "plan-card-option").find((o) =>
+    o.textContent!.includes("ING-CREDITCARD-MORE"),
+  )!;
+  expect(row.querySelector('[data-testid="plan-card-flag-no-cash"]')!.textContent).toContain(
+    "alleen kortingsbonnen, niet meegeteld",
+  );
+});
+
+test("a switch whose gain includes reference-valued points shows the reference flag on the points line", () => {
+  const c = mount(switchTo("american-express-test-card"));
+  expect(
+    q(c, "plan-card-verdict-lines")!.querySelector('[data-testid="plan-card-flag-reference"]'),
+  ).not.toBeNull();
 });
 
 test("a minimum-spend fee explains itself and shows the source's own words", () => {

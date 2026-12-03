@@ -25,6 +25,15 @@ export function cardOfferOf(plan: PlanResult | null, today: string): AgentMirror
   // huidige kaart"). A user with no credit card has none to compare with, and a
   // first-card pitch is not sent unasked.
   if (advice.baseline.kind !== "best-held") return null;
+  // A held card whose points nobody has valued is in the baseline at its costs alone,
+  // so a "gain" over it counts its points as zero. Never an unprompted message.
+  const baselineId = advice.baseline.cardId;
+  if (advice.options.some((o) => o.cardId === baselineId && o.pointsUnvalued)) return null;
+  // Another held card with unvalued points: the gain assumes all spend is on the baseline.
+  if (advice.heldUnvalued !== undefined && advice.heldUnvalued.length > 0) return null;
+  // A business or corporate card's spend is not personal spend, and its fee is not a
+  // consumer's saving: never an unprompted "switch to a consumer card".
+  if (/business|corporate/.test(baselineId)) return null;
   const gain = advice.verdict.gainCents;
   if (!Number.isInteger(gain) || gain <= 0) return null;
   // Points are priced at the issuer's reference value, which a shop may not honour.
