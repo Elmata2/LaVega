@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { coverage, isCovered, type CatalogEntry, type CatalogValue } from "./catalog.js";
+import {
+  coverage,
+  entryScope,
+  isCovered,
+  isPromoActive,
+  isValidPromo,
+  type CatalogEntry,
+  type CatalogPromo,
+  type CatalogValue,
+} from "./catalog.js";
 
 const value = (over: Partial<CatalogValue> = {}): CatalogValue => ({
   value: 1.4,
@@ -38,4 +47,32 @@ test("coverage reports the tier as well as the total, because 99% model-derived 
   expect(c.covered).toBe(2); // c has no conditions, d has nothing
   expect(c.byRoute["provider-pdf"]).toBe(1);
   expect(c.byRoute.agent).toBe(1);
+});
+
+test("entryScope defaults omitted scope to personal and preserves business", () => {
+  expect(entryScope({})).toBe("personal");
+  expect(entryScope({ scope: "personal" })).toBe("personal");
+  expect(entryScope({ scope: "business" })).toBe("business");
+});
+
+test("isValidPromo and isPromoActive validate structure and inclusive end dates", () => {
+  const open: CatalogPromo = {
+    rate: 3.01,
+    conditions: "Actierente 6 maanden voor nieuwe klanten",
+    endDate: null,
+    durationMonths: 6,
+    capAmount: 250_000,
+    newCustomersOnly: true,
+  };
+  expect(isValidPromo(open)).toBe(true);
+  expect(isPromoActive(open, "2026-12-03")).toBe(true);
+
+  const bounded: CatalogPromo = { ...open, endDate: "2026-12-31" };
+  expect(isPromoActive(bounded, "2026-12-31")).toBe(true);
+  expect(isPromoActive(bounded, "2027-01-01")).toBe(false);
+
+  expect(isValidPromo({ ...open, conditions: "   " })).toBe(false);
+  expect(isValidPromo({ ...open, endDate: "31-12-2026" })).toBe(false);
+  expect(isValidPromo({ ...open, durationMonths: 0 })).toBe(false);
+  expect(isPromoActive(undefined, "2026-12-03")).toBe(false);
 });

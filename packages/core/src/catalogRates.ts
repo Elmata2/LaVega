@@ -14,8 +14,8 @@
  *     entry with no bank cannot be reconciled with the comparison scrape and would
  *     appear as a second, nameless row for a bank already listed.
  */
-import type { CatalogValue } from "./catalog.js";
-import { isCovered } from "./catalog.js";
+import type { CatalogScope, CatalogValue } from "./catalog.js";
+import { entryScope, isCovered, isPromoActive } from "./catalog.js";
 import { closedToNewCustomers, type AccountFeeEntryLike } from "./accountCosts.js";
 import { lastConfirmed } from "./catalogAge.js";
 import type { RateBenchmark } from "./interest.js";
@@ -32,6 +32,7 @@ export type CatalogueEntryLike = {
   product: string;
   issuer?: string;
   kind?: string;
+  scope?: CatalogScope;
   fields?: { interestPct?: CatalogValue; [k: string]: CatalogValue | undefined };
 };
 
@@ -128,9 +129,15 @@ const asPct = (s: string): number => Number(s.replace(",", "."));
  *  keep, and `promo` marks which of the two the headline is. Where the source
  *  flags its own figure as a teaser without settling the standing rate, the kept
  *  rate stays UNKNOWN — the row can be shown but not ranked. */
-export function savingsBenchmarks(entries: readonly CatalogueEntryLike[]): RateBenchmark[] {
+export function savingsBenchmarks(
+  entries: readonly CatalogueEntryLike[],
+  opts: { today?: string; scope?: CatalogScope } = {},
+): RateBenchmark[] {
+  const scope = opts.scope ?? "personal";
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const out: RateBenchmark[] = [];
   for (const e of entries) {
+    if (entryScope(e) !== scope) continue;
     const v = e.fields?.interestPct;
     if (!isCovered(v) || !v) continue;
     if (!e.issuer) continue;
@@ -144,16 +151,31 @@ export function savingsBenchmarks(entries: readonly CatalogueEntryLike[]): RateB
     const capitalAtRisk = NOT_A_SAVINGS_RATE.test(c);
     const restricted = /niet vrij opneembaar|opnamevoorwaarden niet vermeld|opzegtermijn/i.test(c);
 
-    // Three shapes, in order of how much the source settled.
-    const sentence = c.match(PROMO_SENTENCE);
-    const splits = sentence !== null && Math.abs(asPct(sentence[2]) - v.value) < 0.005;
-    const teaser = NOT_THE_STANDING_RATE.test(c);
-    const rate = splits ? asPct(sentence![1]) : v.value;
-    const promoNote = splits
-      ? sentence![0].trim()
-      : teaser
-        ? "Actietarief voor nieuwe klanten; de standaardrente staat niet in de bron."
-        : undefined;
+    // Structured `promo` wins over legacy prose regex; an expired structured
+    // promo silently falls back to the standing rate `v.value`.
+    let rate = v.value;
+    let splits = false;
+    let teaser = false;
+    let promoNote: string | undefined;
+
+    if (v.promo) {
+      if (isPromoActive(v.promo, today)) {
+        splits = true;
+        rate = v.promo.rate;
+        promoNote = v.promo.conditions;
+      }
+    } else {
+      // Three legacy prose shapes, in order of how much the source settled.
+      const sentence = c.match(PROMO_SENTENCE);
+      splits = sentence !== null && Math.abs(asPct(sentence[2]) - v.value) < 0.005;
+      teaser = NOT_THE_STANDING_RATE.test(c);
+      rate = splits ? asPct(sentence![1]) : v.value;
+      promoNote = splits
+        ? sentence![0].trim()
+        : teaser
+          ? "Actietarief voor nieuwe klanten; de standaardrente staat niet in de bron."
+          : undefined;
+    }
 
     out.push({
       bank,

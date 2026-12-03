@@ -96,3 +96,29 @@ test("een id dat state.json niet kent gaat achteraan in plaats van vooraan", () 
   const { entries } = mergeCatalogEntries(prev, [], ["a"]);
   expect(entries.map((e) => e.id)).toEqual(["a", "zwerver"]);
 });
+
+test("merge preserves entry scope and structured promo when standing value is unchanged", () => {
+  const promo = {
+    rate: 3.01,
+    conditions: "Actierente 6 maanden voor nieuwe klanten",
+    endDate: "2026-12-31",
+    durationMonths: 6,
+  };
+  const prev = [
+    {
+      ...entry("biz-save", { interestPct: { ...covered(1.85), promo } }),
+      scope: "business" as const,
+    },
+  ];
+  // Sweep confirms same standing value without re-measuring promo or scope.
+  const sameVal = [entry("biz-save", { interestPct: covered(1.85) })];
+  const r1 = mergeCatalogEntries(prev, sameVal, ["biz-save"]);
+  expect(r1.entries[0].scope).toBe("business");
+  expect(r1.entries[0].fields.interestPct?.promo).toEqual(promo);
+
+  // Standing value changes -> stale promo is not silently carried onto the new rate.
+  const newVal = [entry("biz-save", { interestPct: covered(2.1) })];
+  const r2 = mergeCatalogEntries(prev, newVal, ["biz-save"]);
+  expect(r2.entries[0].scope).toBe("business");
+  expect(r2.entries[0].fields.interestPct?.promo).toBeUndefined();
+});

@@ -734,7 +734,8 @@
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "bunq-core-business-betaalpas",
@@ -759,7 +760,8 @@
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "bunq-pro-business-betaalpas",
@@ -784,7 +786,8 @@
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "bunq-elite-business-betaalpas",
@@ -809,7 +812,8 @@
           "conditions": "Uitgesproken afwezigheid, geen aanname: bunq zegt zelf dat je op betalingen géén punten meer ontvangt. Sparen stopte definitief op 13 april 2026 (voor wie na 12 februari 2026 klant werd: direct geen punten). Reeds gespaarde punten blijven inwisselbaar tot 13 april 2027: “Got a stash of bunq Points which you’re ready to use? Awesome! You’ll have a full year to cash in all the points you’ve earned. You can redeem them at your own time — just be sure to use your Points before April 13, 2027 !” Historische koers t/m 13-04-2026: “Here’s how many points you can earn, depending on your subscription plan: bunq Core: 1 point per €1 spent with your card bunq Pro: 1 point per €1 spent with your card bunq Elite: 2 points per €1 spent with your card” met plafond “You can earn up to 10,000 bunq Points per month.” Wat er nu in de plaats staat is een loterij, geen puntenkoers: “We’ve combined the best of bunq Points, Cashback and Winning back Groceries to bring you daily rewards, simply for using your bunq Card! Every time you make a payment with your bunq Card, you earn a spin on the Wheel of Fortune. You can spin the wheel for a chance to win up to 10x the value of your payment back.”",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "revolut-standard-betaalpas",
@@ -1564,7 +1568,8 @@
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "american-express-business-green-card",
@@ -1589,7 +1594,8 @@
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "american-express-business-gold-card",
@@ -1632,7 +1638,8 @@
           "conditionsKnown": true,
           "confirmedAt": "2026-11-29"
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "american-express-corporate-card",
@@ -1657,7 +1664,8 @@
           "conditionsKnown": true,
           "confirmedAt": "2026-11-29"
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "american-express-corporate-gold-card",
@@ -1682,7 +1690,8 @@
           "conditions": "Alleen als de werkgever het toestaat en na aparte inschrijving tegen €25 per jaar: ‘If the company allows it, you can participate in the Membership Rewards Programme for an annual fee of €25.’ Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "klm-american-express-corporate-card",
@@ -1707,7 +1716,8 @@
           "conditions": "1 Mile per euro op overige aankopen, 1,5 Miles per euro bij boekingen bij KLM, Air France, Transavia en Hertz. Voorwaarde: de werkgever moet het goedkeuren (‘If your company approves this’). Deelname zit inbegrepen, dus geen €25 zoals bij de gewone Corporate Card.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "ics-visa-world-card",
@@ -1980,7 +1990,8 @@
           "conditions": "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "ics-visa-world-card-business-gold",
@@ -2005,7 +2016,8 @@
           "conditions": "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "ics-mastercard-business",
@@ -2030,7 +2042,8 @@
           "conditions": "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "ics-mastercard-corporate",
@@ -2055,7 +2068,8 @@
           "conditions": "Nul op gezag van de eigenaar (24 augustus 2026): hij weet dat deze aanbieder geen puntenprogramma voert. De eigen productpagina somt de kaart volledig op zonder loyaliteitsrubriek, wat daarmee strookt — maar de nul rust op zijn uitspraak en niet op een zin van de aanbieder. Een programma dat later alsnog verschijnt wordt hier niet vanzelf opgemerkt; de jaarlijkse sweep is de correctie.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "anwb-visa-classic-card",
@@ -2537,7 +2551,15 @@
           "checkedAt": "2026-08-19",
           "conditions": "Bonus voor nieuwe klanten: \"Nieuwe klanten ontvangen gegarandeerd 2,75% voor de eerste 6 maanden. (Klanten die vóór 10.08.2026 een registratie hebben ingediend, hebben het recht op het voorgaande rentepercentage)\". Daarna geldt de flexibele rente van - op dit moment - 2,00%; dit percentage is variabel. Geen bandenstructuur, maar: \"Geen minimum inleg. Rente over een maximaal bedrag van 250.000 euro.\" — boven 250.000 euro wordt geen rente vergoed (\"Als u bijvoorbeeld een bedrag van 260.000 euro op uw Flexibel Sparen rekening heeft staan, zult u over 10.000 euro van dit bedrag geen rente verdienen.\"). \"Storten en opnemen is volledig vrij.\" Opnemen en storten alleen via een eigen Nederlandse tegenrekening; rekening staat persoonlijk op naam (geen en/of-rekening); woonplaats in Nederland vereist. Rentebetaling jaarlijks op 31 december. \"Opgenomen bedragen worden uiterlijk na 3 bankdagen uitbetaald\" (verwerkingsperiode, met rente over het gereserveerde bedrag). \"Bigbank brengt u geen kosten in rekening.\" Saldo gegarandeerd tot 100.000,- euro inclusief opgebouwde rente. Actierente 2,75% de eerste 6 maanden, daarna 2%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-11-29",
+          "promo": {
+            "rate": 2.75,
+            "conditions": "Actierente 2,75% de eerste 6 maanden voor nieuwe klanten tot € 250.000, daarna 2,00%.",
+            "endDate": null,
+            "durationMonths": 6,
+            "capAmount": 250000,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -2554,7 +2576,13 @@
           "checkedAt": "2026-08-19",
           "conditions": "Personal Accounts, EUR Savings Accounts: \"When you first start saving with bunq, you'll earn the bonus interest rate (3.01%) on all your Savings until your first threshold calculation.\" Thereafter: \"The current base interest rate of 1.51%* on your savings up to the determined threshold amount\" and \"The current bonus interest rate of 3.01%* on any savings above the determined threshold amount.\" \"Your threshold is the highest balance held in your Savings Account during the previous 6 months. The threshold is calculated twice a year on: January 1 (00:00 UTC): based on your highest balance between July 1 (00:00 UTC) to December 31 (23:59 UTC); July 1 (00:00 UTC): based on your highest balance between January 1 (00:00 UTC) to June 30 (23:59 UTC).\" \"The base rate and the bonus rate are variable and are subject to change.\" Bonus rate was increased \"from 2.01% to 3.01% on July 1, 2026\"; separate rates apply to Business Accounts (0.75%) and foreign-currency savings accounts. The document says nothing about withdrawal terms or notice periods. Actierente 3,01% until your first threshold calculation, daarna 1,51%. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-11-29",
+          "promo": {
+            "rate": 3.01,
+            "conditions": "Actierente 3,01% tot de eerste drempelberekening (1 jan / 1 jul), daarna 1,51% basisrente.",
+            "endDate": null,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -2571,7 +2599,15 @@
           "checkedAt": "2026-11-23",
           "conditions": "*Promotionele rente voor nieuwe klanten gedurende 6 maanden op de eerste € 250.000. Boven dat bedrag en daarna op het hele bedrag basisrente, momenteel 2,20 %. Dagelijks opneembaar. Maandelijkse rentebetaling. Variabele rente. Tot € 1.000.000 per rekening; op het bedrag boven deze limiet wordt geen rente uitgekeerd. Geen kosten. Actierente 3,01% gedurende 6 maanden, daarna 2,2%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-11-29",
+          "promo": {
+            "rate": 3.01,
+            "conditions": "Actierente 3,01% gedurende 6 maanden voor nieuwe klanten op de eerste € 250.000, daarna 2,20%.",
+            "endDate": null,
+            "durationMonths": 6,
+            "capAmount": 250000,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -2595,7 +2631,15 @@
           "checkedAt": "2026-08-19",
           "conditions": "Standaardrente 1,85% over saldoklasse > €0, geldig vanaf 14.07.2026. Welkomstactie alleen voor nieuwe klanten, 6 maanden lang: 3,00% geldig t/m €50.000; > €50.000 1,85% (beide geldig vanaf 14.07.2026). DHB Bank behoudt zich het recht voor om over saldi boven de € 500.000 een afwijkende rente te vergoeden. Actierente 3% 6 maanden lang, daarna 1,85%. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-11-29",
+          "promo": {
+            "rate": 3,
+            "conditions": "Actierente 3,00% gedurende 6 maanden voor nieuwe klanten t/m € 50.000, daarna 1,85%.",
+            "endDate": null,
+            "durationMonths": 6,
+            "capAmount": 50000,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -2670,7 +2714,13 @@
           "checkedAt": "2026-11-23",
           "conditions": "Actierente voor nieuwe klanten: 'nu tijdelijk' actierente van 3,25% 'bij het openen van een spaarrekening' (geen einddatum vermeld in het document); alle tarieven *nominaal op jaarbasis. Actierente 3,25%, daarna 1,85%. Opnamevoorwaarden niet vermeld.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-11-29",
+          "promo": {
+            "rate": 3.25,
+            "conditions": "Tijdelijke actierente 3,25% voor nieuwe klanten bij het openen van een spaarrekening, daarna 1,85%.",
+            "endDate": null,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -2702,7 +2752,15 @@
           "sourceUrl": "https://www.openbank.nl/spaarrekening",
           "checkedAt": "2026-08-19",
           "conditions": "Exclusief voor nieuwe klanten die zich aanmelden met de code WELKOM; bij het openen krijg je ook een Open Betaalrekening en Я42 Betaalpas. \"De eerste zes maanden krijg je 2,80%* rente over je saldo tot en met € 1.000.000. Voor saldi boven € 1.000.000 is de rente 0,00%.\" Het rendement wordt elke maand uitgekeerd. \"Vanaf de zevende maand wordt je Welkom Spaarrekening automatisch een Open Spaarrekening\" — \"Over de volgende zes maanden ontvang je 1,80% rente over je spaarsaldo t/m € 300.000. Voor saldi boven € 300.000 geldt een rente van 0,00%.\" De FAQ vermeldt elders dat je dan \"de jaarlijkse spaarrente die van toepassing is op de Open Spaarrekening op dat moment\" ontvangt, dus 1,80% is de rente die op dit moment na de actie geldt. Geen kosten voor openen, aanhouden of opzeggen; geld en rente zijn op elk moment opneembaar. Actierente 2,8% de eerste zes maanden, daarna 1,8%.",
-          "conditionsKnown": true
+          "conditionsKnown": true,
+          "promo": {
+            "rate": 2.8,
+            "conditions": "Actierente 2,80% de eerste 6 maanden voor nieuwe klanten (code WELKOM) t/m € 1.000.000, daarna 1,80%.",
+            "endDate": null,
+            "durationMonths": 6,
+            "capAmount": 1000000,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -2735,7 +2793,14 @@
           "checkedAt": "2026-06-26",
           "conditions": "PROMO SPLIT — this is exactly the teaser case. A 3,30% \"Jubileumsrente Actie\" (its own table, \"Geldig per 26 juni 2026\") runs alongside, and https://www.yapikredi.nl/particulieren/acties settles what happens afterwards: \"Ter gelegenheid van ons 30-jarig jubileum profiteren nieuwe klanten gedurende drie maanden van een aantrekkelijke jubileumsrente van 3,30% op onze Euro-Plus Spaarrekening. Gegarandeerd voor de eerste 3 maanden!\", \"Als u deelneemt aan de actie, ontvangt u 3,30% welkomstrente effectief op jaarbasis gedurende maximaal 90 dagen\", \"U kunt slechts één keer deelnemen, en alleen bij het openen van uw eerste rekening\", \"Standaardvoorwaarden zijn van toepassing, tenzij aangepast door deze actie.\" So the standard rate after day 90 is the 1,80%. SCOPE: the rate line itself is annotated \"(voor bestaande klanten)\" — write that out, it is the flip side of the new-customer promo. LADDER: none. WITHDRAWAL, from the product page: \"Geen minimum inleg\", \"Direct geld overmaken naar uw tegenrekening\", \"Geen opnamekosten\", \"Geen opname beperkingen\", \"De rentebijschrijving vindt plaats aan het eind van ieder kwartaal\", \"Rente is variabel\". CONFLICT worth carrying: the Renteoverzicht intro says \"Minimale inleg is €2.000,- of tegenwaarde €2.000,- in US Dollar, Turkse Lira en Britse Pond\" while the Euro-Plus product page says \"Geen minimum inleg\"; the sentence right after the €2.000 line is about deposito's, so the €2.000 minimum most likely scopes to the deposito's — do not report it as a savings minimum without resolving it.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-11-29"
+          "confirmedAt": "2026-11-29",
+          "promo": {
+            "rate": 3.3,
+            "conditions": "Jubileumsrente 3,30% voor nieuwe klanten gedurende de eerste 3 maanden (max. 90 dagen), daarna 1,80%.",
+            "endDate": null,
+            "durationMonths": 3,
+            "newCustomersOnly": true
+          }
         }
       }
     },
@@ -3971,7 +4036,8 @@
           "conditions": "3 rekeningen inbegrepen. Bij Free Business is slechts één bestuurder mogelijk; bij de betaalde abonnementen zijn de eerste drie bestuurders gratis en kost elke volgende € 5,99 per maand.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "bunq-core-business",
@@ -3988,7 +4054,8 @@
           "conditions": "5 rekeningen inbegrepen. Bij Free Business is slechts één bestuurder mogelijk; bij de betaalde abonnementen zijn de eerste drie bestuurders gratis en kost elke volgende € 5,99 per maand.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "bunq-pro-business",
@@ -4005,7 +4072,8 @@
           "conditions": "25 rekeningen inbegrepen. Bij Free Business is slechts één bestuurder mogelijk; bij de betaalde abonnementen zijn de eerste drie bestuurders gratis en kost elke volgende € 5,99 per maand.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "bunq-elite-business",
@@ -4022,7 +4090,8 @@
           "conditions": "25 rekeningen inbegrepen. Bij Free Business is slechts één bestuurder mogelijk; bij de betaalde abonnementen zijn de eerste drie bestuurders gratis en kost elke volgende € 5,99 per maand.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "n26-standard",
@@ -4107,7 +4176,8 @@
           "conditions": "0,1% cashback op alle aankopen met de N26 Business Mastercard. Uitgesproken nul.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "n26-business-smart",
@@ -4124,7 +4194,8 @@
           "conditions": "Membership fee.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "n26-business-go",
@@ -4141,7 +4212,8 @@
           "conditions": "Membership fee. Niet beschikbaar in Zwitserland.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "n26-business-metal",
@@ -4158,7 +4230,8 @@
           "conditions": "Membership fee. 0,5% cashback op alle aankopen met de N26 Business Metal Mastercard.",
           "conditionsKnown": true
         }
-      }
+      },
+      "scope": "business"
     },
     {
       "id": "revolut-standard",

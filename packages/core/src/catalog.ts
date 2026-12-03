@@ -1,4 +1,26 @@
 import type { FeePeriod } from "./accountCosts.js";
+import type { EntityScope } from "./entities.js";
+
+/** Who can open a catalogue product. Omitted defaults to `"personal"` so existing
+ *  consumer entries remain valid and business entries never leak into Particulier. */
+export type CatalogScope = EntityScope;
+
+/** First-class promotional or welcome rate attached to a standing `CatalogValue`.
+ *  `endDate` is `null` only when the source states no sign-up deadline. */
+export type CatalogPromo = {
+  /** Promotional rate or value (same unit as `CatalogValue.value`, e.g. % for interestPct). */
+  rate: number;
+  /** Plain-language conditions (eligibility, duration, balance cap). */
+  conditions: string;
+  /** ISO date (YYYY-MM-DD, inclusive) when sign-up ends, or null when unstated. */
+  endDate: string | null;
+  /** Months the promo rate runs after opening, when stated. */
+  durationMonths?: number;
+  /** Balance cap in whole EUR where the promo rate applies, when stated. */
+  capAmount?: number;
+  /** True when restricted to new customers. */
+  newCustomersOnly?: boolean;
+};
 
 /** How a figure was obtained, best first. The tier travels WITH the value
  *  because "99% covered" that is half model-derived is a different product from
@@ -36,13 +58,52 @@ export type CatalogValue = {
    *  field exists. */
   conditions: string | null;
   conditionsKnown: boolean;
+  /** Optional structured promotional rate alongside the standing `value`. */
+  promo?: CatalogPromo;
 };
 
 export type CatalogEntry = {
   id: string;
   product: string;
+  /** Audience scope; omitted means `"personal"`. */
+  scope?: CatalogScope;
   fields: Partial<Record<CatalogField, CatalogValue>>;
 };
+
+export function entryScope(entry: { scope?: CatalogScope }): CatalogScope {
+  return entry.scope ?? "personal";
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Structural guard for a promotional rate entry: finite rate, non-empty
+ *  conditions, and either null or ISO `YYYY-MM-DD` end date. */
+export function isValidPromo(promo: CatalogPromo): boolean {
+  if (!Number.isFinite(promo.rate)) return false;
+  if (!promo.conditions.trim()) return false;
+  if (promo.endDate !== null && !ISO_DATE.test(promo.endDate)) return false;
+  if (
+    promo.durationMonths !== undefined &&
+    (!Number.isFinite(promo.durationMonths) || promo.durationMonths <= 0)
+  ) {
+    return false;
+  }
+  if (
+    promo.capAmount !== undefined &&
+    (!Number.isFinite(promo.capAmount) || promo.capAmount <= 0)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** True while a promo can still be joined on `today` (ISO `YYYY-MM-DD`, inclusive).
+ *  A promo with `endDate: null` (source states no deadline) stays active. */
+export function isPromoActive(promo: CatalogPromo | undefined, today: string): boolean {
+  if (!promo || !isValidPromo(promo)) return false;
+  if (promo.endDate === null) return true;
+  return today <= promo.endDate;
+}
 
 /** Covered = a value, a source, a date, AND its conditions. All four.
  *  Revolut is the standing example of what the fourth one costs. */

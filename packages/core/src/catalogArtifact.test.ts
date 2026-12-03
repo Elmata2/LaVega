@@ -9,6 +9,7 @@ import {
 import { catalogueCandidates } from "./travel.js";
 // CatalogueEntryLike woont in catalogRates.ts; travel.ts importeert hem daar zelf
 // vandaan en exporteert hem niet door. Uit travel.js halen gaf TS2459.
+import { isValidPromo } from "./catalog.js";
 import type { CatalogueEntryLike } from "./catalogRates.js";
 import type { Account } from "./model.js";
 
@@ -228,4 +229,25 @@ test("een ING-rekening die zijn pakket noemt krijgt het bedrag, en een die dat n
   const vague = accountCosts([base], catalog.entries).rows[0];
   expect(vague.cost).toEqual({ kind: "unknown", reason: "product-unknown" });
   expect(vague.candidates.length).toBeGreaterThan(1);
+});
+
+test("every structured promo in catalog.json is valid and business entries carry scope business", () => {
+  const promos = catalog.entries.flatMap((e) =>
+    Object.values(e.fields ?? {})
+      .map((v) => v?.promo)
+      .filter((p): p is NonNullable<typeof p> => p !== undefined),
+  );
+  expect(promos.length).toBeGreaterThanOrEqual(7);
+  for (const p of promos) {
+    expect(isValidPromo(p)).toBe(true);
+  }
+
+  const business = catalog.entries.filter(
+    (e) =>
+      /business|zakelijk|corporate/i.test(e.id) || /business|zakelijk|corporate/i.test(e.product),
+  );
+  expect(business.length).toBeGreaterThanOrEqual(22);
+  for (const e of business) {
+    expect(e.scope).toBe("business");
+  }
 });
