@@ -21,6 +21,12 @@
 > LaVega currently ranks Revolut top on an unconditional 0%. The catalogue rows
 > carry the corrected per-plan limits and dates.
 >
+> **Updated 3 December 2026 (Issue #371 Item 4 — Playwright browser reader):**
+>
+> - Owner decisions locked: keep auto-publish to `master` (1A) and add a local/CI headless Chromium reader via Playwright (2A) in `scripts/catalog/browserFetch.ts`, falling back to `r.jina.ai` when unavailable or blocked.
+> - Live-verified 9 of 11 target URLs: all **8× American Express NL** React JS shells (`blue`, `green`, `gold`, `platinum`, `flying-blue-{entry,silver,gold,platinum}`) and **Centraal Beheer RentePlús Rekening** render cleanly (~5.8–7.4K chars in 2.7–3.7s each).
+> - Still blocked at network/WAF layer (not bypassed): **ING `ing-punten`** (`ERR_HTTP2_PROTOCOL_ERROR` on `ing.nl`) and **Klarna Flex-rekening** (`403` AWS WAF).
+>
 > **Updated 29 November 2026 (Issue #371 URL audit):**
 >
 > - **American Express NL consumer cards** (`/nl-nl/creditcard/{blue,green,gold,platinum,flying-blue-*}-card/`) switched from server-rendered HTML to 4.5 KB client-side React JS shells between September and October 2026 (`You need to enable JavaScript to run this app.`). Plain `curl` no longer reads their earn ratios; these 8 pages require headless rendering (Item 4).
@@ -2115,7 +2121,7 @@ CATALOG_MAX_USD=2 bunx tsx --env-file=<path to env file> scripts/catalog-sweep.t
 
 Flags: `--dry` writes nothing but the summary; `--only <text>` is a substring match on the product id (`--only ing`
 also matches every `...rekening`; name the id you mean). A token ending in `$` is an exact id: `--only ing-go$`
-selects `ing-go` and not `ing-gold-...`; `--no-agent` runs the free rungs only; `--summary-out
+selects `ing-go` and not `ing-gold-...`; `--no-agent` runs the free rungs only; `--no-browser` (or `CATALOG_BROWSER=0`) skips headless Chromium and falls back directly to `r.jina.ai`; `--summary-out
 <path>` writes the run summary the report reads. `--search` is switched off. The report script takes `--summary
 <path>`, `--dry` (prints the issue and the issues it would close, creates nothing) and `--push-failed`.
 
