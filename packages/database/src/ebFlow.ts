@@ -4,6 +4,11 @@ import { encryptBlob, tryDecryptBlob } from "./crypto.js";
 
 export type PendingEbAuth = { userId: string; name: string; country: string };
 
+/** The bank's own maximum consent length, and so the end date of a stored bank
+ *  link that recorded none. Mirrors `MAX_CONSENT_DAYS` in
+ *  apps/server/src/eb-routes.ts and the literal in migration 0045. */
+export const SESSION_CONSENT_DAYS = 180;
+
 function resolveSessionExpiresAt(payload: unknown, explicit?: string | null): string | null {
   if (explicit !== undefined) return explicit;
   const raw =
@@ -265,4 +270,18 @@ export function createEbFlowRepository(db: Database) {
       });
     },
   };
+}
+
+/**
+ * Delete every stored bank link whose consent has ended, for every user
+ * (issue #417). Tenantless on purpose: the rows of a user who never comes back
+ * have no request to be swept in, and `eb_sessions` is FORCE ROW LEVEL
+ * SECURITY, so the runtime role can only reach them through the SECURITY
+ * DEFINER function in migration 0045. The end date is the stored `expires_at`,
+ * or `created_at` + SESSION_CONSENT_DAYS for a row stored before that column
+ * existed. Returns the number of rows deleted; nothing else is returned.
+ */
+export async function purgeExpiredSessions(db: Database): Promise<number> {
+  const result = await db.http.query("SELECT personal.eb_purge_expired_sessions() AS deleted", []);
+  return Number(result.rows[0]?.deleted ?? 0);
 }

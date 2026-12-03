@@ -1120,14 +1120,44 @@
       "product": "Trading 212 interest on cash",
       "issuer": "Trading 212 Markets Ltd / Trading 212 EU GmbH; cash at third-party banks or in Qualifying Money Market Funds",
       "kind": "spaarrekening",
-      "fields": {}
+      "fields": {
+        "interestPct": {
+          "value": 2.3,
+          "route": "agent",
+          "sourceUrl": "https://www.trading212.com/interest-on-cash",
+          "checkedAt": "2026-12-03",
+          "conditions": "Variable AER on uninvested EUR cash (opt-in required in-app under Interest on cash). Accrued and paid daily (amounts under €0.01 carry forward). For Trading 212 EU GmbH clients, interest is paid on EUR balances up to €100,000 per account; EUR balances above €100,000 earn 0%. No minimum balance; cash can be withdrawn at any time. Funds may be held at third-party banks or in Qualifying Money Market Funds (QMMFs), which are investments rather than bank deposits and carry risk of loss; see https://helpcentre.trading212.com/hc/en-us/articles/15475153380637-How-can-I-start-earning-interest-on-my-cash.",
+          "conditionsKnown": true,
+          "confirmedAt": "2026-12-03"
+        }
+      }
     },
     {
       "id": "trading-212-beleggingsrekening",
       "product": "Trading 212 beleggingsrekening",
       "issuer": "Trading 212 Markets Ltd / Trading 212 EU GmbH",
       "kind": "beleggingsrekening",
-      "fields": {}
+      "fields": {
+        "fxFeePct": {
+          "value": 0.15,
+          "route": "provider-page",
+          "sourceUrl": "https://helpcentre.trading212.com/hc/en-us/articles/360018909758-What-is-the-FX-fee-Invest-Stocks-ISA",
+          "checkedAt": "2026-12-03",
+          "conditions": "0.15% FX conversion fee on top of the spot exchange rate when executing an order (including Pies) in a currency different from the account/balance currency. Does not apply to corporate-event payments such as cash dividends.",
+          "conditionsKnown": true,
+          "confirmedAt": "2026-12-03"
+        },
+        "accountFee": {
+          "value": 0,
+          "period": "maand",
+          "route": "provider-page",
+          "sourceUrl": "https://helpcentre.trading212.com/hc/en-us/articles/11471996799517-What-are-the-fees-in-the-Invest-ISAs-and-SIPP",
+          "checkedAt": "2026-12-03",
+          "conditions": "Explicitly free custody fee and trading commission for Invest accounts ('The only fee Trading 212 can charge your Invest, ISAs, and SIPP is the FX Fee. FX fee: 0.15%, Trading commission: Free, Custody Fee: Free'). Third-party exchange levies and government transaction taxes (e.g. UK Stamp Duty, French FTT, SEC/FINRA fees) still apply.",
+          "conditionsKnown": true,
+          "confirmedAt": "2026-12-03"
+        }
+      }
     },
     {
       "id": "openbank-betaalpas-r42-betaalpas",

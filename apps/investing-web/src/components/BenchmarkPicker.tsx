@@ -41,8 +41,7 @@ export function BenchmarkPicker({ selected = [] }: { selected?: readonly string[
           if (error instanceof DOMException && error.name === "AbortError") return;
           setSearch({
             kind: "error",
-            message:
-              error instanceof Error ? error.message : "Benchmark search failed. Try again.",
+            message: error instanceof Error ? error.message : "Benchmark search failed. Try again.",
           });
         });
     }, SEARCH_DEBOUNCE_MS);

@@ -622,11 +622,14 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     travelPollGenRef.current += 1;
     setTravelTermsPoll({ status: "idle" });
   }, []);
-  useEffect(() => () => {
-    travelPollAbortRef.current?.abort();
-    travelPollAbortRef.current = null;
-    travelPollGenRef.current += 1;
-  }, []);
+  useEffect(
+    () => () => {
+      travelPollAbortRef.current?.abort();
+      travelPollAbortRef.current = null;
+      travelPollGenRef.current += 1;
+    },
+    [],
+  );
   // The owner's own module selection: which modules sit in the top nav. A local
   // preference (settings.ts); the registry resolves an unset/stale stored list
   // and guarantees Overzicht is in it.
@@ -2481,7 +2484,9 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   const POLL_MS = 15_000;
   const POLL_CEILING_MS = 6 * 60_000;
 
-  function toLearnedTravelFacts(terms: Awaited<ReturnType<typeof travelFacts>>["terms"]): LearnedFact[] {
+  function toLearnedTravelFacts(
+    terms: Awaited<ReturnType<typeof travelFacts>>["terms"],
+  ): LearnedFact[] {
     const today = new Date().toISOString().slice(0, 10);
     const learned: LearnedFact[] = [];
     for (const t of terms) {
@@ -2545,9 +2550,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
       onPending: (pending) => {
         setTravelTermsPoll((prev) => {
           const asked = prev.status === "idle" ? providers.length : prev.asked;
-          return pending.length === 0
-            ? { status: "idle" }
-            : { status: "polling", pending, asked };
+          return pending.length === 0 ? { status: "idle" } : { status: "polling", pending, asked };
         });
       },
       onGiveUp: () => {

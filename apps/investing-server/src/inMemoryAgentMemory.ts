@@ -279,8 +279,7 @@ export function createInMemoryAgentMemoryStore(): (tenantId: string) => AgentMem
         }
         const threads = [...state.threads.values()]
           .filter(
-            (t) =>
-              t.agentId === query.agentId && (!query.since || t.updatedAt >= query.since),
+            (t) => t.agentId === query.agentId && (!query.since || t.updatedAt >= query.since),
           )
           .slice(0, limit)
           .map(({ messages: _messages, ...summary }) => summary);

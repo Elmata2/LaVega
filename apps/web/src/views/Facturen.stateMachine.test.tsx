@@ -125,7 +125,9 @@ describe("Facturen state machine guards", () => {
     });
     await flush();
 
-    const dirSelect = container!.querySelector<HTMLSelectElement>('select[aria-label*="Richting"], select[aria-label*="Direction"]')!;
+    const dirSelect = container!.querySelector<HTMLSelectElement>(
+      'select[aria-label*="Richting"], select[aria-label*="Direction"]',
+    )!;
     expect(dirSelect.value).toBe("");
 
     const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;

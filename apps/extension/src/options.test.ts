@@ -49,8 +49,7 @@ describe("options schakelaars", () => {
       storage: {
         local: {
           get: async (keys: string[] | string | null) => {
-            const lijst =
-              keys === null ? [...opslag.keys()] : Array.isArray(keys) ? keys : [keys];
+            const lijst = keys === null ? [...opslag.keys()] : Array.isArray(keys) ? keys : [keys];
             const uit: Record<string, unknown> = {};
             for (const k of lijst) if (opslag.has(k)) uit[k] = opslag.get(k);
             return uit;

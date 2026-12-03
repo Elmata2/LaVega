@@ -26,6 +26,7 @@ import { registerWhatsappWebhook, whatsappWebhookDependencies } from "../whatsap
 import { sendAgentEmail } from "./emailChannel.js";
 import { runForUser, type InstinctDeps } from "./instinct.js";
 import { runInstinctCron, type CronDeps } from "./instinctCron.js";
+import { defaultRetentionSweepDeps, runRetentionSweep } from "./retentionSweep.js";
 import { sendPush } from "./pushChannel.js";
 import { createRateLimiter } from "./rateLimit.js";
 import type { FetchOutcome } from "./unattendedFetch.js";
@@ -256,6 +257,7 @@ function cronDeps(): CronDeps {
     run: (u) => runForUser(instinct, u),
     purge: (u) => createAgentRepository(db, u).purgeOlderThan(30),
     purgeLinkAttempts: () => purgeLinkAttempts(db),
+    sweepRetention: () => runRetentionSweep(defaultRetentionSweepDeps(db)),
     budgetMs: 240_000,
   };
 }

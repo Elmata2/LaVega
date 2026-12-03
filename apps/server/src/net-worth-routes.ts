@@ -5,10 +5,7 @@ import {
   provenanceCitationProblem,
   type ProvenanceCitation,
 } from "@lavega/core";
-import {
-  credentialsArePerTenant,
-  requireRuntimeDatabase,
-} from "@lavega/database";
+import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
 import { investingTenantId } from "./auth.js";
 
 /** A generous bound, matching 0019_personal_net_worth_totals.sql's CHECK: only

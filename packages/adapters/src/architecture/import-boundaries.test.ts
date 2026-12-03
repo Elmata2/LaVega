@@ -178,8 +178,7 @@ function isCoreFile(file: string): boolean {
 
 function isStorageAdapterFile(file: string): boolean {
   return (
-    file === "packages/adapters/src/index.ts" ||
-    file.startsWith("packages/adapters/src/storage/")
+    file === "packages/adapters/src/index.ts" || file.startsWith("packages/adapters/src/storage/")
   );
 }
 

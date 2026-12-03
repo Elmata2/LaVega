@@ -22,6 +22,7 @@
 > carry the corrected per-plan limits and dates.
 >
 > **Updated 29 November 2026 (Issue #371 URL audit):**
+>
 > - **American Express NL consumer cards** (`/nl-nl/creditcard/{blue,green,gold,platinum,flying-blue-*}-card/`) switched from server-rendered HTML to 4.5 KB client-side React JS shells between September and October 2026 (`You need to enable JavaScript to run this app.`). Plain `curl` no longer reads their earn ratios; these 8 pages require headless rendering (Item 4).
 > - **Openbank savings** Gatsby `page-data/*.json` URLs now return 404; live HTML pages `/spaarrekening` and `/gratis-spaarrekening` return 200 with full rate tables.
 > - **Gnosis Pay** migrated its Help Center from Zendesk to Pylon; the old `/api/v2/help_center/...json` URL is 404, and Cashback Terms & Conditions now live at `https://help.gnosispay.com/articles/3361262634` (which also records that the legacy GNO cashback programme ended 30 September 2026).

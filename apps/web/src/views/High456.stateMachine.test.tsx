@@ -121,8 +121,8 @@ describe("AgentSettings state machine guards", () => {
 describe("Koppelingen state machine guards", () => {
   it("prevents input blur from mutating address while confirmRecord is open", async () => {
     setInvoiceForwardAddress("alpha@invoices.lavega.dev");
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ localPart: "alpha" }), { status: 200 }),
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ localPart: "alpha" }), { status: 200 }),
     );
     mount(<Koppelingen fetchImpl={fetchImpl as unknown as typeof fetch} />);
     await flush();
@@ -190,7 +190,11 @@ describe("Transacties state machine guards", () => {
         suggestions={[]}
         configured={true}
         onApplyCategories={vi.fn(async () => ({ rememberFailed: false }))}
-        onChooseCategory={vi.fn(async () => ({ rulesAdded: 0, followers: 0, rememberFailed: false }))}
+        onChooseCategory={vi.fn(async () => ({
+          rulesAdded: 0,
+          followers: 0,
+          rememberFailed: false,
+        }))}
         onConfirmTransfer={vi.fn()}
         onRejectTransfer={vi.fn()}
       />,
