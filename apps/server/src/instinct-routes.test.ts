@@ -401,6 +401,7 @@ test("a missing dedupe key never stops the server: agent routes and the cron ans
         run: async () => "sent",
         purge: async () => 0,
         purgeLinkAttempts: async () => 0,
+        sweepRetention: async () => ({ sessions: 0, events: 0, sentKeys: 0, failed: 0 }),
         budgetMs: 1,
       },
     );

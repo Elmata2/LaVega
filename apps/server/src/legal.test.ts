@@ -392,13 +392,14 @@ test("#348 Banktoegang names the stored bank link, what is encrypted and what is
   expect(text).toContain("De koppeling werkt alleen zolang je toestemming bij je bank loopt");
   expect(text).toContain("vragen we je bank om een toestemming van ten hoogste 180 dagen");
   expect(text).not.toContain("ten hoogste 180 dagen na het koppelen");
-  expect(text).toContain("We verwijderen de koppeling niet op een vast tijdstip");
+  expect(text).toContain(
+    "De dagelijkse opschoning verwijdert de koppeling zodra je toestemming is afgelopen, ook als je niet meer inlogt",
+  );
   expect(text).toContain("als je een bank koppelt");
   expect(text).toContain(
     "bij het openen of verversen van je rekeningen ziet dat je toestemming is afgelopen of dat de bank hem weigert",
   );
   expect(text).toContain("een van de twee verwijderacties onder Jouw controle");
-  expect(text).toContain("nog in de database staan nadat je toestemming is afgelopen");
   expect(text).not.toContain("pas als je");
   expect(text).not.toContain("niet automatisch op die datum");
   expect(text).not.toContain("ze worden niet blijvend op onze server bewaard");
@@ -408,6 +409,9 @@ test("#348 Banktoegang names the stored bank link, what is encrypted and what is
 test("#348 no sentence claims a hard 181-day limit or deletion on refresh", () => {
   const text = plain();
   expect(text).not.toContain("181");
+  // #417: retention is scheduled, not a side effect of the user coming back.
+  expect(text).not.toContain("niet op een vast tijdstip");
+  expect(text).not.toContain("at a fixed time");
   expect(text).not.toContain("nooit langer dan");
   expect(text).not.toContain("no longer than");
   expect(text).not.toContain("zodra je ververst");
@@ -417,12 +421,16 @@ test("#348 the bank link is stated in the daily-message bullets and the English 
   const text = plain();
   expect(text).toContain("De bankkoppeling bewaren we wel");
   expect(text).toContain("We store the bank link");
-  expect(text).toContain("We do not delete it at a fixed time");
+  expect(text).toContain(
+    "The daily cleanup deletes the link once your consent has ended, within a day and even if you never sign in again",
+  );
   expect(text).toContain(
     "when you link a bank, when the app finds on opening or refreshing your accounts that the consent has ended or the bank refuses it, or through one of the two delete actions",
   );
   expect(text).toContain("The link works only while your consent at the bank lasts");
-  expect(text).toContain("It can therefore still be in the database after the consent has ended");
+  expect(text).not.toContain(
+    "It can therefore still be in the database after the consent has ended",
+  );
   expect(text).not.toContain("only when you link a bank");
   expect(text).not.toContain(
     "De transacties, saldi en rekeningnummers blijven alleen in het werkgeheugen",
@@ -462,7 +470,8 @@ test("#348 the bank link is in the Derden row, the server-role sentence and the 
     privacyHtml.indexOf("<h2>Doorgifte"),
   );
   expect(retention).toContain("Bankkoppeling");
-  expect(retention).toContain("geen vaste verwijdertijd");
+  expect(retention).toContain("daarna verwijdert de dagelijkse opschoning hem");
+  expect(retention).not.toContain("geen vaste verwijdertijd");
   expect(retention).not.toContain("geen automatische opruiming");
   expect(retention).toContain("Dagelijkse melding");
 });
@@ -537,18 +546,24 @@ test("#348 art. 13: optional data, suggestion statement, how to exercise rights 
   expect(text).not.toContain("art. 22");
 });
 
-test("#348 the sent-keys list: encrypted, used 30 days, kept until the next message or turn-off", () => {
+test("#348 the sent-keys list: encrypted, used 30 days, deleted by the daily sweep", () => {
   const text = plain();
   expect(text).toContain("een korte lijst van wat we je al meldden, versleuteld");
   expect(text).toContain("Die gebruiken we 30 dagen om herhaling te voorkomen");
+  // #417: no longer "stays until we write the next message or you turn it off".
   expect(text).toContain(
-    "blijft staan tot we de volgende melding schrijven of je de melding uitzet",
+    "daarna verwijdert de dagelijkse opschoning de regel, ook als je geen nieuwe melding meer krijgt",
   );
+  expect(text).toContain(
+    "the daily cleanup then deletes an older entry even if we never write another message",
+  );
+  expect(text).not.toContain("blijft staan tot we de volgende melding schrijven");
+  expect(text).not.toContain("stays until we write the next message");
   expect(text).toContain("kan de naam van een tegenpartij en een bedrag bevatten");
 });
 
 test("#348 the update date moved and the DRAFT marker is still in the source", () => {
-  expect(privacyHtml).toContain("2026-12-01");
+  expect(privacyHtml).toContain("2026-12-02");
   const source = readFileSync(new URL("./legal.ts", import.meta.url), "utf8");
   expect(source).toContain("// DRAFT: owner legal review pending");
 });
@@ -562,6 +577,22 @@ test("#348 Servergegevens verwijderen is not described as deleting everything, a
   expect(text).not.toContain("wij bewaren daarna geen kopie");
   expect(text).toContain("Wij houden zelf geen kopie bij");
   expect(text).not.toContain("het verwijderen van je gegevens op de server");
+});
+
+/* #417: the sweep really exists (apps/server/src/agent/retentionSweep.ts, run by
+ * the daily cron). The policy may only promise what that job deletes, for users
+ * who never come back. */
+test("#417 the policy says the daily sweep deletes these rows without the user returning", () => {
+  const text = plain();
+  expect(text).toContain(
+    "daarna verwijdert de dagelijkse opschoning ze, ook als je niet terugkomt",
+  );
+  expect(text).toContain(
+    "Messages are kept 90 days, and the daily cleanup then deletes them even if you never come back",
+  );
+  // No sentence ties retention to the next user action.
+  expect(text).not.toContain("tot we de volgende melding schrijven");
+  expect(text).not.toContain("until we write the next message");
 });
 
 test("#348 the transfer section does not promise a legal check", () => {

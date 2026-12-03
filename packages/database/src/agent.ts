@@ -62,6 +62,10 @@ export type AgentEvent = {
 };
 
 export const EVENT_RETENTION_DAYS = 90;
+/** How long an entry in the sent-keys list may suppress a repeat. The same 30
+ *  days as `REPEAT_WINDOW_DAYS` in @lavega/core, which this package does not
+ *  depend on; keep the two in step. The daily sweep prunes entries past it. */
+export const SENT_KEYS_RETENTION_DAYS = 30;
 
 /** A stored blob exists but cannot be opened (key rotated or data damaged).
  *  Reads throw this instead of answering "empty", and partial writes refuse to
@@ -215,6 +219,11 @@ export type AgentRepository = {
   deleteConversation(channel: AgentChannel): Promise<number>;
   /** This user's events older than `days` days. Called once per tenant. */
   purgeOlderThan(days: number): Promise<number>;
+  /** Drop this user's sent-keys entries older than `days` days (issue #417), so
+   *  the list cannot grow for a user who never writes another message. The
+   *  sealed blob is opened and re-sealed here; unreadable ciphertext is left
+   *  alone for a restored key. Returns the number of entries removed. */
+  pruneSentKeys(days: number): Promise<number>;
 };
 
 const priorClaimDateByDb = new WeakMap<Database, Map<string, string | null>>();
@@ -652,6 +661,35 @@ export function createAgentRepository(
         return result.rows?.length ?? 0;
       });
     },
+    async pruneSentKeys(days) {
+      if (!Number.isInteger(days) || days < 1)
+        throw new Error("pruneSentKeys needs a whole number of days, at least 1");
+      return withTenant(db, userId, async (client) => {
+        /* No ENABLED gate: this only removes rows, so it is safe to run for a
+         * user whose settings are already gone, and FOR UPDATE serialises it
+         * against a concurrent putState. */
+        const current = await client.query<QueryResultRow>(
+          `SELECT sent_keys_blob FROM personal.agent_state WHERE user_id = ${ME} FOR UPDATE`,
+        );
+        const blob = current.rows[0]?.sent_keys_blob as Buffer | null | undefined;
+        if (!blob) return 0;
+        const keys = tryDecryptBlob<AgentState["sentKeys"]>(blob);
+        // Unreadable ciphertext stays: a restored key may still open it.
+        if (!keys.readable) return 0;
+        const cutoff = await client.query<QueryResultRow>(
+          `SELECT to_char(CURRENT_DATE - $1::int, '${DAY}') AS cutoff`,
+          [days],
+        );
+        const oldest = String(cutoff.rows[0]?.cutoff ?? "");
+        const keep = keys.value.filter((k) => typeof k.date === "string" && k.date > oldest);
+        if (keep.length === keys.value.length) return 0;
+        await client.query(
+          `UPDATE personal.agent_state SET sent_keys_blob = $1 WHERE user_id = ${ME}`,
+          [encryptBlob(keep)],
+        );
+        return keys.value.length - keep.length;
+      });
+    },
   };
 }
 
@@ -697,6 +735,32 @@ export async function listAgentDueUsers(
 export async function purgeLinkAttempts(db: Database): Promise<number> {
   const result = await db.http.query("SELECT personal.agent_purge_link_attempts() AS deleted", []);
   return Number(result.rows[0]?.deleted ?? 0);
+}
+
+/**
+ * Delete agent events older than `days` days for EVERY user (issue #417),
+ * including users the daily cron never lists because they turned the agent off
+ * or never came back. Tenantless: `agent_events` is FORCE ROW LEVEL SECURITY, so
+ * the runtime role reaches every user's rows only through the SECURITY DEFINER
+ * function in migration 0045. Returns the number of rows deleted.
+ */
+export async function purgeAgentEvents(db: Database, days: number): Promise<number> {
+  if (!Number.isInteger(days) || days < 1)
+    throw new Error("purgeAgentEvents needs a whole number of days, at least 1");
+  const result = await db.http.query("SELECT personal.agent_purge_events($1::int) AS deleted", [
+    days,
+  ]);
+  return Number(result.rows[0]?.deleted ?? 0);
+}
+
+/**
+ * Every user with an `agent_state` row, for the sent-keys prune. Ids only: the
+ * state itself is encrypted, so the sweep opens it per user through
+ * `pruneSentKeys`. Tenantless for the same RLS reason as the purges above.
+ */
+export async function listAgentStateUsers(db: Database): Promise<string[]> {
+  const result = await db.http.query("SELECT tenant_id FROM personal.list_agent_state_users()", []);
+  return result.rows.map((row) => String(row.tenant_id));
 }
 
 /**
