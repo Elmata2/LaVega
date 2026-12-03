@@ -742,8 +742,38 @@ export function headline(r: Ranking): string {
         : `Van jouw kaarten is ${name} hier de goedkoopste, en ook die kost je ${pct(-best.grossPct)}.`;
   }
 
-  const cents = best.euroCents!;
   const staart = gemengd ? " Dat is het meeste van je kaarten die in euro's uitkeren." : "";
+
+  /* HET BEDRAG KAN ONTBREKEN TERWIJL HET AANKOOPBEDRAG ER WEL IS, en dan is er
+   * één oorzaak: de koersopslag draagt een voorwaarde die niet als "vast" te
+   * lezen is. Een van de twee termen van de som staat dan ter discussie en
+   * `euroCents` noemt geen bedrag — zie de fxOnzeker-tak in checkoutRank.ts.
+   *
+   * WAT HIER STOND was `euro(best.euroCents!)`, en dat drukte "€ 0,00" af als de
+   * kosten van zijn goedkoopste kaart. Gemeten, issue #430: ING betaalpas,
+   * 500,00 USD, 1,4% koersopslag gaf "Van jouw kaarten is ING betaalpas de
+   * goedkoopste, en ook die kost je € 0,00." Nul is hier geen uitkomst maar een
+   * ontbrekend getal, en er staat dus geen euroteken op het scherm.
+   *
+   * HET PERCENTAGE IS BEDRAG-ONAFHANKELIJK en blijft daarom staan, in dezelfde
+   * bewoording als de tak zonder eurobedrag in grossLine: hooguit bij een
+   * bovengrens, "niets extra" bij nul, en de koersopslag bij een negatief
+   * percentage. De regel onder de kop noemt de voorwaarde zelf; hier staat
+   * alleen waarom het bedrag er niet is. */
+  if (best.euroCents === null) {
+    if (best.grossPct > 0) {
+      return (
+        `Betaal met ${name}. Dat levert ${hooguit ? "hooguit " : ""}${pct(best.grossPct)} op.${staart} ` +
+        "Het bedrag in euro's staat er niet bij, want bij de koersopslag staat een voorwaarde."
+      );
+    }
+    if (best.grossPct === 0) {
+      return `Betaal met ${name}. Die kost je hier niets extra.${staart}`;
+    }
+    return `Van jouw kaarten is ${name} de goedkoopste, en ook die kost je ${pct(-best.grossPct)} aan koersopslag.`;
+  }
+
+  const cents = best.euroCents;
   if (cents > 0) {
     return `Betaal met ${name}. Dat levert ${hooguit ? "hooguit " : ""}${euro(cents)} op.${staart}`;
   }
