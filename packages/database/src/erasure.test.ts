@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createAiUsageRepository, eraseUserData, type Database } from "./index.js";
-import { singleConnectionDatabase } from "./testing.js";
+import { databaseOver, singleConnectionDatabase } from "./testing.js";
 
 /* Real migrations, real Postgres (via PGlite), acting as `lavega_runtime`.
  *
@@ -36,8 +36,9 @@ afterAll(async () => {
   await pglite.close();
 });
 
-/** Two accounts with the same shape of data: an AI-spend row, a Better Auth
- *  user, a live session, a credential account and a pending verification. */
+/** Two accounts with the same shape of data: an AI-spend row, an MCP token (two
+ *  for A, one for B), a Better Auth user, a live session, a credential account
+ *  and a pending verification. */
 async function seedTwoAccounts(): Promise<void> {
   /* Session-level, not transaction-local, on purpose: each `exec` below is its
    * own transaction, and a `true` (local) setting would be gone before the next
@@ -47,6 +48,8 @@ async function seedTwoAccounts(): Promise<void> {
   await pglite.exec(`
     INSERT INTO personal.ai_usage (day, route, model, cost_cents, user_id)
       VALUES ('2026-09-20', 'categorize', 'm', 5, 'user-a');
+    INSERT INTO investing.api_tokens (user_id, token_hash, label)
+      VALUES ('user-a', repeat('a', 64), 'laptop'), ('user-a', repeat('a', 63) || 'b', 'ci');
     INSERT INTO public."user" (id, name, email) VALUES ('user-a', 'A', 'a@example.com');
     INSERT INTO public.session (id, "expiresAt", token, "userId")
       VALUES ('s-a', CURRENT_TIMESTAMP + INTERVAL '1 day', 'token-a', 'user-a');
@@ -59,6 +62,8 @@ async function seedTwoAccounts(): Promise<void> {
   await pglite.exec(`
     INSERT INTO personal.ai_usage (day, route, model, cost_cents, user_id)
       VALUES ('2026-09-20', 'categorize', 'm', 7, 'user-b');
+    INSERT INTO investing.api_tokens (user_id, token_hash, label)
+      VALUES ('user-b', repeat('b', 64), 'laptop');
     INSERT INTO public."user" (id, name, email) VALUES ('user-b', 'B', 'b@example.com');
     INSERT INTO public.session (id, "expiresAt", token, "userId")
       VALUES ('s-b', CURRENT_TIMESTAMP + INTERVAL '1 day', 'token-b', 'user-b');
@@ -74,6 +79,7 @@ beforeEach(async () => {
   await pglite.exec(`
     RESET ROLE;
     DELETE FROM personal.ai_usage;
+    DELETE FROM investing.api_tokens;
     DELETE FROM public.verification;
     DELETE FROM public."user";
     SELECT set_config('app.user_id', '', false);
@@ -96,6 +102,39 @@ function spend(userId: string) {
     month: "2026-09",
   });
 }
+
+/** `eraseUserData` reports `rowCount`, which is what the Neon client fills and
+ *  PGlite does not (it fills `affectedRows`). This adapter runs the same
+ *  statements on the same PGlite and reports the count the erasure reads, so a
+ *  row count can be asserted here and not only against a fake. */
+function countingDatabase(): Database {
+  return databaseOver(async () => ({
+    query: async (text: string, params?: unknown[]) => {
+      const result = await pglite.query(text, params as never[]);
+      return { rows: result.rows, rowCount: result.affectedRows };
+    },
+    release: () => {},
+  }));
+}
+
+test("erasing an account deletes its investing.api_tokens, counts them exactly, and leaves another account's tokens alone", async () => {
+  /* 0027 keeps api_tokens deliberately without RLS, like eb_pending_auth: the
+   * lookup that turns a token into a tenant runs before a tenant exists, so
+   * `WHERE user_id = $1` is the only guard. A token left behind is not inert
+   * data — it still authenticates after the account is gone. */
+  const report = await eraseUserData(countingDatabase(), "user-a");
+
+  expect(report.find((entry) => entry.table === "investing.api_tokens")).toEqual({
+    table: "investing.api_tokens",
+    rows: 2,
+  });
+  expect(await rows("SELECT 1 FROM investing.api_tokens WHERE user_id = $1", ["user-a"])).toEqual(
+    [],
+  );
+  expect(
+    await rows<{ token_hash: string }>("SELECT token_hash FROM investing.api_tokens", []),
+  ).toEqual([{ token_hash: "b".repeat(64) }]);
+});
 
 test("erasing one account takes its ai_usage with it and leaves the other account's spend alone", async () => {
   /* M2: `USER_DATA_TABLES` had 20 entries and no `personal.ai_usage`. 0013 made

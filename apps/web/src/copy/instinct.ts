@@ -45,6 +45,8 @@ export type InstinctSettingsCopy = {
   emailLabel: string;
   emailInvalid: string;
   whatsapp: string;
+  /** The channel is switched off on the server: no link action is offered. */
+  whatsappUnavailable: string;
   whatsappNeedsOn: string;
   whatsappNeedsLink: string;
   whatsappLinked: (phone: string) => string;
@@ -122,6 +124,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     emailLabel: "E-mailadres",
     emailInvalid: "Vul een geldig e-mailadres in.",
     whatsapp: "WhatsApp",
+    whatsappUnavailable: "WhatsApp staat uit. Koppelen kan nu niet.",
     whatsappNeedsOn: "Zet eerst de dagelijkse melding aan om WhatsApp te koppelen.",
     whatsappNeedsLink: "Koppel eerst je nummer om dit te kiezen.",
     whatsappLinked: (phone) => `Gekoppeld aan ${phone}`,
@@ -202,6 +205,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     emailLabel: "Email address",
     emailInvalid: "Enter a valid email address.",
     whatsapp: "WhatsApp",
+    whatsappUnavailable: "WhatsApp is switched off. Linking is not possible right now.",
     whatsappNeedsOn: "Turn on the daily message first to link WhatsApp.",
     whatsappNeedsLink: "Link your number first to choose this.",
     whatsappLinked: (phone) => `Linked to ${phone}`,

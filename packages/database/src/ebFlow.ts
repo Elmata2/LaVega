@@ -104,7 +104,17 @@ export function createEbFlowRepository(db: Database) {
       });
     },
 
-    /** Stash the bank's account list for the user the state named. */
+    /** Stash the bank's account list for the user the state named.
+     *
+     *  `created_at` IS IMMUTABLE ON UPDATE, on purpose. It records the day the
+     *  consent was granted, and it is the stand-in end date for every row
+     *  stored before `expires_at`/`validUntil` existed (`expires_at IS NULL`,
+     *  no `validUntil` in the payload). Rewriting it to `CURRENT_TIMESTAMP` on
+     *  every write — every balance read does a write — pushed that derived end
+     *  date forward each time, so a legacy row that had really lapsed kept
+     *  looking current and the app never told the user to reconnect. Same
+     *  reason `expires_at` only ever coalesces: a write without a stated
+     *  expiry must not erase the one already stored. */
     async putSession(
       userId: string,
       sessionId: string,
@@ -116,7 +126,7 @@ export function createEbFlowRepository(db: Database) {
       const resolvedExpiresAt = resolveSessionExpiresAt(payload, expiresAt);
       await withTenantStatement(db, identity, async (client) => {
         await client.query(
-          "INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob, expires_at) VALUES ($1, $2, $3, $4::timestamptz) ON CONFLICT (session_id) DO UPDATE SET payload_blob = EXCLUDED.payload_blob, created_at = CURRENT_TIMESTAMP, expires_at = COALESCE(EXCLUDED.expires_at, personal.eb_sessions.expires_at)",
+          "INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob, expires_at) VALUES ($1, $2, $3, $4::timestamptz) ON CONFLICT (session_id) DO UPDATE SET payload_blob = EXCLUDED.payload_blob, expires_at = COALESCE(EXCLUDED.expires_at, personal.eb_sessions.expires_at)",
           [sessionId, identity, blob, resolvedExpiresAt],
         );
       });
@@ -137,7 +147,7 @@ export function createEbFlowRepository(db: Database) {
       const normalizedAspsp = aspsp.trim().toLowerCase();
       return withTenant(db, identity, async (client) => {
         await client.query(
-          "INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob, expires_at) VALUES ($1, $2, $3, $4::timestamptz) ON CONFLICT (session_id) DO UPDATE SET payload_blob = EXCLUDED.payload_blob, created_at = CURRENT_TIMESTAMP, expires_at = COALESCE(EXCLUDED.expires_at, personal.eb_sessions.expires_at)",
+          "INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob, expires_at) VALUES ($1, $2, $3, $4::timestamptz) ON CONFLICT (session_id) DO UPDATE SET payload_blob = EXCLUDED.payload_blob, expires_at = COALESCE(EXCLUDED.expires_at, personal.eb_sessions.expires_at)",
           [sessionId, identity, blob, resolvedExpiresAt],
         );
         if (!normalizedAspsp) return 0;
@@ -163,17 +173,31 @@ export function createEbFlowRepository(db: Database) {
       });
     },
 
-    /** Read it back for its owner. RLS means another user's id finds nothing. */
-    async getSession<T>(userId: string, sessionId: string, ttlMs: number): Promise<T | null> {
+    /** Read it back for its owner. RLS means another user's id finds nothing.
+     *
+     *  `createdAt` comes back WITH the payload because the caller has to judge
+     *  the consent's end date the same way the refresh path does: a row stored
+     *  before `validUntil` existed has no stated expiry, and its own immutable
+     *  `created_at` is the honest stand-in. Rows whose stored `expires_at` has
+     *  already passed are not returned at all. */
+    async getSession<T>(
+      userId: string,
+      sessionId: string,
+      ttlMs: number,
+    ): Promise<{ payload: T; createdAt: string } | null> {
       return withTenantStatement(db, userId, async (client) => {
         const result = await client.query<QueryResultRow>(
-          "SELECT payload_blob FROM personal.eb_sessions WHERE session_id = $1 AND created_at > CURRENT_TIMESTAMP - ($2::bigint * INTERVAL '1 millisecond') AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)",
+          "SELECT payload_blob, created_at FROM personal.eb_sessions WHERE session_id = $1 AND created_at > CURRENT_TIMESTAMP - ($2::bigint * INTERVAL '1 millisecond') AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)",
           [sessionId, String(ttlMs)],
         );
         const row = result.rows[0];
         if (!row) return null;
         const payload = tryDecryptBlob<T>(row.payload_blob as Buffer);
-        return payload.readable ? payload.value : null;
+        if (!payload.readable) return null;
+        return {
+          payload: payload.value,
+          createdAt: new Date(row.created_at as string).toISOString(),
+        };
       });
     },
 

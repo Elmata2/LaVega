@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentApi } from "../api.js";
 import { instinctCopy } from "../copy/instinct.js";
+import type { Locale } from "../locale.js";
 
 vi.mock("../authClient.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../authClient.js")>()),
@@ -27,7 +28,7 @@ afterEach(() => {
   root = null;
 });
 
-function fakeApi(): AgentApi {
+function fakeApi(over: Partial<AgentApi> = {}): AgentApi {
   return {
     getSettings: vi.fn(async () => ({
       kind: "ok" as const,
@@ -42,23 +43,53 @@ function fakeApi(): AgentApi {
     deletePush: vi.fn(),
     listFeed: vi.fn(async () => ({ kind: "ok" as const, events: [], next: null })),
     deleteEvent: vi.fn(async () => true),
-    getWhatsapp: vi.fn(async () => ({ kind: "ok" as const, state: { status: "unlinked" } })),
+    getWhatsapp: vi.fn(async () => ({
+      kind: "ok" as const,
+      linked: false,
+      phone: null,
+      number: null,
+    })),
     createLinkCode: vi.fn(),
     unlinkWhatsapp: vi.fn(),
     deleteConversation: vi.fn(async () => true),
+    ...over,
   } as unknown as AgentApi;
 }
 
-async function render(agentOff: boolean) {
+async function render(agentOff: boolean, api: AgentApi = fakeApi(), locale: Locale = "nl") {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(<AgentFeed locale="nl" api={fakeApi()} agentOff={agentOff} />);
+    root!.render(<AgentFeed locale={locale} api={api} agentOff={agentOff} />);
   });
   await act(async () => {});
   return container;
 }
+
+/** The daily message is on and consent is current, so linking WOULD be offered. */
+const enabledApi = (over: Partial<AgentApi> = {}): AgentApi =>
+  fakeApi({
+    getSettings: vi.fn(async () => ({
+      kind: "ok" as const,
+      settings: {
+        enabled: true,
+        channels: ["feed" as const],
+        sendHour: 8,
+        locale: "nl" as const,
+        email: null,
+        consentVersion: "v1",
+        consentedAt: "2026-11-10T08:00:00.000Z",
+      },
+      bankConnected: true,
+      consentVersion: "v1",
+      vapidPublicKey: null,
+    })),
+    ...over,
+  });
+
+const hasButton = (el: HTMLElement, label: string) =>
+  [...el.querySelectorAll("button")].some((b) => b.textContent === label);
 
 const c = instinctCopy.nl;
 
@@ -104,4 +135,80 @@ test("turning the agent on keeps the settings mounted, so the saved notice stays
 test("the stored-events list is not shown twice in Meldingen", async () => {
   const el = await render(false);
   expect(el.textContent).not.toContain(c.storedHeading);
+});
+
+/* The channel is switched off on the server (missing WhatsApp config): 503 on both the
+ * status read and the code request. The app must not offer a link action it cannot honour. */
+const unavailable = { getWhatsapp: vi.fn(async () => ({ kind: "unavailable" as const })) };
+
+test("a switched-off WhatsApp channel hides the link action and says so (NL)", async () => {
+  const el = await render(false, enabledApi(unavailable));
+  expect(hasButton(el, c.whatsappLink)).toBe(false);
+  expect(el.textContent).toContain(c.whatsappUnavailable);
+  expect(el.textContent).not.toContain(c.whatsappAiConsent);
+});
+
+test("a switched-off WhatsApp channel hides the link action and says so (EN)", async () => {
+  const en = instinctCopy.en;
+  const el = await render(false, enabledApi(unavailable), "en");
+  expect(hasButton(el, en.whatsappLink)).toBe(false);
+  expect(el.textContent).toContain(en.whatsappUnavailable);
+  expect(el.textContent).not.toContain(en.whatsappAiConsent);
+});
+
+test("a configured WhatsApp channel still offers the link action", async () => {
+  const el = await render(false, enabledApi());
+  expect(hasButton(el, c.whatsappLink)).toBe(true);
+  expect(el.textContent).toContain(c.whatsappAiConsent);
+  expect(el.textContent).not.toContain(c.whatsappUnavailable);
+});
+
+test("switching WhatsApp off mid-linking stops polling and switches to unavailable", async () => {
+  vi.useFakeTimers();
+  try {
+    let polls = 0;
+    const api = enabledApi({
+      getWhatsapp: vi.fn(async () => {
+        polls += 1;
+        if (polls === 1)
+          return { kind: "ok" as const, linked: false, phone: null, number: "+31 6 0000 0000" };
+        return { kind: "unavailable" as const };
+      }),
+      createLinkCode: vi.fn(async () => ({
+        kind: "ok" as const,
+        code: "LV-123456",
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        number: "+31 6 0000 0000",
+      })),
+    });
+    const el = await render(false, api);
+    const aiLabel = [...el.querySelectorAll("label")].find((l) =>
+      l.textContent?.includes(c.whatsappAiConsent),
+    );
+    const aiBox = aiLabel?.querySelector<HTMLInputElement>("input") ?? null;
+    expect(aiBox).not.toBeNull();
+    await act(async () => aiBox!.click());
+    const linkBtn = [...el.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === c.whatsappLink,
+    );
+    expect(linkBtn).toBeDefined();
+    await act(async () => linkBtn!.click());
+    expect(el.textContent).toContain("LV-123456");
+
+    // Next poll returns 503 unavailable: polling stops and link UI is replaced with unavailable copy.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(el.textContent).toContain(c.whatsappUnavailable);
+    expect(hasButton(el, c.whatsappLink)).toBe(false);
+    const callsAfterUnavailable = (api.getWhatsapp as ReturnType<typeof vi.fn>).mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect((api.getWhatsapp as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+      callsAfterUnavailable,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });

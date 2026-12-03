@@ -31,6 +31,12 @@ const USER_DATA_TABLES = [
   // After the tables above: deleting their rows raises this user's dashboard version.
   "investing.dashboard_snapshots",
   "investing.dashboard_sources",
+  // No RLS (0027_mcp_tokens.sql), like personal.eb_pending_auth: the lookup that
+  // turns a token into a tenant runs before a tenant exists, so the WHERE
+  // user_id below is the only guard on a token row.
+  "investing.api_tokens",
+  // investing.mcp_audit is deliberately NOT here: it has no user_id column and
+  // 0027 makes it append-only (token_id only), so it cannot be erased by user.
   "personal.vaults",
   // After the vault: with its key gone, any copy left in a browser is unreadable.
   "personal.vault_keys",
@@ -133,7 +139,11 @@ export async function eraseUserData(
  *  - personal.vault_keys: the key a browser vault is sealed with. Deleting it
  *    would mint a new key on the next request and strand any vault copy still
  *    in a browser behind a misleading "unreachable" screen.
- *  - personal.ai_usage: the AI spend ledger; deleting it would reset the cap. */
+ *  - personal.ai_usage: the AI spend ledger; deleting it would reset the cap.
+ *
+ * investing.api_tokens is outside this list, not deleted by it: a reset keeps
+ * Investing, and an MCP token is read-only Investing access, so it belongs to
+ * what survives. The full erase (USER_DATA_TABLES) does remove the tokens. */
 export const PERSONAL_RESET_TABLES = [
   "personal.eb_sessions",
   // No RLS (0003_eb_flow.sql): the WHERE user_id below is the only guard.

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "git": {
+    "deploymentEnabled": {
+      "ui-proof-assets": false
+    }
+  },
+  "rewrites": [
+    { "source": "/api/board", "destination": "/api/board" },
+    { "source": "/api/board/(.*)", "destination": "/api/board" },
+    { "source": "/board", "destination": "/api/inspect" },
+    { "source": "/board/(.*)", "destination": "/api/inspect" }
+  ],
+  "functions": {
+    "api/board.ts": {
+      "maxDuration": 60
+    },
+    "api/inspect.ts": {
+      "maxDuration": 60
+    }
+  }
+}

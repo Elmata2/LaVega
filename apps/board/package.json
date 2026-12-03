@@ -1,0 +1,19 @@
+{
+  "name": "@lavega/board",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ../../scripts/typecheck.mjs",
+    "test": "vitest run --pool=threads --no-isolate"
+  },
+  "dependencies": {
+    "@vercel/board": "^0.57.0",
+    "effect": "^4.0.1",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.15.0"
+  }
+}

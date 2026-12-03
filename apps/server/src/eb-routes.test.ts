@@ -98,7 +98,12 @@ function fakeStore() {
     },
     async getSession(userId, sessionId) {
       const row = sessions.get(sessionId);
-      return row && row.userId === userId ? row.payload : null; // RLS, in miniature
+      // RLS, in miniature — and the row's own creation day, because the route
+      // has to judge a legacy consent by that and not by the write that just
+      // happened (putSession keeps created_at on update).
+      return row && row.userId === userId
+        ? { payload: row.payload, createdAt: row.createdAt }
+        : null;
     },
     async deleteSession(userId, sessionId) {
       const row = sessions.get(sessionId);
@@ -539,6 +544,49 @@ test("a session stored before validUntil existed expires on its own age, not nev
   const body = (await res.json()) as { expired: string[] };
   expect(body.expired).toEqual(["ING"]);
   expect(ebMock).not.toHaveBeenCalled(); // en de bank is niet lastiggevallen
+});
+
+test("accounts refuses and prunes an expired legacy row that carries no validUntil", async () => {
+  /* #418. Post-`expires_at` rows are bounded by it, but every row stored
+   * before it has `expires_at IS NULL` AND no `validUntil`, and `/accounts`
+   * used to skip the consent check entirely when `validUntil` was absent. Such
+   * a row answered forever instead of saying "reconnect". */
+  sessions.set("sess-legacy", {
+    userId: "user-123",
+    createdAt: new Date(Date.now() - (CONSENT_DAYS + 1) * 86_400_000).toISOString(),
+    payload: { aspsp: "ING", accounts: [{ uid: "legacy-acc" }] },
+  });
+  const res = await app.request("/api/eb/accounts?session_id=sess-legacy");
+  expect(res.status).toBe(404);
+  expect(sessions.has("sess-legacy")).toBe(false);
+  expect(ebMock).not.toHaveBeenCalled(); // en de bank is niet lastiggevallen
+});
+
+test("accounts still reads a live legacy row, and the read does not push its end date out", async () => {
+  const createdAt = new Date(Date.now() - 10 * 86_400_000).toISOString();
+  sessions.set("sess-legacy", {
+    userId: "user-123",
+    createdAt,
+    payload: { aspsp: "ING", accounts: [{ uid: "legacy-acc" }] },
+  });
+  mockOneAccountFetch("100");
+  const res = await app.request("/api/eb/accounts?session_id=sess-legacy");
+  expect(res.status).toBe(200);
+  // De schrijfactie na de lezing laat created_at staan: dat is de dag van de
+  // toestemming, niet de dag van de laatste lezing.
+  expect(sessions.get("sess-legacy")!.createdAt).toBe(createdAt);
+
+  // Zelfde rij, zelfde payload (met lastSyncedAt), maar de toestemming is nu
+  // echt verlopen — de lezing hierboven heeft hem niet verlengd.
+  sessions.set("sess-legacy", {
+    ...sessions.get("sess-legacy")!,
+    createdAt: new Date(Date.now() - (CONSENT_DAYS + 1) * 86_400_000).toISOString(),
+  });
+  ebMock.mockReset();
+  const later = await app.request("/api/eb/accounts?session_id=sess-legacy");
+  expect(later.status).toBe(404);
+  expect(sessions.has("sess-legacy")).toBe(false);
+  expect(ebMock).not.toHaveBeenCalled();
 });
 
 test("a bank that rejects our credentials is reported as expired, not as a failure", async () => {

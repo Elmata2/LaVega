@@ -429,8 +429,17 @@ test("feed is always among the stored channels: a settings body without it gets 
   expect((await repoFor("a").getSettings())!.channels).toEqual(["whatsapp", "feed"]);
 });
 
-test("the WhatsApp link code needs the explicit AI consent in the body (F2)", async () => {
+function setWhatsappChannelEnv() {
   process.env.AGENT_PHONE_HMAC_KEY = "44".repeat(32);
+  process.env.WHATSAPP_APP_SECRET = "app-secret";
+  process.env.WHATSAPP_ACCESS_TOKEN = "EAAG-token";
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "123456789012345";
+  process.env.WHATSAPP_TEMPLATE_DAILY = "lavega_daily_notice";
+}
+
+test("the WhatsApp link code needs the explicit AI consent in the body (F2)", async () => {
+  /* The channel must be fully configured, otherwise the route answers 503 before it makes one. */
+  setWhatsappChannelEnv();
   await call("a", "PUT", "/api/agent/settings", enable);
   for (const body of [
     undefined,
@@ -454,7 +463,7 @@ test("the WhatsApp link code needs the explicit AI consent in the body (F2)", as
 });
 
 test("a mirror, push or link code that loses the turn-off race answers 409 agent-off and stores nothing (W1)", async () => {
-  process.env.AGENT_PHONE_HMAC_KEY = "44".repeat(32);
+  setWhatsappChannelEnv();
   // The settings row is gone (turned off meanwhile) but the route's read still said "on".
   staleEnabled = true;
   const answers = [

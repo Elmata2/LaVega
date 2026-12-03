@@ -39,6 +39,7 @@ import { AgentsList } from "./components/AgentsList.js";
 import { StockResearch } from "./components/StockResearch.js";
 import { AgentThreads } from "./components/AgentThreads.js";
 import { fetchThreadMessages } from "./lib/agentMemory.js";
+import type { ResearchPresetContext } from "./lib/researchPresets.js";
 import { RequireAuth } from "./components/RequireAuth";
 import { Button } from "@lavega/ui";
 import { AgentCatalogProblem, PortfolioAgentCard } from "./components/PortfolioAgentCard.js";
@@ -597,6 +598,15 @@ function AgentView() {
     (left, right) => (right.marketValue ?? -Infinity) - (left.marketValue ?? -Infinity),
   );
 
+  /* The portfolio chat reads the whole portfolio: no single instrument, and the
+   * agent recalls the owner's Thesis through its own memory tools. */
+  const presetContext: ResearchPresetContext = {
+    symbol: null,
+    name: null,
+    hasPortfolioTools: true,
+    positionCount: contextPositions.length,
+  };
+
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
       <section className="flex min-h-[620px] flex-col rounded-card border border-border bg-card">
@@ -686,6 +696,16 @@ function AgentView() {
           onOpen={(next) => void openThread(next)}
           onNew={() => showThread(startNewThread(agent.id))}
           onDeleted={threadDeleted}
+          presetContext={presetContext}
+          availablePersonas={agents.map((item) => item.id)}
+          presetDisabled={sending}
+          presetDisabledReason={
+            sending ? "Wait for the current reply to finish before running a skill." : null
+          }
+          onRunPreset={(prompt) => {
+            if (sending) return;
+            void sendMessage({ text: prompt });
+          }}
         />
         <div className="flex items-end justify-between gap-3">
           <div>

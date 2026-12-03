@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertAgentConfig, assertWhatsappConfig } from "@lavega/database";
 import { afterEach, expect, test } from "vitest";
-import { formatPreflight, parseEnvFile, whatsappPreflight } from "./preflight.js";
+import {
+  formatPreflight,
+  isWhatsappChannelConfigured,
+  parseEnvFile,
+  whatsappPreflight,
+  WHATSAPP_CHANNEL_VARS,
+} from "./preflight.js";
 
 const GOOD = {
   DATABASE_URL: "postgresql://u:p@h/db",
@@ -76,6 +82,21 @@ test("optional-in-code variables sit in their own group, and ok lines have no tr
   expect(out).toContain("Needed for the full product");
   expect(out).toContain("0 required and 1 full-product");
   for (const line of out.split("\n")) expect(line).toBe(line.trimEnd());
+});
+
+test("isWhatsappChannelConfigured: every channel variable must be present and well formed", () => {
+  expect(isWhatsappChannelConfigured(GOOD)).toBe(true);
+  for (const name of WHATSAPP_CHANNEL_VARS)
+    expect(isWhatsappChannelConfigured({ ...GOOD, [name]: "" }), name).toBe(false);
+  expect(isWhatsappChannelConfigured({ ...GOOD, AGENT_PHONE_HMAC_KEY: "too-short" })).toBe(false);
+  expect(isWhatsappChannelConfigured({ ...GOOD, WHATSAPP_TEMPLATE_DAILY: "Lavega Daily" })).toBe(
+    false,
+  );
+  /* The verify token gates only the Meta handshake; the product extras are not required. */
+  const bare: Record<string, string | undefined> = { ...GOOD, WHATSAPP_VERIFY_TOKEN: "" };
+  delete bare.MISTRAL_API_KEY;
+  delete bare.WHATSAPP_NUMBER_DISPLAY;
+  expect(isWhatsappChannelConfigured(bare)).toBe(true);
 });
 
 test("parseEnvFile reads plain, exported and quoted lines", () => {
