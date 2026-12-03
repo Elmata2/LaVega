@@ -333,7 +333,7 @@ unanswerable for two days.
 - **Measured** — `connection killed` · readable: **bot-blocked** · fields on page: none
 - **Conditions** — Reported minimum income on the ING current account and a higher monthly fee than the base card. NOT verified on any readable page.
 - **Trap** — Existence of a distinct platinum tier is confirmed only by bank.nl's column header 'Met creditcard of platinumcard' — a third-party comparison site, fetched directly. The marketing names 'Creditcard More' / 'Creditcard Extra' come only from affiliate blogs and are NOT confirmed. Listed separately because collapsing tiers is what made Amex unanswerable for two days.
-- **Status (2 Dec 2026)** — CLOSED TO NEW CUSTOMERS, kept for holders. Measured by me: the 15 June 2026 cost overview (`https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf`) has 0 hits for "Platinum" and lists Creditcard More, Extra and Max. Owner statement, 2 Dec 2026: ING's terms of 1 June 2026 name only those three, and the Platinumcard became Creditcard Extra (same € 4,35 / € 2,60 and 0% up to € 1.000). The 'Creditcard More / Extra only in affiliate blogs' doubt above is settled by the cost overview. Same switch as the ING creditcard row. A holder is still recognised but stays unranked until a points figure exists (`pointsPerEuro` is absent on this row).
+- **Status (2 Dec 2026)** — CLOSED TO NEW CUSTOMERS, kept for holders. Measured by me: the 15 June 2026 cost overview (`https://assets.ing.com/m/21a7a55ed70382ab/original/ING_Kostenoverzicht-betaalproducten-particulieren_2023.pdf`) has 0 hits for "Platinum" and lists Creditcard More, Extra and Max. Owner statement, 2 Dec 2026: ING's terms of 1 June 2026 name only those three, and the Platinumcard became Creditcard Extra (same € 4,35 / € 2,60 and 0% up to € 1.000). The 'Creditcard More / Extra only in affiliate blogs' doubt above is settled by the cost overview. Same switch as the ING creditcard row. A holder is compared again from 3 Dec 2026: ING points have no cash value (owner statement, 2 Dec 2026), so the missing `pointsPerEuro` no longer blocks the card. The earn rate stays unknown and no ING figure was changed.
 
 #### ABN AMRO creditcard
 
@@ -496,6 +496,9 @@ unanswerable for two days.
 - **Measured** — `200` · readable: **yes** · fields on page: annualFee, points, conditions
 - **Conditions** — €270 per jaar, BUT free for the first year for as long as you also keep an American Express consumer card. Minimum gross income €36.000 per jaar. Up to 4 extra Business Gold Cards at no extra fee.
 - **Trap** — THE €270 ECHO — the single most cross-referenced price on the whole Amex NL site: '€ 270 per jaar' appears in a cross-sell block on ALL EIGHT consumer card pages, so an unqualified price search attributes it to the wrong product. Also sold from a second live URL, /nl-nl/zakelijk/kaarten/business-companion-card/gold/ (measured 200, readable) — that is the companion framing of THIS product, not a separate card.
+
+- **Points (3 Dec 2026)** — earns Membership Rewards, 1 point per euro. Source: <https://www.americanexpress.com/nl-nl/zakelijk/kaarten/business-companion-card/gold/>, fetched 3 Dec 2026 with a generic user agent: "Met de Business Gold Card spaart u 1 Membership Rewards (MR) punt per uitgegeven euro." LaVega therefore values its points like the consumer Amex cards (reference value, flagged). The page also sells a Booster card (EUR 180 extra a year, up to 4 points per euro); that is a separate product, not modelled.
+- **Cashback 0 (owner-confirmed 3 Dec 2026)** — the product owner confirmed in chat on 3 Dec 2026 that the Business Gold card gives no cashback and earns Membership Rewards points. `cashbackPct` 0 on this row now carries the same owner-confirmed wording as the consumer Amex rows, so a holder is compared. The fee of EUR 270 is the second-year price: the first-year-free offer is not modelled.
 
 #### American Express Corporate Card
 
@@ -1397,8 +1400,14 @@ betaalpas at 1,4%; Lloyds, NIBC, Ayvens and Klarna savings), not because anyone 
 
 - **No Dutch grootbank card offers a cashback percentage or a points-per-euro scheme.** Zero 'cashback' hits
   across ~35 pages on americanexpress.com/nl-nl, icscards.nl and anwb.nl. Dutch bank cards compete on fees;
-  rewards are points-only (Membership Rewards, Flying Blue Miles) and those transfer at unpublished ratios, so
-  **LaVega should surface points and never rank on them.** ABN's ICS portal has merchant discounts ('8% bij
+  rewards are points-only (Membership Rewards, Flying Blue Miles) and those transfer at unpublished ratios.
+  **What LaVega does with points (3 Dec 2026, #356 step B):** Membership Rewards (and the Business Gold card, which
+  earns the same points) are valued at the issuer's published 0,3 cent per point, flagged "Referentiewaarde". ING
+  points count as exactly 0: owner statement of 2 Dec 2026, ING cards earn ING points that buy discount coupons only,
+  no cash; flagged on the ING cards, and an unknown earn rate never blocks them. Flying Blue Miles have a real value
+  nobody has verified: ranked on costs alone with the "points not valued" flag, and for a card the user HOLDS the
+  verdict is a break-even (what a Mile must be worth for switching to pay), never a firm "switch" and never an Instinct
+  offer. A user's own redemption examples still outrank all of this for any programme except ING. ABN's ICS portal has merchant discounts ('8% bij
   Expedia', 'tot 25% bij Samsung') — partner offers with marketing 'tot' ranges, not a card-wide earn rate.
 - **bunq has no cashback and no points on any product** (verified by grep across five bunq pages).
 - **Wise has no cashback, no points and no subscription tiers at all** — its own price list says 'geen

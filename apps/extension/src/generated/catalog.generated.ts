@@ -4,11 +4,11 @@
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
  * 84 producten waarmee je kunt afrekenen. Daarvan:
- *   16 met een GEMETEN cashback-cijfer,
+ *   17 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
  *   62 met een puntencijfer,
  *   42 met kaartkosten inclusief periode (maand of jaar),
- *   35 met cashback én kaartkosten.
+ *   36 met cashback én kaartkosten.
  *
  * De velden, de kaartkosten en de puntenvaluatie komen uit
  * checkoutCardsFromCatalogue in @lavega/core: dezelfde lezer als
@@ -1551,7 +1551,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "Geldt volgens deze overeenkomst voor de American Express Business Card: wisselkoersopslag op het omgewisselde bedrag in euro bij transacties die niet in Euro zijn uitgevoerd; bij niet-dollartransacties wordt eerst naar Amerikaanse dollars en dan naar euro's omgezet maar slechts eenmaal een wisselkoersopslag in rekening gebracht; als een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie al in euro's omzet, brengen wij geen wisselkoersopslag in rekening.",
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl:
+        "https://www.americanexpress.com/nl-nl/zakelijk/kaarten/business-companion-card/gold/",
+      checkedAt: "2026-12-03",
+      conditions:
+        'De beloning op uitgaven met deze kaart is in Membership Rewards punten, niet in cashback: "Met de Business Gold Card spaart u 1 Membership Rewards (MR) punt per uitgegeven euro." Daarom 0% cashback. Vastgesteld door de eigenaar op 03-12-2026 op basis van de kaartpagina.',
+    },
     cashbackAssumed: false,
     pointsPerEuro: {
       value: 1,

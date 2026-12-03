@@ -132,6 +132,7 @@ function optionTile(
     ],
     issues: [],
     ...(o.netCents === null ? {} : { net: t.netPerYear(f.eur(o.netCents)), netCents: o.netCents }),
+    ...(o.pointsUnvalued ? { marker: t.pointsNotCounted } : {}),
   };
 }
 

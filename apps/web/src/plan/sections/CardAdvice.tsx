@@ -7,6 +7,7 @@ import {
   type Verdict,
 } from "@lavega/core";
 import { useState } from "react";
+import IssueFlag from "../../components/ui/IssueFlag.js";
 import { cardAdviceCopy } from "../../copy/cardAdvice.js";
 import { wizardCopy } from "../../copy/wizard.js";
 import StatusLine from "../../components/ui/StatusLine.js";
@@ -33,6 +34,7 @@ export function CardVerdictLines({
   const { parts, best } = verdict;
   const showPoints = parts.pointsCents > 0 && parts.centsPerPoint !== null;
   const showAmex = AMEX_PREFIXES.some((p) => best.cardId.startsWith(p));
+  const showReference = showPoints && parts.pointsBasis === "reference";
   if (!showPoints && !showAmex) return null;
   return (
     <ul
@@ -40,7 +42,15 @@ export function CardVerdictLines({
       data-testid="plan-card-verdict-lines"
     >
       {showPoints && (
-        <li>{c.gainOfWhichPoints(fmt.eur(parts.pointsCents), fmt.plain(parts.centsPerPoint!))}</li>
+        <li>
+          {c.gainOfWhichPoints(fmt.eur(parts.pointsCents), fmt.plain(parts.centsPerPoint!))}
+          {showReference && (
+            <>
+              {" "}
+              <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
+            </>
+          )}
+        </li>
       )}
       {showAmex && <li>{c.amexAcceptance}</li>}
     </ul>
@@ -102,6 +112,35 @@ export function CardCaveats() {
   );
 }
 
+/** The small flags under the verdict: a business card as the baseline, and a figure that rests
+ *  on a reference value the verdict lines do not already flag (the held card has the larger
+ *  points value, or the verdict is a keep). */
+function VerdictFlags({ advice }: { advice: CardAdvice }) {
+  const { locale } = useSectionCopy();
+  const c = cardAdviceCopy[locale];
+  const v = advice.verdict;
+  const baseId = advice.baseline.kind === "best-held" ? advice.baseline.cardId : null;
+  const business = baseId !== null && /business|corporate/.test(baseId);
+  const heldOpt = advice.options.find((o) => o.cardId === baseId);
+  const linesFlag =
+    v.kind === "switch" &&
+    v.parts.pointsCents > 0 &&
+    v.parts.centsPerPoint !== null &&
+    v.parts.pointsBasis === "reference";
+  const rests =
+    (v.kind === "switch" &&
+      (v.best.pointsBasis === "reference" || v.parts.pointsBasis === "reference")) ||
+    ((v.kind === "switch" || v.kind === "keep") && heldOpt?.pointsBasis === "reference");
+  const reference = rests && !linesFlag;
+  if (!business && !reference) return null;
+  return (
+    <p className="m-0 mt-1 flex flex-wrap gap-1" data-testid="plan-card-verdict-flags">
+      {business && <IssueFlag {...c.flags.business} data-testid="plan-card-flag-business" />}
+      {reference && <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />}
+    </p>
+  );
+}
+
 /** The ranked list the unknown-baseline sentence announces. Exported so Optimalisatie
  *  prints the same list under the same sentence. */
 export function Ranked({ advice }: { advice: CardAdvice }) {
@@ -112,6 +151,11 @@ export function Ranked({ advice }: { advice: CardAdvice }) {
   const rows: CardOption[] = [...top, ...heldExtra];
   return (
     <>
+      {advice.heldUnvalued !== undefined && (
+        <p className="m-0 mt-2">
+          <IssueFlag {...c.flags.notValued} data-testid="plan-card-flag-not-valued" />
+        </p>
+      )}
       <h5 className="m-0 mt-2 mb-1 text-[0.85rem] font-semibold">{c.rankedTitle}</h5>
       <ol className="m-0 grid gap-2 pl-5 text-[0.9rem]" data-testid="plan-card-ranking">
         {rows.map((o) => (
@@ -119,6 +163,16 @@ export function Ranked({ advice }: { advice: CardAdvice }) {
             <span>{c.optionLine(o, advice, fmt)}</span>
             {o.pointsUnvalued && (
               <span className="block text-muted text-[0.8rem]">{c.unvaluedPoints}</span>
+            )}
+            {(o.pointsBasis === "reference" || o.pointsNoCash) && (
+              <span className="mt-1 flex flex-wrap gap-1">
+                {o.pointsBasis === "reference" && (
+                  <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
+                )}
+                {o.pointsNoCash && (
+                  <IssueFlag {...c.flags.noCash} data-testid="plan-card-flag-no-cash" />
+                )}
+              </span>
             )}
             <Calc lines={[c.spendCalc(advice, fmt), ...c.optionCalc(o, advice, fmt)]}>
               <Sources sources={o.sources} />
@@ -269,6 +323,7 @@ export default function CardAdviceBlock({
           {advice.verdict.kind === "switch" && (
             <CardVerdictLines verdict={advice.verdict} locale={locale} />
           )}
+          <VerdictFlags advice={advice} />
           {advice.ignoresInterest && (
             <p className="m-0 mt-1 text-[0.85rem]" data-testid="plan-card-interest-ignored">
               {c.interestIgnored}

@@ -16,7 +16,13 @@ export const CATALOGUE: readonly CatalogueEntryLike[] = (
   catalogueFile as unknown as { entries: CatalogueEntryLike[] }
 ).entries;
 
-export type VerdictKind = "switch" | "keep" | "no-card-worth-it" | "unknown-baseline" | "no-options";
+export type VerdictKind =
+  | "switch"
+  | "keep"
+  | "no-card-worth-it"
+  | "unknown-baseline"
+  | "no-options"
+  | "points-break-even";
 
 export type CardVerdictCase = {
   name: string;
@@ -25,6 +31,8 @@ export type CardVerdictCase = {
     verdictKind: VerdictKind;
     bestCardId: string | null;
     gainCents: number | null;
+    /** Only for a points-break-even verdict: the yearly cost advantage, without points. */
+    costDiffCents?: number;
     basis: "history" | "stated";
     heldIds: string[];
     offer: { name: string; yearlyGainCents: number } | null;
@@ -73,6 +81,69 @@ const build = (
 
 const creditAccount = (key: string, name: string, bank: string, o: Partial<Account> = {}) =>
   account(key, { name, bank, type: "Creditcard", ...o });
+
+
+/* Step B of #356: the four kinds of user the engine now treats differently. The
+ * consumer-only user (first case above, ICS Mastercard Classic) must see no change. */
+const STEP_B_CASES: CardVerdictCase[] = [
+  {
+    name: "business card and a consumer card: both compared, one verdict",
+    input: build({
+      accounts: [
+        creditAccount("BIZ", "Business Gold", "American Express"),
+        creditAccount("ICS", "ICS Mastercard Classic", "ICS"),
+      ],
+      txs: [...spendOn("BIZ", 50_000, FULL_YEAR), ...spendOn("ICS", 50_000, FULL_YEAR)],
+      heldCards: [
+        held("BIZ", "American Express Business Gold Card", "american-express-business-gold-card"),
+        held("ICS", "ICS Mastercard Classic", "ics-mastercard-classic"),
+      ],
+    }),
+    expect: {
+      verdictKind: "switch",
+      bestCardId: "american-express-blue-card",
+      gainCents: 5695,
+      basis: "history",
+      heldIds: ["american-express-business-gold-card", "ics-mastercard-classic"],
+      offer: { name: "American Express Blue Card", yearlyGainCents: 5695 },
+    },
+  },
+  {
+    name: "ING Platinumcard holder: no points figure, still a verdict",
+    input: build({
+      accounts: [creditAccount("ING", "ING Platinumcard", "ING")],
+      txs: spendOn("ING", 100_000, FULL_YEAR),
+      heldCards: [held("ING", "ING Platinumcard", "ing-platinumcard")],
+    }),
+    expect: {
+      verdictKind: "switch",
+      bestCardId: "american-express-blue-card",
+      gainCents: 7020,
+      basis: "history",
+      heldIds: ["ing-platinumcard"],
+      offer: { name: "American Express Blue Card", yearlyGainCents: 7020 },
+    },
+  },
+  {
+    name: "Flying Blue Gold holder: points not valued, break-even and no offer",
+    input: build({
+      accounts: [creditAccount("FB", "Flying Blue Gold", "American Express")],
+      txs: spendOn("FB", 100_000, FULL_YEAR),
+      heldCards: [
+        held("FB", "Flying Blue American Express Gold Card", "flying-blue-american-express-gold-card"),
+      ],
+    }),
+    expect: {
+      verdictKind: "points-break-even",
+      bestCardId: "american-express-blue-card",
+      gainCents: null,
+      costDiffCents: 19_800,
+      basis: "history",
+      heldIds: ["flying-blue-american-express-gold-card"],
+      offer: null,
+    },
+  },
+];
 
 export const CARD_VERDICT_CASES: CardVerdictCase[] = [
   {
@@ -448,4 +519,5 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       offer: null,
     },
   },
+  ...STEP_B_CASES,
 ];

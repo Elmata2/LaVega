@@ -99,6 +99,8 @@ const nl: CardsCopy = {
     "no-card-data": "Er zijn geen kaartgegevens.",
     "no-cardable-spend": "Er zijn geen uitgaven gevonden die met een kaart kunnen.",
     "card-advice": "De kaartvergelijking hieronder rekent met je uitgaven op al je rekeningen.",
+    "card-baseline-unknown":
+      "Een of meer van je kaarten zijn niet te vergelijken. Details staan hieronder.",
   },
   labels: {
     card: "Kaart",
@@ -266,6 +268,7 @@ const en: CardsCopy = {
     "no-card-data": "There is no card data.",
     "no-cardable-spend": "No spending was found that fits on a card.",
     "card-advice": "The card comparison below uses your spending on all your accounts.",
+    "card-baseline-unknown": "One or more of your cards cannot be compared. Details are below.",
   },
   labels: {
     card: "Card",

@@ -154,11 +154,38 @@ const MYSTERY = account("MYS", {
   type: "Creditcard",
 });
 
+/* Step B of #356: a business card, an ING card and a Flying Blue card each get the same
+ * verdict on both screens. The consumer-only user is the Amex Gold case below. */
+const BUSINESS = account("BIZ", {
+  name: "American Express Business Gold Card",
+  bank: "American Express",
+  type: "Creditcard",
+  statedCardId: "american-express-business-gold-card",
+});
+const ICS = account("ICS", {
+  name: "ICS Mastercard Classic",
+  bank: "ICS",
+  type: "Creditcard",
+  statedCardId: "ics-mastercard-classic",
+});
+const ING_PLATINUM = account("ING", {
+  name: "ING Platinumcard",
+  bank: "ING",
+  type: "Creditcard",
+  statedCardId: "ing-platinumcard",
+});
+const FLYING_BLUE = account("FB", {
+  name: "Flying Blue American Express Gold Card",
+  bank: "American Express",
+  type: "Creditcard",
+  statedCardId: "flying-blue-american-express-gold-card",
+});
+
 type Case = {
   name: string;
   input: UsePlanInput;
   /** What both screens must show. */
-  kind: "switch" | "keep" | "unknown-baseline";
+  kind: "switch" | "keep" | "unknown-baseline" | "points-break-even";
   /** The card name the verdict must contain, or null. */
   card: string | null;
   euro: string | null;
@@ -259,6 +286,54 @@ const CASES: Case[] = [
     card: "American Express Blue Card",
     euro: "57",
     basis: "stated",
+    debt: false,
+    identify: false,
+    offer: false,
+  },
+  {
+    name: "business card and a consumer card: both compared, one verdict",
+    input: inputOf(
+      [BUSINESS, ICS],
+      [...spendOn("BIZ", FULL_YEAR, 500), ...spendOn("ICS", FULL_YEAR, 500)],
+      storeWith({}),
+    ),
+    kind: "switch",
+    card: "American Express Blue Card",
+    euro: "57",
+    basis: "history",
+    debt: false,
+    identify: false,
+    offer: true,
+  },
+  {
+    name: "business card only: a switch on screen, but never an unprompted offer",
+    input: inputOf([BUSINESS], spendOn("BIZ", FULL_YEAR, 1500), storeWith({})),
+    kind: "switch",
+    card: "American Express Blue Card",
+    euro: null,
+    basis: "history",
+    debt: false,
+    identify: false,
+    offer: false,
+  },
+  {
+    name: "ING Platinumcard holder: no points figure, still a verdict",
+    input: inputOf([ING_PLATINUM], spendOn("ING", FULL_YEAR), storeWith({})),
+    kind: "switch",
+    card: "American Express Blue Card",
+    euro: "70",
+    basis: "history",
+    debt: false,
+    identify: false,
+    offer: true,
+  },
+  {
+    name: "Flying Blue Gold holder: points not valued, break-even on both screens, no offer",
+    input: inputOf([FLYING_BLUE], spendOn("FB", FULL_YEAR), storeWith({})),
+    kind: "points-break-even",
+    card: "American Express Blue Card",
+    euro: "198",
+    basis: "history",
     debt: false,
     identify: false,
     offer: false,
@@ -415,6 +490,7 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
     const mayOffer =
       advice.verdict.kind === "switch" &&
       advice.baseline.kind === "best-held" &&
+      !/business|corporate/.test(advice.baseline.cardId) &&
       advice.basis === "history" &&
       !advice.ignoresInterest;
     expect(offer !== null).toBe(mayOffer);
@@ -422,6 +498,17 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
     if (offer !== null) {
       expect(onPlan.verdict).toContain(offer.name);
       expect(setup.sentence).toContain(offer.name);
+    }
+
+    // A break-even verdict is not "keep paying" on Optimalisatie either: it names what decides it.
+    if (c.kind === "points-break-even") {
+      expect(setup.sentence).not.toContain("Blijf betalen");
+      expect(setup.sentence).toContain("hangt af van wat je punten waard zijn");
+    }
+    if (c.kind === "points-break-even" && advice.verdict.kind === "points-break-even") {
+      expect(onPlan.verdict).toContain(
+        String(Math.floor(advice.verdict.breakEvenCentsPerPoint * 100) / 100).replace(".", ","),
+      );
     }
 
     // re-pinned: same card and euro figure word for word -> same card name in the sentence, and the

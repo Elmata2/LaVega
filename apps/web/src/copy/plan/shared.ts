@@ -141,6 +141,7 @@ export type CardsReasonKey = Extract<
   | "no-card-data"
   | "no-cardable-spend"
   | "card-advice"
+  | "card-baseline-unknown"
 >;
 export type GoalsReasonKey = Extract<
   StatusReasonKey,

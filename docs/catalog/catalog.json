@@ -1584,6 +1584,14 @@
           "conditions": "Punten worden niet verdiend op: • rente, vergoedingen (inclusief vergoedingen ingeval van achterstallige betaling), contante opnamen (inclusief transacties die als contante opnamen worden beschouwd), het opladen van prepaid kaarten, aankopen van American Express Travellers Cheques en vreemde valuta; en • bedragen die zijn bijgeschreven op uw Kaartrekening door middel van restituties of andere vormen van crediteringen. De waarde van elke aankoop wordt afgerond op de dichtstbijzijnde EUR en vervolgens worden de Punten toegekend op basis van elke hele EUR die u hebt besteed. Deelname aan het Programma is inbegrepen bij uw jaarlijkse kaartlidmaatschapsbijdrage, tenzij u zichzelf afzonderlijk hebt ingeschreven voor het Programma Essentials, Classic of Accelerator in welk geval een jaarlijkse vergoeding van respectievelijk EUR 15, EUR 25 of EUR 40 (inclusief BTW) in rekening zal worden gebracht.",
           "conditionsKnown": true
         },
+        "cashbackPct": {
+          "value": 0,
+          "route": "provider-page",
+          "sourceUrl": "https://www.americanexpress.com/nl-nl/zakelijk/kaarten/business-companion-card/gold/",
+          "checkedAt": "2026-12-03",
+          "conditions": "De beloning op uitgaven met deze kaart is in Membership Rewards punten, niet in cashback: \"Met de Business Gold Card spaart u 1 Membership Rewards (MR) punt per uitgegeven euro.\" Daarom 0% cashback. Vastgesteld door de eigenaar op 03-12-2026 op basis van de kaartpagina.",
+          "conditionsKnown": true
+        },
         "accountFee": {
           "value": 270,
           "period": "jaar",

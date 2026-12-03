@@ -57,6 +57,21 @@ export const POINT_REFERENCE_VALUES: Readonly<
   },
 };
 
+/** What a point of a programme is worth, which decides how the advice counts it.
+ *  reference: valued at the issuer's published value (POINT_REFERENCE_VALUES), or at
+ *    the user's own redemption examples.
+ *  no-cash-value: counts as exactly 0, a firm figure. ING points buy discount coupons
+ *    only, no cash (owner statement, 2 Dec 2026), so an unknown earn rate cannot block a card.
+ *  unverified: the points are worth something nobody has verified (Flying Blue Miles).
+ *    A card we cannot value is ranked on costs alone, and one the user holds never
+ *    gets a firm "switch" that counts its points as zero. Unlisted programmes: unverified. */
+export type PointsClass = "reference" | "no-cash-value" | "unverified";
+export const POINTS_PROGRAMME_CLASS: Readonly<Record<string, PointsClass>> = {
+  [norm("American Express Membership Rewards")]: "reference",
+  [norm("ING Punten")]: "no-cash-value",
+  [norm("Flying Blue (KLM/Air France)")]: "unverified",
+};
+
 /** The rewards programme a catalogue card earns into (the name the Punten tab
  *  lists), or null when we do not know one. Consumer American Express only. */
 export function programForCard(cardId: string): string | null {
@@ -66,7 +81,20 @@ export function programForCard(cardId: string): string | null {
   return null;
 }
 
-/** Business and corporate cards are not offered to a consumer. */
+/** The programme the advice counts a card's points in: programForCard, plus the two
+ *  rows that other screens (checkout, the wizard) must not see as a programme yet.
+ *  Business Gold earns Membership Rewards: "Met de Business Gold Card spaart u 1
+ *  Membership Rewards (MR) punt per uitgegeven euro" (Amex NL, read 3 Dec 2026,
+ *  https://www.americanexpress.com/nl-nl/zakelijk/kaarten/business-companion-card/gold/). */
+function pointsProgrammeOf(cardId: string): string | null {
+  if (cardId === "american-express-business-gold-card")
+    return "American Express Membership Rewards";
+  if (/^ing-(creditcard|platinumcard)/.test(cardId)) return "ING Punten";
+  return programForCard(cardId);
+}
+
+/** Business and corporate cards are offered to nobody: they need a business or an
+ *  employer. A user who holds one still has it compared (see the universe below). */
 const isConsumerCard = (e: CatalogueEntryLike): boolean => !/business|corporate/.test(e.id);
 
 export type SourceRef = {
@@ -80,7 +108,6 @@ export type NotComparableReason =
   | "fee-condition-unknown"
   | "fx-unknown"
   | "points-unknown"
-  | "points-unvalued"
   /** No covered cashback figure and no typed assumed zero: unknown is never zero. */
   | "cashback-unknown"
   /** Blockers of the baseline only: the card is not a consumer card in the catalogue. */
@@ -263,6 +290,10 @@ export type CardOption = {
   pointsValueRange: { lowCents: number; highCents: number } | null;
   /** The card earns points but no value per point is known: points are not in the net. */
   pointsUnvalued: boolean;
+  /** Whose value per point priced the points in the net; null when none were priced. */
+  pointsBasis: "reference" | "own-examples" | null;
+  /** ING points: coupons only, counted as exactly 0 (class no-cash-value). */
+  pointsNoCash: boolean;
   netCents: number | null;
   sources: SourceRef[];
 };
@@ -317,7 +348,21 @@ export type GainParts = {
 
 export type Verdict =
   | { kind: "switch"; best: CardOption; gainCents: number; parts: GainParts }
-  | { kind: "keep"; gainCents: number }
+  /** `pointsNotValued`: the card he keeps earns points nobody has valued, so its net is
+   *  costs only and must not be printed as a firm figure. */
+  | { kind: "keep"; gainCents: number; pointsNotValued?: true }
+  /** The best held card earns points nobody has valued, so there is no firm gain. `best`
+   *  is the cheapest alternative on costs; switching pays only if one point is worth
+   *  less than `breakEvenCentsPerPoint`. */
+  | {
+      kind: "points-break-even";
+      best: CardOption;
+      /** Yearly cost advantage of `best` over the held card, points of neither counted. */
+      costDiffCents: number;
+      /** Points the held card earns a year at the user's spend. */
+      pointsPerYear: number;
+      breakEvenCentsPerPoint: number;
+    }
   | { kind: "no-card-worth-it" }
   | { kind: "unknown-baseline" }
   | { kind: "no-options" };
@@ -375,6 +420,9 @@ export type CardAdvice = {
   spend: CardAdviceSpend & { annualCents: number; annualForeignCents: number };
   baseline: Baseline;
   verdict: Verdict;
+  /** Ids of held cards whose points are not valued (their net is costs only). Absent
+   *  when there are none. */
+  heldUnvalued?: string[];
   /** Comparable cards, best net first. */
   options: CardOption[];
   /** Cards left out of the ranking, with the reason, by name. */
@@ -565,19 +613,27 @@ function optionFor(
   const ppe = coveredNumber(e, "pointsPerEuro");
   const programName = programForCard(e.id);
   const programId = programName === null ? null : norm(programName);
+  // The programme the points are counted in. It differs from `programId` (the Punten tab's
+  // name for it) for the rows no other screen may see as a programme yet.
+  const countedName = pointsProgrammeOf(e.id);
+  const countedId = countedName === null ? null : norm(countedName);
+  const noCash = countedId !== null && POINTS_PROGRAMME_CLASS[countedId] === "no-cash-value";
   let pointsEarned: number | null = null;
   let pointsValueCents: number | null = null;
   let centsPerPoint: number | null = null;
   let pointsValueRangeOut: CardOption["pointsValueRange"] = null;
   let pointsUnvalued = false;
-  if (ppe === null) reasons.push("points-unknown");
-  else {
+  let pointsBasis: CardOption["pointsBasis"] = null;
+  if (ppe === null) {
+    if (!noCash) reasons.push("points-unknown");
+  } else {
     sources.push({ field: "points", asOf: ppe.checkedAt, sourceUrl: ppe.sourceUrl });
     pointsEarned = Math.round((annualCents / 100) * ppe.value);
-    if (pointsEarned > 0) {
-      const v = programId === null ? null : pointValuation(programId, preferences);
+    if (pointsEarned > 0 && !noCash) {
+      const v = countedId === null ? null : pointValuation(countedId, preferences);
       if (v === null) pointsUnvalued = true;
       else {
+        pointsBasis = v.basis;
         centsPerPoint = v.medianCentsPerPoint;
         pointsValueCents = Math.round(pointsEarned * v.medianCentsPerPoint);
         pointsValueRangeOut = {
@@ -590,9 +646,6 @@ function optionFor(
     }
   }
 
-  // A card he holds whose points cannot be valued would count as 0 points: that
-  // is a guessed zero, so it is left out of the comparison instead.
-  if (held && pointsUnvalued) reasons.push("points-unvalued");
   const comparable = reasons.length === 0;
   const netCents =
     comparable && cashbackCents !== null
@@ -619,6 +672,8 @@ function optionFor(
     pointsValueCents,
     pointsValueRange: pointsValueRangeOut,
     pointsUnvalued,
+    pointsBasis,
+    pointsNoCash: noCash,
     netCents,
     sources,
   };
@@ -762,11 +817,12 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
   const freePlanSeen = i.heldIds.some((id) => FREE_PLAN_HELD_CARDS.has(id));
   // A card ING (or any issuer) no longer sells is offered to nobody, but it stays here
   // for the user who holds it: dropping it would make his card "not in the catalogue"
-  // and blank his verdict.
+  // and blank his verdict. The same holds for a business or corporate card he holds:
+  // it is compared (with its real missing data as the reason), but never offered.
   const universe = i.catalogue.filter(
     (e) =>
       e.kind === "creditcard" &&
-      isConsumerCard(e) &&
+      (held.has(e.id) || isConsumerCard(e)) &&
       (held.has(e.id) || !closedToNewCustomers(e as AccountFeeEntryLike)),
   );
   const names = new Map(i.catalogue.map((e) => [e.id, e.product]));
@@ -844,17 +900,42 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
       CARD_ADVICE_MIN_GAIN_CENTS,
       Math.round(CARD_ADVICE_MIN_GAIN_SHARE * Math.abs(baseline.netCents)),
     );
+    const base = baseline.kind === "best-held" ? heldOptions[0]! : null;
     if (baseline.kind === "no-card")
       verdict =
         gainCents >= need
           ? { kind: "switch", best, gainCents, parts: partsOf(best, null) }
           : { kind: "no-card-worth-it" };
-    else if (!best.held && gainCents >= need)
+    else if (base !== null && base.pointsUnvalued) {
+      // His card's points have no value we can name: a gain that counts them as zero
+      // proves nothing. Compare the costs alone and say what a point must be worth.
+      // An alternative whose own points are unvalued is not a candidate: its points
+      // would be missing from the same comparison.
+      const rival = options
+        .filter((o) => !o.held && !o.pointsUnvalued)
+        .map((o) => ({ o, costDiff: o.netCents! - (o.pointsValueCents ?? 0) - base.netCents! }))
+        .sort((a, b) => b.costDiff - a.costDiff || byName(a.o, b.o))[0];
+      if (rival !== undefined && rival.costDiff >= need && (base.pointsEarned ?? 0) > 0)
+        verdict = {
+          kind: "points-break-even",
+          best: rival.o,
+          costDiffCents: rival.costDiff,
+          pointsPerYear: base.pointsEarned!,
+          breakEvenCentsPerPoint: rival.costDiff / base.pointsEarned!,
+        };
+      else
+        verdict = {
+          kind: "keep",
+          gainCents: Math.max(0, rival?.costDiff ?? 0),
+          pointsNotValued: true,
+        };
+    } else if (!best.held && gainCents >= need)
       verdict = { kind: "switch", best, gainCents, parts: partsOf(best, heldOptions[0]!) };
     else verdict = { kind: "keep", gainCents };
   }
 
   const interest = interestAdvice(i.cardBalances, names, i.buffer, i.rates);
+  const heldUnvalued = heldOptions.filter((o) => o.pointsUnvalued).map((o) => o.cardId);
 
   const points: PointsAdvice[] = i.rewards
     .map((r) => {
@@ -889,6 +970,7 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
     spend: { ...spend, annualCents, annualForeignCents },
     baseline,
     verdict,
+    ...(heldUnvalued.length > 0 ? { heldUnvalued } : {}),
     options,
     notComparable,
     interest,

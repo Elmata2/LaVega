@@ -14,6 +14,7 @@ const plan = (advice: Partial<CardAdvice>): PlanResult =>
             basis: "history",
             ignoresInterest: false,
             baseline: { kind: "best-held", cardId: "c-held", name: "Mijn kaart", netCents: 0 },
+            options: [],
             ...advice,
           },
         },
@@ -84,6 +85,51 @@ describe("cardOfferOf", () => {
       { kind: "no-options" },
     ];
     for (const verdict of verdicts) expect(cardOfferOf(plan({ verdict }), "2026-11-10")).toBeNull();
+  });
+
+  it("no offer when the card in the baseline earns points nobody has valued (a gain over it counts them as zero)", () => {
+    const held = (pointsUnvalued: boolean) => [
+      { cardId: "c-held", pointsUnvalued } as unknown as CardOption,
+    ];
+    const verdict = switchTo("Kaart B", 8000);
+    expect(cardOfferOf(plan({ verdict, options: held(true) }), "2026-11-10")).toBeNull();
+    expect(cardOfferOf(plan({ verdict, options: held(false) }), "2026-11-10")).not.toBeNull();
+  });
+
+  it("no offer for the break-even verdict of a held card with unvalued points", () => {
+    const verdict: Verdict = {
+      kind: "points-break-even",
+      best: best("Kaart B"),
+      costDiffCents: 19_800,
+      pointsPerYear: 12_000,
+      breakEvenCentsPerPoint: 1.65,
+    };
+    expect(cardOfferOf(plan({ verdict }), "2026-11-10")).toBeNull();
+  });
+
+  it("no offer when the baseline card is a business or corporate card (its spend is not personal spend)", () => {
+    const base = (cardId: string) => ({
+      kind: "best-held" as const,
+      cardId,
+      name: "Mijn kaart",
+      netCents: 0,
+    });
+    const verdict = switchTo("Kaart B", 24_300);
+    expect(
+      cardOfferOf(
+        plan({ verdict, baseline: base("american-express-business-gold-card") }),
+        "2026-11-10",
+      ),
+    ).toBeNull();
+    expect(
+      cardOfferOf(plan({ verdict, baseline: base("some-corporate-card") }), "2026-11-10"),
+    ).toBeNull();
+    expect(cardOfferOf(plan({ verdict, baseline: base("c-held") }), "2026-11-10")).not.toBeNull();
+  });
+
+  it("no offer while another held card has unvalued points (the gain assumes all spend is on the baseline)", () => {
+    const verdict = switchTo("Kaart B", 8000);
+    expect(cardOfferOf(plan({ verdict, heldUnvalued: ["c-other"] }), "2026-11-10")).toBeNull();
   });
 
   it("no offer while card debt is carried", () => {

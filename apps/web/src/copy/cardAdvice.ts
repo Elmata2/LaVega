@@ -32,6 +32,11 @@ export type CardAdviceCopy = {
   rankedTitle: string;
   optionLine: (o: CardOption, a: CardAdvice, fmt: PlanFmt) => string;
   unvaluedPoints: string;
+  /** The small flags: label on screen, the sentence behind it. */
+  flags: Record<
+    "reference" | "noCash" | "notValued" | "business",
+    { label: string; detail: string }
+  >;
   optionCalc: (o: CardOption, a: CardAdvice, fmt: PlanFmt) => string[];
   spendCalc: (a: CardAdvice, fmt: PlanFmt) => string;
   sourceLine: (s: SourceRef, fmt: PlanFmt) => string;
@@ -90,6 +95,12 @@ const blockerText = (
         )
         .join(", ");
 const signed = (v: number, f: PlanFmt) => `${v >= 0 ? "+" : ""}${f.eur(v)}`;
+/** A difference that has a card with unvalued points on either side counts those points as
+ *  zero: it is a bound, not a figure, so the row prints none. */
+const heldUnvaluedOption = (a: CardAdvice, id: string): boolean =>
+  a.options.some((x) => x.cardId === id && x.pointsUnvalued);
+const diffIsBound = (o: CardOption, a: CardAdvice): boolean =>
+  o.pointsUnvalued || (a.baseline.kind === "best-held" && heldUnvaluedOption(a, a.baseline.cardId));
 const pct = (n: number, f: PlanFmt) => f.points(n);
 
 const nl: CardAdviceCopy = {
@@ -118,6 +129,10 @@ const nl: CardAdviceCopy = {
         return `Aanbeveling: ${v.best.name}. Bij jouw uitgaven is de nettowaarde ${cents(v.best.netCents!, f)} per jaar, ${cents(v.gainCents, f)} meer dan ${base.name} (${cents(base.netCents, f)}).`;
       return `Aanbeveling: ${v.best.name}. Bij jouw uitgaven is de nettowaarde ${cents(v.best.netCents!, f)} per jaar. Zonder creditcard is dat ${cents(0, f)}.`;
     }
+    if (v.kind === "points-break-even" && a.baseline.kind === "best-held")
+      return `Je kaart ${a.baseline.name} levert ${f.count(v.pointsPerYear)} punten of miles per jaar op. Die kunnen we niet waarderen. Zonder punten is ${v.best.name} ${cents(v.costDiffCents, f)} per jaar goedkoper. Is een punt of mile voor jou minder dan ${f.plain(Math.floor(v.breakEvenCentsPerPoint * 100) / 100)} cent waard, dan loont overstappen zeker. De punten van ${v.best.name} zijn daarbij niet meegeteld.`;
+    if (v.kind === "keep" && v.pointsNotValued)
+      return `Overstappen levert op kosten te weinig op. De punten of miles van je kaart ${a.baseline.kind === "best-held" ? a.baseline.name : ""} zijn niet gewaardeerd en zitten niet in een bedrag.`;
     if (v.kind === "keep" && best !== undefined)
       return best.held
         ? `Je kaart ${best.name} is bij jouw uitgaven de beste van de kaarten die we kunnen vergelijken (${cents(best.netCents!, f)} per jaar).`
@@ -158,12 +173,34 @@ const nl: CardAdviceCopy = {
     const base = a.baseline.kind === "unknown" ? null : a.baseline.netCents;
     const isBaseline = a.baseline.kind === "best-held" && a.baseline.cardId === o.cardId;
     const diff =
-      base === null || o.netCents === null || isBaseline
+      base === null || o.netCents === null || isBaseline || diffIsBound(o, a)
         ? ""
         : `; verschil met ${a.baseline.kind === "best-held" ? "jouw beste kaart" : "geen kaart"}: ${signed(o.netCents - base, f)}`;
     return `${o.name}${o.held ? ` (${nl.yours})` : ""}: nettowaarde ${cents(o.netCents!, f)} ${nl.perYear}${diff}`;
   },
   unvaluedPoints: "puntenwaarde niet meegeteld: geen waarde per punt bekend",
+  flags: {
+    reference: {
+      label: "Referentiewaarde",
+      detail:
+        "De punten zijn gerekend tegen de waarde die de uitgever publiceert. Wat een punt voor jou waard is, kan lager of hoger zijn.",
+    },
+    noCash: {
+      label: "Punten: alleen kortingsbonnen, niet meegeteld",
+      detail:
+        "ING-punten kopen alleen kortingsbonnen, geen geld. Ze tellen als 0 in de nettowaarde.",
+    },
+    business: {
+      label: "Zakelijke kaart",
+      detail:
+        "Je zakelijke kaart is vergeleken met je privé-uitgaven. Zakelijke uitgaven en een gratis eerste jaar zijn niet meegeteld.",
+    },
+    notValued: {
+      label: "Punten niet gewaardeerd",
+      detail:
+        "Een van je kaarten levert punten of miles op waarvan de waarde niet vaststaat. Het bedrag voor die kaart is zonder die punten.",
+    },
+  },
   spendCalc: (a, f) =>
     a.basis === "stated"
       ? `Je opgegeven uitgaven zonder woonlasten: ${cents(a.spend.annualCents, f)} per jaar, volgens je antwoorden bij de intake (niet uit je transacties). Niet alles daarvan is met een kaart te betalen, dus dit is een bovengrens. Daarvan in een andere valuta: ${cents(a.spend.annualForeignCents, f)} per jaar.`
@@ -184,7 +221,9 @@ const nl: CardAdviceCopy = {
       out.push(
         `Cashback: ${cents(a.spend.annualCents, f)} maal ${pct(o.cashbackPct, f)} = ${f.eurExact(o.cashbackCents)}.`,
       );
-    if (o.pointsPerEuro !== null && o.pointsEarned !== null) {
+    if (o.pointsNoCash)
+      out.push("Punten: ING-punten kopen alleen kortingsbonnen, geen geld. Gerekend als 0.");
+    else if (o.pointsPerEuro !== null && o.pointsEarned !== null) {
       if (o.pointsValueCents !== null && o.centsPerPoint !== null)
         out.push(
           `Punten: ${cents(a.spend.annualCents, f)} maal ${f.plain(o.pointsPerEuro)} punt per euro = ${f.count(o.pointsEarned)} punten, maal ${f.plain(o.centsPerPoint)} cent per punt = ${f.eurExact(o.pointsValueCents)}.`,
@@ -213,7 +252,7 @@ const nl: CardAdviceCopy = {
   sourceLink: "bron",
   caveats: [
     "Alle uitgaven staan in deze berekening op de kaart. Niet gecontroleerd: of je als klant wordt geaccepteerd, welke bank of welk pakket de kaart vraagt en of de voorwaarden voor jou gelden.",
-    "Zakelijke kaarten zijn niet meegenomen. Een kaart zonder bekend cashbackcijfer staat niet in de vergelijking; bij een gewone Nederlandse kaart rekenen we met 0% (aangenomen).",
+    "Zakelijke kaarten worden niet aangeboden; een zakelijke kaart die je zelf hebt, wordt wel vergeleken. Een kaart zonder bekend cashbackcijfer staat niet in de vergelijking; bij een gewone Nederlandse kaart rekenen we met 0% (aangenomen).",
   ],
   notComparableTitle: (n) => `Niet te vergelijken (${n})`,
   notComparableLine: (o) => `${o.name}: ${o.reasons.map((r) => nl.reasons[r]).join("; ")}`,
@@ -223,7 +262,6 @@ const nl: CardAdviceCopy = {
     "points-unknown": "punten per euro onbekend",
     "fee-condition-unknown":
       "de jaarkosten hangen af van iets waarvan de prijs niet in de catalogus staat",
-    "points-unvalued": "de waarde van de punten of miles is onbekend; vul een inwisselvoorbeeld in",
     "cashback-unknown": "cashback onbekend",
     "not-in-catalogue": "kaart onbekend bij LaVega",
   },
@@ -371,6 +409,10 @@ const en: CardAdviceCopy = {
         return `Recommendation: ${v.best.name}. At your spending its net value is ${cents(v.best.netCents!, f)} a year, ${cents(v.gainCents, f)} more than ${base.name} (${cents(base.netCents, f)}).`;
       return `Recommendation: ${v.best.name}. At your spending its net value is ${cents(v.best.netCents!, f)} a year. Without a credit card that is ${cents(0, f)}.`;
     }
+    if (v.kind === "points-break-even" && a.baseline.kind === "best-held")
+      return `Your card ${a.baseline.name} earns ${f.count(v.pointsPerYear)} points or miles a year. We cannot value them. Without points, ${v.best.name} costs ${cents(v.costDiffCents, f)} a year less. If a point or mile is worth less than ${f.plain(Math.floor(v.breakEvenCentsPerPoint * 100) / 100)} cent to you, switching surely pays. The points of ${v.best.name} are not counted in that.`;
+    if (v.kind === "keep" && v.pointsNotValued)
+      return `Switching saves too little on costs. The points or miles of your card ${a.baseline.kind === "best-held" ? a.baseline.name : ""} are not valued and are not in any amount.`;
     if (v.kind === "keep" && best !== undefined)
       return best.held
         ? `Your card ${best.name} is the best of the cards we can compare at your spending (${cents(best.netCents!, f)} a year).`
@@ -410,12 +452,33 @@ const en: CardAdviceCopy = {
     const base = a.baseline.kind === "unknown" ? null : a.baseline.netCents;
     const isBaseline = a.baseline.kind === "best-held" && a.baseline.cardId === o.cardId;
     const diff =
-      base === null || o.netCents === null || isBaseline
+      base === null || o.netCents === null || isBaseline || diffIsBound(o, a)
         ? ""
         : `; difference with ${a.baseline.kind === "best-held" ? "your best card" : "no card"}: ${signed(o.netCents - base, f)}`;
     return `${o.name}${o.held ? ` (${en.yours})` : ""}: net value ${cents(o.netCents!, f)} ${en.perYear}${diff}`;
   },
   unvaluedPoints: "points value not counted: no value per point known",
+  flags: {
+    reference: {
+      label: "Reference value",
+      detail:
+        "The points are counted at the value the issuer publishes. What a point is worth to you can be lower or higher.",
+    },
+    noCash: {
+      label: "Points: discount coupons only, not counted",
+      detail: "ING points buy discount coupons only, not cash. They count as 0 in the net value.",
+    },
+    business: {
+      label: "Business card",
+      detail:
+        "Your business card is compared with your personal spending. Business spending and a free first year are not counted.",
+    },
+    notValued: {
+      label: "Points not valued",
+      detail:
+        "One of your cards earns points or miles whose value is not established. The amount for that card is without those points.",
+    },
+  },
   spendCalc: (a, f) =>
     a.basis === "stated"
       ? `Your stated spending without housing: ${cents(a.spend.annualCents, f)} a year, from your intake answers (not from your transactions). Not all of it can be paid by card, so this is an upper bound. Of this in another currency: ${cents(a.spend.annualForeignCents, f)} a year.`
@@ -436,7 +499,9 @@ const en: CardAdviceCopy = {
       out.push(
         `Cashback: ${cents(a.spend.annualCents, f)} times ${pct(o.cashbackPct, f)} = ${f.eurExact(o.cashbackCents)}.`,
       );
-    if (o.pointsPerEuro !== null && o.pointsEarned !== null) {
+    if (o.pointsNoCash)
+      out.push("Points: ING points buy discount coupons only, not cash. Counted as 0.");
+    else if (o.pointsPerEuro !== null && o.pointsEarned !== null) {
       if (o.pointsValueCents !== null && o.centsPerPoint !== null)
         out.push(
           `Points: ${cents(a.spend.annualCents, f)} times ${f.plain(o.pointsPerEuro)} point per euro = ${f.count(o.pointsEarned)} points, times ${f.plain(o.centsPerPoint)} cent per point = ${f.eurExact(o.pointsValueCents)}.`,
@@ -465,7 +530,7 @@ const en: CardAdviceCopy = {
   sourceLink: "source",
   caveats: [
     "All spending counts as on the card in this calculation. Not checked: whether you would be accepted as a customer, which bank or package the card requires, and whether its terms apply to you.",
-    "Business cards are left out. A card with no known cashback figure is not in the comparison; for an ordinary Dutch card we use 0% (assumed).",
+    "Business cards are not offered; a business card you hold is compared. A card with no known cashback figure is not in the comparison; for an ordinary Dutch card we use 0% (assumed).",
   ],
   notComparableTitle: (n) => `Cannot be compared (${n})`,
   notComparableLine: (o) => `${o.name}: ${o.reasons.map((r) => en.reasons[r]).join("; ")}`,
@@ -475,7 +540,6 @@ const en: CardAdviceCopy = {
     "points-unknown": "points per euro unknown",
     "fee-condition-unknown":
       "the annual fee depends on something whose price is not in the catalogue",
-    "points-unvalued": "the value of the points or miles is unknown; add a redemption example",
     "cashback-unknown": "cashback unknown",
     "not-in-catalogue": "card unknown to LaVega",
   },

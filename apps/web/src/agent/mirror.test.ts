@@ -88,6 +88,7 @@ const advicePlan = (advice: Record<string, unknown>) =>
       basis: "history",
       ignoresInterest: false,
       baseline: { kind: "best-held", cardId: "k1", name: "Mijn kaart", netCents: 0 },
+      options: [],
       ...advice,
     },
   });
