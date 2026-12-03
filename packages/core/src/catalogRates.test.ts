@@ -141,6 +141,51 @@ describe("savingsBenchmarks", () => {
    * shape the rest of the module already expects; the ranking is unaffected
    * because it ranks `keptRate`, which is still 1,50%.
    */
+  test("structured promo splits rate while active and falls back to standing rate once expired", () => {
+    const withPromo = entry({
+      fields: {
+        interestPct: covered({
+          value: 1.85,
+          conditions: "Vrij opneembaar.",
+          promo: {
+            rate: 3.0,
+            conditions: "Actierente 3,00% gedurende 6 maanden voor nieuwe klanten.",
+            endDate: "2026-12-31",
+            durationMonths: 6,
+            capAmount: 50_000,
+            newCustomersOnly: true,
+          },
+        }),
+      },
+    });
+
+    const [active] = savingsBenchmarks([withPromo], { today: "2026-12-31" });
+    expect(active.ratePct).toBe(3.0);
+    expect(active.standardRatePct).toBe(1.85);
+    expect(active.promo).toBe(true);
+    expect(active.promoNote).toBe("Actierente 3,00% gedurende 6 maanden voor nieuwe klanten.");
+
+    const [expired] = savingsBenchmarks([withPromo], { today: "2027-01-01" });
+    expect(expired.ratePct).toBe(1.85);
+    expect(expired.standardRatePct).toBeUndefined();
+    expect(expired.promo).toBeUndefined();
+    expect(expired.promoNote).toBeUndefined();
+  });
+
+  test("scope filters business savings out of personal comparisons by default", () => {
+    const personal = entry({ id: "p-save", product: "Personal Sparen" });
+    const business = entry({
+      id: "b-save",
+      product: "Business Sparen",
+      scope: "business",
+    });
+
+    expect(savingsBenchmarks([personal, business]).map((b) => b.productId)).toEqual(["p-save"]);
+    expect(
+      savingsBenchmarks([personal, business], { scope: "business" }).map((b) => b.productId),
+    ).toEqual(["b-save"]);
+  });
+
   test("a promo the source states is SPLIT: headline now, standard kept", () => {
     const [b] = savingsBenchmarks([
       entry({

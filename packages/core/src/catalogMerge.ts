@@ -1,4 +1,4 @@
-import { isCovered, type CatalogField, type CatalogValue } from "./catalog.js";
+import { isCovered, type CatalogField, type CatalogScope, type CatalogValue } from "./catalog.js";
 
 /* HOE EEN SWEEP DE CATALOGUS BIJWERKT ZONDER HEM ARMER TE MAKEN.
  *
@@ -30,6 +30,7 @@ export type MergeEntry = {
   product: string;
   issuer?: string;
   kind?: string;
+  scope?: CatalogScope;
   fields: Partial<Record<CatalogField, CatalogValue>>;
 };
 
@@ -57,13 +58,21 @@ export function mergeCatalogEntries(
     const fields: Partial<Record<CatalogField, CatalogValue>> = { ...before?.fields };
     for (const name of Object.keys(row.fields) as CatalogField[]) {
       const found = row.fields[name];
-      if (isCovered(fields[name]) && !isCovered(found)) {
+      const existing = fields[name];
+      if (isCovered(existing) && !isCovered(found)) {
         kept.push(`${row.id}.${name}`);
         continue;
       }
-      fields[name] = found;
+      // A sweep confirming the same standing value without re-measuring promo
+      // must not erase a curated structured promo on that field.
+      if (found && existing?.promo && found.promo === undefined && found.value === existing.value) {
+        fields[name] = { ...found, promo: existing.promo };
+      } else {
+        fields[name] = found;
+      }
     }
-    return { ...row, fields };
+    const scope = row.scope ?? before?.scope;
+    return { ...row, ...(scope ? { scope } : {}), fields };
   });
 
   const wonIds = new Set(winners.map((e) => e.id));

@@ -21,6 +21,12 @@
 > LaVega currently ranks Revolut top on an unconditional 0%. The catalogue rows
 > carry the corrected per-plan limits and dates.
 >
+> **Updated 3 December 2026 (Issue #371 Slice 4 — first-class promos & business scope):**
+>
+> - Added structured `CatalogPromo` (`rate`, `conditions`, `endDate`, `durationMonths`, `capAmount`, `newCustomersOnly`) on `CatalogValue` and `CatalogScope` (`"personal" | "business"`) on `CatalogEntry` in `packages/core/src/catalog.ts`.
+> - `mergeCatalogEntries` preserves `scope` and preserves curated `promo` when a sweep confirms the same standing value; `savingsBenchmarks` filters by `scope` (defaulting to `"personal"`) and falls back automatically to the standing rate after `promo.endDate`.
+> - Tagged all 22 business/corporate entries in `docs/catalog/catalog.json` with `scope: "business"` and promoted 7 verified consumer savings promos to first-class `promo` objects.
+>
 > **Updated 3 December 2026 (Issue #371 Item 4 — Playwright browser reader):**
 >
 > - Owner decisions locked: keep auto-publish to `master` (1A) and add a local/CI headless Chromium reader via Playwright (2A) in `scripts/catalog/browserFetch.ts`, falling back to `r.jina.ai` when unavailable or blocked.

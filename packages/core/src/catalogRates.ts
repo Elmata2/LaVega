@@ -14,8 +14,8 @@
  *     entry with no bank cannot be reconciled with the comparison scrape and would
  *     appear as a second, nameless row for a bank already listed.
  */
-import type { CatalogValue } from "./catalog.js";
-import { isCovered } from "./catalog.js";
+import type { CatalogScope, CatalogValue } from "./catalog.js";
+import { entryScope, isCovered, isPromoActive } from "./catalog.js";
 import { closedToNewCustomers, type AccountFeeEntryLike } from "./accountCosts.js";
 import { lastConfirmed } from "./catalogAge.js";
 import type { RateBenchmark } from "./interest.js";
@@ -32,6 +32,7 @@ export type CatalogueEntryLike = {
   product: string;
   issuer?: string;
   kind?: string;
+  scope?: CatalogScope;
   fields?: { interestPct?: CatalogValue; [k: string]: CatalogValue | undefined };
 };
 
@@ -39,22 +40,19 @@ export type CatalogueEntryLike = {
  *  Dutch DGS") down to the name a saver would recognise, which is also the name
  *  the comparison scrape uses. */
 export function issuerToBank(issuer: string): string {
-  return (
-    issuer
-      .split(/[—–(;]/)[0]
-      // Trailing legal form only. `\b` cannot follow "N.V." — a period is not a word
-      // character — so these are anchored to the end instead, which is where they
-      // sit anyway.
-      .replace(
-        /\s+(N\.?V\.?|B\.?V\.?|S\.?A\.?|A\.?S\.?|U\.?A\.?|AG|SA|AB|AS|UAB|GmbH|Ltd\.?|Limited|PLC|SE)\s*$/i,
-        "",
-      )
-      // NOT the word "Bank". "Triodos Bank" and "DHB Bank" are how the comparison
-      // table names them and how a saver would recognise them; stripping it would
-      // turn a correct match into a mismatch for the sake of one that already works.
-      .replace(/\s+/g, " ")
-      .trim()
-  );
+  const base = issuer
+    .split(/[—–(;]/)[0]
+    .replace(/\s+/g, " ")
+    .trim();
+  // Trailing legal form only. `\b` cannot follow "N.V." — a period is not a word
+  // character — so these are anchored to the end instead, which is where they
+  // sit anyway. Collapsing whitespace above keeps this O(n) with no backtracking.
+  return base
+    .replace(
+      / (?:N\.?V\.?|B\.?V\.?|S\.?A\.?|A\.?S\.?|U\.?A\.?|AG|SA|AB|AS|UAB|GmbH|Ltd\.?|Limited|PLC|SE)$/i,
+      "",
+    )
+    .trim();
 }
 
 /** Drop the bank's own name from the front of a product name, so "ABN AMRO Direct
@@ -110,8 +108,38 @@ const NOT_THE_STANDING_RATE = /not the standing rate|do not serve [^ ]+ bare/i;
  *  de tabel voor de Welkom Spaarrekening, NIET voor de Nexent Bank Spaarrekening"
  *  — a sentence about a different product, which the old note regex printed as
  *  this product's promo. */
-const PROMO_SENTENCE =
-  /Actierente\s+([\d]+(?:[.,]\d+)?)\s*%[^.]*?\bdaarna\s+([\d]+(?:[.,]\d+)?)\s*%[^.]*\./i;
+const ACTIERENTE_HEAD = /Actierente\s+(\d+(?:[.,]\d+)?)\s*%/i;
+const DAARNA_TAIL = /\bdaarna\s+(\d+(?:[.,]\d+)?)\s*%/i;
+
+/** Linear-time match for the extractor's normalised promo sentence:
+ *  "Actierente 3,01% gedurende 6 maanden, daarna 1,51%."
+ *  Splits on sentence-ending periods (ignoring decimal commas/dots inside numbers)
+ *  so there is no polynomial backtracking on repeated "Actierente ...%". */
+function matchPromoSentence(
+  text: string,
+): { sentence: string; promoPct: number; afterPct: number } | null {
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== ".") continue;
+    const prev = text[i - 1] ?? "";
+    const next = text[i + 1] ?? "";
+    // Skip decimal dots inside numbers (e.g. "3.01%")
+    if (/\d/.test(prev) && /\d/.test(next)) continue;
+    const slice = text.slice(start, i + 1);
+    start = i + 1;
+    const head = ACTIERENTE_HEAD.exec(slice);
+    if (!head) continue;
+    const rest = slice.slice(head.index + head[0].length);
+    const tail = DAARNA_TAIL.exec(rest);
+    if (!tail) continue;
+    return {
+      sentence: slice.slice(head.index).trim(),
+      promoPct: asPct(head[1]),
+      afterPct: asPct(tail[1]),
+    };
+  }
+  return null;
+}
 
 const asPct = (s: string): number => Number(s.replace(",", "."));
 
@@ -128,9 +156,15 @@ const asPct = (s: string): number => Number(s.replace(",", "."));
  *  keep, and `promo` marks which of the two the headline is. Where the source
  *  flags its own figure as a teaser without settling the standing rate, the kept
  *  rate stays UNKNOWN — the row can be shown but not ranked. */
-export function savingsBenchmarks(entries: readonly CatalogueEntryLike[]): RateBenchmark[] {
+export function savingsBenchmarks(
+  entries: readonly CatalogueEntryLike[],
+  opts: { today?: string; scope?: CatalogScope } = {},
+): RateBenchmark[] {
+  const scope = opts.scope ?? "personal";
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const out: RateBenchmark[] = [];
   for (const e of entries) {
+    if (entryScope(e) !== scope) continue;
     const v = e.fields?.interestPct;
     if (!isCovered(v) || !v) continue;
     if (!e.issuer) continue;
@@ -144,16 +178,31 @@ export function savingsBenchmarks(entries: readonly CatalogueEntryLike[]): RateB
     const capitalAtRisk = NOT_A_SAVINGS_RATE.test(c);
     const restricted = /niet vrij opneembaar|opnamevoorwaarden niet vermeld|opzegtermijn/i.test(c);
 
-    // Three shapes, in order of how much the source settled.
-    const sentence = c.match(PROMO_SENTENCE);
-    const splits = sentence !== null && Math.abs(asPct(sentence[2]) - v.value) < 0.005;
-    const teaser = NOT_THE_STANDING_RATE.test(c);
-    const rate = splits ? asPct(sentence![1]) : v.value;
-    const promoNote = splits
-      ? sentence![0].trim()
-      : teaser
-        ? "Actietarief voor nieuwe klanten; de standaardrente staat niet in de bron."
-        : undefined;
+    // Structured `promo` wins over legacy prose regex; an expired structured
+    // promo silently falls back to the standing rate `v.value`.
+    let rate = v.value;
+    let splits = false;
+    let teaser = false;
+    let promoNote: string | undefined;
+
+    if (v.promo) {
+      if (isPromoActive(v.promo, today)) {
+        splits = true;
+        rate = v.promo.rate;
+        promoNote = v.promo.conditions;
+      }
+    } else {
+      // Three legacy prose shapes, in order of how much the source settled.
+      const sentence = matchPromoSentence(c);
+      splits = sentence !== null && Math.abs(sentence.afterPct - v.value) < 0.005;
+      teaser = NOT_THE_STANDING_RATE.test(c);
+      rate = splits ? sentence!.promoPct : v.value;
+      promoNote = splits
+        ? sentence!.sentence
+        : teaser
+          ? "Actietarief voor nieuwe klanten; de standaardrente staat niet in de bron."
+          : undefined;
+    }
 
     out.push({
       bank,
