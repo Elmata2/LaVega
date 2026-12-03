@@ -194,6 +194,47 @@ IBKR uses the same request deadline and five-second persistence margin. It check
 
 ---
 
+## Aggregators: SnapTrade evaluated, deferred
+
+A third-party aggregator would replace hand-rolled connectors with one integration covering 40+
+brokerages. [ADR 0017](../adr/0017-snaptrade-deferred-opt-in-aggregator.md) evaluated SnapTrade for
+[#398](https://github.com/Elmata2/LaVega/issues/398) and decided **Defer** — no adapter, no
+credential type, no migration, and `BrokerAccessAdapter` unchanged.
+
+The five findings, from live docs on 2026-12-03:
+
+- **Local-first does not survive it.** The brokerage login is entered on SnapTrade's own Connection
+  Portal, SnapTrade logs in as the user for credential brokers, and holdings, activities and
+  balances are cached and refreshed on SnapTrade's servers. Opt-in is possible; local-only is not.
+- **Read-only is enforceable.** Connections default to `read`, and the connection object reports
+  `connectionType` as `read` or `trade`, so an adapter can refuse a trade-enabled connection instead
+  of trusting a scope the user checked by hand (the Trading 212 gate).
+- **Cash history lands on `unknown`, like Trading 212.** `/accounts/{accountId}/activities` returns
+  dated rows whose `amount` is the cash effect, with trade cash and cash flows in the same stream
+  (`tradeCash: "cash-flows"`). There is no dated cash balance — the only historical endpoint is beta,
+  disabled by default, capped at one year and returns estimated total value — so a `complete` window
+  needs a balance anchor plus a walked-back ledger, and per-broker retention is unpublished.
+- **EU coverage adds nothing for the big three.** DeGiro (credential login, read), Trading 212 (API
+  credentials, read + trade) and IBKR (API credentials, read) all have integration pages; Saxo,
+  Lynx, Trade Republic, Scalable Capital, flatex, Revolut, Lightyear and Swissquote have none. The
+  only new EU brokers are BUX, eToro and AJ Bell — already the second wave listed under
+  [Future work](#future-work).
+- **Pricing and keys fit one user, not a distribution.** Free up to 5 connections; $100/month plus $2
+  per connected user; SnapTrade Personal free to 20 connections for one person's own accounts. Rate
+  limits are per `clientId` (250/min) and per account (10/min), which fits `PartnerBudget`. The
+  Developer Terms forbid sublicensing the API and redistributing market data, so no LaVega-wide key
+  can ship: every self-hoster needs their own `clientId` + `consumerKey`.
+
+**DeGiro stays on CSV import.** Routing it through a party that holds the user's DeGiro login re-opens
+[#7](https://github.com/Elmata2/LaVega/issues/7) and [#19](https://github.com/Elmata2/LaVega/issues/19)
+for a broker the manual path already covers.
+
+**Adoption trigger:** a named user needs a broker that has a SnapTrade integration page and no
+official API of its own, or the big-three maintenance cost is measured as the bottleneck. Adoption
+then carries opt-in consent naming SnapTrade as a data processor, a user-supplied Personal key, a
+hard `connectionType === "read"` assertion, `cashHistory: unknown` until a sanitized activities
+fixture proves coverage, and its own ADR.
+
 ## Partner request budget
 
 Partners count requests per account and per source IP, across all users. A guard that lives in one request cannot see the requests that other invocations, instances and users sent a second ago, and on the hosted tier the investing runtime is built again for each request. So every outbound partner request asks one durable module, `PartnerBudget` ([#305](https://github.com/Elmata2/LaVega/issues/305)), for a slot first, and reports back what the partner said.
@@ -234,7 +275,7 @@ One table holds every limit (`packages/adapters/src/partnerBudget/limits.ts`). T
 Deliberately **not** specified here. Named so the next effort knows where the edges are:
 
 - **Instrument enrichment layer** — industry, sub-industry, company size, fundamentals, fed by a market-data provider. Feeds the intended intelligent-agent portfolio-analysis layer. Explicitly split out of the broker adapter ([#4](https://github.com/Elmata2/LaVega/issues/4)); a broker is not a market-data source.
-- **Additional brokers** — Revolut Invest, Bux, eToro and others are wanted, deferred until the big-three adapters prove the interface ([#3](https://github.com/Elmata2/LaVega/issues/3)).
+- **Additional brokers** — Revolut Invest, Bux, eToro and others are wanted, deferred until the big-three adapters prove the interface ([#3](https://github.com/Elmata2/LaVega/issues/3)). An aggregator instead of per-broker adapters was evaluated and deferred ([ADR 0017](../adr/0017-snaptrade-deferred-opt-in-aggregator.md), [#398](https://github.com/Elmata2/LaVega/issues/398)).
 - **Sync scheduling mechanism** — resolved: one shared Cron Trigger on the hosted tier, app-open sync (gated by `lastSyncedAt`) on the local tier. See `docs/investing/STACK.md`'s Hosting & runtime section ([#31](https://github.com/Elmata2/LaVega/issues/31)).
 - **DeGiro local-Playwright automation** — live, scheduled sync driving DeGiro's real web UI instead of manual CSV export, deferred out of v1 ([#33](https://github.com/Elmata2/LaVega/issues/33)).
 - **`apps/investing-web` UI/UX** — this spec is connectors only.
