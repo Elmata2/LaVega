@@ -101,6 +101,8 @@ const nl: CardsCopy = {
     "card-advice": "De kaartvergelijking hieronder rekent met je uitgaven op al je rekeningen.",
     "card-baseline-unknown":
       "Een of meer van je kaarten zijn niet te vergelijken. Details staan hieronder.",
+    "card-points-depend":
+      "De uitkomst van de kaartvergelijking hangt af van wat je punten of miles waard zijn. Details staan hieronder.",
   },
   labels: {
     card: "Kaart",
@@ -269,6 +271,8 @@ const en: CardsCopy = {
     "no-cardable-spend": "No spending was found that fits on a card.",
     "card-advice": "The card comparison below uses your spending on all your accounts.",
     "card-baseline-unknown": "One or more of your cards cannot be compared. Details are below.",
+    "card-points-depend":
+      "The result of the card comparison depends on what your points or miles are worth. Details are below.",
   },
   labels: {
     card: "Card",

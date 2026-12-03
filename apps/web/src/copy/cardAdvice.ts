@@ -1,11 +1,13 @@
 import {
   CARD_ADVICE_MIN_MONTHS,
+  POINTS_SCAN_MAX_CENTS_PER_POINT,
   type CardAdvice,
   type CardOption,
   type FeeNote,
   type InterestAdvice,
   type NotComparableReason,
   type PointsAdvice,
+  type PointsScanSegment,
   type SourceRef,
 } from "@lavega/core";
 import type { Locale } from "../locale.js";
@@ -27,6 +29,10 @@ export type CardAdviceCopy = {
   verdict: (a: CardAdvice, fmt: PlanFmt) => string;
   /** The part of a switch gain that is points, with the value per point used. */
   gainOfWhichPoints: (amount: string, centsPerPoint: string) => string;
+  /** After the verdict, when the engine's answer changes with the value of a Membership Rewards
+   *  point (the scan): one statement naming the card for each stretch of values, what is not
+   *  counted, and where to enter one's own redemption examples. */
+  pointsScan: (scan: readonly PointsScanSegment[], fmt: PlanFmt, at: ExamplesAt) => string;
   /** Shown next to a verdict that picks an American Express card. */
   amexAcceptance: string;
   rankedTitle: string;
@@ -102,6 +108,77 @@ const heldUnvaluedOption = (a: CardAdvice, id: string): boolean =>
 const diffIsBound = (o: CardOption, a: CardAdvice): boolean =>
   o.pointsUnvalued || (a.baseline.kind === "best-held" && heldUnvaluedOption(a, a.baseline.cardId));
 const pct = (n: number, f: PlanFmt) => f.points(n);
+/** The names the app shows on the way to the user's own redemption examples: the form only
+ *  exists once a points balance of the programme has been added on the Points screen. */
+export type ExamplesAt = { points: string; plan: string; section: string; label: string };
+const nlExamples = (at: ExamplesAt) =>
+  `LaVega rekent met jouw waarde zodra je je Membership Rewards-saldo bij ${at.points} zet en bij ${at.plan}, onder ${at.section}, "${at.label}" invult.`;
+const enExamples = (at: ExamplesAt) =>
+  `LaVega uses your value once you add your Membership Rewards balance under ${at.points} and fill in "${at.label}" under ${at.plan}, ${at.section}.`;
+
+type ScanWords = {
+  intro: string;
+  upTo: (hi: string) => string;
+  between: (lo: string, hi: string) => string;
+  around: (x: string) => string;
+  keep: (name: string) => string;
+  switchTo: (name: string) => string;
+  open: string;
+  extras: string;
+  /** What the scan did not look at: everything above its cap. */
+  beyond: (cap: string) => string;
+  examples: (at: ExamplesAt) => string;
+};
+const nlScan: ScanWords = {
+  intro: "Dit hangt af van wat een punt je waard is.",
+  upTo: (hi) => `Tot ${hi} cent`,
+  between: (lo, hi) => `Van ${lo} tot ${hi} cent`,
+  around: (x) => `Rond ${x} cent`,
+  keep: (name) => `houd ${name}`,
+  switchTo: (name) => `stap over op ${name}`,
+  open: "geen vast antwoord, de punten van een andere kaart van je zijn niet gewaardeerd",
+  extras: "Extra's zoals lounges en verzekeringen zijn niet meegeteld.",
+  beyond: (cap) => `Boven ${cap} cent is niet gekeken.`,
+  examples: nlExamples,
+};
+const enScan: ScanWords = {
+  intro: "This depends on what a point is worth to you.",
+  upTo: (hi) => `Up to ${hi} cent`,
+  between: (lo, hi) => `From ${lo} to ${hi} cent`,
+  around: (x) => `Around ${x} cent`,
+  keep: (name) => `keep ${name}`,
+  switchTo: (name) => `switch to ${name}`,
+  open: "no firm answer, the points of another card of yours are not valued",
+  extras: "Extras such as lounge access and insurance are not counted.",
+  beyond: (cap) => `Above ${cap} cent was not looked at.`,
+  examples: enExamples,
+};
+/** The scan as one statement. Each stretch prints only the values the scan can vouch for
+ *  (`claimedFrom` to `claimedUntil`, 2 decimals, kept 0,005 cent away from every change and
+ *  rounded into the stretch), so no printed boundary misstates either side of a change. A
+ *  stretch too narrow for that is named "around" its value. The last stretch runs to the scan
+ *  cap, which is printed: nothing is said above it. */
+function scanText(
+  w: ScanWords,
+  scan: readonly PointsScanSegment[],
+  f: PlanFmt,
+  at: ExamplesAt,
+): string {
+  const parts = scan.map((seg, k) => {
+    const label =
+      seg.kind === "keep"
+        ? w.keep(seg.cardName)
+        : seg.kind === "switch"
+          ? w.switchTo(seg.cardName)
+          : w.open;
+    const lo = seg.claimedFromCentsPerPoint;
+    const hi = seg.claimedUntilCentsPerPoint;
+    if (lo > hi)
+      return `${w.around(f.plain(Math.round(seg.fromCentsPerPoint * 100) / 100))}: ${label}.`;
+    return `${k === 0 ? w.upTo(f.plain(hi)) : w.between(f.plain(lo), f.plain(hi))}: ${label}.`;
+  });
+  return `${w.intro} ${parts.join(" ")} ${w.beyond(f.plain(POINTS_SCAN_MAX_CENTS_PER_POINT))} ${w.extras} ${w.examples(at)}`;
+}
 
 const nl: CardAdviceCopy = {
   title: "Aanbeveling voor je kaarten",
@@ -145,6 +222,7 @@ const nl: CardAdviceCopy = {
   },
   gainOfWhichPoints: (amount, cpp) =>
     `waarvan ${amount} aan punten, gerekend tegen ${cpp} cent per punt`,
+  pointsScan: (scan, f, at) => scanText(nlScan, scan, f, at),
   amexAcceptance: "American Express wordt niet overal geaccepteerd.",
   rankedTitle: "Kaarten naast elkaar, bij jouw uitgaven",
   basisStated: "Op basis van je antwoorden, niet van je transacties.",
@@ -424,6 +502,7 @@ const en: CardAdviceCopy = {
     return "";
   },
   gainOfWhichPoints: (amount, cpp) => `of which ${amount} in points, at ${cpp} cent per point`,
+  pointsScan: (scan, f, at) => scanText(enScan, scan, f, at),
   amexAcceptance: "American Express is not accepted everywhere.",
   rankedTitle: "Cards side by side, at your spending",
   basisStated: "Based on your answers, not on your transactions.",
@@ -667,4 +746,19 @@ const membershipEn = (name: string): string => {
   return `${/^[aeiou]/i.test(en) ? "an" : "a"} ${en}`;
 };
 
-export const cardAdviceCopy: Record<Locale, CardAdviceCopy> = { nl, en };
+/** With a scan the headline and its gain hold at the issuer's reference value only: the
+ *  statement below says what changes above it. Frames every verdict a scan can accompany. */
+const framed = (c: CardAdviceCopy, frame: (r: string) => string): CardAdviceCopy => ({
+  ...c,
+  verdict: (a, f) => {
+    const text = c.verdict(a, f);
+    const v = a.verdict.kind;
+    if (a.pointsScan === undefined || text === "" || (v !== "switch" && v !== "keep")) return text;
+    return `${frame(f.plain(a.pointsScan[0]!.fromCentsPerPoint))}${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  },
+});
+
+export const cardAdviceCopy: Record<Locale, CardAdviceCopy> = {
+  nl: framed(nl, (r) => `Bij ${r} cent per punt: `),
+  en: framed(en, (r) => `At ${r} cent per point: `),
+};

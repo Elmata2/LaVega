@@ -105,7 +105,10 @@ const STEP_B_CASES: CardVerdictCase[] = [
       gainCents: 5695,
       basis: "history",
       heldIds: ["american-express-business-gold-card", "ics-mastercard-classic"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 5695 },
+      // The held Business Gold earns Membership Rewards points at the 0,3 cent reference, so the
+      // scan runs: Blue is the answer up to 1,3 cent a point and Green above it (the Green Card
+      // earns twice Blue's points), which is why there is no unprompted offer.
+      offer: null,
     },
   },
   {
@@ -191,7 +194,46 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       gainCents: 22200,
       basis: "history",
       heldIds: ["american-express-gold-card"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 22200 },
+      // 12.000 euro a year: the Green Card earns the same points for 16.200 less, and overtakes
+      // Blue above 0,3 + (1.800 + 4.200) / 6.000 = 1,3 cent a point (under the 3 cent cap): the
+      // scan has two answers, so no unprompted offer.
+      offer: null,
+    },
+  },
+  {
+    name: "American Express Gold holder, 3.000 a year: one answer up to 3 cent, offer as on master",
+    input: build({
+      accounts: [creditAccount("AMEX", "American Express Gold Card", "American Express")],
+      txs: spendOn("AMEX", 25_000, FULL_YEAR),
+      heldCards: [held("AMEX", "American Express Gold Card", "american-express-gold-card")],
+    }),
+    expect: {
+      verdictKind: "switch",
+      bestCardId: "american-express-blue-card",
+      gainCents: 23550,
+      basis: "history",
+      heldIds: ["american-express-gold-card"],
+      // 3.000 euro a year: Green overtakes Blue only above 0,3 + 7.350 / 1.500 = 5,2 cent a point,
+      // above the 3 cent scan cap: no scan, so the offer goes out as on master.
+      offer: { name: "American Express Blue Card", yearlyGainCents: 23550 },
+    },
+  },
+  {
+    name: "American Express Gold holder, 18.000 a year: the answer changes with the point value, no offer",
+    input: build({
+      accounts: [creditAccount("AMEX", "American Express Gold Card", "American Express")],
+      txs: spendOn("AMEX", 150_000, FULL_YEAR),
+      heldCards: [held("AMEX", "American Express Gold Card", "american-express-gold-card")],
+    }),
+    expect: {
+      verdictKind: "switch",
+      bestCardId: "american-express-blue-card",
+      gainCents: 21300,
+      basis: "history",
+      heldIds: ["american-express-gold-card"],
+      // 18.000 euro a year: Green overtakes Blue above 0,3 + 5.100 / 9.000 = 0,87 cent a point, under
+      // the 3 cent cap: the scan has two answers and there is no unprompted offer.
+      offer: null,
     },
   },
   {

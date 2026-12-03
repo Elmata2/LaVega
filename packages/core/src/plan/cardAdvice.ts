@@ -57,6 +57,43 @@ export const POINT_REFERENCE_VALUES: Readonly<
   },
 };
 
+/** The highest value per point (cents) the scan of the advice covers. A point of a
+ *  Membership Rewards card has no price: the issuer's published rate is the lowest use. The
+ *  scan asks what the engine would decide at every value from that rate up to this one, and
+ *  says so when the answer changes. A judgment, confirmed by the owner on 3 Dec 2026; not a
+ *  sourced market figure. It only bounds the scan and never enters a euro figure. */
+export const POINTS_SCAN_MAX_CENTS_PER_POINT = 3;
+/** The scan steps this far (cents per point) and then bisects every change it finds. It can
+ *  miss an answer that holds for a range narrower than this step. */
+export const POINTS_SCAN_STEP = 0.01;
+/** Points are rounded to whole cents per card, so two cards within a cent of each other can
+ *  swap places a few times within 1 / points cent of a located change (0,001 cent at 1.000
+ *  euro a year). A claim the advice prints keeps this far from every located change. */
+export const POINTS_SCAN_CLAIM_MARGIN = 0.005;
+const POINTS_SCAN_BISECTIONS = 14;
+
+/** One stretch of values per point over which the engine's decision does not change. */
+export type PointsScanSegment = {
+  /** keep: the baseline `cardId` stays; switch: the best card `cardId`; open: no firm answer
+   *  (the engine's verdict is a break-even, an unvalued keep or has no baseline). */
+  kind: "keep" | "switch" | "open";
+  cardId: string;
+  cardName: string;
+  /** The last scanned value at which the previous segment still held (the start value for the
+   *  first segment). The change lies between this and `fromCentsPerPoint`, at most a
+   *  bisection step apart (0,01 / 2^14 cent). */
+  afterCentsPerPoint: number;
+  /** The first scanned value at which this answer holds. */
+  fromCentsPerPoint: number;
+  /** What the advice may say, in whole hundredths of a cent, each at least
+   *  POINTS_SCAN_CLAIM_MARGIN away from a located change and rounded away from this segment's
+   *  edge into it: the answer holds for every value from `claimedFrom` to `claimedUntil`. The
+   *  first claims from the reference value, the last up to the scan cap. When the segment is
+   *  narrower than the margins allow, `claimedFrom` is above `claimedUntil`: it states no range. */
+  claimedFromCentsPerPoint: number;
+  claimedUntilCentsPerPoint: number;
+};
+
 /** What a point of a programme is worth, which decides how the advice counts it.
  *  reference: valued at the issuer's published value (POINT_REFERENCE_VALUES), or at
  *    the user's own redemption examples.
@@ -423,6 +460,11 @@ export type CardAdvice = {
   /** Ids of held cards whose points are not valued (their net is costs only). Absent
    *  when there are none. */
   heldUnvalued?: string[];
+  /** Present when the engine's decision changes with the value of a Membership Rewards point
+   *  between the issuer's rate and `POINTS_SCAN_MAX_CENTS_PER_POINT`: the segments in order,
+   *  the first one being the verdict above. Absent when the answer does not depend on it, when
+   *  the user's own redemption examples price the points, or when no held card earns them. */
+  pointsScan?: PointsScanSegment[];
   /** Comparable cards, best net first. */
   options: CardOption[];
   /** Cards left out of the ranking, with the reason, by name. */
@@ -473,6 +515,89 @@ export type CardAdviceInput = {
   statedSpend?: { annualCents: number; foreignShare: number } | null;
   asOf: string;
 };
+
+/** Re-prices the points that are valued at the issuer's reference to `v` cents a point. This is
+ *  what the engine computes when the user's own redemption value is `v`, so the decision it
+ *  yields is the engine's own. */
+function repriced(options: readonly CardOption[], v: number): CardOption[] {
+  return options
+    .map((o) => {
+      if (o.pointsBasis !== "reference" || o.pointsEarned === null) return o;
+      const pv = Math.round(o.pointsEarned * v);
+      return {
+        ...o,
+        centsPerPoint: v,
+        pointsValueCents: pv,
+        netCents: o.netCents! - (o.pointsValueCents ?? 0) + pv,
+      };
+    })
+    .sort((a, b) => b.netCents! - a.netCents! || byName(a, b));
+}
+
+type Decision = { baseline: Baseline; verdict: Verdict; heldOptions: CardOption[] };
+const decisionKey = (d: Decision): Pick<PointsScanSegment, "kind" | "cardId" | "cardName"> => {
+  const v = d.verdict;
+  if (v.kind === "switch") return { kind: "switch", cardId: v.best.cardId, cardName: v.best.name };
+  if (v.kind === "keep" && v.pointsNotValued !== true && d.baseline.kind === "best-held")
+    return { kind: "keep", cardId: d.baseline.cardId, cardName: d.baseline.name };
+  return { kind: "open", cardId: v.kind, cardName: "" };
+};
+
+/** The engine's decision at every value per point from the issuer's rate up to the scan cap,
+ *  as the stretches over which it does not change. Undefined when the points are not valued at
+ *  the issuer's rate, or when one answer holds all the way. Guarantee: a change between two
+ *  scanned values 0,01 cent apart is located to within 0,01 / 2^14 cent (when the decision is
+ *  monotone there); an answer that holds for less than 0,01 cent of value per point can be
+ *  missed; the claims (claimedFrom / claimedUntil) keep 0,005 cent from every change. */
+function scanPointValue(
+  options: readonly CardOption[],
+  decide: (options: CardOption[]) => Decision,
+): PointsScanSegment[] | undefined {
+  const heldRef = options.find((o) => o.held && o.pointsBasis === "reference");
+  if (heldRef === undefined || heldRef.centsPerPoint === null) return undefined;
+  const r = heldRef.centsPerPoint;
+  const keyAt = (v: number) => decisionKey(decide(repriced(options, v)));
+  const same = (a: ReturnType<typeof keyAt>, b: ReturnType<typeof keyAt>) =>
+    a.kind === b.kind && a.cardId === b.cardId;
+  const steps = Math.ceil((POINTS_SCAN_MAX_CENTS_PER_POINT - r) / POINTS_SCAN_STEP - 1e-9);
+  let prevV = r;
+  let prev = keyAt(r);
+  const out: PointsScanSegment[] = [
+    {
+      ...prev,
+      afterCentsPerPoint: r,
+      fromCentsPerPoint: r,
+      claimedFromCentsPerPoint: r,
+      claimedUntilCentsPerPoint: POINTS_SCAN_MAX_CENTS_PER_POINT,
+    },
+  ];
+  for (let n = 1; n <= steps; n++) {
+    const v = Math.min(POINTS_SCAN_MAX_CENTS_PER_POINT, r + n * POINTS_SCAN_STEP);
+    const k = keyAt(v);
+    if (!same(k, prev)) {
+      let lo = prevV;
+      let hi = v;
+      for (let b = 0; b < POINTS_SCAN_BISECTIONS; b++) {
+        const mid = (lo + hi) / 2;
+        if (same(keyAt(mid), prev)) lo = mid;
+        else hi = mid;
+      }
+      out.push({
+        ...keyAt(hi),
+        afterCentsPerPoint: lo,
+        fromCentsPerPoint: hi,
+        claimedFromCentsPerPoint: Math.ceil((hi + POINTS_SCAN_CLAIM_MARGIN) * 100 - 1e-9) / 100,
+        claimedUntilCentsPerPoint: POINTS_SCAN_MAX_CENTS_PER_POINT,
+      });
+      const before = out[out.length - 2]!;
+      before.claimedUntilCentsPerPoint =
+        Math.floor((lo - POINTS_SCAN_CLAIM_MARGIN) * 100 + 1e-9) / 100;
+    }
+    prev = k;
+    prevV = v;
+  }
+  return out.length > 1 ? out : undefined;
+}
 
 /** The covered catalogue figure for one field, or null. Exported because the
  *  checkout ranking must read the same catalogue fields as the yearly advice;
@@ -861,78 +986,87 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
   const unidentified = i.unidentifiedCards ?? [];
   for (const u of unidentified)
     blockers.push({ name: u.label, reasons: ["not-in-catalogue"], accountKey: u.accountKey });
-  const heldOptions = options.filter((o) => o.held);
-  let baseline: Baseline;
-  if (heldIds.length === 0 && !i.hasOtherCard && unidentified.length === 0)
-    baseline = { kind: "no-card", netCents: 0 };
-  else if (blockers.length > 0 || heldOptions.length === 0)
-    baseline = { kind: "unknown", blockers };
-  else {
-    const top = heldOptions[0]!;
-    baseline = { kind: "best-held", cardId: top.cardId, name: top.name, netCents: top.netCents! };
-  }
+  /** The engine's decision for one ranking of the options: who the baseline is and what the
+   *  verdict says. The scan below runs it again at other values per point. */
+  const decide = (
+    options: CardOption[],
+  ): { baseline: Baseline; verdict: Verdict; heldOptions: CardOption[] } => {
+    const heldOptions = options.filter((o) => o.held);
+    let baseline: Baseline;
+    if (heldIds.length === 0 && !i.hasOtherCard && unidentified.length === 0)
+      baseline = { kind: "no-card", netCents: 0 };
+    else if (blockers.length > 0 || heldOptions.length === 0)
+      baseline = { kind: "unknown", blockers };
+    else {
+      const top = heldOptions[0]!;
+      baseline = { kind: "best-held", cardId: top.cardId, name: top.name, netCents: top.netCents! };
+    }
 
-  const partsOf = (best: CardOption, base: CardOption | null): GainParts => {
-    const pointsCents = (best.pointsValueCents ?? 0) - (base?.pointsValueCents ?? 0);
-    // The basis describes the points the best card earns. When the points part is not a
-    // gain (zero, or the held card earns more), there is no points line to explain.
-    const valuation =
-      pointsCents <= 0 || best.programId === null || best.centsPerPoint === null
-        ? null
-        : pointValuation(best.programId, i.preferences);
-    return {
-      pointsCents,
-      cashbackCents: (best.cashbackCents ?? 0) - (base?.cashbackCents ?? 0),
-      feeCents: (base?.feeCents ?? 0) - (best.feeCents ?? 0),
-      fxCents: (base?.fxCostCents ?? 0) - (best.fxCostCents ?? 0),
-      pointsBasis: valuation?.basis ?? null,
-      centsPerPoint: valuation === null ? null : best.centsPerPoint,
+    const partsOf = (best: CardOption, base: CardOption | null): GainParts => {
+      const pointsCents = (best.pointsValueCents ?? 0) - (base?.pointsValueCents ?? 0);
+      // The basis describes the points the best card earns. When the points part is not a
+      // gain (zero, or the held card earns more), there is no points line to explain.
+      const valuation =
+        pointsCents <= 0 || best.programId === null || best.centsPerPoint === null
+          ? null
+          : pointValuation(best.programId, i.preferences);
+      return {
+        pointsCents,
+        cashbackCents: (best.cashbackCents ?? 0) - (base?.cashbackCents ?? 0),
+        feeCents: (base?.feeCents ?? 0) - (best.feeCents ?? 0),
+        fxCents: (base?.fxCostCents ?? 0) - (best.fxCostCents ?? 0),
+        pointsBasis: valuation?.basis ?? null,
+        centsPerPoint: valuation === null ? null : best.centsPerPoint,
+      };
     };
-  };
 
-  let verdict: Verdict;
-  const best = options[0];
-  if (state !== "ok" || best === undefined) verdict = { kind: "no-options" };
-  else if (baseline.kind === "unknown") verdict = { kind: "unknown-baseline" };
-  else {
-    const gainCents = best.netCents! - baseline.netCents;
-    const need = Math.max(
-      CARD_ADVICE_MIN_GAIN_CENTS,
-      Math.round(CARD_ADVICE_MIN_GAIN_SHARE * Math.abs(baseline.netCents)),
-    );
-    const base = baseline.kind === "best-held" ? heldOptions[0]! : null;
-    if (baseline.kind === "no-card")
-      verdict =
-        gainCents >= need
-          ? { kind: "switch", best, gainCents, parts: partsOf(best, null) }
-          : { kind: "no-card-worth-it" };
-    else if (base !== null && base.pointsUnvalued) {
-      // His card's points have no value we can name: a gain that counts them as zero
-      // proves nothing. Compare the costs alone and say what a point must be worth.
-      // An alternative whose own points are unvalued is not a candidate: its points
-      // would be missing from the same comparison.
-      const rival = options
-        .filter((o) => !o.held && !o.pointsUnvalued)
-        .map((o) => ({ o, costDiff: o.netCents! - (o.pointsValueCents ?? 0) - base.netCents! }))
-        .sort((a, b) => b.costDiff - a.costDiff || byName(a.o, b.o))[0];
-      if (rival !== undefined && rival.costDiff >= need && (base.pointsEarned ?? 0) > 0)
-        verdict = {
-          kind: "points-break-even",
-          best: rival.o,
-          costDiffCents: rival.costDiff,
-          pointsPerYear: base.pointsEarned!,
-          breakEvenCentsPerPoint: rival.costDiff / base.pointsEarned!,
-        };
-      else
-        verdict = {
-          kind: "keep",
-          gainCents: Math.max(0, rival?.costDiff ?? 0),
-          pointsNotValued: true,
-        };
-    } else if (!best.held && gainCents >= need)
-      verdict = { kind: "switch", best, gainCents, parts: partsOf(best, heldOptions[0]!) };
-    else verdict = { kind: "keep", gainCents };
-  }
+    let verdict: Verdict;
+    const best = options[0];
+    if (state !== "ok" || best === undefined) verdict = { kind: "no-options" };
+    else if (baseline.kind === "unknown") verdict = { kind: "unknown-baseline" };
+    else {
+      const gainCents = best.netCents! - baseline.netCents;
+      const need = Math.max(
+        CARD_ADVICE_MIN_GAIN_CENTS,
+        Math.round(CARD_ADVICE_MIN_GAIN_SHARE * Math.abs(baseline.netCents)),
+      );
+      const base = baseline.kind === "best-held" ? heldOptions[0]! : null;
+      if (baseline.kind === "no-card")
+        verdict =
+          gainCents >= need
+            ? { kind: "switch", best, gainCents, parts: partsOf(best, null) }
+            : { kind: "no-card-worth-it" };
+      else if (base !== null && base.pointsUnvalued) {
+        // His card's points have no value we can name: a gain that counts them as zero
+        // proves nothing. Compare the costs alone and say what a point must be worth.
+        // An alternative whose own points are unvalued is not a candidate: its points
+        // would be missing from the same comparison.
+        const rival = options
+          .filter((o) => !o.held && !o.pointsUnvalued)
+          .map((o) => ({ o, costDiff: o.netCents! - (o.pointsValueCents ?? 0) - base.netCents! }))
+          .sort((a, b) => b.costDiff - a.costDiff || byName(a.o, b.o))[0];
+        if (rival !== undefined && rival.costDiff >= need && (base.pointsEarned ?? 0) > 0)
+          verdict = {
+            kind: "points-break-even",
+            best: rival.o,
+            costDiffCents: rival.costDiff,
+            pointsPerYear: base.pointsEarned!,
+            breakEvenCentsPerPoint: rival.costDiff / base.pointsEarned!,
+          };
+        else
+          verdict = {
+            kind: "keep",
+            gainCents: Math.max(0, rival?.costDiff ?? 0),
+            pointsNotValued: true,
+          };
+      } else if (!best.held && gainCents >= need)
+        verdict = { kind: "switch", best, gainCents, parts: partsOf(best, heldOptions[0]!) };
+      else verdict = { kind: "keep", gainCents };
+    }
+    return { baseline, verdict, heldOptions };
+  };
+  const { baseline, verdict, heldOptions } = decide(options);
+  const pointsScan = scanPointValue(options, decide);
 
   const interest = interestAdvice(i.cardBalances, names, i.buffer, i.rates);
   const heldUnvalued = heldOptions.filter((o) => o.pointsUnvalued).map((o) => o.cardId);
@@ -971,6 +1105,7 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
     baseline,
     verdict,
     ...(heldUnvalued.length > 0 ? { heldUnvalued } : {}),
+    ...(pointsScan !== undefined ? { pointsScan } : {}),
     options,
     notComparable,
     interest,

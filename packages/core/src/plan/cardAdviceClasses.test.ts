@@ -3,6 +3,8 @@ import type { CatalogueEntryLike } from "../catalogRates.js";
 import { emptyPlanPreferences } from "./preferences.js";
 import {
   computeCardAdvice,
+  POINTS_SCAN_MAX_CENTS_PER_POINT,
+  POINTS_SCAN_STEP,
   POINT_REFERENCE_VALUES,
   POINTS_PROGRAMME_CLASS,
   type CardAdvice,
@@ -345,5 +347,177 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
       expect(a.verdict.kind).not.toBe("points-break-even");
       expect(a.heldUnvalued).toBeUndefined();
     }
+  });
+});
+
+describe("D4: the scan says where the engine's own decision changes with the value of a point", () => {
+  const A = "american-express-";
+  const MR = "american express membership rewards";
+  const ownAt = (centsPerPoint: number) => ({
+    ...emptyPlanPreferences(),
+    redemptionExamples: [
+      {
+        id: "e1",
+        programId: MR,
+        pointsSpent: 10_000,
+        cashPriceSavedCents: centsPerPoint * 10_000,
+        at: "2026-12-01",
+      },
+    ],
+  });
+  /** The decision, as the scan names it: keep (which card), switch (to which card) or open. */
+  const decisionOf = (a: CardAdvice) => {
+    const v = a.verdict;
+    if (v.kind === "switch") return `switch:${v.best.cardId}`;
+    if (v.kind === "keep" && v.pointsNotValued !== true && a.baseline.kind === "best-held")
+      return `keep:${a.baseline.cardId}`;
+    return `open:${v.kind}`;
+  };
+  const segKey = (s: { kind: string; cardId: string }) =>
+    s.kind === "open" ? `open:${s.cardId}` : `${s.kind}:${s.cardId}`;
+  const at = (held: string[], eur: number, fx: number, v: number) =>
+    decisionOf(advise(held, eur, { foreignShare: fx, preferences: ownAt(v) }));
+
+  const SETS: string[][] = [
+    [A + "green-card"],
+    [A + "gold-card"],
+    [A + "platinum-card"],
+    [A + "blue-card"],
+    [BIZ_GOLD],
+    [A + "blue-card", A + "green-card"],
+    [A + "gold-card", A + "platinum-card"],
+    [BIZ_GOLD, A + "gold-card"],
+    [A + "gold-card", "ing-creditcard"],
+    [A + "gold-card", FB_GOLD],
+  ];
+  const SPENDS = [1_000, 3_000, 6_000, 12_000, 18_000, 30_000, 52_000, 120_000];
+  const SHARES = [0, 0.1, 0.25, 0.5, 0.8];
+
+  /** Every claim the advice makes about a cell, checked against the engine itself. */
+  const checkCell = (held: string[], eur: number, fx: number): number => {
+    const a = advise(held, eur, { foreignShare: fx });
+    const segs = a.pointsScan;
+    const where = `${held.join("+")} ${eur} ${fx}`;
+    const r = POINT_REFERENCE_VALUES[MR]!.centsPerPoint;
+    if (segs === undefined) {
+      // One answer all the way: the same at the reference, at 1,5 and at the cap.
+      for (const v of [r, 1.5, POINTS_SCAN_MAX_CENTS_PER_POINT])
+        expect([where, v, at(held, eur, fx, v)]).toEqual([where, v, decisionOf(a)]);
+      return 0;
+    }
+    expect(segs.length).toBeGreaterThan(1);
+    expect(segKey(segs[0]!)).toBe(decisionOf(a));
+    expect(segs[0]!.fromCentsPerPoint).toBe(r);
+    segs.forEach((s, k) => {
+      const end =
+        k + 1 < segs.length ? segs[k + 1]!.afterCentsPerPoint : POINTS_SCAN_MAX_CENTS_PER_POINT;
+      expect(s.fromCentsPerPoint).toBeLessThanOrEqual(end);
+      // Boundaries are located to within a bisection step of each other.
+      expect(s.fromCentsPerPoint - s.afterCentsPerPoint).toBeLessThan(POINTS_SCAN_STEP / 1000);
+      // What the advice may print is inside the segment, with the margin from each change.
+      expect(s.claimedFromCentsPerPoint).toBeGreaterThanOrEqual(s.fromCentsPerPoint);
+      expect(s.claimedUntilCentsPerPoint).toBeLessThanOrEqual(end);
+      // The engine agrees with the claim at both ends, in the middle and on a 0,01 grid.
+      const lo = s.claimedFromCentsPerPoint;
+      const hi = s.claimedUntilCentsPerPoint;
+      if (lo > hi) return;
+      const probes = [lo, hi, (lo + hi) / 2];
+      for (let v = Math.ceil(lo * 100) / 100; v <= hi + 1e-9; v += 0.05) probes.push(v);
+      for (const v of probes)
+        expect([where, v, at(held, eur, fx, v)]).toEqual([where, v, segKey(s)]);
+    });
+    return 1;
+  };
+
+  test("every held Membership Rewards card and pair, five foreign shares, eight spends: each segment is the engine's own answer, and no field means one answer all the way", () => {
+    let withScan = 0;
+    for (const held of SETS)
+      for (const eur of SPENDS) for (const fx of SHARES) withScan += checkCell(held, eur, fx);
+    // Both shapes occur on the real catalogue.
+    expect(withScan).toBeGreaterThan(50);
+    expect(withScan).toBeLessThan(SETS.length * SPENDS.length * SHARES.length);
+  });
+
+  // The four failures the reviewers reported, by name. Each one is one run of the check above
+  // plus the segments pinned by hand.
+  test("blue, 12.000 euro, half of it foreign: bunq, then keep Blue above 0,87, then Green above 1,63", () => {
+    const a = advise([A + "blue-card"], 12_000, { foreignShare: 0.5 });
+    expect(a.pointsScan?.map(segKey)).toEqual([
+      "switch:bunq-creditcard",
+      `keep:${A}blue-card`,
+      `switch:${A}green-card`,
+    ]);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.86875, 3);
+    expect(a.pointsScan![2]!.fromCentsPerPoint).toBeCloseTo(1.6333, 3);
+    expect(checkCell([A + "blue-card"], 12_000, 0.5)).toBe(1);
+  });
+
+  test("blue and green held, 30.000 euro, half foreign: a switch at the reference that turns into keep Green above 1,11", () => {
+    const held = [A + "blue-card", A + "green-card"];
+    const a = advise(held, 30_000, { foreignShare: 0.5 });
+    expect(a.pointsScan?.map(segKey)).toEqual([
+      "switch:ing-creditcard-extra",
+      `keep:${A}green-card`,
+    ]);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(1.1093, 3);
+    expect(checkCell(held, 30_000, 0.5)).toBe(1);
+  });
+
+  test("gold, 120.000 euro, half foreign: ING, then Green above 1,23, then keep Gold above 2,80", () => {
+    const a = advise([A + "gold-card"], 120_000, { foreignShare: 0.5 });
+    expect(a.pointsScan?.map(segKey)).toEqual([
+      "switch:ing-creditcard-extra",
+      `switch:${A}green-card`,
+      `keep:${A}gold-card`,
+    ]);
+    expect(a.pointsScan![2]!.fromCentsPerPoint).toBeCloseTo(2.8, 2);
+    expect(checkCell([A + "gold-card"], 120_000, 0.5)).toBe(1);
+  });
+
+  test("gold, 18.000 euro, no foreign spend: Blue, then Green above 0,87 (hand: 0,3 + (2.700 + 2.400) / 9.000)", () => {
+    // Blue net 2.700 on 9.000 points, Green net -2.400 on 18.000 points: they cross at
+    // 0,3 + (2.700 + 2.400) / (18.000 - 9.000) = 0,8667 cent.
+    const a = advise([A + "gold-card"], 18_000);
+    expect(a.pointsScan?.map(segKey)).toEqual([`switch:${A}blue-card`, `switch:${A}green-card`]);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.8667, 3);
+    expect(a.pointsScan![1]!.afterCentsPerPoint).toBeLessThan(0.8667);
+    expect(checkCell([A + "gold-card"], 18_000, 0)).toBe(1);
+  });
+
+  test("the answer does not depend on the point value: no field (gold, 3.000 euro: Blue all the way)", () => {
+    expect(advise([A + "gold-card"], 3_000).pointsScan).toBeUndefined();
+  });
+
+  test("the user's own redemption examples: no field", () => {
+    const a = advise([A + "gold-card"], 18_000, { preferences: ownAt(0.5) });
+    expect(a.pointsScan).toBeUndefined();
+  });
+
+  test("no Membership Rewards card held: no field", () => {
+    expect(advise(["ics-mastercard-classic"], 18_000).pointsScan).toBeUndefined();
+    expect(advise([], 18_000).pointsScan).toBeUndefined();
+  });
+
+  test("a held Flying Blue card as baseline: the break-even verdict stays and there is no field", () => {
+    const a = advise([FB_GOLD], 18_000);
+    expect(a.verdict.kind).toBe("points-break-even");
+    expect(a.pointsScan).toBeUndefined();
+  });
+
+  test("Gold and a Flying Blue card held: the unvalued Flying Blue card is the baseline at first (open), then Gold's points make the switch to Blue the answer", () => {
+    const held = [A + "gold-card", FB_GOLD];
+    const a = advise(held, 3_000);
+    expect(a.verdict.kind).toBe("points-break-even");
+    expect(a.pointsScan?.map(segKey)).toEqual(["open:points-break-even", `switch:${A}blue-card`]);
+    expect(checkCell(held, 3_000, 0)).toBe(1);
+  });
+
+  test("the verdict at the reference is untouched by the scan", () => {
+    const a = advise([A + "gold-card"], 18_000);
+    expect(a.verdict).toMatchObject({
+      kind: "switch",
+      best: { cardId: `${A}blue-card` },
+      gainCents: 21_300,
+    });
   });
 });

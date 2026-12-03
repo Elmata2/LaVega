@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { cardOfferOf, MAX_YEARLY_GAIN_CENTS } from "./cardOffer.js";
 import type { PlanResult } from "../plan/compute.js";
-import type { CardAdvice, CardOption, Verdict } from "../plan/cardAdvice.js";
+import {
+  computeCardAdvice,
+  type CardAdvice,
+  type CardOption,
+  type Verdict,
+} from "../plan/cardAdvice.js";
+import type { CatalogueEntryLike } from "../catalogRates.js";
+import { emptyPlanPreferences } from "../plan/preferences.js";
+import catalog from "../../../../docs/catalog/catalog.json";
 
 const best = (name: string): CardOption => ({ cardId: "c-best", name }) as unknown as CardOption;
 
@@ -130,6 +138,74 @@ describe("cardOfferOf", () => {
   it("no offer while another held card has unvalued points (the gain assumes all spend is on the baseline)", () => {
     const verdict = switchTo("Kaart B", 8000);
     expect(cardOfferOf(plan({ verdict, heldUnvalued: ["c-other"] }), "2026-11-10")).toBeNull();
+  });
+
+  it("no offer when the answer changes with the value of a point (a scan exists); the same plan without it is offered", () => {
+    const verdict = switchTo("Kaart B", 8000);
+    const pointsScan = [
+      {
+        kind: "switch" as const,
+        cardId: "c-best",
+        cardName: "Kaart B",
+        afterCentsPerPoint: 0.3,
+        fromCentsPerPoint: 0.3,
+        claimedFromCentsPerPoint: 0.3,
+        claimedUntilCentsPerPoint: 0.8,
+      },
+      {
+        kind: "switch" as const,
+        cardId: "c-alt",
+        cardName: "Kaart C",
+        afterCentsPerPoint: 0.87,
+        fromCentsPerPoint: 0.87,
+        claimedFromCentsPerPoint: 0.88,
+        claimedUntilCentsPerPoint: 3,
+      },
+    ];
+    expect(cardOfferOf(plan({ verdict, pointsScan }), "2026-11-10")).toBeNull();
+    expect(cardOfferOf(plan({ verdict }), "2026-11-10")).not.toBeNull();
+  });
+
+  it("real catalogue: held Amex Gold gets the master offer when no field applies, none when the keep or alternative field applies (mutation: drop the floor guard)", () => {
+    const entries = (catalog as unknown as { entries: CatalogueEntryLike[] }).entries;
+    const offerFor = (held: string, euro = 3_000) => {
+      const advice = computeCardAdvice({
+        spend: { windowCents: euro * 100, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+        catalogue: entries,
+        heldIds: [held],
+        hasOtherCard: false,
+        cardBalances: [],
+        cardRepayment: null,
+        rewards: [],
+        preferences: emptyPlanPreferences(),
+        rates: [],
+        buffer: null,
+        asOf: "2026-10-27",
+      });
+      return {
+        kind: advice.verdict.kind,
+        offer: cardOfferOf(
+          { sections: { cards: { figures: { advice } } } } as unknown as PlanResult,
+          "2026-12-03",
+        ),
+      };
+    };
+    // 3.000 euro: Blue stays the answer at every value up to 3 cent: no scan, the offer of
+    // master stays (Blue, 23.550 cents).
+    expect(offerFor("american-express-gold-card")).toMatchObject({
+      kind: "switch",
+      offer: { name: "American Express Blue Card", yearlyGainCents: 23_550 },
+    });
+    // 12.000, 18.000 and 52.000 euro: the Green Card overtakes Blue above 1,3 / 0,87 / 0,3 cent
+    // a point: a scan, so no offer. Green held at 18.000: switch to Blue, then keep Green above
+    // 0,87: a scan too.
+    for (const eur of [12_000, 18_000, 52_000])
+      expect(offerFor("american-express-gold-card", eur)).toEqual({ kind: "switch", offer: null });
+    expect(offerFor("american-express-green-card", 18_000)).toEqual({
+      kind: "switch",
+      offer: null,
+    });
+    expect(offerFor("american-express-blue-card")).toEqual({ kind: "keep", offer: null });
   });
 
   it("no offer while card debt is carried", () => {

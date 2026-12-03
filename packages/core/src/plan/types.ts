@@ -68,6 +68,7 @@ export const STATUS_REASON_KEYS = [
   "no-cardable-spend",
   "card-advice",
   "card-baseline-unknown",
+  "card-points-depend",
   // goals
   "on-schedule",
   "behind-schedule",

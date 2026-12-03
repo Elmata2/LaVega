@@ -145,6 +145,8 @@ export type OptimalisatieCopy = {
     pointsOnlyWins: (name: string) => string;
     /** A held card with unvalued points: no "keep" and no "switch", only what decides it. */
     pointsDepend: (name: string, centsPerPoint: string) => string;
+    /** The plan's scan finds the answer changing with the value of a point: no figure here. */
+    pointsDependOpen: string;
     gainLine: (amount: string, bound: "exact" | "atLeast" | "atMost") => string;
     sourceLine: (url: string, asOf: string) => string;
     product: string;
@@ -436,6 +438,8 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     pointsOnlyWins: (name) => `${name} wint alleen op geschatte punten (zie Jouw plan).`,
     pointsDepend: (name, cent) =>
       `Of overstappen van ${name} loont, hangt af van wat je punten waard zijn: onder ${cent} cent per punt loont het (zie Jouw plan).`,
+    pointsDependOpen:
+      "Welke kaart de betere keuze is, hangt af van wat je punten waard zijn (zie Jouw plan).",
     gainLine: (amount, bound) =>
       `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}+${amount} per jaar t.o.v. nu`,
     sourceLine: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
@@ -744,6 +748,8 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     pointsOnlyWins: (name) => `${name} only wins on estimated points (see Your plan).`,
     pointsDepend: (name, cent) =>
       `Whether switching from ${name} pays depends on what your points are worth: below ${cent} cent a point it does (see Your plan).`,
+    pointsDependOpen:
+      "Which card is the better choice depends on what your points are worth (see Your plan).",
     gainLine: (amount, bound) =>
       `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}+${amount} per year versus now`,
     sourceLine: (url, asOf) => `Source: ${url} · as of ${asOf}`,

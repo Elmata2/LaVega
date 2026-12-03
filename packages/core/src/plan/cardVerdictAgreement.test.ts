@@ -46,7 +46,8 @@ describe("the card verdict and the Instinct offer come from one plan", () => {
       advice.baseline.kind === "best-held" &&
       advice.basis === "history" &&
       !advice.ignoresInterest &&
-      v.gainCents - v.parts.pointsCents > 0;
+      v.gainCents - v.parts.pointsCents > 0 &&
+      advice.pointsScan === undefined;
     expect(offer !== null).toBe(mayOffer);
   });
 
