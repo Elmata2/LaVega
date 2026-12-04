@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   analyzeInterest,
   computeCardAdvice,
@@ -6,6 +6,7 @@ import {
   netBenefit,
   type Account,
   type CardAdviceInput,
+  type CardSpendBasis,
   type CatalogueEntryLike,
   type NetBenefit,
   type RateBenchmark,
@@ -16,6 +17,8 @@ import {
   comparisonRole,
   netCell,
   percentOf,
+  tipSpendBaseCents,
+  type OfferPick,
   type OwnProduct,
   type SavingsPick,
   type SetupInput,
@@ -172,6 +175,8 @@ test("pay role from the cashback ranking when the plan has no switch", () => {
         bank: "Bunq",
         pct: 2,
         conditions: "Staking vereist",
+        conditional: false,
+        spendMonths: 11,
         sourceUrl: "https://example.test/obs",
         asOf: "2026-08-20",
         ownCashbackCents: 12_000,
@@ -412,6 +417,8 @@ test("a points-only switch never turns into the reverse advice", () => {
     bank: "Bunq",
     pct: 2,
     conditions: null,
+    conditional: false,
+    spendMonths: 11,
     sourceUrl: null,
     asOf: null,
     ownCashbackCents: 0,
@@ -900,4 +907,117 @@ test("an empty conditions string on a card option gives no fold (guard is truthi
   );
   expect(cols.length).toBeGreaterThan(0);
   expect(cols.every((c) => c.conditions === undefined)).toBe(true);
+});
+
+/* ── C1: one spend basis, and a conditional offer is a ceiling ─────────────── */
+
+const grossNet = (gainCents: number): NetBenefit =>
+  netBenefit({
+    benefit: { kind: "recurring", cents: gainCents, period: "jaar" },
+    cost: {
+      kind: "known",
+      amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
+    },
+  } as never);
+const gatedOffer = (over: Partial<OfferPick> = {}): OfferPick => ({
+  product: "Obsidian",
+  bank: "Crypto.com",
+  pct: 5,
+  conditions: "TIER GATE: 450.000 CRO staking",
+  conditional: true,
+  spendMonths: 11,
+  sourceUrl: "https://example.test/obs",
+  asOf: "2026-08-20",
+  ownCashbackCents: 0,
+  extraPerYearCents: 60_000,
+  net: grossNet(60_000),
+  ...over,
+});
+
+test("a conditional offer reads as 'tot', with the gain as a ceiling and the conditions next to it", () => {
+  const setup = buildBestSetup(input({ offer: gatedOffer() }));
+  expect(setup.sentences).toEqual(["Tot 5% cashback met Crypto.com Obsidian."]);
+  const col = setup.columns.at(-1)!;
+  expect(col.net.kind).toBe("atMost");
+  expect(col.net).toMatchObject({ cents: 60_000 });
+  // The condition sits in the cell beside the figure, not only behind the fold.
+  expect(col.net.kind === "atMost" ? col.net.flag?.detail : "").toContain(
+    "TIER GATE: 450.000 CRO staking",
+  );
+  expect(setup.gain).toContain("≤");
+  expect(setup.sentences.join(" ")).not.toContain("Betaal met");
+});
+
+test("with the plan silent and nothing else unknown, only the condition makes the gain a ceiling", () => {
+  const advice = computeCardAdvice({ ...adviceInput, heldIds: ["mystery-card"] });
+  expect(advice.verdict.kind).toBe("unknown-baseline");
+  expect(advice.spend.annualForeignCents).toBe(0);
+  const gated = buildBestSetup(input({ advice, offer: gatedOffer() }));
+  expect(gated.sentences.join(" ")).toContain("Tot 5% cashback met");
+  expect(gated.gain).toBe("≤ +€ 600,00 per jaar t.o.v. nu");
+  const firm = buildBestSetup(input({ advice, offer: gatedOffer({ conditional: false }) }));
+  expect(firm.sentences.join(" ")).toContain("Betaal met");
+  expect(firm.gain).toBe("+€ 600,00 per jaar t.o.v. nu");
+  expect(firm.columns.at(-1)!.net.kind).toBe("exact");
+});
+
+test("the offer column names the months its spend base was measured over", () => {
+  const col = buildBestSetup(input({ offer: gatedOffer({ spendMonths: 7 }) })).columns.at(-1)!;
+  expect(col.marker).toContain("7");
+  const col11 = buildBestSetup(input({ offer: gatedOffer({ spendMonths: 11 }) })).columns.at(-1)!;
+  expect(col11.marker).toContain("11");
+});
+
+test("an offer never contradicts the plan: a keep verdict says keep paying, no offer", () => {
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    catalogue: [card("held", 0, 0, 1), card("other", 100)],
+  });
+  expect(advice.verdict.kind).toBe("keep");
+  const setup = buildBestSetup(input({ advice, offer: gatedOffer() }));
+  expect(setup.sentences).toEqual(["Blijf betalen met HELD."]);
+  expect(setup.columns.some((c) => c.id.startsWith("offer:"))).toBe(false);
+});
+
+test("an offer never contradicts the plan: a switch verdict names the plan's card, no offer", () => {
+  const advice = computeCardAdvice(adviceInput);
+  expect(advice.verdict.kind).toBe("switch");
+  const setup = buildBestSetup(input({ advice, offer: gatedOffer() }));
+  expect(setup.columns.some((c) => c.id.startsWith("offer:"))).toBe(false);
+  expect(setup.sentences.join(" ")).not.toContain("Obsidian");
+});
+
+test("no card worth it in the plan: no offer either, so the two screens say one thing", () => {
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    heldIds: [],
+    catalogue: [card("other", 100)],
+  });
+  expect(advice.verdict.kind).toBe("no-card-worth-it");
+  const setup = buildBestSetup(input({ advice, offer: gatedOffer() }));
+  expect(setup.columns.some((c) => c.id.startsWith("offer:"))).toBe(false);
+});
+
+describe("tipSpendBaseCents: the tip prices the plan's spend, never raw outflow", () => {
+  const measured: CardSpendBasis = { kind: "measured", annualCents: 1_200_000, months: 11 };
+  test("measured spend is the base", () => {
+    expect(tipSpendBaseCents(measured, [])).toBe(1_200_000);
+  });
+  test("stated and none give no base: an upper bound is never multiplied by a rate", () => {
+    expect(tipSpendBaseCents({ kind: "stated", annualCents: 1_800_000, months: 0 }, [])).toBeNull();
+    expect(tipSpendBaseCents({ kind: "none", annualCents: 0, months: 0 }, [])).toBeNull();
+  });
+  test("spend that sits on a credit card is not repriced at the debit rate", () => {
+    expect(tipSpendBaseCents(measured, [{ perYearCents: 1_100_000, observedDays: 300 }])).toBe(
+      100_000,
+    );
+    expect(
+      tipSpendBaseCents(measured, [{ perYearCents: 1_300_000, observedDays: 300 }]),
+    ).toBeNull();
+  });
+  test("a credit account with transactions but no measurable year makes the base unknown", () => {
+    expect(tipSpendBaseCents(measured, [{ perYearCents: null, observedDays: 40 }])).toBeNull();
+    // A credit account without any transaction costs nothing.
+    expect(tipSpendBaseCents(measured, [{ perYearCents: null, observedDays: 0 }])).toBe(1_200_000);
+  });
 });

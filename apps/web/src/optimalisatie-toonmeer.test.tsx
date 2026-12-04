@@ -7,9 +7,16 @@ import {
   computeCardAdvice,
   emptyPlanPreferences,
   makeFact,
+  marketCashbackOptions,
   ownAccounts,
   TRAVEL_AGENT,
 } from "@lavega/core";
+import catalogueFile from "../../../docs/catalog/catalog.json";
+import { offerTurnAdvice } from "./optimalisatie-offer-advice.testkit";
+
+/** The offer is priced on the plan's measured card spend (C1). These tests hand the screen the
+ *  figure it priced on before as the plan's advice; foreign spend stays unknown, as it was. */
+const withOfferSpend = { cardAdvice: offerTurnAdvice(3_278_443, 1) };
 import Optimalisatie from "./views/Optimalisatie";
 
 /* "MEER TOP DOWN" — Cashback en Kosten, 22 augustus.
@@ -229,7 +236,7 @@ function staatVooraan(target: HTMLElement, wat: string) {
 test("cashback: de nettoregel is het antwoord en staat vooraan, mét de kaartprijs erin", async () => {
   // 2% op € 32.784,45 gemeten jaaruitgave is € 655,69 cashback, min 12 × € 5,00 =
   // € 60,00, dus € 595,69 netto.
-  const el = await mount({ entries: [withFee(CARD, 5, "maand")] });
+  const el = await mount({ ...withOfferSpend, entries: [withFee(CARD, 5, "maand")] });
 
   const antwoord = byTestId(el, "setup-recommendation");
   staatVooraan(antwoord, "de antwoordzin");
@@ -258,7 +265,7 @@ test("cashback: een onbekende kaartprijs is de UITKOMST en staat vooraan, niet i
   // De echte toestand van vandaag: geen enkele kaart met een aantoonbare cashback
   // wordt door een bron beprijsd. Dat is geen bug en geen voetnoot — het is wat
   // de module te zeggen heeft, en het hoort dus op de voorgrond.
-  const el = await mount();
+  const el = await mount(withOfferSpend);
   const kosten = cell(el, "fee", "Testkaart");
   staatVooraan(kosten, "kaartprijs onbekend");
   const vlag = byTestId(kosten, "setup-flag-fee");
@@ -315,16 +322,17 @@ test("cashback: de openstaande vraag is een weigering en staat vooraan", async (
 
 // re-pinned: three beats + basis + peildatum inside a ToonMeer fold -> the same figures are table cells, no <details> and no fold label on the screen
 test("cashback: de drie beats, de basis en de peildatum zitten in de plooi en gaan open", async () => {
-  const el = await mount({ entries: [withFee(CARD, 5, "maand")] });
+  const el = await mount({ ...withOfferSpend, entries: [withFee(CARD, 5, "maand")] });
 
   // De cijfers per kaart staan in de tabel zelf, dicht noch open.
   const tabel = byTestId(el, "best-setup-table");
   staatVooraan(tabel, "de vergelijkingstabel");
   const cashbackRij = [...byTestId(el, "setup-row-cashback").querySelectorAll("td")].map(compact);
-  expect(cashbackRij).toEqual(["0%", "1,5%", "2%", "—"]);
+  // re-pinned: 4 -> 5 columns, the plan advice names one unidentified card (a placeholder column with unknown facts)
+  expect(cashbackRij).toEqual(["0%", "1,5%", "Cashback onbekend", "2%", "—"]);
   const renteRij = [...byTestId(el, "setup-row-rate").querySelectorAll("td")].map(compact);
   // De bron van elk eigen tarief staat erbij; vergelijk de waarden zelf.
-  expect(renteRij.map((x) => x.replace(/\(.*$/, ""))).toEqual(["1,5%", "3,5%", "—", "4%"]);
+  expect(renteRij.map((x) => x.replace(/\(.*$/, ""))).toEqual(["1,5%", "3,5%", "—", "—", "4%"]);
   // Er is geen plooi meer die om een klik vraagt, en geen label dat er een belooft.
   expect(byTestId(el, "best-setup-table").closest(".toonmeer-panel")).toBeNull();
   // Alleen de voorwaarden zitten achter een plooi; de cijfers zelf niet.
@@ -352,6 +360,7 @@ test("cashback: de voorwaarden bij het tarief zitten in een eigen plooi, en het 
   // Een 5%-kaart achter een stakingdrempel is voor hem geen 5%-kaart. Het scherm
   // toont die voorwaarde niet meer; dit pint wat er nu wél staat.
   const el = await mount({
+    ...withOfferSpend,
     entries: [
       offer({
         id: "cc",
@@ -369,7 +378,9 @@ test("cashback: de voorwaarden bij het tarief zitten in een eigen plooi, en het 
   expect(fold.querySelector("summary")!.textContent).toBe("Voorwaarden");
   expect(fold.textContent).toContain("TIER GATE");
   staatVooraan(byTestId(el, "setup-recommendation"), "de antwoordzin");
-  expect(sentence(el)).toContain("Betaal met Crypto.com Obsidian (5% cashback)");
+  // re-pinned: "Betaal met ... (5% cashback)" -> a rate under a condition is a ceiling: "Tot 5% cashback met ..."
+  expect(sentence(el)).toContain("Tot 5% cashback met Crypto.com Obsidian");
+  expect(sentence(el)).not.toContain("Betaal met Crypto.com");
   expect(compact(cell(el, "cashback", "Obsidian"))).toBe("5%");
 });
 
@@ -387,19 +398,23 @@ test("cashback: op de echte catalogus is de onbekende kaartprijs het antwoord, e
      Deze test staat er om te zien wanneer dat verandert. Gaat één zo'n kaart
      zichzelf beprijzen, dan valt hij om en hoort hij ook om te vallen: dan is er
      een nettobedrag te noemen en is de weigering hieronder niet meer waar. */
-  const el = await mount({ entries: undefined });
+  const el = await mount({ ...withOfferSpend, entries: undefined });
+  // The best offer today, read from the catalogue so a weekly rate refresh does not break this.
+  const top = marketCashbackOptions(
+    (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries,
+  )[0]!.product;
 
   staatVooraan(byTestId(el, "setup-recommendation"), "de antwoordzin");
-  expect(sentence(el)).toContain("Obsidian");
+  expect(sentence(el)).toContain(top);
 
-  const kosten = cell(el, "fee", "Obsidian");
+  const kosten = cell(el, "fee", top);
   staatVooraan(kosten, "kaartprijs onbekend op de echte catalogus");
   const vlag = byTestId(kosten, "setup-flag-fee");
   expect(vlag.textContent).toContain("Kosten onbekend");
   expect(said(vlag)).toContain("De jaarkosten van Crypto.com");
   // Zolang die helft ontbreekt is het netto een bovengrens, geen bedrag, en de
   // kaart wordt niet afgewezen: allebei zouden een conclusie zijn op een afwezigheid.
-  const netto = byTestId(cell(el, "net", "Obsidian"), "setup-net");
+  const netto = byTestId(cell(el, "net", top), "setup-net");
   expect(netto.dataset.bound).toBe("atMost");
   expect(el.textContent).not.toContain("Geen aanbeveling");
 });

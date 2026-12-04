@@ -10,6 +10,7 @@ import type {
   WithdrawalComponent,
 } from "@lavega/core";
 import { formatEuroIn, localeTag } from "../format.js";
+import { cardAdviceCopy } from "./cardAdvice.js";
 import { SHOW_CASHBACK_CORRECTION, SHOW_ENTITY_CLASSIFIER } from "../archive.js";
 
 /**
@@ -127,6 +128,11 @@ export type OptimalisatieCopy = {
     keepPaying: (name: string) => string;
     saveAt: (name: string, rate: string) => string;
     cashbackWord: (pct: string) => string;
+    /** A cashback rate that holds only under a condition: a ceiling, never "pay with". */
+    offerUpTo: (name: string, pct: string) => string;
+    offerConditionalDetail: (conditions: string | null) => string;
+    /** Under the offer's figure: what spend it was priced on. */
+    spendBasisMeasured: (months: number) => string;
     noFxWord: string;
     freeWord: string;
     balanceSub: (amount: string) => string;
@@ -410,6 +416,12 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     keepPaying: (name) => `Blijf betalen met ${name}.`,
     saveAt: (name, rate) => `Spaar op ${name} (${rate} rente).`,
     cashbackWord: (pct) => `${pct} cashback`,
+    offerUpTo: (name, pct) => `Tot ${pct} cashback met ${name}.`,
+    offerConditionalDetail: (conditions) =>
+      `Hooguit dit bedrag: het percentage geldt onder een voorwaarde die LaVega niet kan controleren${
+        conditions === null ? "" : `. Voorwaarde: ${conditions}`
+      }`,
+    spendBasisMeasured: (months) => cardAdviceCopy.nl.basisMeasured(months),
     noFxWord: "geen opslag buitenland",
     freeWord: "geen jaarkosten",
     balanceSub: (amount) => `Saldo ${amount}`,
@@ -720,6 +732,12 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     keepPaying: (name) => `Keep paying with ${name}.`,
     saveAt: (name, rate) => `Save at ${name} (${rate} interest).`,
     cashbackWord: (pct) => `${pct} cashback`,
+    offerUpTo: (name, pct) => `Up to ${pct} cashback with ${name}.`,
+    offerConditionalDetail: (conditions) =>
+      `At most this amount: the rate holds only under a condition LaVega cannot check${
+        conditions === null ? "" : `. Condition: ${conditions}`
+      }`,
+    spendBasisMeasured: (months) => cardAdviceCopy.en.basisMeasured(months),
     noFxWord: "no foreign-currency fee",
     freeWord: "no annual fee",
     balanceSub: (amount) => `Balance ${amount}`,

@@ -376,6 +376,10 @@ export type SpendOffer = {
   bank: string;
   cashbackPct: number;
   conditions: string | null;
+  /** The catalogue says the rate holds only under a condition (`conditions` is not
+   *  null): a stake, a tier, a plan, a cap. The app cannot check it, so the rate is a
+   *  ceiling for this user and never a promise. Read from the structured field only. */
+  conditional: boolean;
   sourceUrl: string;
   asOf: string;
 };
@@ -396,6 +400,7 @@ export function marketCashbackOptions(entries: readonly CatalogueEntryLike[]): S
       bank,
       cashbackPct: v.value,
       conditions: v.conditions,
+      conditional: v.conditions !== null,
       sourceUrl: v.sourceUrl,
       asOf: lastConfirmed(v),
     });

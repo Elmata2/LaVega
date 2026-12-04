@@ -11,6 +11,7 @@ import {
   ownAccounts,
   type Account,
   type AdvisorProfileStore,
+  marketCashbackOptions,
   type CatalogueEntryLike,
   type PlanResult,
   type Tx,
@@ -31,6 +32,8 @@ import type { PlanStorage, UsePlanInput } from "./plan/usePlan";
 
 const TODAY = "2026-10-24";
 const CATALOGUE = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+/** The best market rate today, read from the catalogue so a refresh of the rate does not break the pins. */
+const TOP_PCT = marketCashbackOptions(CATALOGUE)[0]!.cashbackPct;
 
 let root: Root | null = null;
 let container: HTMLElement | null = null;
@@ -572,5 +575,223 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
         expect(setup.recommended.some((r) => r.name.includes(best.name))).toBe(true);
       }
     }
+  });
+});
+
+/* ── C1: one spend basis. The plan's card advice and the Optimalisatie tip price the
+ * same card-payable spend, and the tip never gives a second card answer. ─────── */
+
+const ELEVEN_MONTHS = FULL_YEAR.slice(1);
+/** A month with 1.000 of card spend, 5.000 of salary and 3.300 that no card can pay:
+ *  rent, tax and a transfer to a person. */
+const monthWithFixedCosts = (key: string, months: readonly string[], card = 1000): Tx[] =>
+  months.flatMap((m, i) => {
+    const row = (day: string, amount: number, category: string, name: string): Tx => ({
+      id: `${key}-${m}-${day}`,
+      accountKey: key,
+      date: `${m}-${day}`,
+      amount,
+      currency: "EUR",
+      counterparty: name,
+      description: "",
+      category,
+      manual: false,
+    });
+    void i;
+    return [
+      row("01", 5000, "Salaris", "Werkgever"),
+      row("02", -1800, "Wonen & energie", "Verhuurder"),
+      row("15", -card, "Boodschappen", "Shop"),
+      row("20", -500, "Belastingen & overheid", "Belastingdienst"),
+      row("25", -1000, "Overboekingen", "Vriend"),
+    ];
+  });
+
+type Surfaces = {
+  plan: PlanResult;
+  planBasisKind: string | null;
+  planBasisLine: string | null;
+  planStatedLine: boolean;
+  setup: SetupShown;
+  offerColumn: HTMLElement | null;
+  netCells: string[];
+  marker: string | null;
+  /** The offer column's own net cell, and whether it carries a conditions flag. */
+  offerNet: string | null;
+  offerFlag: boolean;
+  /** The offer column's conditions flag opens its own detail (aria-expanded); a fix button has none. */
+  offerFlagOpensDetail: boolean;
+  gainLine: string | null;
+};
+
+async function surfaces(input: UsePlanInput, onOpenAccounts?: () => void): Promise<Surfaces> {
+  let plan: PlanResult | null = null;
+  const planPage = await mount(
+    <PlanRoute
+      {...input}
+      profileRead={{ kind: "ok", store: input.store! }}
+      onRetry={() => {}}
+      onSaveProfile={async () => {}}
+      onNavigate={() => {}}
+      onSaveStatedCard={vi.fn(async () => {})}
+      onComputed={(r) => {
+        plan = r;
+      }}
+    />,
+  );
+  await act(async () => {
+    q(planPage, "plan-card-cards")!.querySelector("button")!.click();
+  });
+  const planBasisLine = q(planPage, "plan-card-basis-measured")?.textContent ?? null;
+  const planStatedLine = q(planPage, "plan-card-basis-stated") !== null;
+  unmount();
+  const page = await mount(
+    <OptimalisatieRoute
+      planInput={input}
+      profileLoaded
+      txs={input.txs}
+      accounts={input.accounts}
+      rules={[]}
+      own={input.own}
+      asOf={TODAY}
+      facts={[]}
+      onSaveStatedCard={vi.fn(async () => {})}
+      onRateCommit={() => {}}
+      {...(onOpenAccounts ? { onOpenAccounts } : {})}
+    />,
+  );
+  const setup = setupOn(page);
+  const cols = [...page.querySelectorAll<HTMLElement>('[data-testid="setup-col"]')];
+  const offerColumn =
+    cols.find((h) => /Obsidian|Crypto|Bleap|Wirex|Gnosis|Zeal/i.test(h.textContent ?? "")) ?? null;
+  const offerIdx = offerColumn === null ? -1 : cols.indexOf(offerColumn);
+  const netRow = q(page, "setup-row-net");
+  const netCells = [...(netRow?.querySelectorAll("td") ?? [])].map((td) => td.textContent ?? "");
+  const out: Surfaces = {
+    plan: plan as unknown as PlanResult,
+    planBasisKind: null,
+    planBasisLine,
+    planStatedLine,
+    setup,
+    offerColumn,
+    netCells,
+    marker: q(page, "setup-marker")?.textContent ?? null,
+    gainLine: q(page, "setup-gain")?.textContent ?? null,
+    offerNet: offerIdx < 0 ? null : (netCells[offerIdx] ?? null),
+    offerFlag:
+      offerIdx >= 0 &&
+      netRow
+        ?.querySelectorAll("td")
+        [offerIdx]?.querySelector('[data-testid="setup-flag-net-bound"]') !== null,
+    offerFlagOpensDetail:
+      offerIdx >= 0 &&
+      netRow
+        ?.querySelectorAll("td")
+        [offerIdx]?.querySelector('[data-testid="setup-flag-net-bound"]')
+        ?.hasAttribute("aria-expanded") === true,
+  };
+  unmount();
+  return out;
+}
+
+const NO_OFFER = /Obsidian|Crypto\.com|Tot \d/;
+
+describe("one spend basis on Jouw plan and Optimalisatie", () => {
+  const stated1500 = (extra: Record<string, unknown> = {}) =>
+    storeWith({
+      statedCards: stated(["ing-creditcard"]),
+      statedRanges: stated({ spend: { lowCents: 150_000, highCents: 150_000 } }),
+      foreignSpend: stated("never"),
+      ...extra,
+    });
+
+  test("case 1: 11 months measured: the plan prices card-payable 12.000, not the 54.000 of all outflow, and the tip gives no second answer", async () => {
+    const accounts = [account("CUR", { name: "Betaalrekening" })];
+    const s = await surfaces(
+      inputOf(accounts, monthWithFixedCosts("CUR", ELEVEN_MONTHS), stated1500()),
+    );
+    const advice = s.plan.sections.cards.figures.advice;
+    expect(advice.basis).toBe("history");
+    expect(advice.spend.months).toBe(11);
+    expect(advice.spend.annualCents).toBe(1_200_000);
+    expect(s.planBasisLine).toBe("Gemeten over 11 volle maanden aan kaartuitgaven.");
+    expect(s.planStatedLine).toBe(false);
+    // The plan answers "switch": the tip repeats that answer and offers nothing else.
+    expect(advice.verdict.kind).toBe("switch");
+    expect(s.setup.sentence).not.toMatch(NO_OFFER);
+    expect(s.offerColumn).toBeNull();
+  });
+
+  test("case 2: 2 months: the plan is stated and says so; the tip has no euro gain from a stated figure", async () => {
+    const accounts = [account("CUR", { name: "Betaalrekening" })];
+    const s = await surfaces(
+      inputOf(accounts, monthWithFixedCosts("CUR", TWO_MONTHS), stated1500()),
+    );
+    const advice = s.plan.sections.cards.figures.advice;
+    expect(advice.basis).toBe("stated");
+    expect(s.planStatedLine).toBe(true);
+    expect(s.planBasisLine).toBeNull();
+    expect(s.setup.sentence).not.toMatch(NO_OFFER);
+    expect(s.offerColumn).toBeNull();
+  });
+
+  test("case 3: no transactions, stated answers only: same", async () => {
+    const accounts = [account("CUR", { name: "Betaalrekening" })];
+    const s = await surfaces(inputOf(accounts, [], stated1500()));
+    expect(s.plan.sections.cards.figures.advice.basis).toBe("stated");
+    expect(s.planStatedLine).toBe(true);
+    expect(s.setup.sentence).not.toMatch(NO_OFFER);
+    expect(s.offerColumn).toBeNull();
+  });
+
+  test("case 5 control: stated card, stated spend, no accounts: the plan is as before and the tip is absent", async () => {
+    const s = await surfaces(inputOf([], [], stated1500()));
+    const advice = s.plan.sections.cards.figures.advice;
+    expect(advice.basis).toBe("stated");
+    expect(advice.spend.annualCents).toBe(1_800_000);
+    expect(advice.verdict.kind).toBe("switch");
+    expect(s.planStatedLine).toBe(true);
+    expect(s.offerColumn).toBeNull();
+    expect(s.setup.sentence).not.toMatch(NO_OFFER);
+  });
+
+  test("case 4: a staking-gated card wins on raw cashback; the plan has no card answer, so the tip shows it only as a ceiling on the plan's own base", async () => {
+    // An unidentified credit account: the plan cannot name a baseline ("unknown-baseline"),
+    // so it has no card answer of its own. The debit account carries the card-payable spend.
+    const accounts = [account("CUR", { name: "Betaalrekening" }), MYSTERY];
+    const txs = [
+      ...monthWithFixedCosts("CUR", ELEVEN_MONTHS),
+      ...spendOn("MYS", ELEVEN_MONTHS, 100),
+    ];
+    const s = await surfaces(inputOf(accounts, txs, storeWith({})));
+    const advice = s.plan.sections.cards.figures.advice;
+    expect(advice.verdict.kind).toBe("unknown-baseline");
+    expect(advice.basis).toBe("history");
+    expect(s.offerColumn).not.toBeNull();
+    // Never a firm "Betaal met": a gated rate reads "Tot X%".
+    expect(s.setup.sentence).toMatch(/Tot \d+(,\d+)?% cashback met/);
+    expect(s.setup.sentence).not.toContain("Betaal met");
+    // The figure is a ceiling, with its condition one click away and the months it rests on.
+    expect(s.offerNet).toMatch(/^≤\s€\s/);
+    expect(s.offerFlag).toBe(true);
+    // The yearly gain line is a ceiling too, on a plan with no foreign spend to blame it on.
+    expect(s.gainLine).toMatch(/^≤\s/);
+    expect(s.marker).toBe("Gemeten over 11 volle maanden aan kaartuitgaven.");
+    // 5% of the plan's own card-payable spend minus the 100 a month on the credit card: about
+    // 12.000 a year, so at most about 600, and nowhere near 5% of the 54.000 of all outflow.
+    const euros = Number(/^≤\s€\s([0-9.]+),/.exec(s.offerNet ?? "")?.[1]?.replace(".", ""));
+    expect(euros).toBeGreaterThan(400 * (TOP_PCT / 5));
+    expect(euros).toBeLessThan(700 * (TOP_PCT / 5));
+  });
+
+  test("the conditions flag next to the offer figure is not a button, even where Rekeningen is reachable", async () => {
+    const accounts = [account("CUR", { name: "Betaalrekening" }), MYSTERY];
+    const txs = [
+      ...monthWithFixedCosts("CUR", ELEVEN_MONTHS),
+      ...spendOn("MYS", ELEVEN_MONTHS, 100),
+    ];
+    const s = await surfaces(inputOf(accounts, txs, storeWith({})), () => {});
+    expect(s.offerFlag).toBe(true);
+    expect(s.offerFlagOpensDetail).toBe(true);
   });
 });

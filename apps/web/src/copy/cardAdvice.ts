@@ -55,6 +55,8 @@ export type CardAdviceCopy = {
   interestIgnored: string;
   /** Shown near the verdict when the spend comes from the wizard answers. */
   basisStated: string;
+  /** Shown near the verdict when the spend is measured: over how many full months. */
+  basisMeasured: (months: number) => string;
   feeNoteLine: (n: FeeNote, annualCents: number, f: PlanFmt) => string;
   conditionsTitle: string;
   interestTitle: (i: InterestAdvice) => string;
@@ -226,6 +228,7 @@ const nl: CardAdviceCopy = {
   amexAcceptance: "American Express wordt niet overal geaccepteerd.",
   rankedTitle: "Kaarten naast elkaar, bij jouw uitgaven",
   basisStated: "Op basis van je antwoorden, niet van je transacties.",
+  basisMeasured: (months) => `Gemeten over ${months} volle maanden aan kaartuitgaven.`,
   interestIgnored:
     "Let op: de rente van kaarten zit niet in deze vergelijking, want de catalogus heeft geen kaartrentes. Bij een openstaand saldo kan de rente zwaarder wegen dan dit verschil.",
   conditionsTitle: "voorwaarden van de bron",
@@ -506,6 +509,7 @@ const en: CardAdviceCopy = {
   amexAcceptance: "American Express is not accepted everywhere.",
   rankedTitle: "Cards side by side, at your spending",
   basisStated: "Based on your answers, not on your transactions.",
+  basisMeasured: (months) => `Measured over ${months} full months of card spending.`,
   interestIgnored:
     "Note: card interest is not part of this comparison, because the catalogue has no card rates. With a balance carried over, interest can weigh more than this difference.",
   conditionsTitle: "the source's terms",

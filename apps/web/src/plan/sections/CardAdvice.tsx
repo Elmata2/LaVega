@@ -1,5 +1,6 @@
 import {
   STATED_CARD_NOT_CREDIT,
+  cardSpendBasis,
   STATED_CARD_OTHER,
   type CardAdvice,
   type CardOption,
@@ -332,6 +333,8 @@ export default function CardAdviceBlock({
       : advice.baseline.blockers.flatMap((b) =>
           b.accountKey === undefined ? [] : [{ accountKey: b.accountKey, label: b.name ?? "" }],
         );
+  const basis = cardSpendBasis(advice);
+  const measured = basis.kind === "measured" ? basis : null;
   return (
     <div data-testid="plan-card-advice" className="mb-3">
       <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{c.title}</h4>
@@ -344,6 +347,14 @@ export default function CardAdviceBlock({
           {advice.basis === "stated" && (
             <p className="m-0 mt-1 text-muted text-[0.85rem]" data-testid="plan-card-basis-stated">
               {c.basisStated}
+            </p>
+          )}
+          {measured && (
+            <p
+              className="m-0 mt-1 text-muted text-[0.85rem]"
+              data-testid="plan-card-basis-measured"
+            >
+              {c.basisMeasured(measured.months)}
             </p>
           )}
           {advice.verdict.kind === "switch" && (
