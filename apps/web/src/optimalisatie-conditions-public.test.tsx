@@ -207,7 +207,8 @@ test.each(["nl", "en"] as const)(
     expect(fold.querySelector("summary")!.hasAttribute("lang")).toBe(false);
     const lines = [...fold.querySelectorAll("p")];
     const catalogue = lines.find((p) => p.textContent === "Synthetische spaarvoorwaarde.")!;
-    const source = lines.find((p) => p.textContent?.includes("https://example.test/rente"))!;
+    const source = fold.querySelector<HTMLElement>('[data-testid="setup-source-note"]')!;
+    expect(source).not.toBeNull();
     expect(catalogue.getAttribute("lang")).toBe("nl");
     expect(source.hasAttribute("lang")).toBe(false);
     expect(source.textContent).toContain(locale === "nl" ? "Bron" : "Source");
