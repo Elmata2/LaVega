@@ -16,6 +16,7 @@ import {
   type CatalogueEntryLike,
 } from "./catalogRates.js";
 import { bestRate, keptRate } from "./interest.js";
+import catalogue from "../../../docs/catalog/catalog.json";
 
 const covered = (over: Record<string, unknown> = {}) => ({
   value: 1.25,
@@ -594,6 +595,41 @@ describe("marketCashbackOptions", () => {
   });
 });
 
+describe("marketCashbackOptions: conditional", () => {
+  const row = (id: string, conditions: string | null) => ({
+    id,
+    product: id,
+    issuer: "X",
+    kind: "prepaid",
+    fields: {
+      cashbackPct: {
+        value: 3,
+        route: "agent" as const,
+        sourceUrl: `https://${id}`,
+        checkedAt: "2026-08-19",
+        conditions,
+        conditionsKnown: true,
+      },
+    },
+  });
+  test("a rate with conditions is conditional, a rate without is firm", () => {
+    const [a, b] = marketCashbackOptions([row("gated", "TIER GATE: stake"), row("plain", null)]);
+    expect(a).toMatchObject({ productId: "gated", conditional: true });
+    expect(b).toMatchObject({ productId: "plain", conditional: false });
+  });
+});
+
+describe("marketCashbackOptions on the committed catalogue", () => {
+  test("the staking-gated Obsidian tier is conditional, and says why", () => {
+    const entries = (catalogue as unknown as { entries: CatalogueEntryLike[] }).entries;
+    const obsidian = marketCashbackOptions(entries).find(
+      (o) => o.productId === "crypto-com-prepaid-card-private-obsidian",
+    );
+    expect(obsidian).toMatchObject({ conditional: true });
+    expect(obsidian!.conditions).not.toBeNull();
+  });
+});
+
 describe("cashbackSwitchGain", () => {
   const best = {
     productId: "x",
@@ -601,6 +637,7 @@ describe("cashbackSwitchGain", () => {
     bank: "X",
     cashbackPct: 1.5,
     conditions: null,
+    conditional: false,
     sourceUrl: "https://x",
     asOf: "2026-08-19",
   };

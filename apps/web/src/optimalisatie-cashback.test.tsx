@@ -6,6 +6,7 @@ import { makeFact, ownAccounts, TRAVEL_AGENT } from "@lavega/core";
 import Optimalisatie from "./views/Optimalisatie";
 import { optimiseCopy } from "./copy/optimise";
 import { percentOf } from "./components/optimise/bestSetupModel";
+import { offerTurnAdvice } from "./optimalisatie-offer-advice.testkit";
 
 /* The cashback figures on the Optimalisatie screen. The separate Cashback
  * module (cashback-nu/-beste/-verschil/-basis/-vorige-maand/-antwoord/-open) is
@@ -101,6 +102,9 @@ const render = (props: Partial<Parameters<typeof Optimalisatie>[0]> = {}) =>
         }),
       ]}
       onRateCommit={() => {}}
+      // The offer is priced on the plan's measured card spend (C1): the same annual figure
+      // the screen priced on before, now handed in as the plan's advice.
+      cardAdvice={offerTurnAdvice(SPEND_YEAR_CENTS)}
       {...props}
     />,
   );
@@ -270,7 +274,8 @@ test("no euro figure when his own cashback is unknown, and the flags say which h
 test("no card recommendation when the spend base cannot be measured", () => {
   // Two rates, no afschrift: there is no base to multiply, so no card is
   // recommended and Trading 212's net is a flag, not a figure.
-  const s = screen(render({ txs: [] }));
+  // re-pinned: no transactions -> no plan advice with a measured spend (the offer is priced on that advice)
+  const s = screen(render({ txs: [], cardAdvice: null }));
   expect(s.recommendation).not.toContain("Betaal met");
   expect(s.has("Testkaart")).toBe(false);
   expect(
@@ -293,7 +298,8 @@ test("a card that does not beat his own gets no column", () => {
 test("no proven cashback anywhere in the market is no column, not an empty one", () => {
   const s = screen(render({ entries: [] }));
   expect(s.has("Testkaart")).toBe(false);
-  expect(s.names).toHaveLength(3); // ING, Trading 212, the savings pick
+  // re-pinned: 3 -> 4 columns, the plan advice here names one unidentified card, which is a placeholder column
+  expect(s.names).toHaveLength(4); // ING, Trading 212, the savings pick, the unidentified card
   expect(s.text).not.toContain("Geen kaart in de catalogus");
   expect(s.byId("cashback-verschil")).toBeNull();
 });
@@ -316,7 +322,9 @@ test("a prepaid or crypto card is a recommended column with its cashback and an 
       ],
     }),
   );
-  expect(s.recommendation).toContain("Betaal met Crypto.com Obsidian (5% cashback)");
+  // re-pinned: "Betaal met ... (5% cashback)" -> a rate under a condition is a ceiling: "Tot 5% cashback met ..."
+  expect(s.recommendation).toContain("Tot 5% cashback met Crypto.com Obsidian");
+  expect(s.recommendation).not.toContain("Betaal met Crypto.com");
   expect(s.tone("Obsidian")).toBe("recommended");
   expect(s.cell("Obsidian", "cashback").textContent).toBe("5%");
   const net = s.cell("Obsidian", "net").querySelector<HTMLElement>('[data-testid="setup-net"]')!;
@@ -392,7 +400,12 @@ test("there is no gross difference any more, so no 'vóór kaartkosten' label", 
 
 // re-pinned: cashback-kosten / cashback-netto lines -> fee row and net row of the card's column
 test("een bekende maandprijs wordt verrekend: jaarbedrag in de rij Kosten, netto in de rij Netto", () => {
-  const s = screen(render({ entries: [withFee(CARD, 5, "maand")] }));
+  const s = screen(
+    render({
+      entries: [withFee(CARD, 5, "maand")],
+      cardAdvice: offerTurnAdvice(SPEND_YEAR_CENTS, 1),
+    }),
+  );
   // 12 × € 5,00 = € 60,00 per jaar; € 655,69 min € 60,00 = € 595,69 per jaar.
   expect(norm(s.cell("Testkaart", "fee").textContent)).toBe("€ 60,00");
   const net = s.cell("Testkaart", "net").querySelector<HTMLElement>('[data-testid="setup-net"]')!;
@@ -405,7 +418,12 @@ test("een bekende maandprijs wordt verrekend: jaarbedrag in de rij Kosten, netto
 
 // re-pinned: cashback-kosten "120,00 per jaar" line -> fee row shows the year price
 test("een jaarprijs blijft een jaarprijs — er wordt niet met twaalf vermenigvuldigd", () => {
-  const s = screen(render({ entries: [withFee(CARD, 120, "jaar")] }));
+  const s = screen(
+    render({
+      entries: [withFee(CARD, 120, "jaar")],
+      cardAdvice: offerTurnAdvice(SPEND_YEAR_CENTS, 1),
+    }),
+  );
   expect(norm(s.cell("Testkaart", "fee").textContent)).toBe("€ 120,00");
   // 12 × € 120,00 = € 1.440,00 — het bedrag dat eruit komt als de eenheid wordt
   // genegeerd, en dat hier nergens mag staan.
@@ -446,7 +464,12 @@ test("een onbekende kaartprijs is geen nul: een vlag, en de netto is een bovengr
 test("een uitgesproken nul is een BEKENDE nul, en dan is de netto geen bovengrens meer", () => {
   // De keerzijde van "onbekend is geen nul": zegt de bron letterlijk € 0,00, dan
   // is dat een gemeten feit.
-  const s = screen(render({ entries: [withFee(CARD, 0, "maand")] }));
+  const s = screen(
+    render({
+      entries: [withFee(CARD, 0, "maand")],
+      cardAdvice: offerTurnAdvice(SPEND_YEAR_CENTS, 1),
+    }),
+  );
   const fee = s.cell("Testkaart", "fee");
   expect(norm(fee.textContent)).toBe("gratis");
   expect(fee.querySelector('[data-testid="setup-flag-fee"]')).toBeNull();
@@ -560,4 +583,12 @@ test("de pakketmatcher blijft strikt: een pakketnaam die alleen de BANK noemt te
   expect(s.text).not.toContain("16,90");
   expect(s.byId("cashback-geen")).toBeNull();
   expect(s.byId("cashback-netto")).toBeNull();
+});
+
+// With no foreign spend in the plan's measured spend the foreign-currency cost is a known zero, so a card with a known fee has an exact net.
+test("a known fee and no foreign spend: the net is exact", () => {
+  const s = screen(render({ entries: [withFee(CARD, 5, "maand")] }));
+  const net = s.cell("Testkaart", "net").querySelector<HTMLElement>('[data-testid="setup-net"]')!;
+  expect(net.dataset.bound).toBeUndefined();
+  expect(norm(net.textContent)).toBe("€ 595,69");
 });

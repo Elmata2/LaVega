@@ -891,6 +891,23 @@ function interestAdvice(
   return out;
 }
 
+/** Where the card comparison's yearly spend came from, for every screen that prices
+ *  a card on it. `measured`: the card-payable spend of `months` full months of
+ *  transactions. `stated`: the intake answers, an upper bound. `none`: no spend to
+ *  price. Read from the advice and never computed again, so the plan and
+ *  Optimalisatie cannot disagree on the base. */
+export type CardSpendBasis = {
+  kind: "measured" | "stated" | "none";
+  annualCents: number;
+  months: number;
+};
+
+export function cardSpendBasis(advice: CardAdvice): CardSpendBasis {
+  const { annualCents, months } = advice.spend;
+  if (advice.state !== "ok") return { kind: "none", annualCents: 0, months };
+  return { kind: advice.basis === "stated" ? "stated" : "measured", annualCents, months };
+}
+
 export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
   const { spend } = i;
   const short = spend.months < CARD_ADVICE_MIN_MONTHS;
