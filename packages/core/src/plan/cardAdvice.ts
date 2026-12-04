@@ -353,6 +353,10 @@ export type CardAdviceSpend = {
   /** Of windowCents: the foreign-currency part (already in euro). */
   foreignCents: number;
   excludedForeignCount: number;
+  /** Accounts that were not required to cover the months (linked late, stopped,
+   *  stale): their missing months are unknown, so `windowCents` is a lower bound
+   *  when this is above 0. Absent is 0. */
+  leftOutCount?: number;
 };
 
 /** A card of the user that cannot be put on the comparison, and why. */
@@ -900,12 +904,15 @@ export type CardSpendBasis = {
   kind: "measured" | "stated" | "none";
   annualCents: number;
   months: number;
+  /** Accounts not in a `measured` figure: above 0 it is a lower bound ("at least"). */
+  leftOut: number;
 };
 
 export function cardSpendBasis(advice: CardAdvice): CardSpendBasis {
   const { annualCents, months } = advice.spend;
-  if (advice.state !== "ok") return { kind: "none", annualCents: 0, months };
-  return { kind: advice.basis === "stated" ? "stated" : "measured", annualCents, months };
+  if (advice.state !== "ok") return { kind: "none", annualCents: 0, months, leftOut: 0 };
+  if (advice.basis === "stated") return { kind: "stated", annualCents, months, leftOut: 0 };
+  return { kind: "measured", annualCents, months, leftOut: advice.spend.leftOutCount ?? 0 };
 }
 
 export function computeCardAdvice(i: CardAdviceInput): CardAdvice {

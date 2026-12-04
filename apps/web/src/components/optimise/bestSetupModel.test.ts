@@ -999,13 +999,25 @@ test("no card worth it in the plan: no offer either, so the two screens say one 
 });
 
 describe("tipSpendBaseCents: the tip prices the plan's spend, never raw outflow", () => {
-  const measured: CardSpendBasis = { kind: "measured", annualCents: 1_200_000, months: 11 };
+  const measured: CardSpendBasis = {
+    kind: "measured",
+    annualCents: 1_200_000,
+    months: 11,
+    leftOut: 0,
+  };
   test("measured spend is the base", () => {
     expect(tipSpendBaseCents(measured, [])).toBe(1_200_000);
   });
   test("stated and none give no base: an upper bound is never multiplied by a rate", () => {
-    expect(tipSpendBaseCents({ kind: "stated", annualCents: 1_800_000, months: 0 }, [])).toBeNull();
-    expect(tipSpendBaseCents({ kind: "none", annualCents: 0, months: 0 }, [])).toBeNull();
+    expect(
+      tipSpendBaseCents({ kind: "stated", annualCents: 1_800_000, months: 0, leftOut: 0 }, []),
+    ).toBeNull();
+    expect(
+      tipSpendBaseCents({ kind: "none", annualCents: 0, months: 0, leftOut: 0 }, []),
+    ).toBeNull();
+  });
+  test("a lower bound (accounts left out) gives no base: no saving is claimed on it", () => {
+    expect(tipSpendBaseCents({ ...measured, leftOut: 1 }, [])).toBeNull();
   });
   test("spend that sits on a credit card is not repriced at the debit rate", () => {
     expect(tipSpendBaseCents(measured, [{ perYearCents: 1_100_000, observedDays: 300 }])).toBe(

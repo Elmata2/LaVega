@@ -56,7 +56,10 @@ export type CardAdviceCopy = {
   /** Shown near the verdict when the spend comes from the wizard answers. */
   basisStated: string;
   /** Shown near the verdict when the spend is measured: over how many full months. */
-  basisMeasured: (months: number) => string;
+  /** `leftOut` above 0: the figure is a lower bound, said so. */
+  basisMeasured: (months: number, leftOut?: number) => string;
+  /** Accounts that are not in a measured figure (a kind, no names). */
+  basisLeftOut: (n: number) => string;
   feeNoteLine: (n: FeeNote, annualCents: number, f: PlanFmt) => string;
   conditionsTitle: string;
   interestTitle: (i: InterestAdvice) => string;
@@ -228,7 +231,9 @@ const nl: CardAdviceCopy = {
   amexAcceptance: "American Express wordt niet overal geaccepteerd.",
   rankedTitle: "Kaarten naast elkaar, bij jouw uitgaven",
   basisStated: "Op basis van je antwoorden, niet van je transacties.",
-  basisMeasured: (months) => `Gemeten over ${months} volle maanden aan kaartuitgaven.`,
+  basisMeasured: (months, leftOut = 0) =>
+    `${leftOut > 0 ? "Ten minste gemeten" : "Gemeten"} over ${months} volle maanden aan kaartuitgaven.`,
+  basisLeftOut: (n) => `${n} ${n === 1 ? "rekening" : "rekeningen"} niet in dit bedrag.`,
   interestIgnored:
     "Let op: de rente van kaarten zit niet in deze vergelijking, want de catalogus heeft geen kaartrentes. Bij een openstaand saldo kan de rente zwaarder wegen dan dit verschil.",
   conditionsTitle: "voorwaarden van de bron",
@@ -285,7 +290,7 @@ const nl: CardAdviceCopy = {
   spendCalc: (a, f) =>
     a.basis === "stated"
       ? `Je opgegeven uitgaven zonder woonlasten: ${cents(a.spend.annualCents, f)} per jaar, volgens je antwoorden bij de intake (niet uit je transacties). Niet alles daarvan is met een kaart te betalen, dus dit is een bovengrens. Daarvan in een andere valuta: ${cents(a.spend.annualForeignCents, f)} per jaar.`
-      : `Uitgaven die met een kaart te betalen zijn: ${cents(a.spend.windowCents, f)} over ${a.spend.months} volle maanden, dat is ${cents(a.spend.annualCents, f)} per jaar (maal 12, gedeeld door ${a.spend.months}). Huur, hypotheek, belasting, verzekeringen, aflossingen, contant geld en eigen overboekingen zijn niet meegeteld. Alle overige uitgaven staan in deze som op de kaart; of elke winkel de kaart accepteert is niet gecontroleerd. Daarvan in een andere valuta: ${cents(a.spend.annualForeignCents, f)} per jaar.${a.spend.excludedForeignCount > 0 ? ` ${a.spend.excludedForeignCount} regels in een andere valuta zijn niet meegeteld; de opslag daarover is dus niet vergeleken.` : ""}`,
+      : `Uitgaven die met een kaart te betalen zijn: ${cents(a.spend.windowCents, f)} over ${a.spend.months} volle maanden, dat is ${(a.spend.leftOutCount ?? 0) > 0 ? "ten minste " : ""}${cents(a.spend.annualCents, f)} per jaar (maal 12, gedeeld door ${a.spend.months}). Huur, hypotheek, belasting, verzekeringen, aflossingen, contant geld en eigen overboekingen zijn niet meegeteld. Alle overige uitgaven staan in deze som op de kaart; of elke winkel de kaart accepteert is niet gecontroleerd. Daarvan in een andere valuta: ${cents(a.spend.annualForeignCents, f)} per jaar.${a.spend.excludedForeignCount > 0 ? ` ${a.spend.excludedForeignCount} regels in een andere valuta zijn niet meegeteld; de opslag daarover is dus niet vergeleken.` : ""}`,
   optionCalc: (o, a, f) => {
     const out: string[] = [];
     out.push(
@@ -509,7 +514,9 @@ const en: CardAdviceCopy = {
   amexAcceptance: "American Express is not accepted everywhere.",
   rankedTitle: "Cards side by side, at your spending",
   basisStated: "Based on your answers, not on your transactions.",
-  basisMeasured: (months) => `Measured over ${months} full months of card spending.`,
+  basisMeasured: (months, leftOut = 0) =>
+    `${leftOut > 0 ? "Measured at least" : "Measured"} over ${months} full months of card spending.`,
+  basisLeftOut: (n) => `${n} ${n === 1 ? "account" : "accounts"} not in this figure.`,
   interestIgnored:
     "Note: card interest is not part of this comparison, because the catalogue has no card rates. With a balance carried over, interest can weigh more than this difference.",
   conditionsTitle: "the source's terms",
@@ -565,7 +572,7 @@ const en: CardAdviceCopy = {
   spendCalc: (a, f) =>
     a.basis === "stated"
       ? `Your stated spending without housing: ${cents(a.spend.annualCents, f)} a year, from your intake answers (not from your transactions). Not all of it can be paid by card, so this is an upper bound. Of this in another currency: ${cents(a.spend.annualForeignCents, f)} a year.`
-      : `Spending that can be paid by card: ${cents(a.spend.windowCents, f)} over ${a.spend.months} full months, which is ${cents(a.spend.annualCents, f)} a year (times 12, divided by ${a.spend.months}). Rent, mortgage, tax, insurance, loan repayments, cash and transfers between your own accounts are left out. All other spending is counted as on the card; whether every shop accepts the card is not checked. Of this in another currency: ${cents(a.spend.annualForeignCents, f)} a year.${a.spend.excludedForeignCount > 0 ? ` ${a.spend.excludedForeignCount} lines in another currency are not counted, so the markup on them is not compared.` : ""}`,
+      : `Spending that can be paid by card: ${cents(a.spend.windowCents, f)} over ${a.spend.months} full months, which is ${(a.spend.leftOutCount ?? 0) > 0 ? "at least " : ""}${cents(a.spend.annualCents, f)} a year (times 12, divided by ${a.spend.months}). Rent, mortgage, tax, insurance, loan repayments, cash and transfers between your own accounts are left out. All other spending is counted as on the card; whether every shop accepts the card is not checked. Of this in another currency: ${cents(a.spend.annualForeignCents, f)} a year.${a.spend.excludedForeignCount > 0 ? ` ${a.spend.excludedForeignCount} lines in another currency are not counted, so the markup on them is not compared.` : ""}`,
   optionCalc: (o, a, f) => {
     const out: string[] = [];
     out.push(

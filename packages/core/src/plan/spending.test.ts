@@ -426,3 +426,197 @@ describe("budget envelopes in the spending section", () => {
     expect(r.figures.budget).toBeNull();
   });
 });
+
+describe("late-linked accounts", () => {
+  const mrange = (from: string, n: number): string[] => {
+    const [y, m] = from.split("-").map(Number) as [number, number];
+    return Array.from({ length: n }, (_, i) => {
+      const t = y * 12 + (m - 1) + i;
+      return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+    });
+  };
+  const spend = (key: string, months: string[], eur: number): Tx[] =>
+    months.map((m) => mkTx("Shop", `${m}-02`, -eur, { accountKey: key, category: "Boodschappen" }));
+  const acc = (key: string, o = {}) =>
+    mkAccount(key, { balance: 0, balanceDate: "2026-10-20", ...o });
+  const run = (accounts: ReturnType<typeof acc>[], txs: Tx[], over = {}) =>
+    spendHistory({
+      txs,
+      accounts,
+      entityProfiles: [],
+      rules: [],
+      own: ownAccounts(accounts),
+      asOf: AS_OF,
+      mode: "separate",
+      fxHistory: {},
+      movedCategories: new Set(),
+      lateAccounts: true,
+      ...over,
+    });
+  const ELEVEN = mrange("2025-11", 11);
+  const total = (h: ReturnType<typeof spendHistory>): number =>
+    [...h.byCategory.values()].reduce(
+      (n, per) => n + [...per.values()].reduce((a, b) => a + b, 0),
+      0,
+    );
+
+  test("case 1: a card with three weeks of data does not veto eleven months; it is left out", () => {
+    const txs = [
+      ...spend("A", ELEVEN, 1000),
+      mkTx("Shop", "2026-10-05", -100, { accountKey: "B", category: "Boodschappen" }),
+    ];
+    const h = run([acc("A"), acc("B", { type: "Creditcard" })], txs);
+    expect(h.months).toEqual(ELEVEN);
+    expect(h.leftOut).toEqual(["B"]);
+  });
+
+  test("case 2: a second account with four full months is required, nothing is left out", () => {
+    const txs = [...spend("A", ELEVEN, 1000), ...spend("B", mrange("2026-06", 4), 300)];
+    const h = run([acc("A"), acc("B")], txs);
+    expect(h.months).toEqual(mrange("2026-06", 4));
+    expect(h.leftOut).toEqual([]);
+  });
+
+  test("case 3: one account, control", () => {
+    const h = run([acc("A")], spend("A", ELEVEN, 1000));
+    expect(h.months).toEqual(ELEVEN);
+    expect(h.leftOut).toEqual([]);
+  });
+
+  test("case 4: two accounts with two full months each stay short, nothing left out", () => {
+    const m = mrange("2026-08", 2);
+    const h = run([acc("A"), acc("B")], [...spend("A", m, 1000), ...spend("B", m, 300)]);
+    expect(h.months).toEqual(m);
+    expect(h.leftOut).toEqual([]);
+  });
+
+  test("case 5: an account that stopped is left out, the recent months are used", () => {
+    const txs = [...spend("A", ELEVEN, 1000), ...spend("B", mrange("2026-01", 4), 300)];
+    const h = run([acc("A"), acc("B", { balanceDate: "2026-04-30" })], txs);
+    expect(h.months).toEqual(ELEVEN);
+    expect(h.leftOut).toEqual(["B"]);
+    expect(h.staleAccounts).toEqual(["B"]);
+    // B's rows inside the window are still summed.
+    expect(total(h)).toBe(11 * 100_000 + 4 * 30_000);
+  });
+
+  test("a stale main account does not hand the figure to a smaller live one", () => {
+    const txs = [
+      ...spend("A", mrange("2025-10", 11), 1000),
+      ...spend("B", mrange("2026-06", 4), 300),
+    ];
+    const h = run([acc("A", { balanceDate: "2026-08-25" }), acc("B")], txs);
+    expect(h.leftOut).toEqual([]);
+    expect(h.months.length).toBeLessThan(3);
+  });
+
+  test("an account that ended before the window began is still left out, never silent", () => {
+    const txs = [
+      ...spend("A", mrange("2024-12", 22), 1000),
+      ...spend("B", mrange("2025-02", 4), 300),
+    ];
+    const h = run([acc("A"), acc("B", { balanceDate: "2025-05-30" })], txs, { windowMonths: 11 });
+    expect(h.months).toEqual(ELEVEN);
+    expect(h.leftOut).toEqual(["B"]);
+  });
+
+  test("three accounts: the largest set that reaches three months is required", () => {
+    const txs = [
+      ...spend("A", ELEVEN, 1000),
+      ...spend("B", mrange("2026-07", 3), 300),
+      mkTx("Shop", "2026-10-05", -100, { accountKey: "C", category: "Boodschappen" }),
+    ];
+    const h = run([acc("A"), acc("B"), acc("C")], txs);
+    expect(h.months).toEqual(mrange("2026-07", 3));
+    expect(h.leftOut).toEqual(["C"]);
+  });
+
+  test("accounts with a shorter history than the minimum are left out, equal first dates stay together", () => {
+    const txs = [
+      ...spend("A", ELEVEN, 1000),
+      ...spend("B", ELEVEN, 300),
+      ...spend("C", mrange("2026-09", 1), 100),
+    ];
+    const h = run([acc("A"), acc("B"), acc("C")], txs);
+    expect(h.months).toEqual(ELEVEN);
+    expect(h.leftOut).toEqual(["C"]);
+  });
+
+  test("a savings account never counts as left out", () => {
+    const txs = [
+      ...spend("A", ELEVEN, 1000),
+      mkTx("Rente", "2026-10-05", -1, { accountKey: "S", category: "Boodschappen" }),
+    ];
+    const h = run([acc("A"), acc("S", { type: "Spaarrekening" })], txs);
+    expect(h.leftOut).toEqual([]);
+  });
+
+  test("no non-savings account with data: nothing is left out", () => {
+    const h = run([acc("A")], []);
+    expect(h.months).toEqual([]);
+    expect(h.leftOut).toEqual([]);
+  });
+
+  test("accountKeys, windowMonths and includeCurrentMonth keep working with a left-out account", () => {
+    const txs = [
+      ...spend("A", ELEVEN, 1000),
+      mkTx("Shop", "2026-10-05", -100, { accountKey: "B", category: "Boodschappen" }),
+    ];
+    const accounts = [acc("A"), acc("B")];
+    expect(run(accounts, txs, { windowMonths: 3 }).months).toEqual(mrange("2026-07", 3));
+    expect(run(accounts, txs, { accountKeys: new Set(["B"]) }).leftOut).toEqual([]);
+    const cur = run(accounts, txs, { includeCurrentMonth: true });
+    expect(cur.months.at(-1)).toBe("2026-10");
+    expect(cur.leftOut).toEqual(["B"]);
+  });
+
+  describe("accounts that cannot carry card spend", () => {
+    const young = (type: string) => {
+      const txs = [
+        ...spend("A", ELEVEN, 1000),
+        mkTx("Shop", "2026-10-05", -100, { accountKey: "B", category: "Boodschappen" }),
+      ];
+      return run([acc("A"), acc("B", { type })], txs);
+    };
+    test.each([
+      "Beleggingsrekening",
+      "Lening",
+      "Woning",
+      "Voertuig",
+      "Overig bezit",
+      "Overige schuld",
+    ])("a young %s account is no veto and not left out", (type) => {
+      const h = young(type);
+      expect(h.months).toEqual(ELEVEN);
+      expect(h.leftOut).toEqual([]);
+    });
+    test.each(["Creditcard", "Betaalrekening", "Overig"])(
+      "a young %s account is still left out",
+      (type) => {
+        const h = young(type);
+        expect(h.months).toEqual(ELEVEN);
+        expect(h.leftOut).toEqual(["B"]);
+      },
+    );
+    test("with the rule off, a young broker account still vetoes (default unchanged)", () => {
+      const txs = [
+        ...spend("A", ELEVEN, 1000),
+        mkTx("Shop", "2026-10-05", -100, { accountKey: "B", category: "Boodschappen" }),
+      ];
+      const h = run([acc("A"), acc("B", { type: "Beleggingsrekening" })], txs, {
+        lateAccounts: false,
+      });
+      expect(h.months).toEqual([]);
+    });
+  });
+
+  test("off by default: one short account still resets the history (spending section unchanged)", () => {
+    const txs = [
+      ...spend("A", ELEVEN, 1000),
+      mkTx("Shop", "2026-10-05", -100, { accountKey: "B", category: "Boodschappen" }),
+    ];
+    const h = run([acc("A"), acc("B")], txs, { lateAccounts: false });
+    expect(h.months).toEqual([]);
+    expect(h.leftOut).toEqual([]);
+  });
+});

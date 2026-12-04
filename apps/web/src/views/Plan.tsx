@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   SECTION_IDS,
+  cardSpendBasis,
   personalView,
   planProfileOf,
   type Account,
@@ -207,6 +208,7 @@ export default function Plan({
         store={profile.store}
         hasAccounts={personalAccounts.length > 0}
         month={plan.result.sections.month}
+        cardLeftOut={cardSpendBasis(plan.result.sections.cards.figures.advice).leftOut}
         onNavigate={onNavigate}
       />
       <ConnectChecklist

@@ -38,6 +38,14 @@ const switchTo = (name: string, gainCents: number, pointsCents = 0): Verdict => 
 });
 
 describe("cardOfferOf", () => {
+  it("a lower-bound spend (an account left out) gives no unprompted offer", () => {
+    const v = switchTo("Kaart B", 5000, 0);
+    const p = plan({ verdict: v, spend: { leftOutCount: 1 } as never });
+    expect(cardOfferOf(p, "2026-11-10")).toBeNull();
+    const none = plan({ verdict: v, spend: { leftOutCount: 0 } as never });
+    expect(cardOfferOf(none, "2026-11-10")?.name).toBe("Kaart B");
+  });
+
   it("is null without a plan", () => {
     expect(cardOfferOf(null, "2026-11-10")).toBeNull();
   });

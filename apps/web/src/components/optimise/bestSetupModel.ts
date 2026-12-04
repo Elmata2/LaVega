@@ -155,16 +155,17 @@ export type OfferPick = {
 };
 
 /** The spend the cashback offer is priced on: the plan's own card-payable spend
- *  (`cardSpendBasis`), and only when it was measured. A stated figure is an upper
- *  bound and no spend at all is no base, so both give null and the offer shows no
- *  euro gain. Spend already on a credit card is taken out, because the base is
+ *  (`cardSpendBasis`), and only when it was measured in full. A stated figure is an
+ *  upper bound, a measured figure with accounts left out is a lower bound, and no
+ *  spend at all is no base, so all three give null and the offer shows no euro
+ *  gain. Spend already on a credit card is taken out, because the base is
  *  multiplied by a DEBIT rate and the plan prices that spend against the card. A
  *  credit account with transactions but no measurable year leaves the base unknown. */
 export function tipSpendBaseCents(
   basis: CardSpendBasis,
   credit: readonly { perYearCents: number | null; observedDays: number }[],
 ): number | null {
-  if (basis.kind !== "measured") return null;
+  if (basis.kind !== "measured" || basis.leftOut > 0) return null;
   let onCredit = 0;
   for (const c of credit) {
     if (c.perYearCents !== null) onCredit += c.perYearCents;
