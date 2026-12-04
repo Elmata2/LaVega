@@ -25,6 +25,9 @@ import {
 
 type Copy = OptimalisatieCopy;
 
+/** A catalogue conditions text as fold lines; none when empty. */
+const asList = (text: string | null): string[] => (text ? [text] : []);
+
 export type NetCell =
   | { kind: "exact" | "atLeast" | "atMost"; cents: number; text: string; flag?: TileFlag }
   | { kind: "unknown"; flag: TileFlag };
@@ -44,8 +47,10 @@ export type SetupColumn = {
   rate: TileFact;
   net: NetCell;
   marker?: string;
-  /** The source's own conditions, and where they come from, shown behind a fold. */
+  /** The catalogue's own conditions text (Dutch), shown behind a fold. */
   conditions?: string[];
+  /** App copy saying where the conditions come from; in the fold, in the UI language. */
+  sourceNote?: string;
   /** Set for own accounts: the key the rate correction is saved under. */
   rateKey?: string;
   /** The user's own rate (source "manual"): the correction field starts from it. */
@@ -305,7 +310,7 @@ function ownColumn(
     (o.rateSource === "benchmark" || o.rateSource === "assumed") &&
     o.ratePct !== null &&
     o.ratePct > 0;
-  const terms = o.conditions === null ? [] : [o.conditions];
+  const terms = asList(o.conditions);
   const cashback: TileFact =
     o.spendable || o.role === "credit"
       ? cashbackFact(t, fmt, name, o.cashbackPct, o.cashbackAssumed)
@@ -396,6 +401,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
             }
           : { kind: "exact", cents: tile.netCents, text: money(fmt, tile.netCents) },
       ...(tile.marker === undefined ? {} : { marker: tile.marker }),
+      ...(tile.conditions === undefined ? {} : { conditions: tile.conditions }),
       issues: tile.issues,
     };
   };
@@ -510,10 +516,9 @@ export function buildBestSetup(i: SetupInput): BestSetup {
         ? `${o.bank} ${o.product}`
         : o.product;
     const feeCents = o.net.kind === "gross-cost-unknown" ? null : o.net.costCents;
-    const offerTerms = [
-      ...(o.conditions ? [o.conditions] : []),
-      ...(o.sourceUrl !== null && o.asOf !== null ? [s.sourceLine(o.sourceUrl, o.asOf)] : []),
-    ];
+    const offerTerms = asList(o.conditions);
+    const offerSource =
+      o.sourceUrl !== null && o.asOf !== null ? s.sourceLine(o.sourceUrl, o.asOf) : null;
     columns.push({
       id: `offer:${o.product}`,
       name,
@@ -532,6 +537,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
         fmt,
       ),
       ...(offerTerms.length > 0 ? { conditions: offerTerms } : {}),
+      ...(offerSource === null ? {} : { sourceNote: offerSource }),
       issues: [],
     });
     sentences.push(s.payWith(name, [s.cashbackWord(fmt.pct(o.pct))]));
@@ -574,10 +580,9 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   if (sv !== null && isRecommendation(sv.net)) {
     const name = sv.bank;
     const feeCents = sv.net.kind === "gross-cost-unknown" ? null : sv.net.costCents;
-    const savingsTerms = [
-      ...(sv.conditions ? [sv.conditions] : []),
-      ...(sv.sourceUrl !== null && sv.asOf !== null ? [s.sourceLine(sv.sourceUrl, sv.asOf)] : []),
-    ];
+    const savingsTerms = asList(sv.conditions);
+    const savingsSource =
+      sv.sourceUrl !== null && sv.asOf !== null ? s.sourceLine(sv.sourceUrl, sv.asOf) : null;
     const heldIdx =
       sv.heldKey === null ? -1 : columns.findIndex((c) => c.id === `own:${sv.heldKey}`);
     if (heldIdx >= 0) {
@@ -603,6 +608,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
           sv.ownRateEstimated,
         ),
         ...(savingsTerms.length > 0 ? { conditions: savingsTerms } : {}),
+        ...(savingsSource === null ? {} : { sourceNote: savingsSource }),
         issues: [],
       });
     }

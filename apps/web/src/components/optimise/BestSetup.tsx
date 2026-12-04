@@ -123,7 +123,7 @@ export default function BestSetupTable({
     fact.value === null ? (
       flag(fact.flag, col.accountKey, `setup-flag-${fact.key}`)
     ) : (
-      <span title={fact.hint}>
+      <span>
         {fact.value}
         {fact.assumed === true && (
           <span className="ml-1 text-[0.75rem] text-muted">({labels.assumed})</span>
@@ -133,7 +133,6 @@ export default function BestSetupTable({
             ({fact.note})
           </span>
         )}
-        {fact.hint !== undefined && <span className="sr-only">{fact.hint}</span>}
       </span>
     );
   const rateCell = (col: SetupColumn): ReactNode => {
@@ -234,14 +233,19 @@ export default function BestSetupTable({
                     {c.marker}
                   </div>
                 )}
-                {c.conditions !== undefined && (
+                {(c.conditions !== undefined || c.sourceNote !== undefined) && (
                   <details data-testid="setup-conditions" className="cell-sub">
                     <summary>{labels.terms}</summary>
-                    {c.conditions.map((line) => (
-                      <p key={line} className="m-0">
+                    {(c.conditions ?? []).map((line) => (
+                      <p key={line} lang="nl" className="m-0">
                         {line}
                       </p>
                     ))}
+                    {c.sourceNote !== undefined && (
+                      <p data-testid="setup-source-note" className="m-0">
+                        {c.sourceNote}
+                      </p>
+                    )}
                   </details>
                 )}
                 {c.issues.map((f) => flag(f, c.accountKey, "setup-flag-card"))}

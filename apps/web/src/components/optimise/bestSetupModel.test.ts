@@ -183,10 +183,8 @@ test("pay role from the cashback ranking when the plan has no switch", () => {
   expect(setup.sentences).toEqual(["Betaal met Bunq Card (2% cashback)."]);
   const col = setup.columns.at(-1)!;
   expect(col.tone).toBe("recommended");
-  expect(col.conditions).toEqual([
-    "Staking vereist",
-    "Bron: https://example.test/obs · peildatum 2026-08-20",
-  ]);
+  expect(col.conditions).toEqual(["Staking vereist"]);
+  expect(col.sourceNote).toBe("Bron: https://example.test/obs · peildatum 2026-08-20");
   // His own best cashback plus the engine's extra, nothing else.
   // re-pinned: exact -> at most: foreign spend is unknown here, so FX cost is an unknown cost.
   expect(col.net).toMatchObject({ kind: "atMost", cents: 12_000 + 6_000 });
@@ -488,10 +486,8 @@ test("the savings column has a dash for FX, not a flag, and carries its conditio
   );
   const col = setup.columns[0]!;
   expect(col.fx.value).toBe("—");
-  expect(col.conditions).toEqual([
-    "Maximaal € 100.000",
-    "Bron: https://example.test/rente · peildatum 2026-08-03",
-  ]);
+  expect(col.conditions).toEqual(["Maximaal € 100.000"]);
+  expect(col.sourceNote).toBe("Bron: https://example.test/rente · peildatum 2026-08-03");
 });
 
 test("an own account's price conditions (an age limit) travel with its column", () => {
@@ -836,4 +832,72 @@ test("a stated card that is not connected does not turn 'nothing better' into 'n
   expect(s.columns[0]!.tone).toBe("placeholder");
   expect(s.columns[0]!.net.kind).toBe("unknown");
   expect(s.notEnoughData).toBe(false);
+});
+
+/* The fold text is the catalogue text, unmodified, for every kind of column. */
+const SYNTH = "Synthetische voorwaarde A. Tweede zin met € 1,00 en een LET OP-regel.";
+
+test("an own account's conditions reach its fold unmodified; none, no conditions", () => {
+  const withText = buildBestSetup(input({ own: [own({ conditions: SYNTH })] })).columns[0]!;
+  expect(withText.conditions).toEqual([SYNTH]);
+  const without = buildBestSetup(input({ own: [own({ conditions: null })] })).columns[0]!;
+  expect(without.conditions).toBeUndefined();
+});
+
+test("a card column's fee conditions reach its fold unmodified; none, no conditions", () => {
+  const withCard = (conditions: string | null) => {
+    const held = card("held", 240, 2);
+    (held.fields!.accountFee as { conditions: string | null }).conditions = conditions;
+    const advice = computeCardAdvice({
+      ...adviceInput,
+      catalogue: [held, card("best", 0, 0, 1.5)],
+    });
+    return buildBestSetup(input({ own: [], advice })).columns.filter((c) =>
+      c.id.startsWith("card:"),
+    );
+  };
+  expect(withCard(SYNTH).some((c) => c.conditions?.[0] === SYNTH)).toBe(true);
+  expect(withCard(null).every((c) => c.conditions === undefined)).toBe(true);
+});
+
+test("a savings pick's conditions reach its fold unmodified, with the source line", () => {
+  const accounts = [account({ balance: 10_000 })];
+  const interest = analyzeInterest(
+    accounts,
+    [],
+    [rate("ING", 1), rate("Bunq", 2.5)],
+    "2026-10-27",
+    undefined,
+    new Map(),
+  );
+  const pick: SavingsPick = {
+    bank: interest.best!.bank,
+    product: interest.best!.product,
+    keptPct: 2.5,
+    movedBalanceCents: 1_000_000,
+    ownInterestMovedCents: 0,
+    extraPerYearCents: interest.totalExtraPerYearCents,
+    net: interest.net!,
+    ownRateEstimated: false,
+    conditions: SYNTH,
+    sourceUrl: "https://example.test/rente",
+    asOf: "2026-08-03",
+    heldKey: null,
+  };
+  const col = buildBestSetup(input({ own: [], savings: pick })).columns.at(-1)!;
+  expect(col.conditions).toEqual([SYNTH]);
+  expect(col.sourceNote).toContain("https://example.test/rente");
+});
+
+test("an empty conditions string on a card option gives no fold (guard is truthiness, not null)", () => {
+  const advice = computeCardAdvice(adviceInput);
+  const emptied = {
+    ...advice,
+    options: advice.options.map((o) => ({ ...o, feeConditions: "" })),
+  };
+  const cols = buildBestSetup(input({ own: [], advice: emptied })).columns.filter((c) =>
+    c.id.startsWith("card:"),
+  );
+  expect(cols.length).toBeGreaterThan(0);
+  expect(cols.every((c) => c.conditions === undefined)).toBe(true);
 });
