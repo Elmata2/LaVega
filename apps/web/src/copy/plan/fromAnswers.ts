@@ -24,6 +24,8 @@ export type FromAnswersCopy = {
   measuredIn: (month: string) => string;
   measuredOne: (month: string) => string;
   shortHistory: string;
+  /** The card advice measured over a longer history, so only one account is short. */
+  shortHistoryLateAccount: (n: number, count: string) => string;
   measuredMean: (months: string) => string;
   notStated: string;
   noBankData: string;
@@ -51,6 +53,8 @@ const nl: FromAnswersCopy = {
   measuredIn: (month) => `middelste maand: ${month}`,
   measuredOne: (month) => `maand: ${month}`,
   shortHistory: "Te weinig historie: nog geen drie volle maanden",
+  shortHistoryLateAccount: (n, count) =>
+    `Niet over al je rekeningen te meten: ${n === 1 ? "een rekening telt" : `${count} rekeningen tellen`} niet mee`,
   measuredMean: (months) => `gemiddelde van ${months}`,
   notStated: "niet opgegeven",
   noBankData: "Nog geen rekeningen gekoppeld of geïmporteerd",
@@ -83,6 +87,8 @@ const en: FromAnswersCopy = {
   measuredIn: (month) => `middle month: ${month}`,
   measuredOne: (month) => `month: ${month}`,
   shortHistory: "Not enough history yet: fewer than three full months",
+  shortHistoryLateAccount: (n, count) =>
+    `Not measurable across all your accounts: ${n === 1 ? "one account is" : `${count} accounts are`} not counted`,
   measuredMean: (months) => `average of ${months}`,
   notStated: "not stated",
   noBankData: "No accounts connected or imported yet",

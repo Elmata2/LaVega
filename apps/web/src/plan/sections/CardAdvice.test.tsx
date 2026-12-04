@@ -703,6 +703,35 @@ test("measured basis says over how many full months, for every count", () => {
   );
 });
 
+test("accounts left out: the figure says at least, a short line counts them, no names", () => {
+  const c = mount(
+    computeCardAdvice({
+      ...base,
+      spend: { ...base.spend, months: 11, windowCents: 1_100_000, leftOutCount: 2 },
+    }),
+  );
+  expect(q(c, "plan-card-basis-measured")!.textContent).toBe(
+    "Ten minste gemeten over 11 volle maanden aan kaartuitgaven.",
+  );
+  expect(q(c, "plan-card-basis-left-out")!.textContent).toBe("2 rekeningen niet in dit bedrag.");
+  expect(spendCalcOf(c)).toContain("dat is ten minste");
+  expect(cardAdviceCopy.nl.basisLeftOut(1)).toBe("1 rekening niet in dit bedrag.");
+  expect(cardAdviceCopy.nl.basisMeasured(11, 1)).toBe(
+    "Ten minste gemeten over 11 volle maanden aan kaartuitgaven.",
+  );
+  expect(cardAdviceCopy.en.basisMeasured(11, 1)).toBe(
+    "Measured at least over 11 full months of card spending.",
+  );
+  expect(cardAdviceCopy.en.basisLeftOut(2)).toBe("2 accounts not in this figure.");
+});
+
+test("nothing left out: no at-least wording and no left-out line", () => {
+  const c = mount(computeCardAdvice(base));
+  expect(q(c, "plan-card-basis-left-out")).toBeNull();
+  expect(q(c, "plan-card-basis-measured")!.textContent).not.toContain("Ten minste");
+  expect(spendCalcOf(c)).not.toContain("ten minste");
+});
+
 test("stated basis shows no measured line", () => {
   const c = mount(
     computeCardAdvice({

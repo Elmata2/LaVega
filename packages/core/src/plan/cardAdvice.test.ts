@@ -1376,7 +1376,26 @@ describe("cardSpendBasis: the one spend the card comparison used", () => {
         statedSpend: STATED,
       }),
     );
-    expect(cardSpendBasis(a)).toEqual({ kind: "measured", annualCents: 1_200_000, months: 11 });
+    expect(cardSpendBasis(a)).toEqual({
+      kind: "measured",
+      annualCents: 1_200_000,
+      months: 11,
+      leftOut: 0,
+    });
+  });
+  test("measured with accounts left out is a lower bound and says how many", () => {
+    const a = computeCardAdvice(
+      input({
+        spend: { ...SPEND, months: 11, windowCents: 1_100_000, foreignCents: 0, leftOutCount: 2 },
+        statedSpend: STATED,
+      }),
+    );
+    expect(cardSpendBasis(a)).toEqual({
+      kind: "measured",
+      annualCents: 1_200_000,
+      months: 11,
+      leftOut: 2,
+    });
   });
   test("measured: the months are the advice's own count, not a constant", () => {
     const a = computeCardAdvice(
@@ -1391,7 +1410,12 @@ describe("cardSpendBasis: the one spend the card comparison used", () => {
         statedSpend: STATED,
       }),
     );
-    expect(cardSpendBasis(a)).toEqual({ kind: "stated", annualCents: 1_800_000, months: 2 });
+    expect(cardSpendBasis(a)).toEqual({
+      kind: "stated",
+      annualCents: 1_800_000,
+      months: 2,
+      leftOut: 0,
+    });
   });
   test("stated: no transactions at all, stated answers only", () => {
     const a = computeCardAdvice(
@@ -1406,7 +1430,7 @@ describe("cardSpendBasis: the one spend the card comparison used", () => {
     const short = computeCardAdvice(
       input({ spend: { ...SPEND, months: 2, windowCents: 100_000 } }),
     );
-    expect(cardSpendBasis(short)).toEqual({ kind: "none", annualCents: 0, months: 2 });
+    expect(cardSpendBasis(short)).toEqual({ kind: "none", annualCents: 0, months: 2, leftOut: 0 });
     const zero = computeCardAdvice(
       input({ spend: { ...SPEND, months: 6, windowCents: 0, foreignCents: 0 } }),
     );

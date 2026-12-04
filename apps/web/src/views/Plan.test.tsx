@@ -22,7 +22,7 @@ import ScenarioTable from "../plan/ScenarioTable";
 import SectionCard from "../plan/SectionCard";
 import { planFmt, planShellCopy } from "../copy/plan";
 import { formatFigure } from "../plan/planFormat";
-import { richResult } from "../plan/richInput";
+import { richAccounts, richPlanInput, richResult, richStore } from "../plan/richInput";
 import type { UsePlan } from "../plan/usePlan";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -505,6 +505,105 @@ test("rich fixture: most sections have figures, every card open and in detail mo
     container!.remove();
     root = null;
   }
+});
+
+test("an account linked late: the answers block says one account is not counted, not that there is no history", () => {
+  const rich = richStore();
+  const store: AdvisorProfileStore = {
+    ...rich,
+    current: new (rich.current.constructor as new (x: unknown) => typeof rich.current)({
+      ...rich.current,
+      household: { value: { kind: "alone" }, source: "stated", at: "2026-10-01" },
+      statedRanges: {
+        value: {
+          income: { lowCents: 450000, highCents: 450000 },
+          spend: { lowCents: 350000, highCents: 500000 },
+        },
+        source: "stated",
+        at: "2026-10-01",
+      },
+    }),
+  };
+  const late = { ...richAccounts()[0]!, key: "LATE", name: "LATE", type: "Creditcard" };
+  const result = computePlan(
+    richPlanInput(store, {
+      accounts: [...richAccounts(), late],
+      mapTxs: (txs) => [
+        ...txs,
+        {
+          id: "late1",
+          accountKey: "LATE",
+          date: "2026-09-20",
+          amount: -10,
+          currency: "EUR",
+          counterparty: "Shop",
+          description: "",
+          category: "Boodschappen",
+          manual: false,
+        },
+      ],
+    }),
+  );
+  expect(result.sections.month.figures.room.kind).not.toBe("computed");
+  setLocale("nl");
+  const c = mount(
+    <Plan {...props({ plan: planOf(result), store, accounts: [...richAccounts(), late] })} />,
+  );
+  openAll(c);
+  const t = q(c, "plan-from-answers-spend-measured")!.textContent!;
+  expect(t).toContain("Niet over al je rekeningen te meten");
+  expect(t).not.toContain("nog geen drie volle maanden");
+});
+
+test("a young broker account: the card advice is measured with nothing left out, so the answers block keeps the plain short-history line", () => {
+  const rich = richStore();
+  const store: AdvisorProfileStore = {
+    ...rich,
+    current: new (rich.current.constructor as new (x: unknown) => typeof rich.current)({
+      ...rich.current,
+      household: { value: { kind: "alone" }, source: "stated", at: "2026-10-01" },
+      statedRanges: {
+        value: {
+          income: { lowCents: 450000, highCents: 450000 },
+          spend: { lowCents: 350000, highCents: 500000 },
+        },
+        source: "stated",
+        at: "2026-10-01",
+      },
+    }),
+  };
+  const young = { ...richAccounts()[0]!, key: "YOUNG", name: "YOUNG", type: "Beleggingsrekening" };
+  const result = computePlan(
+    richPlanInput(store, {
+      accounts: [...richAccounts(), young],
+      mapTxs: (txs) => [
+        ...txs,
+        {
+          id: "young1",
+          accountKey: "YOUNG",
+          date: "2026-09-20",
+          amount: -10,
+          currency: "EUR",
+          counterparty: "Shop",
+          description: "",
+          category: "Boodschappen",
+          manual: false,
+        },
+      ],
+    }),
+  );
+  const advice = result.sections.cards.figures.advice;
+  expect(advice.spend.months).toBeGreaterThan(0);
+  expect(advice.spend.leftOutCount ?? 0).toBe(0);
+  expect(result.sections.month.figures.room.kind).not.toBe("computed");
+  setLocale("nl");
+  const c = mount(
+    <Plan {...props({ plan: planOf(result), store, accounts: [...richAccounts(), young] })} />,
+  );
+  openAll(c);
+  const t = q(c, "plan-from-answers-spend-measured")!.textContent!;
+  expect(t).toContain("nog geen drie volle maanden");
+  expect(t).not.toContain("Niet over al je rekeningen te meten");
 });
 
 test("the simpler / more detail toggle has no aria-pressed (its label already says the action)", () => {

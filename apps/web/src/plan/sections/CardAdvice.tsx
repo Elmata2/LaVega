@@ -354,7 +354,15 @@ export default function CardAdviceBlock({
               className="m-0 mt-1 text-muted text-[0.85rem]"
               data-testid="plan-card-basis-measured"
             >
-              {c.basisMeasured(measured.months)}
+              {c.basisMeasured(measured.months, measured.leftOut)}
+            </p>
+          )}
+          {measured && measured.leftOut > 0 && (
+            <p
+              className="m-0 mt-1 text-muted text-[0.85rem]"
+              data-testid="plan-card-basis-left-out"
+            >
+              {c.basisLeftOut(measured.leftOut)}
             </p>
           )}
           {advice.verdict.kind === "switch" && (
