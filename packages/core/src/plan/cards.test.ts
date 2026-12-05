@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { ProductFee } from "../accountCosts.js";
+import { accountFees, type ProductFee } from "../accountCosts.js";
 import type { HeldCashback } from "../assumedCashback.js";
 import { mkAccount, mkTx } from "../advisor/testkit.js";
 import type { Account, Tx } from "../model.js";
@@ -7,7 +7,7 @@ import { makeRewardsBalance } from "../rewards.js";
 import catalogueFile from "../../../../docs/catalog/catalog.json";
 import type { CatalogueEntryLike } from "../catalogRates.js";
 import cardCases from "./__fixtures__/cardCases.json";
-import { cardSpendBasis } from "./cardAdvice.js";
+import { cardSpendBasis, FEE_CONDITIONS } from "./cardAdvice.js";
 import { CARDS_CALC_IDS, computeCards, netForCard } from "./cards.js";
 import { buildFactSheet } from "./factsheet.js";
 import { emptyPlanPreferences } from "./preferences.js";
@@ -850,6 +850,8 @@ describe("computeCards", () => {
           "cardableSpendCents",
           "criteria",
           "excludedForeignCount",
+          "heldFeeNotCounted",
+          "heldFeeYearCents",
           "months",
           "nets",
           "notCardableSpendCents",
@@ -1348,5 +1350,121 @@ describe("card spend basis: one account linked late", () => {
       months: 0,
       leftOut: 0,
     });
+  });
+});
+
+/** Cards whose condition is a package the person already holds: held, the base fee is what they pay. */
+const PACKAGE_HELD_OK: ReadonlySet<string> = new Set(
+  Object.entries(FEE_CONDITIONS)
+    .filter(([, c]) => c.kind === "package" && c.forRate === undefined)
+    .map(([id]) => id),
+);
+
+describe("a held card's fee is read as a cost the person pays (C2)", () => {
+  const stackedFee = { ...fee(2400, "maand"), pricedOnItsOwn: false } as ProductFee;
+
+  test("a held card whose price sits on another product still shows its fee, net and break-even", () => {
+    const r = run({
+      cards: [card("A", { cashback: measured(1.5), fee: stackedFee })],
+      txs: spendOn("A", 100_000),
+    });
+    expect(r.figures.criteria[0]!.annualFee).toMatchObject({ known: true, cents: 2400 });
+    expect(r.figures.nets[0]!.feeShareCents).toBe(2400);
+    expect(r.figures.breakEven[0]!.annualSpendCents).toBe(160_000);
+    expect(r.figures.heldFeeYearCents).toBe(2400);
+  });
+
+  test("no fee row stays unknown (never zero) and is counted as not counted", () => {
+    const r = run({
+      cards: [card("A", { fee: stackedFee }), card("B", { fee: null })],
+    });
+    expect(r.figures.criteria.find((c) => c.cardKey === "B")!.annualFee).toMatchObject({
+      known: false,
+      cents: null,
+    });
+    expect(r.figures.heldFeeYearCents).toBe(2400);
+    expect(r.figures.heldFeeNotCounted).toBe(1);
+  });
+
+  test("header total: the known fees add up, unknown ones are counted, none known is null", () => {
+    const some = run({ cards: [card("A", { fee: fee(2400) }), card("B", { fee: fee(600) })] });
+    expect(some.figures.heldFeeYearCents).toBe(3000);
+    expect(some.figures.heldFeeNotCounted).toBe(0);
+    const none = run({ cards: [card("A", { fee: null })] });
+    expect(none.figures.heldFeeYearCents).toBeNull();
+    expect(none.figures.heldFeeNotCounted).toBe(1);
+    const empty = run({ cards: [] });
+    expect(empty.figures.heldFeeYearCents).toBeNull();
+    expect(empty.figures.heldFeeNotCounted).toBe(0);
+  });
+
+  test("a zero fee is a known zero in the total, not a gap", () => {
+    const r = run({ cards: [card("A", { fee: fee(0) })] });
+    expect(r.figures.heldFeeYearCents).toBe(0);
+    expect(r.figures.heldFeeNotCounted).toBe(0);
+  });
+
+  test("the table fee of every real catalogue credit card equals the fee the comparison reads", () => {
+    const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+    const credit = REAL.filter((e) => e.kind === "creditcard");
+    let checked = 0;
+    let compared = 0;
+    for (const e of credit) {
+      const f = accountFees([e])[0] ?? null;
+      const r = computeCards(
+        planInput({
+          catalogue: REAL,
+          accounts: [acct("X", { type: "Creditcard", name: e.product })],
+          heldCards: [card("X", { catalogueId: e.id, fee: f })],
+          profile: {
+            statedCardIds: [e.id],
+            spendStatedRange: { lowCents: 300_000, highCents: 500_000 },
+          } as never,
+        }),
+      );
+      const row = r.figures.criteria[0]!;
+      const conditional = FEE_CONDITIONS[e.id] !== undefined && !PACKAGE_HELD_OK.has(e.id);
+      expect(row.annualFee.known, e.id).toBe(f !== null && !conditional);
+      if (f !== null && !conditional) {
+        expect(row.annualFee.cents, e.id).toBe(f.amount.perYearCents);
+        checked += 1;
+        // Where the comparison holds this card with no fee condition, it reads the same figure.
+        const opt = r.figures.advice.options.find((o) => o.cardId === e.id && o.held);
+        if (opt !== undefined && opt.feeNote === null) {
+          expect(opt.feeCents, e.id).toBe(row.annualFee.cents);
+          compared += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    expect(compared).toBeGreaterThan(10);
+  });
+  test("a held card whose fee depends on a condition is not stated as its base fee (bunq, Amex Blue)", () => {
+    const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+    for (const id of ["bunq-creditcard", "american-express-blue-card"]) {
+      const e = REAL.find((x) => x.id === id)!;
+      const f = accountFees([e])[0] ?? null;
+      expect(f, id).not.toBeNull();
+      // linked to an account (carries its catalogue id) and stated (no account, id in the key)
+      const variants = [card("X", { catalogueId: id, fee: f }), card("stated:" + id, { fee: f })];
+      for (const held of variants) {
+        const r = computeCards(
+          planInput({
+            catalogue: REAL,
+            accounts: [acct("X", { type: "Creditcard", name: e.product })],
+            heldCards: [held],
+            profile: {
+              statedCardIds: [id],
+              spendStatedRange: { lowCents: 300_000, highCents: 500_000 },
+            } as never,
+          }),
+        );
+        const tag = `${id} ${held.accountKey}`;
+        expect(r.figures.criteria[0]!.annualFee, tag).toMatchObject({ known: false, cents: null });
+        expect(r.figures.heldFeeYearCents, tag).toBeNull();
+        expect(r.figures.heldFeeNotCounted, tag).toBe(1);
+        expect(r.figures.nets[0]!.netCents, tag).toBeNull();
+      }
+    }
   });
 });

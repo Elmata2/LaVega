@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   SECTION_IDS,
+  accountFees,
+  isCovered,
   computePlan,
   emptyPlanPreferences,
   findAdviceLanguage,
@@ -32,7 +34,7 @@ import {
 } from "@lavega/core";
 import Plan from "../../views/Plan";
 import { planShellCopy } from "../../copy/plan";
-import { cardsCopy } from "../../copy/plan/index.js";
+import { cardsCopy, planFmt } from "../../copy/plan/index.js";
 import { CATALOGUE_ENTRIES } from "../../catalogue-rates";
 import { buildHeldCards } from "../heldCards";
 import ChangeLog from "../ChangeLog";
@@ -1000,6 +1002,7 @@ function cardsFor(
   accounts: Account[],
   patch: Record<string, unknown>,
   over: Record<string, unknown> = {},
+  held: { assumptionOn?: boolean; statedCreditIds?: string[] } = {},
 ) {
   const store = asClass(richStore(), patch);
   const rich = richPlanInput(store);
@@ -1012,7 +1015,8 @@ function cardsFor(
       facts: [],
       entries: CATALOGUE_ENTRIES,
       rewards: [],
-      assumptionOn: false,
+      assumptionOn: held.assumptionOn ?? false,
+      ...(held.statedCreditIds === undefined ? {} : { statedCreditIds: held.statedCreditIds }),
     }),
   };
   const base = computePlan(input);
@@ -1415,5 +1419,87 @@ test("lines of a card ranked on the stated spend say they are estimated from the
   expect(text).not.toContain("Without spending on the card, no net value can be calculated");
   // The advice block has its own "Nothing has been estimated"; a stated-spend estimate must not sit next to it elsewhere.
   expect(scanText(c, "en")).not.toContain("Nothing has been estimated");
+  unmount();
+});
+
+/** Named case 1: two credit cards (one stated, one linked) and three debit cards. */
+function ownCardsCase1() {
+  const acc = (key: string, bank: string, name: string, type: string, extra = {}): Account => ({
+    key,
+    iban: "",
+    name,
+    bank,
+    entity: "Prive",
+    currency: "EUR",
+    balance: null,
+    type,
+    ...extra,
+  });
+  return cardsFor(
+    [
+      acc("a-amex", "American Express", "Business Gold Card", "Creditcard", {
+        statedCardId: "american-express-business-gold-card",
+      }),
+      acc("a-ing", "ING", "Betaalrekening", "Betaalrekening"),
+      acc("a-rev", "Revolut", "Betaalrekening", "Betaalrekening"),
+      acc("a-t212", "Trading 212", "Card", "Betaalrekening"),
+    ],
+    {
+      statedCards: { value: ["ing-creditcard"], source: "stated", at: AS_OF },
+      statedRanges: {
+        value: { spend: { lowCents: 300_000, highCents: 500_000 } },
+        source: "stated",
+        at: AS_OF,
+      },
+    },
+    {},
+    { assumptionOn: true, statedCreditIds: ["ing-creditcard"] },
+  );
+}
+
+test("C2: the own-cards table agrees with the upper block, the header shows the fee total, and the gap lines print once", () => {
+  const { ctx, result } = ownCardsCase1();
+  // The expected figures come from the catalogue rows, so a weekly refresh does not break this test.
+  const entry = (id: string) => CATALOGUE_ENTRIES.find((e) => e.id === id)!;
+  const yearlyFee = (id: string) => accountFees([entry(id)])[0]?.amount.perYearCents ?? null;
+  const ingFee = yearlyFee("ing-creditcard")!;
+  const amexFee = yearlyFee("american-express-business-gold-card")!;
+  const crit = result.figures.criteria;
+  expect(crit).toHaveLength(5);
+  const known = crit.flatMap((r) => (r.annualFee.cents === null ? [] : [r.annualFee.cents]));
+  expect(known).toEqual(expect.arrayContaining([ingFee, amexFee]));
+  const en = planFmt("en");
+  const total = known.reduce((x, y) => x + y, 0);
+  const left = crit.length - known.length;
+  expect(cardsCopy.en.headline(result.figures, en)).toBe(
+    `${en.eurExact(total)} a year in card fees${left > 0 ? ` · ${left} not counted` : ""}`,
+  );
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const rows = qa(c, "plan-cards-row");
+  const ing = rows.find((r) => r.textContent!.startsWith("ING creditcard"))!;
+  // the upper block states this fee as known; the table must not call it unknown
+  expect(ing.textContent).toContain(en.eurExact(ingFee));
+  const ingCb = entry("ing-creditcard").fields?.cashbackPct;
+  expect(ing.textContent).toContain(
+    ingCb !== undefined && isCovered(ingCb) ? "measured" : "assumed",
+  );
+  const feeAndCashback = ing.querySelectorAll("td");
+  expect(feeAndCashback[0]!.textContent).not.toContain("unknown");
+  expect(feeAndCashback[1]!.textContent).not.toContain("unknown");
+  // a gap is a small flag on the cell, a known figure has none
+  expect(ing.querySelector("[data-testid='plan-cards-gap-annualFee']")).toBeNull();
+  const revolut = rows.find((r) => r.textContent!.startsWith("Revolut"))!;
+  expect(revolut.querySelector("[data-testid='plan-cards-gap-annualFee']")).not.toBeNull();
+  expect(revolut.querySelector("[data-testid='plan-cards-gap-cashback']")).not.toBeNull();
+  // one line names every card without a net value; no per-card "cannot be calculated" lines
+  const text = c.textContent!;
+  expect(text.match(/No net value calculated/g)).toHaveLength(1);
+  expect(text).not.toContain("the break-even amount cannot be calculated");
+  expect(text).not.toContain("the cashback is unknown, so no net value has been calculated");
+  // the calculation sentences are printed once each
+  const calc = qa(c, "plan-part-howCalculated")[0]!;
+  const li = [...calc.querySelectorAll("li")].map((l) => l.textContent);
+  expect(new Set(li).size).toBe(li.length);
   unmount();
 });

@@ -232,7 +232,8 @@ test("stated credit cards are added with catalogue facts; held and other ones ar
     accountKey: "stated:abn-amro-creditcard",
     label: abnEntry.product,
     fxFeePct: 2,
-    cashback: { tier: "onbekend" },
+    // the comparison assumes 0% for an ordinary Dutch issuer, so the stated row does too (C2)
+    cashback: { tier: "aangenomen", pct: 0 },
     provenance: { fxFeePct: { asOf: expect.any(String) } },
   });
   // also in bank data: counts once (the bank one)
@@ -343,4 +344,99 @@ test("a linked ING credit-card account keeps its closed card as the held card, i
   expect(plat.options.find((o) => o.cardId === "ing-platinumcard")?.held).toBe(true);
   if (plat.baseline.kind === "unknown")
     for (const b of plat.baseline.blockers) expect(b.reasons).not.toContain("not-in-catalogue");
+});
+
+test("a stated credit card's cashback is the one the comparison uses, for every catalogue credit card (C2)", () => {
+  const credit = CATALOGUE_ENTRIES.filter((e) => e.kind === "creditcard");
+  let compared = 0;
+  for (const e of credit) {
+    const [held] = buildHeldCards({
+      ...base,
+      accounts: [],
+      facts: [],
+      assumptionOn: true,
+      statedCreditIds: [e.id],
+    });
+    const advice = computeCardAdvice({
+      spend: { windowCents: 600_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
+      catalogue: CATALOGUE_ENTRIES,
+      heldIds: [e.id],
+      hasOtherCard: false,
+      cardBalances: [],
+      cardRepayment: null,
+      rewards: [],
+      preferences: emptyPlanPreferences(),
+      rates: [],
+      buffer: null,
+      asOf: "2026-12-02",
+    });
+    const opt = [...advice.options, ...advice.notComparable].find((o) => o.cardId === e.id);
+    if (opt === undefined) continue;
+    const tier = { measured: "gemeten", assumed: "aangenomen", unknown: "onbekend" }[
+      opt.cashbackTier
+    ];
+    expect(held!.cashback.tier, e.id).toBe(tier);
+    if (opt.cashbackPct !== null)
+      expect(held!.cashback, e.id).toMatchObject({ pct: opt.cashbackPct });
+    compared += 1;
+  }
+  expect(compared).toBeGreaterThan(20);
+});
+
+test("a stated credit card with the assumption off keeps its cashback unknown, never a zero (C2)", () => {
+  const [card] = buildHeldCards({
+    ...base,
+    accounts: [],
+    facts: [],
+    assumptionOn: false,
+    statedCreditIds: ["ing-creditcard"],
+  });
+  expect(card!.cashback).toEqual({ tier: "uitgezet" });
+});
+
+test("an account-held credit card reads its cashback the way a stated one does (C2)", () => {
+  const credit = CATALOGUE_ENTRIES.filter((e) => e.kind === "creditcard");
+  let compared = 0;
+  for (const e of credit) {
+    const a = acct("held", {
+      name: e.product,
+      bank: e.issuer ?? "",
+      type: "Creditcard",
+      statedCardId: e.id,
+    });
+    const [viaAccount] = buildHeldCards({ ...base, accounts: [a], facts: [], assumptionOn: true });
+    const [viaStated] = buildHeldCards({
+      ...base,
+      accounts: [],
+      facts: [],
+      assumptionOn: true,
+      statedCreditIds: [e.id],
+    });
+    if (viaAccount === undefined || viaStated === undefined) continue;
+    expect(viaAccount.catalogueId, e.id).toBe(e.id);
+    expect(viaAccount.cashback.tier, e.id).toBe(viaStated.cashback.tier);
+    expect(viaAccount.cashback, e.id).toMatchObject(
+      viaStated.cashback.tier === "gemeten" || viaStated.cashback.tier === "aangenomen"
+        ? { pct: viaStated.cashback.pct }
+        : {},
+    );
+    compared += 1;
+  }
+  expect(compared).toBeGreaterThan(20);
+});
+
+test("a learned cashback fact still wins over the catalogue figure for an account-held card (C2)", () => {
+  const a = acct("held", {
+    name: "Gold Card",
+    bank: "American Express",
+    type: "Creditcard",
+    statedCardId: "american-express-gold-card",
+  });
+  const [card] = buildHeldCards({
+    ...base,
+    accounts: [a],
+    facts: [fact(productOf(a), "2")],
+    assumptionOn: true,
+  });
+  expect(card!.cashback).toMatchObject({ tier: "gemeten", pct: 2 });
 });
