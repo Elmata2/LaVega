@@ -392,7 +392,13 @@ const NO_ADVICE: CardsFigures["advice"] = {
 };
 
 const cardsProbes = (): CardsFigures[] => {
-  const base = { criteria: [], sharedCases: true as const, advice: NO_ADVICE };
+  const base = {
+    criteria: [],
+    sharedCases: true as const,
+    advice: NO_ADVICE,
+    heldFeeYearCents: null,
+    heldFeeNotCounted: 0,
+  };
   const out: CardsFigures[] = [
     {
       ...base,
@@ -410,6 +416,8 @@ const cardsProbes = (): CardsFigures[] => {
     for (const months of [3, 12])
       out.push({
         ...base,
+        heldFeeYearCents: n,
+        heldFeeNotCounted: months === 3 ? 0 : 3,
         nets: [
           cardNet(n),
           cardNet(n, { cardKey: "c2", name: "Card B", cashbackTier: "assumed" }),

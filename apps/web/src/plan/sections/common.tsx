@@ -73,7 +73,8 @@ export function StatusBody({
   );
 }
 
-/** "How we calculated this": one plain sentence per calculation step. */
+/** "How we calculated this": one plain sentence per calculation kind. A step
+ *  repeated per card (the sentence names no card) prints once. */
 export function CalcList({
   section,
   result,
@@ -84,10 +85,11 @@ export function CalcList({
   const { locale } = useSectionCopy();
   const copy = frameCopyOf(locale, section);
   if (result.calc.length === 0) return null;
+  const ids = [...new Set(result.calc.map((step) => step.id))];
   return (
     <ul className="m-0 grid list-none gap-1 p-0 text-[0.9rem]">
-      {result.calc.map((step, i) => (
-        <li key={`${step.id}-${i}`}>{copy.howCalculated[step.id] ?? step.id}</li>
+      {ids.map((id) => (
+        <li key={id}>{copy.howCalculated[id] ?? id}</li>
       ))}
     </ul>
   );
