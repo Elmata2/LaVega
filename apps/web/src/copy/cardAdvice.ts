@@ -43,6 +43,16 @@ export type CardAdviceCopy = {
     "reference" | "noCash" | "notValued" | "business",
     { label: string; detail: string }
   >;
+  /** The one question: which package or plan the user holds. Shown behind a small flag
+   *  when a package price is in a figure and nothing shows whether the user pays it. */
+  packagePicker: {
+    flag: { label: string; detail: string };
+    title: string;
+    hint: string;
+    failed: string;
+    /** The plans bunq's exchange-rate surcharge holds on without a yearly limit. */
+    plans: Record<"bunq-core" | "bunq-pro" | "bunq-elite", string>;
+  };
   optionCalc: (o: CardOption, a: CardAdvice, fmt: PlanFmt) => string[];
   spendCalc: (a: CardAdvice, fmt: PlanFmt) => string;
   sourceLine: (s: SourceRef, fmt: PlanFmt) => string;
@@ -185,6 +195,19 @@ function scanText(
   return `${w.intro} ${parts.join(" ")} ${w.beyond(f.plain(POINTS_SCAN_MAX_CENTS_PER_POINT))} ${w.extras} ${w.examples(at)}`;
 }
 
+/** Why a package price is not added, by where the belief comes from. The "card" line says
+ *  it is an inference: nothing in the user's data shows the package itself. */
+const nlHeld: Record<"stated" | "account" | "card", string> = {
+  stated: "Dat heb je opgegeven, dus het is niet bijgeteld.",
+  account: "Dat staat in je rekeningen, dus het is niet bijgeteld.",
+  card: "Je hebt een kaart die hierbij hoort, dus we gaan ervan uit dat je dat hebt en tellen het niet bij. Heb je het niet, tel het bedrag er dan zelf bij.",
+};
+const enHeld: Record<"stated" | "account" | "card", string> = {
+  stated: "You stated it, so it is not added.",
+  account: "It is in your accounts, so it is not added.",
+  card: "You hold a card that comes with it, so we assume you have it and do not add it. If you do not, add that amount yourself.",
+};
+
 const nl: CardAdviceCopy = {
   title: "Aanbeveling voor je kaarten",
   howTitle: "Zo is het berekend",
@@ -246,15 +269,17 @@ const nl: CardAdviceCopy = {
             ? n.seenPlan === "free" && n.alternative !== null
               ? `Je zit op ${n.alternative.name}. Daar geldt de koersopslag van deze kaart tot ${cents(n.alternative.limitCents, f)} aan buitenlandse uitgaven per jaar en daarboven ${pct(n.alternative.overPct, f)}; dat staat niet in dit bedrag. Het bedrag is wat de kaart kost met ${n.name} (${f.eurExact(n.yearlyCents)} per jaar), waar de opslag zonder jaarlimiet geldt.`
               : `De koersopslag van deze kaart geldt zonder jaarlimiet op ${n.name} of hoger; de ${f.eurExact(n.yearlyCents)} per jaar voor ${n.name} zijn erbij opgeteld. Betaal je al voor zo'n abonnement en staat dat hier niet, trek dat bedrag er dan af.${n.alternative === null ? "" : ` Op ${n.alternative.name} geldt dezelfde opslag tot ${cents(n.alternative.limitCents, f)} aan buitenlandse uitgaven per jaar en daarboven ${pct(n.alternative.overPct, f)}; wie weinig in het buitenland betaalt, komt daar goedkoper uit.`}`
-            : `De koersopslag van deze kaart geldt zonder jaarlimiet op ${n.name} of hoger. Je betaalt al voor een abonnement waarop dat geldt, dus er is geen abonnementsprijs bijgeteld.`
+            : `De koersopslag van deze kaart geldt zonder jaarlimiet op ${n.name} of hoger. ${n.packageSource === "stated" ? "Je hebt een abonnement opgegeven waarop dat geldt" : "Je hebt een abonnement in je rekeningen waarop dat geldt"}, dus er is geen abonnementsprijs bijgeteld.`
           : n.membership
             ? n.applied
               ? `Voor deze kaart heb je het ${n.name} nodig; de ${f.eurExact(n.yearlyCents)} per jaar daarvoor zijn erbij opgeteld. Ben je al lid, dan vervalt dat bedrag.`
-              : `Voor deze kaart heb je het ${n.name} nodig (${f.eurExact(n.yearlyCents)} per jaar). Dat heb je al, dus het is niet bijgeteld.`
+              : `Voor deze kaart heb je het ${n.name} nodig (${f.eurExact(n.yearlyCents)} per jaar). ${nlHeld[n.packageSource ?? "card"]}`
             : n.applied
               ? `Deze kaart hoort bij het pakket ${n.name}; de ${f.eurExact(n.yearlyCents)} per jaar voor dat pakket zijn erbij opgeteld. Heb je het pakket al, dan vervalt dat bedrag.`
-              : `Deze kaart hoort bij het pakket ${n.name} (${f.eurExact(n.yearlyCents)} per jaar). Dat pakket heb je al, dus het is niet bijgeteld.`
-        : "De prijs van het pakket of lidmaatschap waar deze kaart bij hoort staat niet in de catalogus.",
+              : `Deze kaart hoort bij het pakket ${n.name} (${f.eurExact(n.yearlyCents)} per jaar). ${nlHeld[n.packageSource ?? "card"]}`
+        : n.why === "other-package-held"
+          ? "Je hebt een ander ING-pakket waar deze kaart in zit of korting op krijgt; die prijs staat niet in de catalogus."
+          : "De prijs van het pakket of lidmaatschap waar deze kaart bij hoort staat niet in de catalogus.",
   optionLine: (o, a, f) => {
     const base = a.baseline.kind === "unknown" ? null : a.baseline.netCents;
     const isBaseline = a.baseline.kind === "best-held" && a.baseline.cardId === o.cardId;
@@ -286,6 +311,17 @@ const nl: CardAdviceCopy = {
       detail:
         "Een van je kaarten levert punten of miles op waarvan de waarde niet vaststaat. Het bedrag voor die kaart is zonder die punten.",
     },
+  },
+  packagePicker: {
+    flag: {
+      label: "Pakket onbekend",
+      detail:
+        "Bij een of meer kaarten is de prijs van een bankpakket of abonnement bijgeteld. We zien niet of je dat al betaalt. Klik en geef aan wat je hebt.",
+    },
+    title: "Welk pakket of abonnement heb je?",
+    hint: "Vink alleen aan wat je hebt. Niets aangevinkt betekent: niet bekend, dus de prijs blijft erbij.",
+    failed: "Opslaan lukte niet. Probeer het opnieuw.",
+    plans: { "bunq-core": "bunq Core", "bunq-pro": "bunq Pro", "bunq-elite": "bunq Elite" },
   },
   spendCalc: (a, f) =>
     a.basis === "stated"
@@ -348,6 +384,8 @@ const nl: CardAdviceCopy = {
     "points-unknown": "punten per euro onbekend",
     "fee-condition-unknown":
       "de jaarkosten hangen af van iets waarvan de prijs niet in de catalogus staat",
+    "other-package-held":
+      "je hebt een ander ING-pakket; wat deze kaart daarop kost, staat niet in de catalogus",
     "cashback-unknown": "cashback onbekend",
     "not-in-catalogue": "kaart onbekend bij LaVega",
   },
@@ -529,15 +567,17 @@ const en: CardAdviceCopy = {
             ? n.seenPlan === "free" && n.alternative !== null
               ? `You are on ${n.alternative.name}. There this card's exchange-rate surcharge holds up to ${cents(n.alternative.limitCents, f)} of foreign spending a year and ${pct(n.alternative.overPct, f)} above that; that is not in this amount. The amount is what the card costs with ${n.name} (${f.eurExact(n.yearlyCents)} a year), where the surcharge has no yearly limit.`
               : `This card's exchange-rate surcharge holds without a yearly limit on ${n.name} or higher; the ${f.eurExact(n.yearlyCents)} a year for ${n.name} has been added. If you already pay for such a plan and it is not shown here, subtract that amount.${n.alternative === null ? "" : ` On ${n.alternative.name} the same surcharge holds up to ${cents(n.alternative.limitCents, f)} of foreign spending a year and ${pct(n.alternative.overPct, f)} above that; with little foreign spending that is cheaper.`}`
-            : `This card's exchange-rate surcharge holds without a yearly limit on ${n.name} or higher. You already pay for a plan it holds on, so no plan price has been added.`
+            : `This card's exchange-rate surcharge holds without a yearly limit on ${n.name} or higher. ${n.packageSource === "stated" ? "You stated a plan it holds on" : "You have a plan in your accounts it holds on"}, so no plan price has been added.`
           : n.membership
             ? n.applied
               ? `This card needs ${membershipEn(n.name)}; its ${f.eurExact(n.yearlyCents)} a year has been added. If you are already a member, that amount drops.`
-              : `This card needs ${membershipEn(n.name)} (${f.eurExact(n.yearlyCents)} a year). You already have it, so it is not added.`
+              : `This card needs ${membershipEn(n.name)} (${f.eurExact(n.yearlyCents)} a year). ${enHeld[n.packageSource ?? "card"]}`
             : n.applied
               ? `This card comes with the ${n.name} package; its ${f.eurExact(n.yearlyCents)} a year has been added. If you already have the package, that amount drops.`
-              : `This card comes with the ${n.name} package (${f.eurExact(n.yearlyCents)} a year). You already have it, so it is not added.`
-        : "The price of the package or membership this card comes with is not in the catalogue.",
+              : `This card comes with the ${n.name} package (${f.eurExact(n.yearlyCents)} a year). ${enHeld[n.packageSource ?? "card"]}`
+        : n.why === "other-package-held"
+          ? "You have another ING package that includes this card or discounts it; that price is not in the catalogue."
+          : "The price of the package or membership this card comes with is not in the catalogue.",
   optionLine: (o, a, f) => {
     const base = a.baseline.kind === "unknown" ? null : a.baseline.netCents;
     const isBaseline = a.baseline.kind === "best-held" && a.baseline.cardId === o.cardId;
@@ -568,6 +608,17 @@ const en: CardAdviceCopy = {
       detail:
         "One of your cards earns points or miles whose value is not established. The amount for that card is without those points.",
     },
+  },
+  packagePicker: {
+    flag: {
+      label: "Package unknown",
+      detail:
+        "For one or more cards the price of a bank package or plan is added. We cannot see whether you already pay it. Click and say what you have.",
+    },
+    title: "Which package or plan do you have?",
+    hint: "Tick only what you have. Nothing ticked means not known, so the price stays in.",
+    failed: "Saving failed. Try again.",
+    plans: { "bunq-core": "bunq Core", "bunq-pro": "bunq Pro", "bunq-elite": "bunq Elite" },
   },
   spendCalc: (a, f) =>
     a.basis === "stated"
@@ -630,6 +681,8 @@ const en: CardAdviceCopy = {
     "points-unknown": "points per euro unknown",
     "fee-condition-unknown":
       "the annual fee depends on something whose price is not in the catalogue",
+    "other-package-held":
+      "you have another ING package; what this card costs on it is not in the catalogue",
     "cashback-unknown": "cashback unknown",
     "not-in-catalogue": "card unknown to LaVega",
   },

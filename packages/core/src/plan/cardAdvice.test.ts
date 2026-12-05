@@ -693,6 +693,7 @@ describe("review fixes", () => {
       forRate: false,
       alternative: null,
       seenPlan: null,
+      packageSource: null,
     });
     const held = computeCardAdvice(input({ catalogue: cat, heldIds: ["rabobank-creditcard"] }))
       .options[0]!;
@@ -1435,5 +1436,225 @@ describe("cardSpendBasis: the one spend the card comparison used", () => {
       input({ spend: { ...SPEND, months: 6, windowCents: 0, foreignCents: 0 } }),
     );
     expect(cardSpendBasis(zero).kind).toBe("none");
+  });
+});
+
+describe("held packages: one set, read by the engine (real catalogue, synthetic users)", () => {
+  const entries = (catalog as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const SPEND = { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 };
+  const run = (heldIds: string[], statedPackageIds: string[] = []) =>
+    computeCardAdvice(input({ catalogue: entries, spend: SPEND, heldIds, statedPackageIds }));
+  const row = (a: ReturnType<typeof run>, id: string) =>
+    [...a.options, ...a.notComparable].find((o) => o.cardId === id)!;
+  const fee = (a: ReturnType<typeof run>, id: string) => row(a, id).feeCents;
+  /** The yearly cents of a catalogue row's own fee, read from the row, never typed. */
+  const yearlyOf = (id: string) => {
+    const f = readAccountFee(entries.find((e) => e.id === id) as AccountFeeEntryLike)!;
+    return Math.round((Math.round(f.value * 100) * 12) / { maand: 1, jaar: 12 }[f.period]);
+  };
+  const note = (a: ReturnType<typeof run>, id: string) =>
+    row(a, id).feeNote as {
+      applied: boolean;
+      packageSource: string | null;
+      seenPlan: string | null;
+    };
+
+  test("every package the fee conditions name is a package row of the catalogue", () => {
+    const ids = new Set(
+      Object.values(FEE_CONDITIONS).flatMap((c) =>
+        c.kind === "package" ? [c.packageId, ...(c.forRate?.plans ?? [])] : [],
+      ),
+    );
+    for (const id of ids) {
+      const e = entries.find((x) => x.id === id);
+      expect(e, id).toBeDefined();
+      expect(e!.kind, id).not.toBe("creditcard");
+    }
+    for (const id of ["ing-more", "ing-extra"]) expect(entries.some((x) => x.id === id)).toBe(true);
+  });
+
+  test("case 1: an account on ING Go and no card: the ING Go cards carry no package price", () => {
+    const a = run(["ing-go"]);
+    expect(fee(a, "ing-creditcard-more")).toBe(yearlyOf("ing-creditcard-more"));
+    expect(fee(a, "ing-creditcard-extra")).toBe(yearlyOf("ing-creditcard-extra"));
+    expect(note(a, "ing-creditcard-more")).toMatchObject({
+      applied: false,
+      packageSource: "account",
+    });
+    // The old OranjePakket is another id: a user who holds the old ing-creditcard (no longer
+    // offered, so listed only when held) still sees its own package inferred, not ING Go.
+    expect(note(run(["ing-go", "ing-creditcard"]), "ing-creditcard").packageSource).toBe("card");
+  });
+
+  test("case 2: holding the old ing-creditcard only: its package is inferred from the card, ING Go is not", () => {
+    const a = run(["ing-creditcard"]);
+    expect(fee(a, "ing-creditcard")).toBe(yearlyOf("ing-creditcard"));
+    expect(note(a, "ing-creditcard")).toMatchObject({ applied: false, packageSource: "card" });
+    expect(fee(a, "ing-creditcard-more")).toBe(
+      yearlyOf("ing-creditcard-more") + yearlyOf("ing-go"),
+    );
+    expect(note(a, "ing-creditcard-more")).toMatchObject({ applied: true, packageSource: null });
+  });
+
+  test("cases 3 and 4: bunq card, plan unknown, then answered with bunq-core", () => {
+    const unknown = run(["bunq-creditcard"]);
+    expect(fee(unknown, "bunq-creditcard")).toBe(
+      yearlyOf("bunq-creditcard") + yearlyOf("bunq-core"),
+    );
+    expect(note(unknown, "bunq-creditcard")).toMatchObject({ applied: true, seenPlan: null });
+    const answered = run(["bunq-creditcard"], ["bunq-core"]);
+    expect(fee(answered, "bunq-creditcard")).toBe(0);
+    expect(note(answered, "bunq-creditcard")).toMatchObject({
+      applied: false,
+      seenPlan: "paid",
+      packageSource: "stated",
+    });
+  });
+
+  test("a stated debit plan row counts as a stated plan; an account row is source account", () => {
+    const stated = run(["bunq-creditcard"], ["bunq-pro-betaalpas"]);
+    expect(note(stated, "bunq-creditcard")).toMatchObject({
+      applied: false,
+      packageSource: "stated",
+    });
+    const account = run(["bunq-creditcard", "bunq-elite"]);
+    expect(note(account, "bunq-creditcard")).toMatchObject({
+      applied: false,
+      packageSource: "account",
+    });
+  });
+
+  test("a stated paid plan loses to an account that shows bunq Free: the price stays", () => {
+    const a = run(["bunq-creditcard", "bunq-free"], ["bunq-core"]);
+    expect(fee(a, "bunq-creditcard")).toBe(yearlyOf("bunq-creditcard") + yearlyOf("bunq-core"));
+    expect(note(a, "bunq-creditcard")).toMatchObject({ applied: true, seenPlan: "free" });
+    // an account that shows the paid plan is not overruled
+    const both = run(["bunq-creditcard", "bunq-free", "bunq-core"]);
+    expect(note(both, "bunq-creditcard")).toMatchObject({
+      applied: false,
+      packageSource: "account",
+    });
+  });
+
+  test("case 5 and 6: a Rabo card or an ANWB card gives the package by inference, labelled card", () => {
+    const rabo = run(["rabobank-creditcard"]);
+    expect(fee(rabo, "rabobank-creditcard")).toBe(yearlyOf("rabobank-creditcard"));
+    expect(fee(rabo, "rabo-goldcard")).toBe(yearlyOf("rabo-goldcard"));
+    expect(note(rabo, "rabo-goldcard")).toMatchObject({ applied: false, packageSource: "card" });
+    const anwb = run(["anwb-visa-classic-card"]);
+    expect(fee(anwb, "anwb-visa-classic-card")).toBe(yearlyOf("anwb-visa-classic-card"));
+    expect(note(anwb, "anwb-visa-classic-card").packageSource).toBe("card");
+  });
+
+  test("a Rabo Standaard account or a stated package drops the price of the Rabo cards", () => {
+    expect(fee(run(["rabo-standaard"]), "rabobank-creditcard")).toBe(
+      yearlyOf("rabobank-creditcard"),
+    );
+    expect(note(run(["rabo-standaard"]), "rabobank-creditcard").packageSource).toBe("account");
+    expect(note(run([], ["rabo-standaard"]), "rabobank-creditcard").packageSource).toBe("stated");
+  });
+
+  test("the held card keeps its own price whatever the set says", () => {
+    // `!held` stays: a card the user holds is never charged the package it sits on.
+    expect(fee(run(["ing-creditcard-more"]), "ing-creditcard-more")).toBe(
+      yearlyOf("ing-creditcard-more"),
+    );
+    expect(fee(run(["rabobank-creditcard"], []), "rabobank-creditcard")).toBe(
+      yearlyOf("rabobank-creditcard"),
+    );
+  });
+
+  test("a user on ING More or Extra is not charged the ING Go price, and not shown a Go figure", () => {
+    for (const tier of ["ing-more", "ing-extra"]) {
+      const a = run([tier]);
+      const o = row(a, "ing-creditcard-more");
+      expect(o.feeCents, tier).toBeNull();
+      expect(o.feeNote).toEqual({ kind: "unknown", why: "other-package-held" });
+      expect(o.reasons).toContain("other-package-held");
+    }
+    // ING Go itself, or no ING package: as before
+    expect(fee(run(["ing-go"]), "ing-creditcard-more")).toBe(yearlyOf("ing-creditcard-more"));
+    expect(fee(run([]), "ing-creditcard-more")).toBe(
+      yearlyOf("ing-creditcard-more") + yearlyOf("ing-go"),
+    );
+  });
+
+  test("a package inferred from a card never beats an account that shows another ING tier, for a card he does not hold", () => {
+    const a = run(["ing-creditcard-more", "ing-extra"]);
+    // the sibling he does not hold: unknown
+    expect(fee(a, "ing-creditcard-extra")).toBeNull();
+    expect(row(a, "ing-creditcard-extra").feeNote).toEqual({
+      kind: "unknown",
+      why: "other-package-held",
+    });
+    // the held card: its own fee, as before
+    expect(fee(a, "ing-creditcard-more")).not.toBeNull();
+    // an explicit answer for ING Go still wins over the account
+    const stated = run(["ing-creditcard-more", "ing-extra"], ["ing-go"]);
+    expect(note(stated, "ing-creditcard-extra").packageSource).toBe("stated");
+  });
+
+  describe("a held ING tier card with an account on the matching tier keeps a priced baseline", () => {
+    for (const [card, tier] of [
+      ["ing-creditcard-more", "ing-more"],
+      ["ing-creditcard-extra", "ing-extra"],
+      ["ing-creditcard-max", "ing-max"],
+    ] as const) {
+      test(card, () => {
+        const a = run([card, tier]);
+        const o = row(a, card);
+        expect(o.held).toBe(true);
+        expect(o.feeCents).toBe(yearlyOf(card));
+        expect(o.feeNote).not.toEqual({ kind: "unknown", why: "other-package-held" });
+        expect(a.baseline.kind).toBe("best-held");
+        expect(a.verdict.kind).not.toBe("unknown-baseline");
+        // the base branch's result: the same fee as without the account
+        expect(o.feeCents).toBe(fee(run([card]), card));
+      });
+    }
+    test("the sibling he does not hold, on a More account, stays unknown", () => {
+      const a = run(["ing-creditcard-more", "ing-more"]);
+      expect(fee(a, "ing-creditcard-extra")).toBeNull();
+      expect(row(a, "ing-creditcard-extra").feeNote).toEqual({
+        kind: "unknown",
+        why: "other-package-held",
+      });
+    });
+  });
+
+  test("an explicit plan answer is not undone by a stated Free debit row", () => {
+    const a = run(["bunq-creditcard"], ["bunq-core", "bunq-free-betaalpas"]);
+    expect(fee(a, "bunq-creditcard")).toBe(0);
+    expect(note(a, "bunq-creditcard")).toMatchObject({ applied: false, packageSource: "stated" });
+  });
+
+  test("a paid plan account, a Free account and a stated plan: the Free account does not delete the stated plan", () => {
+    const a = run(["bunq-creditcard", "bunq-free", "bunq-pro"], ["bunq-core"]);
+    expect(note(a, "bunq-creditcard")).toMatchObject({ applied: false, packageSource: "stated" });
+  });
+
+  test("a plan in both an account and a stated answer: the stated answer is the source", () => {
+    const a = run(["bunq-creditcard", "bunq-core"], ["bunq-core"]);
+    expect(note(a, "bunq-creditcard").packageSource).toBe("stated");
+  });
+
+  test("case 7 and 8: nothing held, or an Amex Gold only: every fee is as before the set existed", () => {
+    const none = run([]);
+    const control = run(["american-express-gold-card"]);
+    for (const id of [
+      "ing-creditcard-more",
+      "rabobank-creditcard",
+      "knab-creditcard",
+      "regiobank-creditcard",
+      "anwb-visa-classic-card",
+      "bunq-creditcard",
+    ]) {
+      expect(fee(none, id), id).toBe(fee(control, id));
+      expect((note(none, id) as { applied: boolean }).applied, id).toBe(true);
+    }
+    expect(fee(none, "bunq-creditcard")).toBe(yearlyOf("bunq-creditcard") + yearlyOf("bunq-core"));
+    expect(fee(none, "ing-creditcard-more")).toBe(
+      yearlyOf("ing-creditcard-more") + yearlyOf("ing-go"),
+    );
   });
 });

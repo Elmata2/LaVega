@@ -49,6 +49,11 @@ export const applyChargesVat = (p: AdvisorProfile, charges: boolean, asOf: strin
 export const applyStatedDebitCards = (p: AdvisorProfile, ids: readonly string[], asOf: string) =>
   copyProfile(p, { statedDebitCards: { value: [...ids], source: "stated", at: asOf } });
 
+/** The packages and plans the user says he holds. Only what he holds: an empty list is
+ *  "nothing stated", never "has no package". */
+export const applyStatedPackages = (p: AdvisorProfile, ids: readonly string[], asOf: string) =>
+  copyProfile(p, { statedPackages: { value: [...ids], source: "stated", at: asOf } });
+
 /** Without the key at all: optional schema keys cannot hold undefined. */
 const withoutBalances = (p: AdvisorProfile): AdvisorProfile => {
   const { cardBalances: _gone, ...rest } = p;

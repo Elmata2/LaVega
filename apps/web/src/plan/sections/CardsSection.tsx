@@ -24,6 +24,7 @@ import { heldCatalogueIds } from "../heldCards.js";
 import {
   heldStatedNames,
   statedCardRows,
+  statedPackageSet,
   yearlyFeeTotal,
   type CardFact,
   type StatedCardRow,
@@ -41,7 +42,8 @@ import {
   useSectionCopy,
 } from "./common.js";
 import { parseDate, parseEuros, parseWholeNumber, type ParseError } from "./parse.js";
-import { dropKey } from "./profileEdits.js";
+import { dropKey, saveProfile } from "./profileEdits.js";
+import { applyStatedPackages } from "../../intake/state.js";
 import type { SectionProps } from "./types.js";
 
 const COLUMNS = [
@@ -194,12 +196,21 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
     credit: copy.otherCard,
     debit: copy.stated.otherDebitCard,
   };
+  // The same set the plan's table and advice read, so a card whose fee needs a plan the
+  // set does not hold is unknown here too, not its lower base fee.
+  const packages = statedPackageSet({
+    statedCredit,
+    statedDebit,
+    heldIds,
+    statedPackages: store?.statedPackages?.value ?? [],
+  });
   const statedRows = statedCardRows(
     statedCredit,
     statedDebit,
     heldIds,
     otherLabels,
     copy.stated.unknownCard,
+    packages,
   );
   const heldNames = heldStatedNames(statedCredit, statedDebit, heldIds, otherLabels);
   // The bank data is the source when it holds a credit card; otherwise the
@@ -232,6 +243,10 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
             <CardAdviceBlock
               advice={f.advice}
               {...(ctx.saveStatedCard === undefined ? {} : { onIdentify: ctx.saveStatedCard })}
+              packages={{
+                picked: store?.statedPackages?.value ?? [],
+                onSave: (ids) => saveProfile(ctx, (p) => applyStatedPackages(p, ids, ctx.asOf)),
+              }}
             />
             <StatusBody
               section="cards"

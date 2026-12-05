@@ -22,6 +22,7 @@ import type { AboutYouCopy, ProfileSection } from "../copy/intake.js";
 import { formatDate, formatEuroIn } from "../format.js";
 import { wizardCopy } from "../copy/wizard.js";
 import type { Locale } from "../locale.js";
+import { CATALOGUE_ENTRIES } from "../catalogue-rates.js";
 import { cardLabel } from "./wizard/cardOptions.js";
 import { WORK_ORDER, answerCards, reopenRisk } from "./wizard/screens.js";
 import {
@@ -692,6 +693,15 @@ export const FIELD_ROWS: Record<ProfileSection, (p: AdvisorProfile, ctx: RowCont
         initial: f.value,
         apply: (q, ids) => applyStatedDebitCards(q, ids, ctx.asOf),
       }),
+    ),
+  // Answered under the card comparison in the plan, so changed there; removable here.
+  statedPackages: (p, ctx) =>
+    single(
+      ctx,
+      "statedPackages",
+      p.statedPackages,
+      (v) => v.map((id) => CATALOGUE_ENTRIES.find((e) => e.id === id)?.product ?? id).join(", "),
+      () => null,
     ),
   statedRanges: (p, ctx) => {
     const f = p.statedRanges;

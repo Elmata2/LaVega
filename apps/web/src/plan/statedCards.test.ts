@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { heldStatedNames, statedCardRows, yearlyFeeTotal } from "./statedCards";
+import { heldStatedNames, statedCardRows, statedPackageSet, yearlyFeeTotal } from "./statedCards";
 
 const labels = { credit: "Een andere kaart", debit: "Een andere pas" };
 const none = new Set<string>();
@@ -85,4 +85,41 @@ test("fee total counts known fees and says how many were left out", () => {
     "x",
   );
   expect(yearlyFeeTotal(rows)).toEqual({ totalCents: 24000, unknownCount: 2 });
+});
+
+test("a stated card whose fee the comparison changes is unknown here, not its base fee, until the plan is held", () => {
+  const rows = (ids: string[], packages = new Map<string, "stated">()) =>
+    statedCardRows(ids, [], none, labels, "x", packages);
+  // bunq: its rate needs a plan. Amex Blue: a minimum spend decides the fee.
+  for (const id of ["bunq-creditcard", "american-express-blue-card"])
+    expect(rows([id])[0]!.yearlyFee, id).toBeNull();
+  // a held bunq plan makes the card's own fee the known base fee (0)
+  expect(rows(["bunq-creditcard"], new Map([["bunq-core", "stated"]]))[0]!.yearlyFee).toMatchObject(
+    {
+      value: 0,
+    },
+  );
+  // the minimum-spend fee stays unknown whatever the packages are
+  expect(
+    rows(["american-express-blue-card"], new Map([["bunq-core", "stated"]]))[0]!.yearlyFee,
+  ).toBeNull();
+  // an ordinary package card (Rabo) shows its base fee, as the table does
+  expect(rows(["rabobank-creditcard"])[0]!.yearlyFee).toMatchObject({ value: 2400 });
+});
+
+test("the upper block's package set carries the picked packages as stated, and the stated debit rows too", () => {
+  const set = statedPackageSet({
+    statedCredit: ["ing-creditcard-more"],
+    statedDebit: ["bunq-pro-betaalpas"],
+    heldIds: [],
+    statedPackages: ["rabo-standaard"],
+  });
+  expect(set.get("rabo-standaard")).toBe("stated");
+  expect(set.get("bunq-pro")).toBe("stated");
+  // dropping statedPackages (the wiring defect) would leave the Rabo package out
+  expect(
+    statedPackageSet({ statedCredit: [], statedDebit: [], heldIds: [], statedPackages: [] }).has(
+      "rabo-standaard",
+    ),
+  ).toBe(false);
 });

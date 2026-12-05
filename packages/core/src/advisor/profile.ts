@@ -230,6 +230,9 @@ export class AdvisorProfile extends Schema.Class<AdvisorProfile>("AdvisorProfile
   statedCards: Schema.optionalKey(Field(Schema.Array(Schema.String))),
   /** Catalogue ids of debit cards (betaalpassen) the user says they have, or "other". */
   statedDebitCards: Schema.optionalKey(Field(Schema.Array(Schema.String))),
+  /** Catalogue ids of bank packages, plans and memberships the user says he holds. Only
+   *  what he holds: no answer means not known, never "does not have". */
+  statedPackages: Schema.optionalKey(Field(Schema.Array(Schema.String))),
   /** Balance, paid-in-full and interest rate of the credit cards in `statedCards`. */
   cardBalances: Schema.optionalKey(Field(Schema.Array(CardBalance))),
   birthYear: Schema.optionalKey(Field(Schema.Int)),

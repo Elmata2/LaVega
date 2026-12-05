@@ -13,10 +13,12 @@ import {
 import { isStale } from "../rewards.js";
 import {
   carriesCardDebt,
-  FEE_CONDITIONS,
   computeCardAdvice,
+  feeNeedsOtherProduct,
+  heldPackagesOf,
   type BufferInput,
   type CardAdvice,
+  type PackageSource,
 } from "./cardAdvice.js";
 import { STATED_CARD_NOT_CREDIT, STATED_CARD_OTHER, type Tx } from "../model.js";
 import type { ForeignSpend, SpendArea } from "../advisor/profile.js";
@@ -250,15 +252,19 @@ function proratedCost(cost: HoldingCost, months: number): HoldingCost {
  *  Except a fee the comparison itself changes: a minimum-spend fee, or a fee
  *  that adds a plan price (`FEE_CONDITIONS`). The base fee is then not what the
  *  card costs, so it stays unknown here, never a lower figure. */
-const heldCostOf = (c: Pick<HeldCardInput, "fee" | "catalogueId" | "accountKey">): HoldingCost => {
+const NO_PACKAGES: ReadonlyMap<string, PackageSource> = new Map();
+
+const heldCostOf = (
+  c: Pick<HeldCardInput, "fee" | "catalogueId" | "accountKey">,
+  packages: ReadonlyMap<string, PackageSource> = NO_PACKAGES,
+): HoldingCost => {
   // A stated card has no account, so its catalogue id is the end of its key.
   const id =
     c.catalogueId ??
     (c.accountKey.startsWith(STATED_CARD_PREFIX)
       ? c.accountKey.slice(STATED_CARD_PREFIX.length)
       : undefined);
-  const cond = id ? FEE_CONDITIONS[id] : undefined;
-  if (cond?.kind === "min-spend" || (cond?.kind === "package" && cond.forRate !== undefined))
+  if (id !== undefined && feeNeedsOtherProduct(id, packages))
     return { kind: "unknown", reason: "needs-another-product" };
   return holdingCostOfProduct(c.fee ? { ...c.fee, pricedOnItsOwn: true } : c.fee);
 };
@@ -270,10 +276,11 @@ export function netForCard(
   card: HeldCardInput,
   spendCents: number,
   horizonMonths: number,
+  packages: ReadonlyMap<string, PackageSource> = NO_PACKAGES,
 ): CardNet {
   const pct = validPct(card.cashback); // percentage points
   const earnedCents = pct === null ? null : Math.round((spendCents * pct) / 100);
-  const cost = proratedCost(heldCostOf(card), horizonMonths);
+  const cost = proratedCost(heldCostOf(card, packages), horizonMonths);
   const net =
     earnedCents === null
       ? null
@@ -368,6 +375,16 @@ export function computeCards(
   );
   const stated = dedupe(i.heldCards, isStatedCard);
   const candidates = [...held, ...stated].sort(byLabel);
+  // The packages and plans the user is believed to hold. Here it only decides whether a
+  // bunq card's fee is known (a plan is held); the advice below reads the same inputs.
+  const packages = heldPackagesOf({
+    creditIds: [],
+    anyIds: [
+      ...i.profile.statedCardIds,
+      ...candidates.flatMap((c) => (c.catalogueId ? [c.catalogueId] : [])),
+    ],
+    statedPackageIds: i.profile.statedPackageIds,
+  });
 
   const history = (keys?: ReadonlySet<string>, lateAccounts = false) =>
     cardableHistory({
@@ -431,7 +448,7 @@ export function computeCards(
   const cashbackGoal = i.profile.pointsGoal === "cashback";
   const examples = i.preferences.redemptionExamples;
   const nets: CardNet[] = candidates.map((c) => {
-    const n0 = netForCard(c, spendBasisCents, basisHorizon);
+    const n0 = netForCard(c, spendBasisCents, basisHorizon, packages);
     const range = c.programId === null ? null : pointsValueRange(examples, c.programId);
     let n: CardNet =
       n0.pointsEarned === null
@@ -515,13 +532,13 @@ export function computeCards(
   }
 
   const yearlyFee = (c: HeldCardInput): number | null => {
-    const cost = heldCostOf(c);
+    const cost = heldCostOf(c, packages);
     return cost.kind === "known" ? cost.amount.perYearCents : null;
   };
   const breakEven = candidates
     .map((c) => {
       const pct = validPct(c.cashback);
-      const cost = heldCostOf(c);
+      const cost = heldCostOf(c, packages);
       const annual =
         pct === null || pct <= 0 || cost.kind !== "known"
           ? null
@@ -533,7 +550,7 @@ export function computeCards(
   // Criteria: the cards the user holds, in a neutral sort. Cards the user does
   // not hold are not listed (no catalogue of other products next to their numbers).
   const feeCriteria = (c: HeldCardInput): CardCriteriaRow["annualFee"] => {
-    const cost = heldCostOf(c);
+    const cost = heldCostOf(c, packages);
     return cost.kind === "known"
       ? {
           cents: cost.amount.perYearCents,
@@ -630,6 +647,7 @@ export function computeCards(
     heldIds: [
       ...new Set([...wizardIds, ...held.flatMap((c) => (c.catalogueId ? [c.catalogueId] : []))]),
     ],
+    statedPackageIds: i.profile.statedPackageIds,
     hasOtherCard,
     // A connected credit card with no catalogue row: asked about, never ignored.
     // A debit card or current account without a match is not a credit card. A credit
@@ -802,7 +820,7 @@ export function computeCards(
   for (const b of breakEven) {
     if (b.annualSpendCents === null) continue;
     const c = candidates.find((h) => h.accountKey === b.cardKey)!;
-    const cost = heldCostOf(c);
+    const cost = heldCostOf(c, packages);
     calc.push({
       id: "break-even",
       inputs: {

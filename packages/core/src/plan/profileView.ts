@@ -52,6 +52,9 @@ export type PlanProfile = {
   savingsStatedCents: number | null;
   /** Catalogue ids (or "other") of the credit cards the user said he holds. */
   statedCardIds: string[];
+  /** Packages and plans the user picked, then the debit-card rows he stated: what
+   *  `heldPackagesOf` reads as stated. */
+  statedPackageIds: string[];
   /** Balance, paid-in-full and rate per stated credit card. */
   cardBalances: CardBalance[];
   incomeStatedRange: CentsRange | null;
@@ -110,6 +113,7 @@ export function planProfileOf(
     experience: p?.experience?.value ?? null,
     savingsStatedCents: p?.savings?.value.totalCents ?? null,
     statedCardIds: [...(p?.statedCards?.value ?? [])],
+    statedPackageIds: [...(p?.statedPackages?.value ?? []), ...(p?.statedDebitCards?.value ?? [])],
     cardBalances: (p?.cardBalances?.value ?? []).map((b) => ({ ...b })),
     incomeStatedRange: p?.statedRanges?.value.income ?? null,
     spendStatedRange: p?.statedRanges?.value.spend ?? null,
