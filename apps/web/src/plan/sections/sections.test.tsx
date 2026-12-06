@@ -1521,6 +1521,7 @@ describe("held cards abroad line", () => {
     main: { name: "Bank", pct: 1.4, conditional: false },
     unknownCount: 0,
     saving: null,
+    spendOnDearer: false,
   };
   const show = (h: HeldForeign | null) => {
     const { ctx, result } = withForeign(h);
@@ -1549,6 +1550,30 @@ describe("held cards abroad line", () => {
     expect(q(c, "plan-held-foreign-unknown")!.textContent).toContain(
       "2 cards with no known surcharge",
     );
+    unmount();
+  });
+
+  test("same-named cards: a conditional main card keeps its flag; two conditional ones give two", () => {
+    const named = (conditional: boolean) => ({ name: "Bank", pct: 1, conditional });
+    const one = show({ ...base, cheapest: named(false), main: named(true) });
+    expect(qa(one, "plan-held-foreign-conditions")).toHaveLength(1);
+    unmount();
+    const two = show({ ...base, cheapest: named(true), main: named(true) });
+    expect(qa(two, "plan-held-foreign-conditions")).toHaveLength(2);
+    unmount();
+  });
+
+  test("each conditions flag names its own card", () => {
+    const c = show({
+      ...base,
+      cheapest: { ...base.cheapest, conditional: true },
+      main: { ...base.main, conditional: true },
+    });
+    const flags = qa(c, "plan-held-foreign-conditions");
+    expect(flags).toHaveLength(2);
+    expect(flags.map((f) => f.textContent).join(" ")).toContain("Broker");
+    expect(flags.map((f) => f.textContent).join(" ")).toContain("Bank");
+    expect(flags[0]!.textContent).not.toBe(flags[1]!.textContent);
     unmount();
   });
 

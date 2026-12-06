@@ -1,3 +1,4 @@
+import { isBusinessCardId } from "../plan/cardAdvice.js";
 import type { PlanResult } from "../plan/compute.js";
 import type { AgentMirror } from "./types.js";
 
@@ -35,7 +36,7 @@ export function cardOfferOf(plan: PlanResult | null, today: string): AgentMirror
   if (advice.heldUnvalued !== undefined && advice.heldUnvalued.length > 0) return null;
   // A business or corporate card's spend is not personal spend, and its fee is not a
   // consumer's saving: never an unprompted "switch to a consumer card".
-  if (/business|corporate/.test(baselineId)) return null;
+  if (isBusinessCardId(baselineId)) return null;
   // Membership Rewards points counted at the issuer's lowest rate: the engine's answer changes
   // with what a point is worth to the user. An unprompted message does not rest on a floor.
   if (advice.pointsScan !== undefined) return null;

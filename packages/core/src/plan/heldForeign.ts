@@ -27,6 +27,9 @@ export type HeldForeign = {
   /** What the foreign spend measured on the dearer cards would have saved a year on the
    *  cheapest card. Null: not measured, or not honest to price (see below). */
   saving: { annualCents: number } | null;
+  /** The main card is already the cheapest: the line is about measured foreign spend that
+   *  sits on a dearer held card. Always has a saving. */
+  spendOnDearer: boolean;
 };
 
 export function heldForeignAdvice(i: {
@@ -47,7 +50,7 @@ export function heldForeignAdvice(i: {
       Number(a.conditional) - Number(b.conditional) ||
       a.name.localeCompare(b.name),
   )[0]!;
-  if (main.pct <= cheapest.pct) return null;
+  const mainIsCheapest = main.pct <= cheapest.pct;
 
   // Priced only when every card that carried foreign spend has a known, unconditional
   // surcharge, and so do the two named cards: a condition may make the real gap smaller.
@@ -67,6 +70,8 @@ export function heldForeignAdvice(i: {
     const annual = Math.round((cents * 12) / i.measured.months);
     if (annual > 0) saving = { annualCents: annual };
   }
+  // The main card is already the cheapest: only measured spend on a dearer card is worth a line.
+  if (mainIsCheapest && saving === null) return null;
   const pick = (c: ForeignCard & { pct: number }) => ({
     name: c.name,
     pct: c.pct,
@@ -77,5 +82,6 @@ export function heldForeignAdvice(i: {
     main: pick(main),
     unknownCount: i.cards.length - known.length,
     saving,
+    spendOnDearer: mainIsCheapest,
   };
 }

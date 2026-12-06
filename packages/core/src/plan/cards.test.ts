@@ -1619,6 +1619,7 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
       unknownCount: 0,
       saving: { annualCents: 2700 },
+      spendOnDearer: false,
     });
   });
 

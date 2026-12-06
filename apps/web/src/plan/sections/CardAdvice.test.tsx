@@ -197,7 +197,7 @@ test("not enough history: one honest line, no numbers invented", () => {
 test("English copy renders the same structure", () => {
   document.cookie = "lavega_locale=en";
   const c = mount(computeCardAdvice(base));
-  expect(q(c, "plan-card-verdict")!.textContent).toContain("ecommendation: CHEAP-CARD");
+  expect(q(c, "plan-card-verdict")!.textContent).toContain("ecommendation is: CHEAP-CARD");
   expect(q(c, "plan-card-interest")!.textContent).toContain(
     "Recommendation: pay off the whole balance",
   );
@@ -331,7 +331,7 @@ test("a keep whose held net includes reference-valued points carries the referen
   ).not.toBeNull();
 });
 
-test("a business card as the baseline shows the business flag on the verdict", () => {
+test("a business card as the baseline shows the business flag once, on its row", () => {
   const cat = [card("american-express-business-gold-card", 270, { ppe: 1 }), card("cheap-card", 0)];
   const a = computeCardAdvice({
     ...base,
@@ -341,7 +341,15 @@ test("a business card as the baseline shows the business flag on the verdict", (
     rewards: [],
   });
   const c = mount(a);
-  expect(q(c, "plan-card-flag-business")!.textContent).toContain("Zakelijke kaart");
+  expect(a.baseline.kind === "best-held" && a.baseline.cardId).toBe(
+    "american-express-business-gold-card",
+  );
+  expect(qa(c, "plan-card-flag-business")).toHaveLength(1);
+  const row = qa(c, "plan-card-option").find((r) =>
+    r.querySelector('[data-testid="plan-card-flag-business"]'),
+  );
+  expect(row).toBeDefined();
+  expect(row!.textContent).toContain("Zakelijke kaart");
 });
 
 test("English: the break-even sentence and the not-valued flag", () => {
@@ -479,7 +487,7 @@ test("with a scan the headline holds at the reference value: blue, 8.000 euro, h
   expect(a.pointsScan).toBeDefined();
   expect(a.verdict.kind).toBe("switch");
   const v = q(mount(a), "plan-card-verdict")!.textContent!;
-  expect(v).toMatch(/^Bij 0,3 cent per punt: aanbeveling: /);
+  expect(v).toMatch(/^Tegen 0,3 cent per punt is de aanbeveling: /);
   expect(v).toContain("bunq creditcard");
 });
 
@@ -487,7 +495,7 @@ test("with a scan the headline holds at the reference value (EN)", () => {
   document.cookie = "lavega_locale=en";
   const a = realAdvice(["american-express-blue-card"], 8_000, 0.5);
   expect(q(mount(a), "plan-card-verdict")!.textContent!).toMatch(
-    /^At 0\.3 cent per point: recommendation: /,
+    /^At 0\.3 cent per point the recommendation is: /,
   );
 });
 
@@ -496,7 +504,21 @@ test("a keep verdict with a scan is framed too; without a scan the headline is u
   expect(keep.verdict.kind).toBe("keep");
   expect(keep.pointsScan).toBeDefined();
   expect(q(mount(keep), "plan-card-verdict")!.textContent!).toMatch(
-    /^Bij 0,3 cent per punt: je kaart /,
+    /^Tegen 0,3 cent per punt is je kaart /,
+  );
+  expect(q(mount(keep), "plan-card-verdict")!.textContent!).not.toMatch(/: .*: /);
+});
+
+test("a keep verdict with a scan reads as one sentence (EN); without a scan it is unchanged", () => {
+  document.cookie = "lavega_locale=en";
+  const keep = realAdvice(["american-express-blue-card"], 18_000, 0);
+  const v = q(mount(keep), "plan-card-verdict")!.textContent!;
+  expect(v).toMatch(/^At 0\.3 cent per point your card /);
+  expect(v).not.toMatch(/: .*: /);
+  document.body.innerHTML = "";
+  const plain = realAdvice(["american-express-gold-card"], 3_000, 0);
+  expect(q(mount(plain), "plan-card-verdict")!.textContent!.startsWith("Recommendation: ")).toBe(
+    true,
   );
 });
 
@@ -534,6 +556,7 @@ test("every held business card has the business flag on its row, not only the ba
   );
   const blueRow = rows.find((r) => r.textContent!.includes("Blue Card"))!;
   expect(blueRow.querySelector('[data-testid="plan-card-flag-business"]')).toBeNull();
+  expect(qa(c, "plan-card-flag-business")).toHaveLength(1);
 });
 
 test("the business flag on a held business card row, in English", () => {
