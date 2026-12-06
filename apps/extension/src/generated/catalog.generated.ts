@@ -1,6 +1,6 @@
 /* GEGENEREERD — niet met de hand bijwerken.
  *
- * Bron: docs/catalog/catalog.json (generatedAt 2026-11-29).
+ * Bron: docs/catalog/catalog.json (generatedAt 2026-12-06).
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
  * 84 producten waarmee je kunt afrekenen. Daarvan:
@@ -19,7 +19,7 @@
 
 import type { CheckoutCard } from "@lavega/core";
 
-export const CATALOG_GENERATED_AT = "2026-11-29";
+export const CATALOG_GENERATED_AT = "2026-12-06";
 
 export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
   {
