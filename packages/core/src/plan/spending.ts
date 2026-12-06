@@ -1,4 +1,10 @@
-import { isIsoDate, isoMonth, lastDayOfMonth, previousMonths } from "../advisor/months.js";
+import {
+  daysBetween,
+  isIsoDate,
+  isoMonth,
+  lastDayOfMonth,
+  previousMonths,
+} from "../advisor/months.js";
 import {
   budgetPeriodAt,
   budgetPeriodsOf,
@@ -157,6 +163,10 @@ export type SpendHistory = {
   leftOut: string[];
 };
 
+/** How many days before asOf the oldest account's data may end and still count as "not yet
+ *  synced" rather than "stopped" (late-account mode only). */
+const UNSYNCED_GRACE_DAYS = 14;
+
 /** Per-category outgoing spend for each full calendar month before asOf's month.
  *  A month is full when every in-scope account that has transactions covers it
  *  (first tx by day 3, data to the last day); the months used are the newest
@@ -231,10 +241,17 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
   let leftOut: string[] = [];
   const oldestFirst = scoped.reduce((m, [, s]) => (s.first < m ? s.first : m), "9999-99-99");
   const live = scoped.filter(([, s]) => s.last >= prevEnd);
-  if (i.lateAccounts === true && live.some(([, s]) => s.first === oldestFirst)) {
-    const firsts = [...new Set(live.map(([, s]) => s.first))].sort().reverse();
+  // The oldest account may also be a few days behind (its bank has not synced
+  // yet): it stays required, so the run ends at the last month it covers.
+  const anchors = scoped.filter(
+    ([, s]) =>
+      s.first === oldestFirst &&
+      (s.last >= prevEnd || daysBetween(s.last, i.asOf) <= UNSYNCED_GRACE_DAYS),
+  );
+  if (i.lateAccounts === true && anchors.length > 0) {
+    const firsts = [...new Set([...live, ...anchors].map(([, s]) => s.first))].sort().reverse();
     for (const t of firsts) {
-      const req = live.filter(([, s]) => s.first <= t);
+      const req = [...new Set([...live.filter(([, s]) => s.first <= t), ...anchors])];
       const run = runOf(req.map(([, s]) => s));
       if (run.length >= CARD_ADVICE_MIN_MONTHS) {
         picked = run;

@@ -510,6 +510,72 @@ describe("late-linked accounts", () => {
     expect(h.months.length).toBeLessThan(3);
   });
 
+  describe("a main account that is not yet synced for the last days of the month", () => {
+    const AS_OF_DEC = "2026-12-06";
+    const JAN_OCT = mrange("2026-01", 10);
+    const main = (last: string) => [
+      ...spend("A", JAN_OCT, 1000),
+      mkTx("Shop", last, -50, { accountKey: "A", category: "Boodschappen" }),
+    ];
+    const lateAccounts = [
+      mkTx("Shop", "2026-10-05", -100, { accountKey: "B", category: "Boodschappen" }),
+      mkTx("Shop", "2026-11-10", -100, { accountKey: "B", category: "Boodschappen" }),
+      mkTx("Shop", "2026-12-04", -100, { accountKey: "C", category: "Boodschappen" }),
+    ];
+    const accs = (last: string) => [
+      acc("A", { balanceDate: last }),
+      acc("B", { type: "Creditcard", balanceDate: "2026-12-05" }),
+      acc("C", { balanceDate: "2026-12-05" }),
+    ];
+    const at = (last: string, asOf = AS_OF_DEC) =>
+      run(accs(last), [...main(last), ...lateAccounts], { asOf });
+
+    test("data five days short of the month end: the measured months stay, late accounts are left out", () => {
+      const h = at("2026-11-25");
+      expect(h.months).toEqual(JAN_OCT);
+      expect(h.leftOut).toEqual(["B", "C"]);
+    });
+
+    test("the bound is 14 days before asOf: 14 days stays, 15 days does not", () => {
+      expect(at("2026-11-22").months).toEqual(JAN_OCT);
+      expect(at("2026-11-21").months.length).toBeLessThan(3);
+    });
+
+    test("the bound moves with asOf: the same last day late in the month is stopped, not unsynced", () => {
+      const h = at("2026-11-25", "2026-12-28");
+      expect(h.months.length).toBeLessThan(3);
+      expect(h.leftOut).toEqual([]);
+    });
+
+    test("a fully synced main account late in the month still anchors the late accounts", () => {
+      const txs = [
+        ...spend("A", mrange("2026-01", 11), 1000),
+        mkTx("Shop", "2026-11-30", -50, { accountKey: "A", category: "Boodschappen" }),
+        ...lateAccounts,
+      ];
+      const h = run(accs("2026-11-30"), txs, { asOf: "2026-12-20" });
+      expect(h.months).toEqual(mrange("2026-01", 11));
+      expect(h.leftOut).toEqual(["B", "C"]);
+    });
+
+    test("a stale account that is not the oldest is still left out, as before", () => {
+      const txs = [
+        ...spend("A", mrange("2026-01", 11), 1000),
+        ...spend("D", mrange("2026-07", 4), 300),
+        mkTx("Shop", "2026-11-25", -50, { accountKey: "D", category: "Boodschappen" }),
+      ];
+      const h = run(
+        [acc("A", { balanceDate: "2026-12-05" }), acc("D", { balanceDate: "2026-11-25" })],
+        txs,
+        {
+          asOf: AS_OF_DEC,
+        },
+      );
+      expect(h.months).toEqual(mrange("2026-01", 11));
+      expect(h.leftOut).toEqual(["D"]);
+    });
+  });
+
   test("an account that ended before the window began is still left out, never silent", () => {
     const txs = [
       ...spend("A", mrange("2024-12", 22), 1000),

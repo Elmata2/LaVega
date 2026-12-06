@@ -161,6 +161,8 @@ export type HeldCardInput = {
   /** A learned fact for this product gives another fx surcharge than the catalogue figure
    *  (or the catalogue has none): Valuta and the travel block read the fact. */
   fxFactDiffers?: boolean;
+  /** The learned fact's surcharge when `fxFactDiffers`: percentage points. */
+  fxFactPct?: number;
   pointsPerEuro: number | null;
   programId: string | null;
   /** Yearly interest on a balance carried on the card, percentage points (like
