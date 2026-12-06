@@ -558,6 +558,40 @@ describe("late-linked accounts", () => {
       expect(h.leftOut).toEqual(["B", "C"]);
     });
 
+    describe("a left-out account that covers every picked month is not left out", () => {
+      // BIG and SMALL share one import window; BIG stopped 21 days ago, SMALL 11.
+      const twin = (key: string, last: string) => [
+        ...spend(key, JAN_OCT, 1000),
+        mkTx("Shop", last, -50, { accountKey: key, category: "Boodschappen" }),
+      ];
+      const shape = (bigLast: string, smallLast: string) =>
+        run(
+          [
+            acc("BIG", { balanceDate: bigLast }),
+            acc("SMALL", { balanceDate: smallLast }),
+            acc("B", { type: "Creditcard", balanceDate: "2026-12-05" }),
+            acc("C", { balanceDate: "2026-12-05" }),
+          ],
+          [...twin("BIG", bigLast), ...twin("SMALL", smallLast), ...lateAccounts],
+          { asOf: AS_OF_DEC },
+        );
+
+      test("the seen shape: BIG covers every picked month, its rows are summed, only the late accounts are left out", () => {
+        const h = shape("2026-11-15", "2026-11-25");
+        expect(h.months).toEqual(JAN_OCT);
+        expect(h.leftOut).toEqual(["B", "C"]);
+        // Two accounts of 10 x 1000 euro in the window; BIG's rows are in it.
+        expect(total(h)).toBe(2 * 10 * 100_000 + 10_000);
+      });
+
+      test("a stopped account that misses the newest picked months stays left out", () => {
+        // BIG's data ends in September: it misses October.
+        const h = shape("2026-09-30", "2026-11-25");
+        expect(h.months).toEqual(JAN_OCT);
+        expect(h.leftOut).toEqual(["B", "BIG", "C"]);
+      });
+    });
+
     test("a stale account that is not the oldest is still left out, as before", () => {
       const txs = [
         ...spend("A", mrange("2026-01", 11), 1000),

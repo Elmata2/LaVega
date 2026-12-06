@@ -1854,6 +1854,38 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       expect(r.heldForeign).toMatchObject({ main: { pct: 1.4 }, mainAmongMeasured: true });
     });
 
+    test("a stopped card that covers every measured month can be the main card, two late cards left out", () => {
+      // BIG and SMALL share one import window. BIG stopped 21 days ago, SMALL 11: both
+      // cover all twelve measured months. Two credit cards were linked late.
+      const asOf = "2026-11-10";
+      const last = (key: string, d: string): Tx[] => [
+        mkTx("Shop", d, -50, { accountKey: key, category: "Boodschappen" }),
+      ];
+      const r = run({
+        cards: [fxCard("BIG", 1.4), fxCard("SMALL", 2), fxCard("N1", 0.5), fxCard("N2", 0.7)],
+        accounts: [
+          acct("BIG", { balanceDate: "2026-10-20" }),
+          acct("SMALL", { balanceDate: "2026-10-30" }),
+          newCard("N1"),
+          newCard("N2"),
+        ],
+        txs: [
+          ...spendOn("BIG", 900_00),
+          ...last("BIG", "2026-10-20"),
+          ...spendOn("SMALL", 10_00),
+          ...last("SMALL", "2026-10-30"),
+          ...lateSpend("N1", 50),
+          ...lateSpend("N2", 50),
+        ],
+        asOf,
+        mode: "convert",
+        fxHistory: FX_HISTORY,
+      }).figures;
+      expect(r.cardInUseKey).toBeNull();
+      expect(r.advice.spend.leftOutCount).toBe(2);
+      expect(r.heldForeign).toMatchObject({ main: { pct: 1.4 }, mainAmongMeasured: true });
+    });
+
     test("spend outside the measured months does not decide the main card", () => {
       // OLD1 spent a lot, but only before the four months that A2 (linked later) also covers.
       const earlier = MONTHS.slice(0, 8);

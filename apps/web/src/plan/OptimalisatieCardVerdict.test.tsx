@@ -124,6 +124,6 @@ test("a lower-bound spend (account left out) is labelled next to the verdict", (
   const c = mount(low);
   expect(byTestId(c, "plan-card-basis-measured")?.textContent).toContain("Ten minste gemeten");
   expect(byTestId(c, "plan-card-basis-left-out")?.textContent).toBe(
-    "1 rekening niet in dit bedrag.",
+    "1 rekening niet volledig in dit bedrag.",
   );
 });

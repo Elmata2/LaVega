@@ -156,10 +156,11 @@ export type SpendHistory = {
   /** Keys of in-scope non-savings accounts whose data ends before the last day
    *  of the month before asOf. */
   staleAccounts: string[];
-  /** Keys of in-scope non-savings accounts that did not have to cover the months
+  /** Keys of in-scope non-savings accounts that miss at least one of the months
    *  (linked or stopped after the window began, or stale). Their rows inside the
    *  window are still summed, but their missing months are unknown: any total
-   *  is then a lower bound. Empty when every account covered the months. */
+   *  is then a lower bound. An account that was not required but covers every
+   *  month is not here. Empty when every account covered the months. */
   leftOut: string[];
 };
 
@@ -207,11 +208,12 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
     .map(([key]) => key)
     .sort();
   const limit = Math.max(0, Math.min(i.windowMonths ?? MAX_HISTORY_PERIODS, MAX_HISTORY_PERIODS));
+  const covers = (s: { first: string; last: string }, m: string): boolean =>
+    s.first <= `${m}-03` && s.last >= lastDayOfMonth(m);
   // Newest first; skip uncovered months until the first covered one, then
   // stop at the next gap. `req` are the accounts that must cover each month.
   const runOf = (req: readonly { first: string; last: string }[]): string[] => {
-    const covered = (m: string): boolean =>
-      req.length > 0 && req.every((s) => s.first <= `${m}-03` && s.last >= lastDayOfMonth(m));
+    const covered = (m: string): boolean => req.length > 0 && req.every((s) => covers(s, m));
     const run: string[] = [];
     let started = false;
     for (const m of previousMonths(i.asOf, MAX_HISTORY_PERIODS + 12).slice(1)) {
@@ -227,7 +229,8 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
   // Every account must cover a month, unless an account linked late would
   // veto a long history on the others. Then the required accounts are the
   // live ones that existed (had data) at the window start: the largest such
-  // set whose run reaches the minimum, and the others are `leftOut`. Only
+  // set whose run reaches the minimum; of the others, those that miss a picked
+  // month are `leftOut`. Only
   // when the oldest account is itself live (a stale main account must not
   // hand the figure to a small one) and a run of the minimum is found.
   // In that mode an account that cannot carry card spend (a broker, a loan, a
@@ -256,9 +259,11 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
       if (run.length >= CARD_ADVICE_MIN_MONTHS) {
         picked = run;
         const keys = new Set(req.map(([key]) => key));
+        // An account that was not required but covers every picked month is
+        // fully in the figure: only accounts with a missing month stay left out.
         leftOut = scoped
+          .filter(([key, s]) => !keys.has(key) && !run.every((m) => covers(s, m)))
           .map(([key]) => key)
-          .filter((key) => !keys.has(key))
           .sort();
         break;
       }
