@@ -106,7 +106,7 @@ export default function BestSetupTable({
     const onFix =
       f.fix === "accounts"
         ? onOpenAccounts
-        : accountKey !== undefined && onIdentify
+        : f.fix === "identify" && accountKey !== undefined && onIdentify
           ? () => onIdentify(accountKey)
           : undefined;
     return (

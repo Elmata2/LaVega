@@ -3,6 +3,7 @@ import {
   isRecommendation,
   type Account,
   type CardAdvice,
+  type CardSpendBasis,
   type NetBenefit,
 } from "@lavega/core";
 import type { CardNetwork } from "../ui/CardArt.js";
@@ -139,6 +140,11 @@ export type OfferPick = {
   bank: string;
   pct: number;
   conditions: string | null;
+  /** The catalogue ties the rate to a condition the app cannot check (a stake, a
+   *  tier, a plan, a cap): the figure is a ceiling, never a firm "pay with". */
+  conditional: boolean;
+  /** The full months the plan's card-payable spend, which prices this offer, was measured over. */
+  spendMonths: number;
   sourceUrl: string | null;
   asOf: string | null;
   /** What his own best rate earns on the measured spend. */
@@ -147,6 +153,26 @@ export type OfferPick = {
   extraPerYearCents: number;
   net: NetBenefit;
 };
+
+/** The spend the cashback offer is priced on: the plan's own card-payable spend
+ *  (`cardSpendBasis`), and only when it was measured. A stated figure is an upper
+ *  bound and no spend at all is no base, so both give null and the offer shows no
+ *  euro gain. Spend already on a credit card is taken out, because the base is
+ *  multiplied by a DEBIT rate and the plan prices that spend against the card. A
+ *  credit account with transactions but no measurable year leaves the base unknown. */
+export function tipSpendBaseCents(
+  basis: CardSpendBasis,
+  credit: readonly { perYearCents: number | null; observedDays: number }[],
+): number | null {
+  if (basis.kind !== "measured") return null;
+  let onCredit = 0;
+  for (const c of credit) {
+    if (c.perYearCents !== null) onCredit += c.perYearCents;
+    else if (c.observedDays > 0) return null;
+  }
+  const base = basis.annualCents - onCredit;
+  return base > 0 ? base : null;
+}
 
 export type RoutingPick = { toKey: string; toBank: string; toPct: number };
 
@@ -509,7 +535,13 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       if (v.parts.pointsCents > 0) gainParts.gains.push("unknown");
     }
   }
-  if (!paid && i.offer !== null && isRecommendation(i.offer.net)) {
+  // The plan answers the card question first. An offer from the cashback ranking may speak
+  // only where the plan has no card answer of its own (no advice shown, an unknown baseline
+  // or no options): after a switch, a keep, a points break-even or "no card worth it" it
+  // would be a second, different answer on the same spend.
+  const planSilent = advice === null || v?.kind === "unknown-baseline" || v?.kind === "no-options";
+  let gainCapped = false;
+  if (!paid && planSilent && i.offer !== null && isRecommendation(i.offer.net)) {
     const o = i.offer;
     const name =
       o.bank && !o.product.toLowerCase().startsWith(o.bank.toLowerCase())
@@ -519,6 +551,29 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const offerTerms = asList(o.conditions);
     const offerSource =
       o.sourceUrl !== null && o.asOf !== null ? s.sourceLine(o.sourceUrl, o.asOf) : null;
+    const net = netCell(
+      [o.ownCashbackCents + o.extraPerYearCents],
+      withFx(costPart(o.net), fxCostUnknown),
+      name,
+      copy,
+      fmt,
+    );
+    // A rate under a condition the app cannot check is a ceiling: the net says "at most" and
+    // the condition sits in the cell next to the figure, not only behind the fold.
+    gainCapped = o.conditional;
+    const shownNet: NetCell =
+      o.conditional && net.kind !== "unknown"
+        ? {
+            kind: "atMost",
+            cents: net.cents,
+            text: s.atMost(money(fmt, net.cents)),
+            flag: {
+              label: s.atMost(money(fmt, net.cents)),
+              detail: s.offerConditionalDetail(o.conditions),
+              fix: "none",
+            },
+          }
+        : net;
     columns.push({
       id: `offer:${o.product}`,
       name,
@@ -529,18 +584,17 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       fx: fxUnknown(t, name),
       cashback: cashbackFact(t, fmt, name, o.pct),
       rate: rateFact(copy, fmt, name, null, dash, false),
-      net: netCell(
-        [o.ownCashbackCents + o.extraPerYearCents],
-        withFx(costPart(o.net), fxCostUnknown),
-        name,
-        copy,
-        fmt,
-      ),
+      net: shownNet,
+      marker: s.spendBasisMeasured(o.spendMonths),
       ...(offerTerms.length > 0 ? { conditions: offerTerms } : {}),
       ...(offerSource === null ? {} : { sourceNote: offerSource }),
       issues: [],
     });
-    sentences.push(s.payWith(name, [s.cashbackWord(fmt.pct(o.pct))]));
+    sentences.push(
+      o.conditional
+        ? s.offerUpTo(name, fmt.pct(o.pct))
+        : s.payWith(name, [s.cashbackWord(fmt.pct(o.pct))]),
+    );
     paid = true;
     gainParts.gains.push(o.extraPerYearCents);
     gainParts.cost.push(withFx(costPart(o.net), fxCostUnknown));
@@ -643,8 +697,10 @@ export function buildBestSetup(i: SetupInput): BestSetup {
         ? { atLeast: floor }
         : floor;
     const g = netCell(gainParts.gains, total, "", copy, fmt);
-    if (g.kind !== "unknown" && g.cents > 0) {
-      gain = s.gainLine(gainEstimated ? s.estimate(fmt.eur(g.cents)) : fmt.eur(g.cents), g.kind);
+    // A ceiling and a floor cannot be one figure: with both, the line is left out.
+    if (g.kind !== "unknown" && g.cents > 0 && !(gainCapped && g.kind === "atLeast")) {
+      const bound = gainCapped && g.kind === "exact" ? "atMost" : g.kind;
+      gain = s.gainLine(gainEstimated ? s.estimate(fmt.eur(g.cents)) : fmt.eur(g.cents), bound);
     }
   }
 

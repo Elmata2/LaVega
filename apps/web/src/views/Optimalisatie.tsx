@@ -42,6 +42,7 @@ import {
   STATED_CARD_OTHER,
   NL_SAVINGS_RATES,
   RATES_AS_OF,
+  cardSpendBasis,
   cashbackSwitchGain,
   marketCashbackOptions,
   holdingCostOfProduct,
@@ -78,6 +79,7 @@ import {
   buildBestSetup,
   comparisonRole,
   percentOf,
+  tipSpendBaseCents,
   type CardAccountRef,
   type OfferPick,
   type OwnProduct,
@@ -113,8 +115,8 @@ import "../styles/views.css";
  *     an absent check.
  *   - Cashback now has the Rente module's three beats: what your own best card
  *     would return, what the best card we can PROVE returns, and the difference
- *     in euros on a base he recognises. See `monthlyBaseCents` for why the base
- *     is the monthly average and not last month. */
+ *     in euros on a base he recognises. The base is the plan's card-payable spend
+ *     (`cardSpendBasis`), the same figure "Jouw plan" prices its cards on. */
 
 // Where to fetch the public rate benchmark. Set VITE_RATES_URL to your rates
 // service; in dev it defaults to the local Hono server (run `bun --filter @lavega/server dev`).
@@ -634,12 +636,13 @@ export default function Optimalisatie({
   // Two rates on two bases, from the accounts he already holds. Core owns the
   // whole derivation. Credit cards are not in this ranking: which credit card is
   // better is the plan's verdict (`cardAdvice`).
-  const returns = useMemo(
-    () =>
-      accountReturns(accounts, txs, rules, own, facts, rates.rates, asOf).filter(
-        (r) => accountType(r.account) !== "Creditcard",
-      ),
+  const allReturns = useMemo(
+    () => accountReturns(accounts, txs, rules, own, facts, rates.rates, asOf),
     [accounts, txs, rules, own, facts, rates, asOf],
+  );
+  const returns = useMemo(
+    () => allReturns.filter((r) => accountType(r.account) !== "Creditcard"),
+    [allReturns],
   );
   const { actions } = useMemo(() => optimiseReturns(returns), [returns]);
   const routing = actions.filter((a) => a.kind === "route-spending");
@@ -764,25 +767,40 @@ export default function Optimalisatie({
     return best;
   }, [heldCashback]);
   const bestHeldCashback = bestHeld === null ? null : cashbackPctOf(bestHeld.k);
-  // The measured spend base: the cards whose cashback is known (measured or assumed).
-  const rankable = heldCashback.filter((h) => cashbackPctOf(h.k) !== null);
-  const yearlySpendCents = useMemo(
-    () => rankable.reduce((sum, h) => sum + (h.spend?.perYearCents ?? 0), 0),
-    [rankable],
+  /* ÉÉN UITGAVENBASIS. De tip rekent op dezelfde uitgaven als het plan: de met een
+     kaart te betalen uitgaven van `cardAdvice` (`cardSpendBasis`), alleen wanneer ze
+     gemeten zijn. Niet op alle uitgaande betalingen van de rekeningen: huur, belasting
+     en overboekingen zijn niet met een kaart te betalen. Een opgegeven bedrag (een
+     bovengrens) of geen uitgaven geeft geen basis, dus geen bedrag. Wat al op een
+     creditcard staat gaat eraf: het wordt met het debitpercentage vermenigvuldigd, en
+     het plan prijst dat tegen de creditcard. */
+  const spendBasis = useMemo(
+    () => (showCardAdvice ? cardSpendBasis(cardAdvice) : null),
+    [showCardAdvice, cardAdvice],
   );
-  const measured = rankable.filter((h) => h.spend.perYearCents !== null);
-  // The monthly average, never last month: the last month of an import is
-  // almost always partial. `annualSpendCents` in core guards the window.
-  const monthlyBaseCents =
-    measured.length > 0 && yearlySpendCents > 0 ? Math.round(yearlySpendCents / 12) : null;
+  const yearlySpendCents = useMemo(
+    () =>
+      spendBasis === null
+        ? null
+        : tipSpendBaseCents(
+            spendBasis,
+            allReturns
+              .filter((r) => accountType(r.account) === "Creditcard")
+              .map((r) => ({
+                perYearCents: r.spend.perYearCents,
+                observedDays: r.spend.observedDays,
+              })),
+          ),
+    [spendBasis, allReturns],
+  );
 
   const bestOffer = cashbackOffers[0];
   const cashbackUpgrade = useMemo(
     () =>
-      monthlyBaseCents === null
+      yearlySpendCents === null
         ? null
         : cashbackSwitchGain(bestHeldCashback, bestOffer, yearlySpendCents),
-    [bestHeldCashback, bestOffer, yearlySpendCents, monthlyBaseCents],
+    [bestHeldCashback, bestOffer, yearlySpendCents],
   );
   const routed = carriesDebt ? undefined : routing[0];
   const accountsLink = onOpenAccounts ? (
@@ -941,9 +959,11 @@ export default function Optimalisatie({
             bank: cashbackUpgrade.best.bank,
             pct: cashbackUpgrade.best.cashbackPct,
             conditions: cashbackUpgrade.best.conditions,
+            conditional: cashbackUpgrade.best.conditional,
+            spendMonths: spendBasis?.months ?? 0,
             sourceUrl: cashbackUpgrade.best.sourceUrl,
             asOf: cashbackUpgrade.best.asOf,
-            ownCashbackCents: percentOf(yearlySpendCents, bestHeldCashback),
+            ownCashbackCents: percentOf(yearlySpendCents ?? 0, bestHeldCashback),
             extraPerYearCents: cashbackUpgrade.extraPerYearCents,
             net: cashbackNet,
           }
@@ -982,6 +1002,7 @@ export default function Optimalisatie({
     cashbackNet,
     bestHeldCashback,
     yearlySpendCents,
+    spendBasis,
     routed,
     c,
     tileFmt,

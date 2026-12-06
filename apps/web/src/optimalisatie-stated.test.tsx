@@ -152,14 +152,15 @@ const placeholders = (c: ParentNode) => c.querySelectorAll('[data-tone="placehol
 const money = (cents: number): string =>
   cents < 0 ? `-${formatEuroIn("nl", -cents / 100)}` : formatEuroIn("nl", cents / 100);
 
-// re-pinned: 'Betaal met Trading 212 in plaats van ING' -> the pay sentence names the best card, and the table prices Trading 212 (1,5%) against ING (0%)
+// re-pinned: pay sentence 'Betaal met Testbank Marktkaart (2%)' priced on all outflow -> the market offer needs the plan's measured card spend (`cardAdvice`), and this render gets no advice, so the pay sentence names the best held card
 test("without the stated prop the page is as before, plus the disclaimer", () => {
   const html = render();
   const box = dom(html);
   expect(placeholders(box)).toHaveLength(0);
   expect(html).toContain('data-testid="optimalisatie-disclaimer"');
   expect(html).toContain("Het is geen financieel advies");
-  expect(sentence(html)).toContain("Betaal met Testbank Marktkaart (2% cashback)");
+  expect(sentence(html)).toContain("Betaal met Trading 212 (1,5% cashback");
+  expect(sentence(html)).not.toContain("Marktkaart");
   expect(cellOf(box, "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
   expect(cellOf(box, "cashback", "ING betaalpas")!.textContent).toBe("0%");
 });
@@ -202,7 +203,9 @@ test("mixed: the comparison is limited to what LaVega sees, and the invite sits 
   const html = render({ stated: answers() });
   const box = dom(html);
   const line = sentence(html);
-  expect(line).toContain("Betaal met Testbank Marktkaart");
+  // re-pinned: market offer in the pay sentence -> no plan advice, so no measured card spend and no market offer
+  expect(line).toContain("Betaal met Trading 212");
+  expect(line).not.toContain("Marktkaart");
   expect(line).not.toContain("American Express");
   expect(cellOf(box, "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
   expect(placeholders(box)).toHaveLength(1);
@@ -221,7 +224,7 @@ test("without a stated card the answer keeps its wording", () => {
   const html = render({ stated: answers({ credit: [] }) });
   expect(html).not.toContain("op je beste eigen kaart");
   expect(placeholders(dom(html))).toHaveLength(0);
-  expect(sentence(html)).toContain("Betaal met Testbank Marktkaart");
+  expect(sentence(html)).toContain("Betaal met Trading 212");
 });
 
 test("once the card is connected it is a normal held row: no badge", () => {
@@ -333,7 +336,7 @@ test("stated debt answers alone no longer hide anything: the screen follows the 
   });
   expect(html).not.toContain('data-testid="cashback-debt"');
   expect(html).not.toContain("Je gaf aan dat je je creditcard niet altijd volledig aflost.");
-  expect(sentence(html)).toContain("Betaal met Testbank Marktkaart");
+  expect(sentence(html)).toContain("Betaal met Trading 212");
   expect(cellOf(dom(html), "cashback", "Trading 212 betaalpas")!.textContent).toBe("1,5%");
 });
 

@@ -678,6 +678,42 @@ test("stated basis says so once and does not claim months of transactions", () =
   expect(calcEn).not.toContain("Spending that can be paid by card");
 });
 
+test("measured basis says over how many full months, for every count", () => {
+  for (const months of [3, 11]) {
+    const c = mount(
+      computeCardAdvice({
+        ...base,
+        spend: { ...base.spend, months, windowCents: months * 100_000 },
+      }),
+    );
+    expect(qa(c, "plan-card-basis-measured")).toHaveLength(1);
+    expect(q(c, "plan-card-basis-measured")!.textContent).toBe(
+      `Gemeten over ${months} volle maanden aan kaartuitgaven.`,
+    );
+    expect(q(c, "plan-card-basis-stated")).toBeNull();
+    // The line names the same months as the calculation printed beside it.
+    expect(spendCalcOf(c)).toContain(`${months} volle maanden`);
+    act(() => root!.unmount());
+    el!.remove();
+    root = null;
+    el = null;
+  }
+  expect(cardAdviceCopy.en.basisMeasured(11)).toBe(
+    "Measured over 11 full months of card spending.",
+  );
+});
+
+test("stated basis shows no measured line", () => {
+  const c = mount(
+    computeCardAdvice({
+      ...base,
+      spend: { ...base.spend, months: 1, windowCents: 100_000 },
+      statedSpend: { annualCents: 1_200_000, foreignShare: 0 },
+    }),
+  );
+  expect(q(c, "plan-card-basis-measured")).toBeNull();
+});
+
 test("history basis shows no stated line and keeps the months wording", () => {
   const c = mount(computeCardAdvice(base));
   expect(q(c, "plan-card-basis-stated")).toBeNull();

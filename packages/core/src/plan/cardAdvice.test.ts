@@ -5,6 +5,7 @@ import { makeRewardsBalance } from "../rewards.js";
 import {
   CARD_ADVICE_MIN_GAIN_CENTS,
   carriesCardDebt,
+  cardSpendBasis,
   computeCardAdvice,
   programForCard,
   type CardAdviceInput,
@@ -1363,5 +1364,52 @@ describe("ING credit cards in the committed catalogue", () => {
       expect(f.sourceUrl).toMatch(/^https:\/\//);
       expect(f.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
+  });
+});
+
+describe("cardSpendBasis: the one spend the card comparison used", () => {
+  const STATED = { annualCents: 1_800_000, foreignShare: 0 };
+  test("measured: enough history gives the card-payable figure and its months", () => {
+    const a = computeCardAdvice(
+      input({
+        spend: { ...SPEND, months: 11, windowCents: 1_100_000, foreignCents: 0 },
+        statedSpend: STATED,
+      }),
+    );
+    expect(cardSpendBasis(a)).toEqual({ kind: "measured", annualCents: 1_200_000, months: 11 });
+  });
+  test("measured: the months are the advice's own count, not a constant", () => {
+    const a = computeCardAdvice(
+      input({ spend: { ...SPEND, months: 3, windowCents: 300_000, foreignCents: 0 } }),
+    );
+    expect(cardSpendBasis(a)).toMatchObject({ kind: "measured", months: 3 });
+  });
+  test("stated: under three months with a stated figure is never called measured", () => {
+    const a = computeCardAdvice(
+      input({
+        spend: { ...SPEND, months: 2, windowCents: 100_000, foreignCents: 0 },
+        statedSpend: STATED,
+      }),
+    );
+    expect(cardSpendBasis(a)).toEqual({ kind: "stated", annualCents: 1_800_000, months: 2 });
+  });
+  test("stated: no transactions at all, stated answers only", () => {
+    const a = computeCardAdvice(
+      input({
+        spend: { ...SPEND, months: 0, windowCents: 0, foreignCents: 0 },
+        statedSpend: STATED,
+      }),
+    );
+    expect(cardSpendBasis(a).kind).toBe("stated");
+  });
+  test("none: short history without a stated figure, and no spend at all", () => {
+    const short = computeCardAdvice(
+      input({ spend: { ...SPEND, months: 2, windowCents: 100_000 } }),
+    );
+    expect(cardSpendBasis(short)).toEqual({ kind: "none", annualCents: 0, months: 2 });
+    const zero = computeCardAdvice(
+      input({ spend: { ...SPEND, months: 6, windowCents: 0, foreignCents: 0 } }),
+    );
+    expect(cardSpendBasis(zero).kind).toBe("none");
   });
 });

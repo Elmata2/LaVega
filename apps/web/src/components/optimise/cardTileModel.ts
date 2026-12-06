@@ -8,8 +8,8 @@ import type { OptimalisatieCopy } from "../../copy/optimise.js";
 export type TileFlag = {
   label: string;
   detail: string;
-  /** Where a click goes: Rekeningen, or the "which card is this" question. */
-  fix: "accounts" | "identify";
+  /** Where a click goes: Rekeningen, the "which card is this" question, or nowhere (a plain explanation). */
+  fix: "accounts" | "identify" | "none";
 };
 
 export type TileFact = {
