@@ -1,3 +1,5 @@
+import { createInMemoryTenantFlagStore } from "./inMemoryStores.js";
+
 /** The owner's per-account switch for sector inference (#135), tenant-scoped
  *  and off by default. A set TYPESAFE_API_KEY alone must never turn this on —
  *  inference sends a symbol and its description to an external model, so the
@@ -9,13 +11,7 @@ export type SectorInferenceSettingStore = {
 };
 
 export function createInMemorySectorInferenceSettingStore(): SectorInferenceSettingStore {
-  const settings = new Map<string, boolean>();
-  return {
-    async get(tenantId) {
-      return settings.get(tenantId) ?? false;
-    },
-    async set(tenantId, enabled) {
-      settings.set(tenantId, enabled);
-    },
-  };
+  /* Structurally a `SectorInferenceSettingStore`: the shared flag store is what
+   * keeps "off until the owner turns it on" true for every switch. */
+  return createInMemoryTenantFlagStore();
 }

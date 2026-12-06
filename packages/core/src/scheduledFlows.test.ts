@@ -3,7 +3,6 @@ import {
   makeScheduledFlow,
   scheduledFlowsForScope,
   reservedCents,
-  rebuildVatFlows,
   rebuildTaxFlows,
 } from "./scheduledFlows.js";
 
@@ -134,7 +133,7 @@ test("rebuildVatFlows preserves non-vat flows and other entities' vat flows", ()
     status: "confirmed",
   });
 
-  const result = rebuildVatFlows([nonVat, otherEntityVat, shownOldVat], ["BV1"], [fresh]);
+  const result = rebuildTaxFlows([nonVat, otherEntityVat, shownOldVat], ["BV1"], [fresh]);
   // (a) non-vat flow and BV2's vat flow survive; (b) BV1's old vat flow is replaced by the fresh one
   expect(result).toContain(nonVat);
   expect(result).toContain(otherEntityVat);
@@ -163,7 +162,7 @@ test("rebuildVatFlows dedups on recompute via content-hashed ids", () => {
     source: "vat",
     status: "confirmed",
   });
-  const result = rebuildVatFlows([existing], ["BV1"], [fresh]);
+  const result = rebuildTaxFlows([existing], ["BV1"], [fresh]);
   expect(result).toHaveLength(1);
   expect(result[0].id).toBe(existing.id);
 });

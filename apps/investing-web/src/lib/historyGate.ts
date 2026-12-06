@@ -1,4 +1,4 @@
-import { BROKERS, isBrokerId } from "@lavega/core";
+import { brokerLabelOrRaw } from "@lavega/core";
 
 /* WANNEER EEN HALF GELADEN PORTEFEUILLE NIET GETOOND MAG WORDEN.
  *
@@ -57,5 +57,5 @@ export function historyGate(history: HistoryProgress | null | undefined): Histor
  *  table, so a broker added there needs no second name here. An id the table
  *  does not know still renders as itself rather than as "undefined". */
 export function brokerLabel(broker: string): string {
-  return isBrokerId(broker) ? BROKERS[broker].label : broker;
+  return brokerLabelOrRaw(broker);
 }

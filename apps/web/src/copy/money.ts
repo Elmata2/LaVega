@@ -1,5 +1,5 @@
 import type { Locale } from "../locale.js";
-import type { FlowLabel, TransferKind } from "@lavega/core";
+import type { AccountTypeKind, FlowLabel, TransferKind } from "@lavega/core";
 import { monthShort, formatEuroIn } from "../format.js";
 import type { AlertBody } from "@lavega/core";
 
@@ -668,6 +668,33 @@ type AccountTypesCopy = {
   otherLiability: string;
   other: string;
 };
+
+/** The account-type name, in the reader's language. Exhaustive by switch, so a
+ *  new AccountTypeKind fails the build here instead of rendering nothing. */
+export function accountTypeLabel(c: MoneyCopy["accountTypes"], kind: AccountTypeKind): string {
+  switch (kind) {
+    case "current":
+      return c.current;
+    case "savings":
+      return c.savings;
+    case "credit":
+      return c.credit;
+    case "investment":
+      return c.investment;
+    case "loan":
+      return c.loan;
+    case "property":
+      return c.property;
+    case "vehicle":
+      return c.vehicle;
+    case "otherAsset":
+      return c.otherAsset;
+    case "otherLiability":
+      return c.otherLiability;
+    case "other":
+      return c.other;
+  }
+}
 
 export type MoneyCopy = {
   rekeningen: RekeningenCopy;

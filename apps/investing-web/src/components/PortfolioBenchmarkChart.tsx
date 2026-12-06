@@ -15,9 +15,18 @@ import { LineSwatch } from "./Swatch";
 import { Card, CardContent, CardHeader, CardTitle } from "@lavega/ui";
 import { Segmented } from "./ui/segmented";
 import { axisTick, ChartContainer, ChartTooltip } from "./ui/chart";
-import { chartRanges, pointsInWindow, useChartWindow, type ChartWindow } from "./useChartWindow";
+import {
+  allPoints,
+  chartRanges,
+  pointsForWindow,
+  useChartWindow,
+  type ChartWindow,
+} from "./useChartWindow";
 import { axisDateFormatter, shortDate } from "../lib/dates.js";
 import { compactMoney } from "../lib/utils.js";
+import { formatMoney } from "../lib/portfolioFigures.js";
+
+export { pointsForWindow };
 // The portfolio series is always chart-blue; benchmarks take the rest in order.
 // Never pos/neg/coral: a series colour must not read as gain or loss.
 const portfolioColor = "chart-blue";
@@ -40,8 +49,6 @@ const periodOptions = [...chartRanges, { value: "custom" as const, label: "Custo
 const noBenchmarks: BenchmarkSeries[] = [];
 const noExternalCashFlows: NonNullable<Props["externalCashFlows"]> = [];
 
-const money = (value: number, currency: string) =>
-  value.toLocaleString("en-GB", { style: "currency", currency, maximumFractionDigits: 2 });
 const percent = (value: number) =>
   value.toLocaleString("en-GB", {
     style: "percent",
@@ -60,25 +67,6 @@ const cappedXirr = (value: number | null) =>
   value === null ? "Unknown" : cappedXirrText(value, percent);
 const signedCappedXirr = (value: number | null) =>
   value === null ? "Unknown" : cappedXirrText(value, signedPercent);
-
-function allPoints(data: Props["data"]): PortfolioValuePoint[] {
-  if (data.All) return data.All;
-  return [
-    ...new Map(
-      Object.values(data)
-        .flatMap((points) => points ?? [])
-        .map((point) => [point.date, point]),
-    ).values(),
-  ].sort((left, right) => left.date.localeCompare(right.date));
-}
-
-export function pointsForWindow(data: Props["data"], window: VisibleWindow): PortfolioValuePoint[] {
-  return pointsInWindow(
-    allPoints(data),
-    window,
-    (range) => data[range] ?? (range === "All" ? allPoints(data) : []),
-  );
-}
 
 export function PortfolioBenchmarkChart({
   data,
@@ -670,7 +658,7 @@ function PerformanceSummary({
     >
       <p className="mb-2 text-xs font-semibold text-muted-foreground">
         {dateLabel(point.date)} · Portfolio{" "}
-        {valueOrUnknown(point.portfolioValue, (value) => money(value, currency))}
+        {valueOrUnknown(point.portfolioValue, (value) => formatMoney(value, currency))}
       </p>
       <div className="flex flex-wrap gap-3">
         {benchmarks.map((benchmark) => {
@@ -697,12 +685,14 @@ function PerformanceSummary({
                   <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-2xs text-muted-foreground">
                     <span>
                       Portfolio value{" "}
-                      {valueOrUnknown(point.portfolioValue, (value) => money(value, currency))}
+                      {valueOrUnknown(point.portfolioValue, (value) =>
+                        formatMoney(value, currency),
+                      )}
                     </span>
                     <span>
                       {benchmarkLabel(benchmark)} price{" "}
                       {valueOrUnknown(point.benchmarkValues[benchmark.symbol] ?? null, (value) =>
-                        money(value, benchmark.currency),
+                        formatMoney(value, benchmark.currency),
                       )}
                     </span>
                   </div>
@@ -744,7 +734,7 @@ export function PerformanceTooltip({
       {mode === "euros" ? (
         <p className="flex items-center gap-2 font-semibold">
           <LineSwatch thick color={`hsl(var(--${portfolioColor}))`} />
-          Your portfolio: {valueOrUnknown(point.value, (value) => money(value, currency))}
+          Your portfolio: {valueOrUnknown(point.value, (value) => formatMoney(value, currency))}
         </p>
       ) : (
         <div className="flex flex-wrap gap-3">
@@ -793,7 +783,7 @@ function accessiblePoint(
   periodLabel: string,
 ): string {
   const unknown = [...point.unpriced, ...point.cashUnknown];
-  return `${dateLabel(point.date)}: portfolio ${valueOrUnknown(point.portfolioValue, (value) => money(value, currency))}, ${periodLabel} TWR ${valueOrUnknown(point.portfolioReturn, percent)}, XIRR ${cappedXirr(point.portfolioXirr)}${benchmarks.map((benchmark) => `, ${benchmarkLabel(benchmark)} TWR ${valueOrUnknown(point.benchmarkReturns[benchmark.symbol] ?? null, percent)}, XIRR ${cappedXirr(point.benchmarkXirr[benchmark.symbol] ?? null)}`).join("")}${unknown.length ? `, unknown: ${unknown.join(", ")}` : ""}`;
+  return `${dateLabel(point.date)}: portfolio ${valueOrUnknown(point.portfolioValue, (value) => formatMoney(value, currency))}, ${periodLabel} TWR ${valueOrUnknown(point.portfolioReturn, percent)}, XIRR ${cappedXirr(point.portfolioXirr)}${benchmarks.map((benchmark) => `, ${benchmarkLabel(benchmark)} TWR ${valueOrUnknown(point.benchmarkReturns[benchmark.symbol] ?? null, percent)}, XIRR ${cappedXirr(point.benchmarkXirr[benchmark.symbol] ?? null)}`).join("")}${unknown.length ? `, unknown: ${unknown.join(", ")}` : ""}`;
 }
 
 function toggle(current: Set<string>, key: string): Set<string> {

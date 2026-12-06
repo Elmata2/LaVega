@@ -9,6 +9,7 @@ import {
   type DueUser,
 } from "@lavega/database";
 import { runtimeDatabase } from "@lavega/database";
+import { kindOf } from "./errors.js";
 import { SESSION_TTL_MS } from "../eb-routes.js";
 import { authorizedCronRequest } from "../secrets.js";
 import { authBaseUrl } from "../auth.js";
@@ -67,7 +68,6 @@ function rotateByDay<T>(list: readonly T[], day: string): T[] {
 
 const log = (event: string, fields: Record<string, string | number> = {}) =>
   console.log(JSON.stringify({ event: `instinct.${event}`, ...fields }));
-const kindOf = (error: unknown) => (error instanceof Error ? error.name : "UnknownError");
 
 function defaultDeps(): CronDeps {
   const database = runtimeDatabase();

@@ -21,6 +21,7 @@
  * investment price feed (that lives in the investing lane).
  */
 import type { Account, Tx } from "./model.js";
+import { addDays, daysBetween } from "./dates.js";
 import {
   accountAnchors,
   accountClassification,
@@ -89,10 +90,6 @@ function isoDays(from: string, to: string): string[] {
     out.push(new Date(t).toISOString().slice(0, 10));
   }
   return out;
-}
-
-function dayDistance(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 }
 
 type DayFlows = {
@@ -233,7 +230,7 @@ export function accountBalanceSeries(input: AccountSeriesInput): AccountDayPoint
           value,
           dayFlows,
           anchor,
-          value == null || seededOn == null ? null : dayDistance(seededOn, date),
+          value == null || seededOn == null ? null : daysBetween(seededOn, date),
         ),
       );
     }
@@ -269,7 +266,7 @@ export function accountBalanceSeries(input: AccountSeriesInput): AccountDayPoint
       value = anchor.amountCents;
       seededOn = date;
     } else if (value != null) {
-      value -= (flows.get(nextDay(date)) ?? EMPTY_FLOWS).netFlowCents;
+      value -= (flows.get(addDays(date, 1)) ?? EMPTY_FLOWS).netFlowCents;
     }
     byDate.set(
       date,
@@ -279,23 +276,19 @@ export function accountBalanceSeries(input: AccountSeriesInput): AccountDayPoint
         value,
         dayFlows,
         anchor,
-        value == null || seededOn == null ? null : dayDistance(date, seededOn),
+        value == null || seededOn == null ? null : daysBetween(date, seededOn),
       ),
     );
   }
   if (to > last.date) {
     let carried = last.amountCents;
-    for (const date of isoDays(nextDay(last.date), to)) {
+    for (const date of isoDays(addDays(last.date, 1), to)) {
       const dayFlows = flows.get(date) ?? EMPTY_FLOWS;
       carried += dayFlows.netFlowCents;
-      byDate.set(date, point(account, date, carried, dayFlows, null, dayDistance(last.date, date)));
+      byDate.set(date, point(account, date, carried, dayFlows, null, daysBetween(last.date, date)));
     }
   }
   return isoDays(from, to).map((date) => byDate.get(date) as AccountDayPoint);
-}
-
-function nextDay(date: string): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
 }
 
 export type NetWorthDayPoint = {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SectorCoverage, SectorExposure } from "@lavega/core";
+import { isAbortError } from "./utils";
 
 export type SectorReadData = {
   sectors: SectorExposure[];
@@ -42,10 +43,6 @@ function isSectorReadData(value: unknown): value is SectorReadData {
     isSectorCoverage(value.sectorCoverage) &&
     typeof value.revision === "number"
   );
-}
-
-function isAbortError(reason: unknown): boolean {
-  return reason instanceof DOMException && reason.name === "AbortError";
 }
 
 async function fetchSectors(signal: AbortSignal): Promise<SectorReadData> {

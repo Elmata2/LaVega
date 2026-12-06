@@ -3,6 +3,7 @@ import type { SectorCoverage } from "@lavega/core";
 import type { SectorState } from "../lib/sectorResource.js";
 import { EmptyState } from "./EmptyState.js";
 import { Card, CardContent, CardHeader, CardTitle } from "@lavega/ui";
+import { formatOptionalPercent } from "../lib/portfolioFigures.js";
 
 const barColors = [
   "var(--color-chart-blue)",
@@ -21,11 +22,6 @@ const barColors = [
  *  state changes closes that off — at most this many paid classifier calls
  *  per page mount, full stop. */
 const MAX_INFER_ATTEMPTS = 3;
-
-const percent = (value: number | null | undefined): string =>
-  value === null || value === undefined || !Number.isFinite(value)
-    ? "Unavailable"
-    : value.toLocaleString("en-GB", { style: "percent", maximumFractionDigits: 1 });
 
 const COVERAGE_LABELS: Record<keyof SectorCoverage, string> = {
   provider: "from provider data",
@@ -201,7 +197,9 @@ export function SectorAllocationCard({
             <li key={sector.sector}>
               <div className="flex items-center justify-between gap-3 text-sm">
                 <span className="truncate">{sector.sector}</span>
-                <span className="font-semibold tabular-nums">{percent(sector.weight)}</span>
+                <span className="font-semibold tabular-nums">
+                  {formatOptionalPercent(sector.weight)}
+                </span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
                 <div

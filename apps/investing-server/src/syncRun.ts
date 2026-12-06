@@ -581,8 +581,6 @@ export function createSyncRun(dependencies: SyncRunDependencies) {
   return { requestRefresh, drive, readState, acceptContinue, runNow };
 }
 
-export type SyncRun = ReturnType<typeof createSyncRun>;
-
 /** Parse a stored row from a JSONB read. Exported for the wiring and tests. */
 export const parseSyncRunRow = parseRow;
 

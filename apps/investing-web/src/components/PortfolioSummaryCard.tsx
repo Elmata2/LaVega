@@ -10,6 +10,7 @@ import { isIsinSymbol } from "../lib/holdingIdentity.js";
 import { BenchmarkPicker } from "./BenchmarkPicker";
 import { Button } from "@lavega/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@lavega/ui";
+import { formatOptionalPercent } from "../lib/portfolioFigures.js";
 
 /** The view this card renders: the risk projection's metrics and report plus
  *  the composition projection, both read from the one dashboard. */
@@ -24,13 +25,6 @@ export type SummaryState =
   | { status: "ready"; data: PortfolioSummaryView }
   | { status: "error"; message: string };
 
-const percent = (value: number | null | undefined): string =>
-  value === null || value === undefined || !Number.isFinite(value)
-    ? "Unavailable"
-    : value.toLocaleString("en-GB", {
-        style: "percent",
-        maximumFractionDigits: 1,
-      });
 const decimal = (value: number | null): string =>
   value === null || !Number.isFinite(value)
     ? "Unavailable"
@@ -100,12 +94,12 @@ export function PortfolioSummaryCard({
   }> = [
     {
       label: "Volatility",
-      value: percent(metrics.annualizedVolatility),
+      value: formatOptionalPercent(metrics.annualizedVolatility),
       meaning: "How much your value swings in a typical year",
     },
     {
       label: "Max drawdown",
-      value: percent(metrics.maxDrawdown),
+      value: formatOptionalPercent(metrics.maxDrawdown),
       meaning: `Biggest fall from a peak${drawdownCaption ? `, ${drawdownCaption}` : ""}`,
     },
     {
@@ -122,7 +116,7 @@ export function PortfolioSummaryCard({
     },
   ];
   const otherStats: Array<[string, string]> = [
-    ["Regression alpha (annual)", percent(metrics.alpha)],
+    ["Regression alpha (annual)", formatOptionalPercent(metrics.alpha)],
     ["Valid daily returns", `${metrics.observationDays}`],
     ["Benchmark pairs", `${metrics.pairedObservationDays}`],
   ];
@@ -326,7 +320,7 @@ export function PortfolioSummaryCard({
                     )}
                   </span>
                   <span className="shrink-0 font-semibold tabular-nums">
-                    {percent(position.weight)}
+                    {formatOptionalPercent(position.weight)}
                   </span>
                 </li>
               ))}

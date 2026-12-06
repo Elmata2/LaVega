@@ -315,23 +315,12 @@ export type VatSettings = {
    *   · `putVatSettings` is replace-all over een OPTIONEEL VaultData-veld en
    *     `resolveVatSettings` spreidt `...base`, dus een oude vault ontsleutelt
    *     ongewijzigd en een bewaard antwoord overleeft elke opslagronde;
-   *   · en — dit is de reden die het écht draagt — `agent/tabContext.ts` bouwt
-   *     zijn belasting-context met een EXPLICIETE veldenlijst (entity,
-   *     frequency, defaultRatePct, mixedRates, manualCents). Een nieuw veld op
-   *     dit type reist daardoor NIET mee naar een model. Dat is precies waarom
-   *     de feitenstore afviel: die wordt wél in system prompts gerenderd, en een
-   *     antwoord over een overboeking bestaat uit de namen van zijn eigen
-   *     ondernemingen.
    *
    *  Wie hier later een echte store voor maakt: dit veld is het migratiepunt.
    *  `crossScopeAnswers` van alle rijen samenvoegen geeft de volledige lijst,
    *  want `CrossScopeAnswer.target` is al vault-breed uniek (een hash). */
   crossScopeAnswers?: CrossScopeAnswer[];
 };
-
-/** What `VatSettings` has grown into. Same type, honest name — use this one in
- *  new code; the old name stays because the vault and the web lane use it. */
-export type TaxSettings = VatSettings;
 
 /** The account stands in for a catalogue card: `statedCardId` is set and is not one
  *  of the two answers that name no card. */

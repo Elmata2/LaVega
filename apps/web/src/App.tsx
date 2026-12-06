@@ -1891,11 +1891,6 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     await storage.putBillPlan(nextBills, occurrences, nextDecisions);
   }
 
-  // NOTE: the per-tab chat context (agent/tabContext.ts) is not built here any
-  // more — the floating chat widget it fed is not rendered while its future is
-  // being decided. Nothing about the redaction boundary changed; the builder
-  // and the widget are both still in the tree, just unmounted.
-
   /** Save the files of the card dialog in ONE write, planned against the vault as
    *  it is NOW (not the snapshot the previews were made on), file by file in
    *  dialog order. Nothing was written before this call. On any failure the app

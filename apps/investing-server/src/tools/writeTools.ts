@@ -355,7 +355,4 @@ export function createInvestingWriteTools(source: InvestingWriteSource): AgentTo
 export function newPreviewToken(): string {
   return `rule_${randomUUID()}`;
 }
-
-/** Exposed for the docs generator: the write tools a write token lists. */
-export const WRITE_TOOL_NAMES = INVESTING_WRITE_TOOL_SPECS.map((spec) => spec.name);
 export type { AccountWrapperEntry };

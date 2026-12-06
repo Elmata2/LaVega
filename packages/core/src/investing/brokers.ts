@@ -43,7 +43,6 @@ export const BROKERS = {
 } as const;
 
 export type BrokerId = keyof typeof BROKERS;
-export type BrokerDefinition = (typeof BROKERS)[BrokerId];
 export type BrokerCapability = "credentials" | "scheduled" | "fileImport";
 
 /** The brokers for which one capability is `true`, as a closed type. */
@@ -89,4 +88,10 @@ export function brokerLabel(id: BrokerId): string {
  *  otherwise read "Interactive Brokers: Interactive Brokers credentials". */
 export function brokerShortLabel(id: BrokerId): string {
   return BROKERS[id].shortLabel;
+}
+
+/** The broker's label when the table knows it, otherwise the raw string: an id
+ *  the table does not know must still render as itself, never as "undefined". */
+export function brokerLabelOrRaw(broker: string): string {
+  return isBrokerId(broker) ? BROKERS[broker].label : broker;
 }

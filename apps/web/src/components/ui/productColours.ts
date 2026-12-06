@@ -9,6 +9,8 @@
  * EVERY stop, including under the hover sheen; productColours.test.ts computes
  * that for the whole table. */
 
+import { normalizeComparisonText } from "@lavega/core";
+
 export type ProductFace = {
   id: string;
   /** Matches the normalised bank text (see `normalise`). Omitted = any bank. */
@@ -111,14 +113,7 @@ export const PRODUCT_FACES: readonly ProductFace[] = [
 ];
 
 /** Lower case, no accents, words split on anything that is not a letter or digit. */
-export function normalise(s: string): string {
-  return (s ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
+export const normalise = normalizeComparisonText;
 
 export function productGradient(f: ProductFace): string {
   return `linear-gradient(135deg, ${f.stops.join(", ")})`;

@@ -65,6 +65,7 @@ import { PortfolioFigureNotes, PortfolioKpiRow } from "./components/PortfolioKpi
 import { DeGiroHoldingsNote } from "./components/DeGiroHoldingsNote.js";
 import { OverviewStatus, mergeStatusItems, type StatusItem } from "./components/OverviewStatus.js";
 import { PortfolioAlertsStrip } from "./components/PortfolioAlertsStrip.js";
+import { LoadingCard } from "./components/LoadingCard.js";
 import {
   formatMoney,
   formatSignedPercent,
@@ -95,17 +96,6 @@ import { brokerLabel, historyGate } from "./lib/historyGate";
 /* `service` only comes back from the investing server itself. Mounted on
  * lavega.dev the personal server answers /health, and it names no service. */
 type Health = { ok: boolean; service?: string };
-function DashboardLoading() {
-  return (
-    <div
-      role="status"
-      className="rounded-card border border-border bg-secondary/30 p-6 text-sm text-muted-foreground"
-    >
-      Loading dashboard…
-    </div>
-  );
-}
-
 function DashboardError({ message }: { message: string }) {
   return <EmptyState title="Dashboard unavailable" description={message} />;
 }
@@ -600,7 +590,7 @@ function AgentView() {
     void sendMessage({ text: question });
   }
 
-  if (dashboard.status === "loading" || catalog.status === "loading") return <DashboardLoading />;
+  if (dashboard.status === "loading" || catalog.status === "loading") return <LoadingCard />;
   if (dashboard.status === "error") return <DashboardError message={dashboard.message} />;
   if (catalog.status === "error" || catalog.status === "empty") {
     return (
@@ -1313,7 +1303,7 @@ function Overview() {
       )}
       <AppOpenSync onProblems={setSyncProblems} />
       {state.status === "loading" ? (
-        <DashboardLoading />
+        <LoadingCard />
       ) : state.status === "error" ? (
         <DashboardError message={state.message} />
       ) : gate.kind === "first-sync" ? (
@@ -1410,7 +1400,7 @@ function Overview() {
 
 function Positions() {
   const state = useDashboard();
-  if (state.status === "loading") return <DashboardLoading />;
+  if (state.status === "loading") return <LoadingCard />;
   if (state.status === "error") return <DashboardError message={state.message} />;
   return (
     <div className="space-y-6">
@@ -1471,7 +1461,7 @@ function Reports() {
       active = false;
     };
   }, [labelsWriter]);
-  if (state.status === "loading") return <DashboardLoading />;
+  if (state.status === "loading") return <LoadingCard />;
   if (state.status === "error") return <DashboardError message={state.message} />;
   const report = state.data.realized;
   if (!report)
@@ -1926,7 +1916,7 @@ function PositionDetail() {
           description="Choose a position to view price history."
         />
       ) : state.status === "loading" ? (
-        <DashboardLoading />
+        <LoadingCard />
       ) : state.status === "error" ? (
         <DashboardError message={state.message} />
       ) : state.data.position?.symbol.toUpperCase() === positionSymbol.toUpperCase() ? (

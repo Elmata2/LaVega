@@ -111,11 +111,7 @@
  * zegt, en niet alleen hier. */
 
 import type { Bron, RuwAanbod, RuweLezing, Aanbieding, Lezing } from "./aanbod-kern.js";
-import {
-  urlValtBinnen,
-  leesAanbod as leesAanbodKern,
-  domeinVanKaart as domeinVanKaartKern,
-} from "./aanbod-kern.js";
+import { urlValtBinnen, leesAanbod as leesAanbodKern } from "./aanbod-kern.js";
 
 /* ─────────────────────────── waar we mogen kijken ─────────────────────────── */
 
@@ -235,10 +231,6 @@ export function leesIngAanbod(
   asOf: string,
 ): { lezing: Lezing; aanbiedingen: Aanbieding[] } {
   return leesAanbodKern(ruw, asOf, ING_BRON);
-}
-
-export function ingDomeinVanKaart(ruw: RuwAanbod): string | null {
-  return domeinVanKaartKern(ruw, ING_BRON.eigenHosts);
 }
 
 /* ────────────────────────── het aftasten van de pagina ────────────────────── */

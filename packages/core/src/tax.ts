@@ -1,3 +1,4 @@
+import { daysInCalendarMonth } from "./dates.js";
 import type { Invoice, ScheduledFlow, Tx, VatSettings } from "./model.js";
 import { invoiceVatInWindow, type InvoiceVatWindow } from "./invoices.js";
 import { makeScheduledFlow } from "./scheduledFlows.js";
@@ -28,8 +29,7 @@ export const NL_VAT_RATES = taxPack("NL").vat.rates;
 
 /** ISO last day of month (y, m1..12). */
 function lastDayOfMonth(y: number, m: number): string {
-  const d = new Date(Date.UTC(y, m, 0)); // day 0 of next month = last day of month m
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  return `${y}-${String(m).padStart(2, "0")}-${String(daysInCalendarMonth(y, m)).padStart(2, "0")}`;
 }
 
 const Q_LABEL = ["Q1", "Q2", "Q3", "Q4"];
@@ -117,9 +117,6 @@ export function nextVatPeriod(frequency: VatFrequency, asOf: string, country?: s
   // open, that's the nearest unfiled one; otherwise it's the current period's.
   return previous.deadline >= asOf ? previous : current;
 }
-
-/** The name this had when NL was the only country. */
-export const nextBtwDeadline = nextVatPeriod;
 
 /* ── WELKE INSTELLINGEN GELDEN ER VOOR ÉÉN ONDERNEMING ─────────────────────
  *

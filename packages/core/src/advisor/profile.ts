@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect";
+import { isRecord } from "../guards.js";
 
 /** An ISO date (`2026-10-22`) or ISO date-time. */
 const ISO_PATTERN =
@@ -346,9 +347,6 @@ const KNOWN_STORE_KEYS: ReadonlySet<string> = new Set(
   Object.keys(AdvisorProfileStoreSchema.fields),
 );
 const KNOWN_PROFILE_KEYS: ReadonlySet<string> = new Set(Object.keys(AdvisorProfile.fields));
-
-const isRecord = (u: unknown): u is Record<string, unknown> =>
-  typeof u === "object" && u !== null && !Array.isArray(u);
 
 /** Decode strips keys the schema does not know, so a build that re-saves a
  *  profile written by a newer build would drop the newer sections. Before the

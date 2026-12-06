@@ -1,6 +1,6 @@
 import type { Locale } from "./locale.js";
 import { apiErrorText } from "./copy/apiErrors.js";
-import { pick, readAppLocale } from "./appLocale.js";
+import { readAppLocale } from "./appLocale.js";
 
 /* Base URL for the LaVega server API (Enable Banking + rates). In production the
  * web app is served from the same origin as the server, so a relative "" works.
@@ -8,8 +8,6 @@ import { pick, readAppLocale } from "./appLocale.js";
  * VITE_API_URL. */
 export const API_BASE: string =
   import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8787" : "");
-
-export type ChatMessage = { role: string; content: string };
 
 /** Shown for any 401 from a Better-Auth-guarded server route. */
 export const SIGNED_OUT_MESSAGE = "Je bent uitgelogd, log opnieuw in.";
@@ -158,47 +156,6 @@ export function dispatchSseRecord(record: string, handlers: ChatStreamHandlers):
   // single original chunk (preserving internal newlines) rather than emitting
   // one onChunk per line.
   if (dataLines.length > 0) handlers.onChunk(dataLines.join("\n"));
-}
-
-/** Stream one chat turn from our server's `POST /api/agent/chat` (which
- *  itself proxies Mistral — the browser never talks to Mistral directly).
- *  Non-OK responses (503 unconfigured, 429 rate-limited, 400 bad body) are
- *  reported via `onError` with the server's `{error}` message; a healthy
- *  response is an SSE stream of `data:` text chunks terminated by
- *  `event: done` (or `event: error` on a mid-stream failure). */
-export async function streamChat(
-  body: { tab: string; messages: ChatMessage[]; context: Record<string, unknown> },
-  handlers: ChatStreamHandlers,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/agent/chat`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.ok) {
-    handlers.onError?.(await apiErrorMessageIn(readAppLocale(), res));
-    return;
-  }
-  if (!res.body) {
-    handlers.onError?.(
-      pick(readAppLocale(), "Geen antwoord van de server.", "No response from the server."),
-    );
-    return;
-  }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const records = buffer.split("\n\n");
-    buffer = records.pop() ?? "";
-    for (const record of records) dispatchSseRecord(record, handlers);
-  }
-  if (buffer.trim()) dispatchSseRecord(buffer, handlers);
 }
 
 /* The daily message (instinct agent): settings, push subscription and feed.

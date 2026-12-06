@@ -28,7 +28,6 @@ export * from "./market-data/yahoo/index.js";
 export * from "./market-data/signals/secEdgar.js";
 export * from "./market-data/signals/signalsProvider.js";
 export * from "./benchmarks/inMemoryBenchmarkSelectionStore.js";
-export * from "./benchmarks/indexedDbBenchmarkSelectionStore.js";
 export * from "./layout/inMemoryInvestingLayoutStore.js";
 export * from "./partnerBudget/limits.js";
 export * from "./partnerBudget/PartnerBudget.js";

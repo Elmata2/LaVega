@@ -2,15 +2,11 @@ import type { RoomResult } from "../advisor/room.js";
 import { personalView } from "../advisor/scopePersonal.js";
 import { accountTypeKind, withCurrentBalances } from "../balance.js";
 import { isEurCurrency } from "../model.js";
-import type { FigureUnit, FigureValue, PlanInput } from "./types.js";
+import type { PlanInput } from "./types.js";
 
 /* Plan-internal helpers; deliberately not exported from the plan barrel. */
 
-export const fig = (unit: FigureUnit, value: number | string | null): FigureValue => ({
-  unit,
-  value,
-});
-
+export { fig } from "../reports.js";
 /** The middle of the room: the median month for a computed room, the midpoint
  *  of the range for a stated one, null when there is no room. */
 export function roomMiddleCents(room: RoomResult): number | null {

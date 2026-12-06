@@ -11,22 +11,12 @@ import { useDashboard } from "../lib/dashboardResource.js";
 import { usePersonalNetWorthTotals } from "../lib/personalNetWorthResource.js";
 import { NetWorthChart } from "./NetWorthChart.js";
 import { EmptyState } from "./EmptyState.js";
+import { LoadingCard } from "./LoadingCard.js";
 
 /** A stable empty-array reference for the non-EUR skip path below, so it
  *  doesn't itself read as "changes every render" to callers that depend on
  *  it. */
 const NO_PERSONAL_TOTALS: PersonalNetWorthTotal[] = [];
-
-function Loading() {
-  return (
-    <div
-      role="status"
-      className="rounded-card border border-border bg-secondary/30 p-6 text-sm text-muted-foreground"
-    >
-      Loading dashboard…
-    </div>
-  );
-}
 
 export function NetWorthPage() {
   const state = useDashboard();
@@ -69,7 +59,7 @@ export function NetWorthPage() {
     [totalsInPresentationCurrency],
   );
 
-  if (state.status === "loading") return <Loading />;
+  if (state.status === "loading") return <LoadingCard />;
   if (state.status === "error")
     return <EmptyState title="Dashboard unavailable" description={state.message} />;
   return (

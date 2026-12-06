@@ -20,8 +20,6 @@ export type StockResearchReport = {
   generatedAt: string;
   expiresAt: string;
 };
-export type StockResearchResult = { report: StockResearchReport; reportToken: string };
-
 export type StockResearchFundamentalsEvent = {
   symbol: string;
   company: CompanyFundamentals;
@@ -48,23 +46,6 @@ export type StockResearchStreamHandlers = {
   onReasons: (event: StockResearchReasonsEvent) => void;
   onFollowUps: (event: StockResearchFollowUpsEvent) => void;
 };
-
-export async function researchStock(symbol: string): Promise<StockResearchResult> {
-  const response = await fetch("/api/agents/research/run", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ symbol: symbol.trim().toUpperCase() }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.problems?.[0] ?? "Stock research failed. Try again.");
-  if (
-    typeof payload.reportToken !== "string" ||
-    !payload.report?.company?.snapshot ||
-    !Array.isArray(payload.report?.judgments)
-  )
-    throw new Error("Stock research returned an invalid report. Try again.");
-  return payload as StockResearchResult;
-}
 
 /** Streams a staged research run. Events arrive in order: fundamentals,
  *  signals, reasons, followUps, done. A mid-stream `error` event rejects the
@@ -171,10 +152,6 @@ export type ResearchConversationError = {
   code: ResearchErrorCode;
   message: string;
 };
-
-export function researchErrorMessage(error: Error): string {
-  return parseResearchError(error).message;
-}
 
 export function parseResearchError(error: Error): ResearchConversationError {
   let code: ResearchErrorCode | null = null;

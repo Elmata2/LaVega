@@ -18,7 +18,7 @@ import { SHOW_CASHBACK_CORRECTION, SHOW_ENTITY_CLASSIFIER } from "../archive.js"
  *
  * This view is far more dynamic than the landing page: most user-facing text
  * is a sentence built from a fixed template plus numbers/dates/percentages
- * the view already formats (via `euro`/`pct`/`formatEuro`/`monthLabelNL` today,
+ * the view already formats (via `euro`/`pct`/`formatEuro`/`monthLabel` today,
  * `formatEuroIn`/`formatCurrencyIn`/`monthLabel`/`formatDate` after the
  * bilingual pass). So every template below takes its variable parts as
  * ALREADY-FORMATTED STRINGS (or plain counts for pluralisation) — this module

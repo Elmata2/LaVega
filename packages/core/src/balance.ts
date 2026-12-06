@@ -4,6 +4,7 @@
  */
 
 import type { Account, ScheduledFlow, Tx } from "./model.js";
+import { daysBetween } from "./dates.js";
 import { reservedCents } from "./scheduledFlows.js";
 
 /** A credit-card account: a manually-entered saldo is the amount OWED, so it
@@ -411,18 +412,12 @@ export function valuationStatus(
   const anchors = accountAnchors(account, valuations, asOf);
   const latest = anchors[anchors.length - 1];
   if (latest == null) return { kind: "unknown", lastAnchorDate: null, ageDays: null };
-  const ageDays = daysBetweenIso(latest.date, asOf);
+  const ageDays = daysBetween(latest.date, asOf);
   return {
     kind: ageDays > VALUATION_STALE_DAYS ? "stale" : "fresh",
     lastAnchorDate: latest.date,
     ageDays,
   };
-}
-
-function daysBetweenIso(from: string, to: string): number {
-  const a = Date.parse(`${from}T00:00:00Z`);
-  const b = Date.parse(`${to}T00:00:00Z`);
-  return Math.round((b - a) / 86_400_000);
 }
 
 /**

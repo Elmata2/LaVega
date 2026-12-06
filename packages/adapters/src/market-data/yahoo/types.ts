@@ -36,12 +36,3 @@ export type YahooPricePoint = {
   close: number | null;
   volume: number | null;
 };
-
-export type YahooQuote = { symbol: string; price: number; currency?: string; exchange?: string };
-
-export type YahooSearchResult = {
-  symbol: string;
-  name: string;
-  exchange?: string;
-  quoteType?: string;
-};

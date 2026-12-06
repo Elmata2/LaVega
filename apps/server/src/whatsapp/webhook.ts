@@ -7,6 +7,7 @@ import {
   type AgentRepository,
   type Database,
 } from "@lavega/database";
+import { isRecord } from "@lavega/core";
 import { requireRuntimeDatabase } from "@lavega/database";
 import { isWhatsappLinkExpired } from "./channel.js";
 import { handleUnlinked, toE164 } from "./linking.js";
@@ -42,35 +43,33 @@ export type Inbound =
   | { wamid: string; from: string; at: number; kind: "button"; buttonId: string }
   | { kind: "ignored" };
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === "string" && v !== "";
 
 /** `at` is epoch milliseconds (Meta sends seconds). Status callbacks yield nothing. */
 export function parseInbound(payload: unknown): Inbound[] {
-  if (!isObj(payload) || !Array.isArray(payload.entry)) return [];
+  if (!isRecord(payload) || !Array.isArray(payload.entry)) return [];
   const out: Inbound[] = [];
   for (const entry of payload.entry) {
-    if (!isObj(entry) || !Array.isArray(entry.changes)) continue;
+    if (!isRecord(entry) || !Array.isArray(entry.changes)) continue;
     for (const change of entry.changes) {
-      const value = isObj(change) && isObj(change.value) ? change.value : null;
+      const value = isRecord(change) && isRecord(change.value) ? change.value : null;
       if (!value || !Array.isArray(value.messages)) continue;
       for (const m of value.messages) {
-        if (!isObj(m) || !str(m.id) || !str(m.from)) {
+        if (!isRecord(m) || !str(m.id) || !str(m.from)) {
           out.push({ kind: "ignored" });
           continue;
         }
         const seconds = Number(m.timestamp);
         const at = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : Date.now();
         const base = { wamid: m.id, from: m.from, at };
-        if (m.type === "text" && isObj(m.text) && str(m.text.body)) {
+        if (m.type === "text" && isRecord(m.text) && str(m.text.body)) {
           out.push({ ...base, kind: "text", text: m.text.body });
-        } else if (m.type === "button" && isObj(m.button) && str(m.button.payload)) {
+        } else if (m.type === "button" && isRecord(m.button) && str(m.button.payload)) {
           out.push({ ...base, kind: "button", buttonId: m.button.payload });
         } else if (
           m.type === "interactive" &&
-          isObj(m.interactive) &&
-          isObj(m.interactive.button_reply) &&
+          isRecord(m.interactive) &&
+          isRecord(m.interactive.button_reply) &&
           str(m.interactive.button_reply.id)
         ) {
           out.push({ ...base, kind: "button", buttonId: m.interactive.button_reply.id });

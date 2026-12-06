@@ -1,3 +1,4 @@
+import { daysBetween } from "./dates.js";
 import type { Account, Tx } from "./model.js";
 import type { OwnName } from "./categories.js";
 import { isOwnName } from "./categories.js";
@@ -363,12 +364,6 @@ export const CROSS_SCOPE_PAIR_WINDOW_DAYS = PAIR_WINDOW_DAYS;
  *  see the note in `crossScopeTransfers`. ASSUMED, like `PAIR_WINDOW_DAYS`. */
 const SAME_MOVEMENT_DAYS = 14;
 
-function dayDiff(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
-
 const cents = (amount: number): number => Math.round(Math.abs(amount) * 100);
 
 /** The stream identity of an entity pair. Case/space-insensitive on both names,
@@ -713,7 +708,7 @@ export function crossScopeTransfers(input: CrossScopeInput): CrossScopeReport {
     for (const cand of pool) {
       if (claimed.has(cand.tx.id)) continue;
       if (cand.scope === out.scope) continue; // (d) one side each
-      const d = dayDiff(out.tx.date, cand.tx.date); // cand.date - out.date
+      const d = daysBetween(out.tx.date, cand.tx.date); // cand.date - out.date
       if (d < 0 || d > PAIR_WINDOW_DAYS) continue; // (c)
       if (norm(cand.tx.currency) !== norm(out.tx.currency)) {
         blockedByCurrency = true;
@@ -908,7 +903,7 @@ export function crossScopeTransfers(input: CrossScopeInput): CrossScopeReport {
    *  joined and no crossing gains a leg — the only effect is that the inflow is
    *  not counted a second time. */
   const isMirror = (out: CrossScopeCrossing, inflow: CrossScopeCrossing): boolean => {
-    const gap = dayDiff(out.date, inflow.date); // inflow.date - out.date
+    const gap = daysBetween(out.date, inflow.date); // inflow.date - out.date
     return (
       out.amountCents === inflow.amountCents &&
       norm(out.currency) === norm(inflow.currency) &&

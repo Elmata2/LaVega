@@ -1,5 +1,7 @@
 import type { Tx } from "./model.js";
+import { daysBetween } from "./dates.js";
 import { norm } from "./hash.js";
+import { mean, std } from "./stats.js";
 
 /* Subscription detection for the Optimisatie tab. Distinct from the forecast's
  * detectRecurringStreams: that one REJECTS amount drift (to keep a clean
@@ -312,20 +314,6 @@ function looksLikeHousing(counterparty: string): boolean {
 function dayNumber(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return Date.UTC(y, m - 1, d) / 86_400_000;
-}
-
-/** Whole days between two ISO dates via Date.UTC (locale/TZ-safe). */
-function daysBetween(a: string, b: string): number {
-  return dayNumber(b) - dayNumber(a);
-}
-
-function mean(nums: number[]): number {
-  return nums.reduce((s, n) => s + n, 0) / nums.length;
-}
-function std(nums: number[]): number {
-  if (nums.length < 2) return 0;
-  const m = mean(nums);
-  return Math.sqrt(nums.reduce((s, n) => s + (n - m) ** 2, 0) / (nums.length - 1));
 }
 
 /* Cadence bands accepted for a subscription. Weekly is deliberately excluded —

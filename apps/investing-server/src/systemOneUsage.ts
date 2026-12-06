@@ -1,3 +1,4 @@
+import { utcDateParts } from "@lavega/core";
 import { createAiUsageRepository, type AiUsage, type Database } from "@lavega/database";
 
 /* THE DATABASE IS HANDED TO US, NOT FETCHED.
@@ -24,11 +25,6 @@ const memory = new Map<string, number>();
 
 export type SystemOneBudget = { ok: true } | { ok: false; scope: "day" | "month" };
 
-function parts() {
-  const iso = new Date().toISOString();
-  return { day: iso.slice(0, 10), month: iso.slice(0, 7) };
-}
-
 function cap(raw: string | undefined, fallback: number): number {
   if (!raw?.trim()) return fallback;
   const value = Number(raw);
@@ -40,7 +36,7 @@ export async function checkSystemOneBudget(
   /** The route's own worst-case ceiling; defaults to the shared one. */
   worstCaseCents = WORST_CASE_CENTS,
 ): Promise<SystemOneBudget> {
-  const { day, month } = parts();
+  const { day, month } = utcDateParts();
   const database = databaseSource();
   const spent = database
     ? await createAiUsageRepository(database).spentCents({ userId, day, month })
@@ -62,7 +58,7 @@ export async function recordSystemOneUsage(
   userId = "unscoped",
   route: AiUsage["route"] = "portfolio-persona",
 ): Promise<void> {
-  const { day, month } = parts();
+  const { day, month } = utcDateParts();
   const costCents = Math.max(1, Math.ceil((inputTokens / 1_000_000) * INPUT_EUR_CENTS_PER_MILLION));
   const database = databaseSource();
   if (database) {

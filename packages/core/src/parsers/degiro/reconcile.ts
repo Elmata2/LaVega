@@ -1,4 +1,5 @@
 import type { CashBalance, Position, Trade } from "../../investing/model.js";
+import { tradeDelta } from "../../investing/quantity.js";
 
 /* Issue #326: the DeGiro exports are separate files, so they can disagree.
  * Never pick silently. The portfolio export is the dated truth for holdings,
@@ -38,12 +39,6 @@ function formatQuantity(value: number): string {
 
 function formatAmount(value: number): string {
   return value.toFixed(2);
-}
-
-function tradeDelta(trade: TradeFacts): number {
-  if (trade.side === "buy") return trade.quantity;
-  if (trade.side === "sell") return -trade.quantity;
-  return 0;
 }
 
 /** The likely causes named in every quantity problem. The message tells the

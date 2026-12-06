@@ -1,13 +1,8 @@
 import type { Account, Tx } from "@lavega/core";
-import { isEurCurrency } from "@lavega/core";
+import { addDays, isEurCurrency } from "@lavega/core";
 import type { VaultStorage } from "@lavega/adapters";
 import { API_BASE } from "./api.js";
 
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
-}
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 const normalizeCurrency = (c: string): string => (c || "EUR").trim().toUpperCase();
 

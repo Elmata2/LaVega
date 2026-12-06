@@ -1,4 +1,7 @@
+import { safeJsonLd } from "@lavega/core";
 import { builtHubs, hubUrl, urlFor, type Family, type Locale, type Page } from "./content.js";
+
+export { safeJsonLd };
 
 type Author = { name: string; jobTitle: string };
 
@@ -116,12 +119,4 @@ export function jsonLdForPage(p: Page, origin: string, pool: Page[]): object[] {
     });
   }
   return out;
-}
-
-/** JSON for a <script type="application/ld+json"> body: `<` (and line separators) escaped so it cannot close the tag. */
-export function safeJsonLd(obj: object): string {
-  return JSON.stringify(obj)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
 }

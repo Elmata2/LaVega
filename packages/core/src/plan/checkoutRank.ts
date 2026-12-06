@@ -80,6 +80,7 @@ import { mayAssumeNoCashback } from "../assumedCashback.js";
 import type { CatalogValue } from "../catalog.js";
 import type { CatalogueEntryLike } from "../catalogRates.js";
 import { norm } from "../hash.js";
+import { pctOfCents, toCents } from "../money.js";
 import {
   coveredNumber,
   feeNeedsOtherProduct,
@@ -185,10 +186,6 @@ function jaarLabel(jaren: number): string {
   return jaren === 1 ? "1 jaar" : `${jaren} jaar`;
 }
 
-function eurosToCents(euros: number): number {
-  return Math.round(euros * 100);
-}
-
 export function minimumCharge(fee: CardFee, horizonMonths = DEFAULT_HORIZON_MONTHS): MinimumCharge {
   const spanMonths = comparableHorizonMonths(horizonMonths);
   const spanLabel = jaarLabel(spanMonths / MONTHS_PER_YEAR);
@@ -196,7 +193,7 @@ export function minimumCharge(fee: CardFee, horizonMonths = DEFAULT_HORIZON_MONT
   if (fee.period === "maand") {
     const periods = Math.max(MINIMUM_PERIODS, spanMonths);
     return {
-      cents: eurosToCents(fee.value) * periods,
+      cents: toCents(fee.value) * periods,
       periods,
       label: periods === 1 ? "1 maand" : `${periods} maanden`,
       spanMonths,
@@ -206,7 +203,7 @@ export function minimumCharge(fee: CardFee, horizonMonths = DEFAULT_HORIZON_MONT
 
   const periods = Math.max(MINIMUM_PERIODS, Math.ceil(spanMonths / MONTHS_PER_YEAR));
   return {
-    cents: eurosToCents(fee.value) * periods,
+    cents: toCents(fee.value) * periods,
     periods,
     label: jaarLabel(periods),
     spanMonths,
@@ -215,11 +212,6 @@ export function minimumCharge(fee: CardFee, horizonMonths = DEFAULT_HORIZON_MONT
 }
 
 /* ── centen ───────────────────────────────────────────────────────────────── */
-
-/** Een percentage van een bedrag in centen, afgerond op hele centen. */
-function pctOfCents(amountCents: number, pct: number): number {
-  return Math.round((amountCents * pct) / 100);
-}
 
 /** Punten op een bedrag. Rondt op hele punten, net als computeCardAdvice. */
 function pointsOn(amountCents: number, perEuro: number): number {

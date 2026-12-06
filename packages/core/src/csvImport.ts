@@ -499,11 +499,6 @@ export function revertImport(input: {
   };
 }
 
-/** Ids the wizard needs: a session is a fresh, content-independent record. */
-export function fallbackSessionId(index: number, asOf: string): string {
-  return `import-${asOf}-${index}`;
-}
-
 /** CSV text → header + rows, with the delimiter the mapping carries. Reused by
  *  the wizard and by tests so a preview reads the file exactly as the import
  *  will. */
@@ -514,12 +509,6 @@ export function rowsFromCsv(
   const rows = splitRows(text.replace(/^\uFEFF/, ""), delimiter);
   const headers = rows[0] ?? [];
   return { headers, rows: rows.slice(1) };
-}
-
-/** A plan's incoming rows as a preview of what the ledger will hold. */
-export function previewRows(plan: GenericImportPlan, limit = 5): ParsedGenericRow[] {
-  void limit;
-  return plan.newRows.slice(0, limit);
 }
 
 /** Exported so the wizard and tests share one identity walking. */

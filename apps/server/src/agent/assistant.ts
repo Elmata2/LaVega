@@ -1,4 +1,4 @@
-import { amsterdamDay, CHAT_TOOL_SPECS, scrubIdentifiers } from "@lavega/core";
+import { addDays, amsterdamDay, CHAT_TOOL_SPECS, isRecord, scrubIdentifiers } from "@lavega/core";
 import type { LlmProvider, LlmToolMessage, LlmToolSchema } from "./provider.js";
 import { composePrompt } from "./prompts.js";
 import { ValidationError } from "./validationError.js";
@@ -57,8 +57,6 @@ export type AssistantResult =
 
 const bad = (message: string): ValidationError =>
   new ValidationError("assistant-bad-input", message);
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const bytes = (s: string): number => new TextEncoder().encode(s).length;
 
 /** Identifiers out of every string in a value; numbers and structure untouched. */
@@ -66,17 +64,17 @@ function scrubDeep(value: unknown, depth = 0): unknown {
   if (depth > 12) return null;
   if (typeof value === "string") return scrubIdentifiers(value);
   if (Array.isArray(value)) return value.map((v) => scrubDeep(v, depth + 1));
-  if (isObject(value))
+  if (isRecord(value))
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scrubDeep(v, depth + 1)]));
   return value;
 }
 
 function sanitizeToolCall(raw: unknown): AssistantToolCall {
-  if (!isObject(raw)) throw bad("ongeldige toolaanroep");
+  if (!isRecord(raw)) throw bad("ongeldige toolaanroep");
   const { id, name, args } = raw;
   if (typeof id !== "string" || !ID.test(id)) throw bad("ongeldige toolaanroep");
   if (typeof name !== "string" || !TOOL_NAMES.has(name)) throw bad("onbekende tool");
-  if (!isObject(args) || bytes(JSON.stringify(args)) > MAX_ARGS_BYTES)
+  if (!isRecord(args) || bytes(JSON.stringify(args)) > MAX_ARGS_BYTES)
     throw bad("ongeldige toolargumenten");
   return { id, name, args: scrubDeep(args) as Record<string, unknown> };
 }
@@ -86,7 +84,7 @@ export function sanitizeAssistantRequest(
   raw: unknown,
   serverToday: string = amsterdamDay(new Date()),
 ): AssistantRequest {
-  if (!isObject(raw)) throw bad("ongeldige invoer");
+  if (!isRecord(raw)) throw bad("ongeldige invoer");
   if (raw.locale !== "nl" && raw.locale !== "en") throw bad("ongeldige taal");
   const list = raw.messages;
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_MESSAGES)
@@ -97,7 +95,7 @@ export function sanitizeAssistantRequest(
   /** call id -> tool name, for the calls still waiting for their result. */
   const open = new Map<string, string>();
   for (const m of list) {
-    if (!isObject(m)) throw bad("ongeldig bericht");
+    if (!isRecord(m)) throw bad("ongeldig bericht");
     if (m.role === "user") {
       if (typeof m.content !== "string") throw bad("ongeldig bericht");
       const content = scrubIdentifiers(m.content).slice(0, MAX_USER_CHARS);
@@ -132,7 +130,7 @@ export function sanitizeAssistantRequest(
       } catch {
         throw bad("ongeldig toolresultaat");
       }
-      if (!isObject(parsed) || !Object.keys(parsed).every((k) => RESULT_KEYS.has(k)))
+      if (!isRecord(parsed) || !Object.keys(parsed).every((k) => RESULT_KEYS.has(k)))
         throw bad("ongeldig toolresultaat");
       open.delete(toolCallId);
       messages.push({ role: "tool", toolCallId, name, content: JSON.stringify(scrubDeep(parsed)) });
@@ -141,15 +139,9 @@ export function sanitizeAssistantRequest(
   const last = messages[messages.length - 1];
   if (!last || last.role === "assistant") throw bad("laatste bericht is geen vraag of resultaat");
   const claimed = typeof raw.today === "string" ? raw.today : "";
-  const near = [addDaysIso(serverToday, -1), serverToday, addDaysIso(serverToday, 1)];
+  const near = [addDays(serverToday, -1), serverToday, addDays(serverToday, 1)];
   const today = near.includes(claimed) ? claimed : serverToday;
   return { locale: raw.locale, noTools: raw.noTools === true, today, messages };
-}
-
-function addDaysIso(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 const TAG = { nl: "nl-NL", en: "en-GB" } as const;
@@ -175,7 +167,7 @@ export function assistantToolSchemas(): LlmToolSchema[] {
 const parseArgs = (text: string): Record<string, unknown> => {
   try {
     const v: unknown = JSON.parse(text);
-    return isObject(v) ? v : {};
+    return isRecord(v) ? v : {};
   } catch {
     return {};
   }

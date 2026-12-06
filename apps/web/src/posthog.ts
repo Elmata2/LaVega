@@ -1,5 +1,5 @@
 import posthog, { type CaptureResult, type PostHogConfig } from "posthog-js";
-import { normalisePath } from "@lavega/core";
+import { isRecord, normalisePath } from "@lavega/core";
 
 const apiKey = import.meta.env.VITE_POSTHOG_KEY;
 const apiHost = import.meta.env.VITE_POSTHOG_HOST;
@@ -97,9 +97,6 @@ const EXCEPTION_TYPES = new Set([
   "EvalError",
   "AggregateError",
 ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function safeString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;

@@ -20,34 +20,13 @@
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { capAgentToolResult, safeAgentToolError, type AgentToolDefinition } from "@lavega/core";
 import { isRiskTolerance, RISK_TOLERANCES, type RiskTolerance } from "@lavega/database";
-import {
-  fetchSignals,
-  renderFundamentalsBrief,
-  renderSignalsBrief,
-  type FundamentalsProvider,
-} from "@lavega/core";
+import { fetchSignals, renderSignalsBrief } from "@lavega/core";
 import type { InvestingToolSource } from "./investingTools.js";
+import { fundamentalsSection } from "./briefSections.js";
 import type { PortfolioChatContext } from "../portfolioChat.js";
 import type { ThreadMemory } from "../chatMemory.js";
 
-const PREFETCH_TIMEOUT_MS = 5_000;
 const CHAT_MAX_TRADES = 60;
-
-async function fundamentalsSection(provider: FundamentalsProvider, symbol: string) {
-  try {
-    const fundamentals = await Promise.race([
-      provider.fetch(symbol),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("timed out")), PREFETCH_TIMEOUT_MS).unref?.(),
-      ),
-    ]);
-    return fundamentals
-      ? renderFundamentalsBrief(fundamentals)
-      : `${symbol}: no company fundamentals (a fund, or a symbol the provider does not know).`;
-  } catch {
-    return `${symbol}: fundamentals unavailable right now.`;
-  }
-}
 
 /** The in-process data source for the chat surface. Every method is bound to the
  *  caller's tenant by the runtime that built the context. */

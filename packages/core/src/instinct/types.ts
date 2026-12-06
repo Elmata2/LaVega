@@ -2,8 +2,6 @@ import type { Account, Rule, Tx } from "../model.js";
 import type { LegacyRule } from "../rules/model.js";
 import type { RateBenchmark } from "../interest.js";
 
-export type CandidateKind = "deadline" | "better-offer" | "spending" | "tip";
-
 /** Every figure is integer cents or a whole-day count; `weekday` is 0 = Sunday. */
 export type Candidate =
   | {

@@ -1,3 +1,4 @@
+import { daysBetween } from "./dates.js";
 import type { Invoice, ScheduledFlow, Tx } from "./model.js";
 import { hash, norm } from "./hash.js";
 import { makeScheduledFlow } from "./scheduledFlows.js";
@@ -42,11 +43,6 @@ export function scheduledInvoiceFlows(invoices: Invoice[]): ScheduledFlow[] {
     );
 }
 
-function dayDiff(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
 function cpOverlap(a: string, b: string): boolean {
   const x = norm(a),
     y = norm(b);
@@ -87,7 +83,7 @@ export function reconcileInvoices(invoices: Invoice[], txs: Tx[]): Invoice[] {
       const signOk = inv.direction === "in" ? t.amount > 0 : t.amount < 0;
       if (!signOk) return false;
       if (Math.abs(Math.abs(t.amount) - inv.amount) > tol) return false;
-      const d = dayDiff(inv.dueDate, t.date); // t.date - dueDate
+      const d = daysBetween(inv.dueDate, t.date); // t.date - dueDate
       if (d < -60 || d > 30) return false;
       return (
         cpOverlap(t.counterparty, inv.counterparty) || carriesInvoiceNumber(t, inv.invoiceNumber)

@@ -6,6 +6,7 @@ import {
   derivedOccurrenceState,
   firstOccurrenceAfter,
   occurrencesBetween,
+  shiftMonth as shiftMonthCore,
 } from "@lavega/core";
 import type { Locale } from "./locale.js";
 import { monthLabel, weekdayLabel } from "./format.js";
@@ -202,8 +203,4 @@ export function historyRows(
 }
 
 /** The first day of the month shown in the calendar, moved by whole months. */
-export function shiftMonth(month: string, n: number): string {
-  const [y, m] = month.split("-").map(Number);
-  const index = y * 12 + (m - 1) + n;
-  return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
-}
+export const shiftMonth = shiftMonthCore;

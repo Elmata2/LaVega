@@ -34,6 +34,10 @@ export const toCents = (amount: number): number =>
 
 export const fromCents = (cents: number): number => cents / 100;
 
+/** `pct` percent of an amount in cents, rounded to whole cents. */
+export const pctOfCents = (amountCents: number, pct: number): number =>
+  Math.round((amountCents * pct) / 100);
+
 /** Positive magnitude in cents — the shape a ported matching rule compares.
  *  A signed amount stays available through `toCents` for callers that need the
  *  direction of the ORIGINAL row; matching two legs compares magnitudes. */

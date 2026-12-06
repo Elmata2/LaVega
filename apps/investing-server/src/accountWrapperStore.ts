@@ -1,4 +1,5 @@
 import type { AccountWrapperEntry, AccountWrapperStore } from "@lavega/core";
+import { createInMemoryTenantListStore } from "./inMemoryStores.js";
 
 /** Per-tenant account tax-treatment labels (plan §3 WS4.4, #296).
  *
@@ -9,18 +10,7 @@ import type { AccountWrapperEntry, AccountWrapperStore } from "@lavega/core";
 export function createInMemoryAccountWrapperStore(
   initial: ReadonlyMap<string, AccountWrapperEntry[]> = new Map(),
 ): AccountWrapperStore {
-  const byTenant = new Map<string, AccountWrapperEntry[]>(
-    [...initial].map(([tenantId, entries]) => [tenantId, entries.map((entry) => ({ ...entry }))]),
-  );
-  return {
-    async get(tenantId) {
-      return (byTenant.get(tenantId) ?? []).map((entry) => ({ ...entry }));
-    },
-    async set(selection) {
-      byTenant.set(
-        selection.tenantId,
-        selection.entries.map((entry) => ({ ...entry })),
-      );
-    },
-  };
+  /* Structurally an `AccountWrapperStore`: the generic copies each entry, so this
+   * store and the disposal-label one cannot drift in how they copy. */
+  return createInMemoryTenantListStore(initial);
 }

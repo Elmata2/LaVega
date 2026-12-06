@@ -59,7 +59,8 @@ function requiredNumber(value: string | undefined, field: string): number {
   return parsed;
 }
 
-function decodeXml(value: string): string {
+/** Decode the five XML entities IBKR escapes in an attribute value. */
+export function decodeXml(value: string): string {
   return value
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")

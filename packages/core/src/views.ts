@@ -1,6 +1,7 @@
 import type { Account, Tx, Rule } from "./model.js";
 import type { DryRunResult, RuleDecision, RuleTx } from "./rules/model.js";
 import { compileRules, evaluateRules, dryRunRules } from "./rules/index.js";
+import { daysInMonth, shiftMonth } from "./dates.js";
 import { norm } from "./hash.js";
 import { directionOfTx } from "./money.js";
 import {
@@ -426,19 +427,8 @@ export type CategoryComparison = {
 const TRANSFER_CATEGORY = "Eigen overboeking";
 const monthOf = (date: string): string => date.slice(0, 7); // "YYYY-MM"
 
-/** Days in a "YYYY-MM" month. Day 0 of the NEXT month is the last day of this
- *  one; Date.UTC does the calendar carry, so December works too. */
-function daysInMonth(month: string): number {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-}
-
 /** Step a "YYYY-MM" back by one month. */
-function prevMonthOf(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 2, 1)); // m is 1-based; m-2 = prev month (0-based)
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
+const prevMonthOf = (month: string): string => shiftMonth(month, -1);
 
 const emptyCoverage = (month: string): MonthCoverage => ({
   month,

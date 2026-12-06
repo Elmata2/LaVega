@@ -31,7 +31,7 @@
  * accounts it can honestly read.
  */
 import type { Bill, BillDecisions, BillOccurrence } from "./model.js";
-import { isBillActive, resolveBillAmountCents } from "./model.js";
+import { billCurrency, isBillActive, resolveBillAmountCents } from "./model.js";
 import type { Account } from "../model.js";
 import { addDays } from "./schedule.js";
 import { OCCURRENCE_HORIZON_DAYS, occurrenceAmountCents } from "./occurrences.js";
@@ -148,15 +148,6 @@ export type PaycheckInput = {
   currency?: string;
   horizonDays?: number;
 };
-
-/** The series' own currency, defaulting to EUR as everywhere else. */
-function billCurrency(bill: Pick<Bill, "currency">): string {
-  return (
-    String(bill.currency ?? "")
-      .trim()
-      .toUpperCase() || PAYCHECK_CURRENCY
-  );
-}
 
 /** The date a payable obligation actually falls due: Sure's `effective_due_on`
  *  (a snooze moves it, the schedule does not). */

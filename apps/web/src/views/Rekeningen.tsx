@@ -16,11 +16,10 @@ import {
 import { formatEuroIn, formatSignedEuroIn } from "../format";
 import { SHOW_ENTITY_CLASSIFIER } from "../archive";
 import { useAppLocale } from "../appLocale";
-import { moneyCopy } from "../copy/money";
+import { accountTypeLabel, moneyCopy } from "../copy/money";
 import { shellCopy } from "../copy/shell";
 import type { ConversionMode } from "../settings";
 import { Dialog } from "@lavega/ui";
-import type { MoneyCopy } from "../copy/money";
 import type { Locale } from "../locale";
 import Badge from "../components/ui/Badge.js";
 import Card, { CardHeader } from "../components/ui/Card.js";
@@ -689,33 +688,6 @@ function ValuationsEditor({
   );
 }
 
-/** Exhaustive by switch, so a new AccountTypeKind fails the build here instead
- *  of rendering nothing. */
-function typeOptionLabel(c: MoneyCopy["accountTypes"], kind: AccountTypeKind): string {
-  switch (kind) {
-    case "current":
-      return c.current;
-    case "savings":
-      return c.savings;
-    case "credit":
-      return c.credit;
-    case "investment":
-      return c.investment;
-    case "loan":
-      return c.loan;
-    case "property":
-      return c.property;
-    case "vehicle":
-      return c.vehicle;
-    case "otherAsset":
-      return c.otherAsset;
-    case "otherLiability":
-      return c.otherLiability;
-    case "other":
-      return c.other;
-  }
-}
-
 /** Type of an account as an editable select — the same control in the table and
  *  in the per-bank panel. */
 function TypeSelect({
@@ -764,7 +736,7 @@ function TypeSelect({
         )}
         {ACCOUNT_TYPES.map((t) => (
           <option key={t} value={t}>
-            {typeOptionLabel(moneyCopy[locale].accountTypes, accountTypeKindOf(t))}
+            {accountTypeLabel(moneyCopy[locale].accountTypes, accountTypeKindOf(t))}
           </option>
         ))}
       </select>
@@ -1666,7 +1638,7 @@ export default function Rekeningen({
                               />
                               {rowLabel(r)}
                               <span className="text-muted text-[0.75rem]">
-                                {typeOptionLabel(
+                                {accountTypeLabel(
                                   moneyCopy[locale].accountTypes,
                                   accountTypeKind(r.account),
                                 )}

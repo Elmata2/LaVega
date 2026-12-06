@@ -44,12 +44,6 @@ export type IndexedSeriesPoint = {
  *  is a global equity index quoted in the presentation currency, so no FX
  *  conversion stands between the benchmark and the portfolio return. */
 export const DEFAULT_BENCHMARK_SYMBOL = "IWDA.AS";
-export const DEFAULT_BENCHMARK: BenchmarkInstrument = {
-  symbol: DEFAULT_BENCHMARK_SYMBOL,
-  name: "MSCI World",
-  exchange: "Amsterdam",
-  currency: "EUR",
-};
 
 /** Yahoo's own names are inconsistent and often truncated ("DAX P", "EURO
  *  STOXX 50 I"). This is the one place a major index's display name is

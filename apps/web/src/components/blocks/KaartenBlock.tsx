@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Account } from "@lavega/core";
-import { accountType, accountTypeKind, isCardAccount, type AccountTypeKind } from "@lavega/core";
+import { accountType, accountTypeKind, isCardAccount } from "@lavega/core";
 import type { View } from "../../App";
 import { formatEuroIn } from "../../format.js";
 import { bankLogo } from "../ui/bankLogo.js";
@@ -10,7 +10,7 @@ import Module from "../Module.js";
 import Button from "../ui/Button.js";
 import CardLink from "../ui/CardLink.js";
 import { useAppLocale } from "../../appLocale.js";
-import { moneyCopy, type MoneyCopy } from "../../copy/money.js";
+import { accountTypeLabel, moneyCopy } from "../../copy/money.js";
 import { wizardCopy } from "../../copy/wizard.js";
 import { CATALOGUE_ENTRIES } from "../../catalogue-rates";
 import { statedCardPlaceholders } from "../../plan/statedPlaceholders";
@@ -76,33 +76,6 @@ const TYPE_ORDER = [
   "Overige schuld",
   "Overig",
 ];
-
-/** Exhaustive by switch, so a new AccountTypeKind fails the build here instead
- *  of rendering nothing. */
-function typeLabel(c: MoneyCopy["accountTypes"], kind: AccountTypeKind): string {
-  switch (kind) {
-    case "current":
-      return c.current;
-    case "savings":
-      return c.savings;
-    case "credit":
-      return c.credit;
-    case "investment":
-      return c.investment;
-    case "loan":
-      return c.loan;
-    case "property":
-      return c.property;
-    case "vehicle":
-      return c.vehicle;
-    case "otherAsset":
-      return c.otherAsset;
-    case "otherLiability":
-      return c.otherLiability;
-    case "other":
-      return c.other;
-  }
-}
 
 /** Four flat faces, cycled by position, each a --card-face-* token that holds
  *  --card-text at 4.5:1.
@@ -208,7 +181,10 @@ export default function KaartenBlock({
                 product={account.name}
                 ramps={ramps}
                 fallback={FACES[i % FACES.length]!}
-                aria-label={c.cardAria(account.bank || c.onbekendeBank, typeLabel(typesCopy, kind))}
+                aria-label={c.cardAria(
+                  account.bank || c.onbekendeBank,
+                  accountTypeLabel(typesCopy, kind),
+                )}
               >
                 <header className="flex items-baseline justify-between gap-3">
                   <span className="font-bold text-[0.95rem] overflow-hidden text-ellipsis whitespace-nowrap">
@@ -224,7 +200,7 @@ export default function KaartenBlock({
                     )}
                   </span>
                   <span className="flex-none font-mono text-[0.6rem] tracking-[0.1em] uppercase opacity-75">
-                    {typeLabel(typesCopy, kind)}
+                    {accountTypeLabel(typesCopy, kind)}
                   </span>
                 </header>
 

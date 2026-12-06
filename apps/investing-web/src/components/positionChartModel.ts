@@ -1,4 +1,4 @@
-import type { PositionMarker, PositionPricePoint } from "@lavega/core";
+import { isFiniteNumber, type PositionMarker, type PositionPricePoint } from "@lavega/core";
 import type {
   CandlestickData,
   LineData,
@@ -103,9 +103,6 @@ export function readChartTheme(mode: ChartThemeMode = readChartThemeMode()): Cha
   const style = getComputedStyle(document.documentElement);
   return buildChartTheme((token) => style.getPropertyValue(token), mode);
 }
-
-const isFiniteNumber = (value: number | null | undefined): value is number =>
-  typeof value === "number" && Number.isFinite(value);
 
 export function hasOhlcPoint(point: PositionPriceBar): boolean {
   return (

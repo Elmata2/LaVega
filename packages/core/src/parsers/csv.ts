@@ -1,8 +1,6 @@
 import type { Tx } from "../model.js";
 import { parseBankCsv } from "./bankCsv.js";
 
-export { splitRows, parseDate, parseAmount, headerIndex } from "./primitives.js";
-
 /* --- ING CSV: a thin wrapper over the profile-driven engine (./bankCsv.ts).
  * The engine derives each row's account key from the CSV's own "Rekening"
  * column (via findIban/fallback) so it can support multi-account files; this

@@ -21,8 +21,6 @@ import type { RuntimeBrokerDataSnapshot } from "./runtimeBrokerData.js";
 export const DEGIRO_IMPORT_MAX_BYTES = 4 * 1024 * 1024;
 export const DEGIRO_IMPORT_MAX_FILES = 3;
 
-export type DeGiroImportMode = "preview" | "commit";
-
 /** The rows one file parsed into, as the preview reports them. A file with an
  *  unknown header contributes no profile and no rows, only its problems. */
 type ImportRows = {

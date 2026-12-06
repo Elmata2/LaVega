@@ -18,6 +18,8 @@
  * the description, not in a second prompt").
  */
 
+import { isRecord } from "./guards.js";
+
 /** What a caller may do with a tool. `read` is the only scope WS5.2 ships. */
 export type AgentToolScope = "read" | "write";
 
@@ -123,9 +125,6 @@ export type CappedAgentToolResult = {
   readonly bytes: number;
 };
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** Cap every array in the payload against ONE shared row budget, in walk order. */
 function capRows(value: unknown, maxRows: number): { value: unknown; totalRows: number } {
   let remaining = maxRows;
@@ -138,7 +137,7 @@ function capRows(value: unknown, maxRows: number): { value: unknown; totalRows: 
       remaining -= kept.length;
       return kept.map((item) => walk(item, depth + 1));
     }
-    if (isPlainObject(node)) {
+    if (isRecord(node)) {
       const out: Record<string, unknown> = {};
       for (const [key, entry] of Object.entries(node)) out[key] = walk(entry, depth + 1);
       return out;

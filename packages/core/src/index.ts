@@ -1,4 +1,8 @@
 export const VERSION = "0.0.0";
+export * from "./dates.js";
+export * from "./text.js";
+export * from "./guards.js";
+export * from "./stats.js";
 export * from "./model.js";
 export * from "./balance.js";
 export * from "./balanceSeries.js";
@@ -60,13 +64,13 @@ export * from "./parsers/parseBankFile.js";
 export * from "./parsers/degiro/read.js";
 export * from "./parsers/degiro/profiles.js";
 /* `AccountClassification` in this package already means asset vs liability
- * (`./balance.ts`), so the DeGiro row bucket is exported under its own name. */
+ * (`./balance.ts`), so this module's names are listed explicitly and its own
+ * `AccountClassification` stays out of the package root. */
 export {
   classifyAccountRow,
   type AccountBucket,
   type AccountRowRef,
 } from "./parsers/degiro/classify.js";
-export type { AccountClassification as DeGiroRowClassification } from "./parsers/degiro/classify.js";
 export * from "./parsers/degiro/saldo.js";
 export * from "./parsers/degiro/account.js";
 export * from "./parsers/degiro/dividends.js";
@@ -106,7 +110,8 @@ export * from "./advisor/riskScale.js";
 export * from "./advisor/knowledge.js";
 export * from "./advisor/resolve.js";
 export * from "./instinct/types.js";
-/* `addDays` stays internal to the instinct module: bills/index.ts already exports a different `addDays`. */
+/* The instinct module re-exports its own strict `addDays`; listing its names
+ * explicitly keeps that out of the package root, where bills' `addDays` lives. */
 export {
   daysFromTo,
   amsterdamDay,

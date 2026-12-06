@@ -1,4 +1,4 @@
-import { DateTime } from "effect";
+import { addMonths } from "../dates.js";
 import type { Bill, BillOccurrence, BillOccurrencePair, BillOccurrenceStatus } from "./model.js";
 import {
   billOccurrenceId,
@@ -38,15 +38,6 @@ import {
  *  visible, and a yearly bill's next instance extends it. */
 export const OCCURRENCE_HORIZON_DAYS = 90;
 
-/** Six months of history, OPT-IN. A declared bill is Sure's "manual" series, and
- *  Sure starts it at the current cycle on purpose: backfilling rows the owner has
- *  already paid would present them as unpaid overdue debt until a payment
- *  matcher closes them. The detection half (WS2.6) passes this once matching can
- *  close past rows; the default path starts at the cycle. Bounded by the anchor,
- *  so generation never fabricates an obligation before the series' first due
- *  date. */
-export const HISTORY_BACKFILL_MONTHS = 6;
-
 export type GenerateOptions = {
   horizonDays?: number;
   historyMonths?: number;
@@ -58,12 +49,6 @@ export type GenerateResult = {
   occurrences: BillOccurrence[];
   added: number;
 };
-
-function addMonths(iso: string, months: number): string {
-  return DateTime.formatIso(
-    DateTime.add(DateTime.makeUnsafe(iso) as DateTime.Utc, { months }),
-  ).slice(0, 10);
-}
 
 /** Just under half a cycle, the reach within which a kept row "stands in" for
  *  one occurrence of the current schedule (Sure's `half_cycle`). */

@@ -25,12 +25,12 @@ import { Schema } from "effect";
 import type {
   LegacyRule,
   Rule,
-  RuleAction,
   RuleCondition,
   RuleProblem,
   RuleV2,
   UpgradeResult,
 } from "./model.js";
+import { isRecord } from "../guards.js";
 import { isRuleV2 } from "./model.js";
 
 const Id = Schema.String.check(Schema.isMinLength(1));
@@ -129,9 +129,6 @@ export const StoredRuleSchema = Schema.Union([RuleV2Schema, LegacyRuleSchema]);
 /** A whole stored rules array. */
 export const StoredRulesSchema = Schema.Array(StoredRuleSchema);
 
-const isRecord = (u: unknown): u is Record<string, unknown> =>
-  typeof u === "object" && u !== null && !Array.isArray(u);
-
 const ruleIdOf = (u: unknown): string | undefined =>
   isRecord(u) && typeof u["id"] === "string" && u["id"].length > 0 ? u["id"] : undefined;
 
@@ -225,9 +222,4 @@ export function ruleTextValue(rule: Rule): string | undefined {
     (c: RuleCondition): c is Extract<RuleCondition, { kind: "text" }> => c.kind === "text",
   );
   return condition?.value;
-}
-
-/** The actions of a rule, for callers that only need the v2 view. */
-export function ruleActions(rule: Rule): readonly RuleAction[] {
-  return isRuleV2(rule) ? rule.actions : lowerRule(rule).actions;
 }

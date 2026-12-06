@@ -39,7 +39,6 @@ import {
   SHOW_DOCUMENTS_CARD,
   SHOW_ENTITY_CLASSIFIER,
   SHOW_INVOICE_FORWARDING,
-  SHOW_NET_WORTH_SHARE,
   SHOW_OWN_COLUMNS_IMPORT,
 } from "../archive";
 import { SCOPE_ORDER } from "../scope.js";
@@ -100,8 +99,7 @@ type ProfielProps = {
   /** The level under the country. "" means he has not said — never a default. */
   homeRegion: string;
   onHomeRegionChange: (region: string) => void;
-  /** Opt-in share of Totale positie into LaVega Investing's net worth. The card is
-   *  hidden behind SHOW_NET_WORTH_SHARE; the props stay so it can come back. Owned by
+  /** Opt-in share of Totale positie into LaVega Investing's net worth. Owned by
    *  App: turning it off must fire the DELETE exactly once, from the same
    *  place the preference itself changes. `shareNetWorthEnabled` is the
    *  EFFECTIVE state the checkbox shows (App keeps the underlying preference
@@ -708,31 +706,30 @@ export default function Profiel({
       <Backup storage={storage} asOf={asOf} owner={owner} onRestored={onRestored} />
 
       {/* Account only: a device-only vault has no Investing side to share with. */}
-      {owner.kind === "account" &&
-        (SHOW_NET_WORTH_SHARE || shareNetWorthEnabled || shareNetWorthPendingDelete) && (
-          <Card as="section" aria-label={c.profiel.netWorthShare.ariaLabel}>
-            <CardHeader>
-              <h2>{c.profiel.netWorthShare.heading}</h2>
-            </CardHeader>
-            <p className="cell-sub">{c.profiel.netWorthShare.description}</p>
-            <p className="cell-sub">{c.profiel.netWorthShare.privacyNote}</p>
-            <p className="cell-sub">{c.profiel.netWorthShare.perDeviceNote}</p>
-            <label>
-              <input
-                type="checkbox"
-                checked={shareNetWorthEnabled}
-                aria-label={c.profiel.netWorthShare.toggleLabel}
-                onChange={(e) => onShareNetWorthEnabledChange(e.target.checked)}
-              />{" "}
-              {c.profiel.netWorthShare.toggleLabel}
-            </label>
-            {shareNetWorthPendingDelete && (
-              <StatusLine tone="warning" role="alert">
-                {c.profiel.netWorthShare.pendingDeleteStatus}
-              </StatusLine>
-            )}
-          </Card>
-        )}
+      {owner.kind === "account" && (
+        <Card as="section" aria-label={c.profiel.netWorthShare.ariaLabel}>
+          <CardHeader>
+            <h2>{c.profiel.netWorthShare.heading}</h2>
+          </CardHeader>
+          <p className="cell-sub">{c.profiel.netWorthShare.description}</p>
+          <p className="cell-sub">{c.profiel.netWorthShare.privacyNote}</p>
+          <p className="cell-sub">{c.profiel.netWorthShare.perDeviceNote}</p>
+          <label>
+            <input
+              type="checkbox"
+              checked={shareNetWorthEnabled}
+              aria-label={c.profiel.netWorthShare.toggleLabel}
+              onChange={(e) => onShareNetWorthEnabledChange(e.target.checked)}
+            />{" "}
+            {c.profiel.netWorthShare.toggleLabel}
+          </label>
+          {shareNetWorthPendingDelete && (
+            <StatusLine tone="warning" role="alert">
+              {c.profiel.netWorthShare.pendingDeleteStatus}
+            </StatusLine>
+          )}
+        </Card>
+      )}
 
       {/* Hidden for now (archive.ts flags). The cards stay in the code. */}
       {SHOW_OWN_COLUMNS_IMPORT && onGenericImport != null && (

@@ -1,3 +1,5 @@
+import { escapeHtml } from "@lavega/core";
+
 /**
  * Transactional mail for Better Auth. Resend's HTTP API, no SDK: the only
  * thing this process needs is a key and a from-address.
@@ -68,19 +70,6 @@ export function emailLocale(request: Request | undefined): EmailLocale {
   if (chosen === "nl" || chosen === "en") return chosen;
   const accepted = request?.headers.get("accept-language")?.trim().toLowerCase() ?? "";
   return accepted.startsWith("nl") ? "nl" : "en";
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character] ?? character;
-  });
 }
 
 type Layout = {

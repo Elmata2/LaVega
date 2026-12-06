@@ -396,7 +396,6 @@ test("the turn summary finds a thesis by canonical key under another broker symb
     named: ["GOOGL_US_EQ"],
     heldKeys: [ALPHABET_KEY],
     namedKeys: [ALPHABET_KEY],
-    closeUnheld: true,
   });
   expect(summary.theses.map((entry) => entry.symbol)).toEqual(["GOOGL"]);
   expect(summary.theses[0]).toMatchObject({ instrumentKey: ALPHABET_KEY });

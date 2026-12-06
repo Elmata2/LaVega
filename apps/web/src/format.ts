@@ -200,24 +200,3 @@ export function formatDate(locale: Locale, iso: string): string {
 export function formatEuro(n: number): string {
   return formatEuroIn("nl", n);
 }
-
-/** Same formatting as `formatEuro`, for a foreign-currency amount kept in its
- *  own currency (the "separate" FX display mode). */
-export function formatCurrency(n: number, currency: string): string {
-  return formatCurrencyIn("nl", n, currency);
-}
-
-/** "2026-08" -> "aug 2026" (empty string for a missing month). Also accepts a
- *  full ISO date; only the year-month part is read. */
-export function monthLabelNL(ym: string): string {
-  if (!ym) return "";
-  const [y, m] = ym.split("-").map(Number);
-  return MONTHS_NL[m - 1] ? `${MONTHS_NL[m - 1]} ${y}` : ym;
-}
-
-/** "2026-08" / "2026-08-04" -> "aug" (empty string for a missing month). */
-export function monthShortNL(ym: string): string {
-  if (!ym) return "";
-  const m = Number(ym.split("-")[1]);
-  return MONTHS_NL[m - 1] ?? "";
-}

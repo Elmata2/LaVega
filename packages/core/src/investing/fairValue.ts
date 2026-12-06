@@ -6,6 +6,7 @@
  *  a clamp, or a made-up peer number.
  */
 import { Schema } from "effect";
+import { isFiniteNumber } from "../guards.js";
 import { fundamentalsAggregates, type CompanyFundamentals } from "./fundamentals.js";
 import type { DeepMutable } from "./schema.js";
 
@@ -419,10 +420,6 @@ function renderAnalystConsensusLine(
     `range ${money(analystConsensus.targetLow, currency)} to ${money(analystConsensus.targetHigh, currency)}`,
     `upside ${percent(analystConsensus.upside)}`,
   ].join(" | ");
-}
-
-function isFiniteNumber(value: number | null | undefined): value is number {
-  return value !== undefined && value !== null && Number.isFinite(value);
 }
 
 function isPositive(value: number | null | undefined): value is number {

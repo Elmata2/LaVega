@@ -9,6 +9,7 @@ import {
   type AgentRepository,
   type AgentSettings,
 } from "@lavega/database";
+import { isRecord } from "@lavega/core";
 import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
 import { consentLive, SESSION_TTL_MS, type EbSession } from "./eb-routes.js";
 import { investingTenantId } from "./auth.js";
@@ -47,7 +48,6 @@ export type InstinctRouteDependencies = {
 };
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const hasOnly = (o: Obj, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const text = (v: unknown, max: number): v is string =>
   typeof v === "string" && v.length > 0 && v.length <= max;
@@ -57,27 +57,27 @@ const isDay = (v: unknown): v is string => {
 };
 
 export function parseMirror(body: unknown): AgentMirror | null {
-  if (!isObj(body) || !hasOnly(body, ["rules", "dueDates", "cardOffer"])) return null;
+  if (!isRecord(body) || !hasOnly(body, ["rules", "dueDates", "cardOffer"])) return null;
   const { rules, dueDates, cardOffer } = body;
   if (!Array.isArray(rules) || rules.length > MAX_MIRROR_RULES) return null;
   if (!Array.isArray(dueDates) || dueDates.length > MAX_MIRROR_DUE_DATES) return null;
 
   const outRules: AgentMirror["rules"] = [];
   for (const r of rules) {
-    if (!isObj(r) || !hasOnly(r, ["id", "match", "category"])) return null;
+    if (!isRecord(r) || !hasOnly(r, ["id", "match", "category"])) return null;
     if (!text(r.id, MAX_ID) || !text(r.match, MAX_TEXT) || !text(r.category, MAX_ID)) return null;
     outRules.push({ id: r.id, match: r.match, category: r.category });
   }
   const outDue: AgentMirror["dueDates"] = [];
   for (const d of dueDates) {
-    if (!isObj(d) || !hasOnly(d, ["kind", "label", "date"])) return null;
+    if (!isRecord(d) || !hasOnly(d, ["kind", "label", "date"])) return null;
     if ((d.kind !== "vat" && d.kind !== "other") || !text(d.label, MAX_TEXT) || !isDay(d.date))
       return null;
     outDue.push({ kind: d.kind, label: d.label, date: d.date });
   }
   let outCard: AgentMirror["cardOffer"] = null;
   if (cardOffer !== null) {
-    if (!isObj(cardOffer) || !hasOnly(cardOffer, ["name", "yearlyGainCents", "computedAt"]))
+    if (!isRecord(cardOffer) || !hasOnly(cardOffer, ["name", "yearlyGainCents", "computedAt"]))
       return null;
     const { name, yearlyGainCents, computedAt } = cardOffer;
     if (!text(name, MAX_TEXT)) return null;
@@ -99,7 +99,7 @@ type SettingsInput = Omit<AgentSettings, "consentedAt">;
 function parseSettings(
   body: unknown,
 ): { enabled: false } | { enabled: true; value: SettingsInput } | null {
-  if (!isObj(body) || typeof body.enabled !== "boolean") return null;
+  if (!isRecord(body) || typeof body.enabled !== "boolean") return null;
   if (!body.enabled) return { enabled: false };
   if (!hasOnly(body, ["enabled", "channels", "sendHour", "locale", "email", "consentVersion"]))
     return null;
@@ -139,7 +139,7 @@ function parseSettings(
 }
 
 function parsePush(body: unknown): PushSubscriptionJSON | null {
-  if (!isObj(body) || !hasOnly(body, ["endpoint", "expirationTime", "keys"])) return null;
+  if (!isRecord(body) || !hasOnly(body, ["endpoint", "expirationTime", "keys"])) return null;
   const { endpoint, expirationTime, keys } = body;
   if (typeof endpoint !== "string" || endpoint.length > 2000) return null;
   try {
@@ -147,7 +147,7 @@ function parsePush(body: unknown): PushSubscriptionJSON | null {
   } catch {
     return null;
   }
-  if (!isObj(keys) || !hasOnly(keys, ["p256dh", "auth"])) return null;
+  if (!isRecord(keys) || !hasOnly(keys, ["p256dh", "auth"])) return null;
   if (!text(keys.p256dh, 200) || !text(keys.auth, 100)) return null;
   if (expirationTime !== null && expirationTime !== undefined && typeof expirationTime !== "number")
     return null;
@@ -276,7 +276,7 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
   app.delete("/api/agent/push", (c) =>
     withAgent(c, async (repo) => {
       const body = await readBody(c.req.raw);
-      if (!isObj(body) || !hasOnly(body, ["endpoint"]) || !text(body.endpoint, 2000))
+      if (!isRecord(body) || !hasOnly(body, ["endpoint"]) || !text(body.endpoint, 2000))
         return c.json({ problems: ["Invalid request"], code: "invalid" }, 400);
       await repo.deletePush(body.endpoint);
       return c.body(null, 204);
@@ -295,7 +295,7 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
       /* WhatsApp questions go to the AI provider (Mistral, EU) to pick a calculation. That is
        * a separate agreement from the daily message, so the code is refused without it. */
       const body = await readBody(c.req.raw);
-      if (!isObj(body) || !hasOnly(body, ["aiConsent"]) || body.aiConsent !== true)
+      if (!isRecord(body) || !hasOnly(body, ["aiConsent"]) || body.aiConsent !== true)
         return c.json(
           { problems: ["AI consent is required to link WhatsApp"], code: "ai-consent-required" },
           400,

@@ -12,6 +12,8 @@
  * caller's `from` after the cache lookup, not before.
  */
 
+import { isIsoDay } from "@lavega/core";
+
 const ECB_HISTORY_URL = (currency: string, startPeriod: string): string =>
   `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${startPeriod}&format=csvdata`;
 
@@ -37,19 +39,7 @@ function capFloorIso(now: Date): string {
 /** Strict YYYY-MM-DD. Rejects what `new Date(str)` would otherwise silently
  *  roll over (2026-13-40 has no business becoming 2027-02-09). */
 function parseIsoDate(raw: string): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  )
-    return null;
-  return raw;
+  return isIsoDay(raw) ? raw : null;
 }
 
 export function validateCurrency(raw: string | undefined): string | null {

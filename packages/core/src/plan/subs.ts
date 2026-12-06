@@ -1,4 +1,5 @@
 import { indexTxs, txsAreDebt } from "../advisor/debts.js";
+import { escapeRegExp } from "../text.js";
 import { proposeFixedCosts } from "../advisor/fixedCosts.js";
 import { looksLikeLender } from "../advisor/lenders.js";
 import { isIsoDate, isoMonth, monthsBetween, previousMonths } from "../advisor/months.js"; // month math only via months.ts
@@ -65,11 +66,10 @@ export const FIXED_COST_MERCHANTS: readonly string[] = [
   "bso",
 ];
 
-const escapeRe = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A fragment starts at a word boundary; a short one (3 letters or fewer) must
  *  also end on one, so "cz" does not match "czerny". */
 const FIXED_COST_MERCHANT_RES: readonly RegExp[] = FIXED_COST_MERCHANTS.map(
-  (f) => new RegExp(`(^|[^a-z0-9])${escapeRe(f)}${f.length <= 3 ? "($|[^a-z0-9])" : ""}`),
+  (f) => new RegExp(`(^|[^a-z0-9])${escapeRegExp(f)}${f.length <= 3 ? "($|[^a-z0-9])" : ""}`),
 );
 const isFixedCostMerchant = (name: string): boolean => {
   const n = name.toLowerCase();

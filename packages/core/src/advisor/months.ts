@@ -1,7 +1,11 @@
 import { DateTime } from "effect";
 
-/* The only place the advisor code adds or subtracts calendar months or
- * compares to "12 months". All through Effect DateTime (UTC); no Date math. */
+/* The advisor's month keys and month arithmetic. The day-level primitives it
+ * shares with the rest of the package live in `../dates.js` and are re-exported
+ * here so the advisor's callers keep one import. All through Effect DateTime
+ * (UTC); no Date math. */
+
+export { addMonths, daysBetween, lastDayOfMonth } from "../dates.js";
 
 const parse = (iso: string): DateTime.Utc => DateTime.makeUnsafe(iso) as DateTime.Utc;
 
@@ -46,25 +50,4 @@ export function isIsoDate(date: string): boolean {
   const parsed = DateTime.make(date);
   if (parsed._tag === "None") return false;
   return DateTime.formatIso(parsed.value).slice(0, 10) === date.slice(0, 10);
-}
-
-/** Whole days from `from` to `to` (negative when `to` is earlier). Both must be
- *  valid ISO dates. */
-export function daysBetween(from: string, to: string): number {
-  return Math.round(
-    (DateTime.toEpochMillis(parse(to)) - DateTime.toEpochMillis(parse(from))) / 86_400_000,
-  );
-}
-
-/** `iso` plus `n` calendar months as YYYY-MM-DD; the day clamps to the end of a
- *  shorter month (Jan 31 + 1 month = Feb 28, or 29 in a leap year). */
-export function addMonths(iso: string, n: number): string {
-  return DateTime.formatIso(DateTime.add(parse(iso), { months: n })).slice(0, 10);
-}
-
-/** The last calendar day of a YYYY-MM, as YYYY-MM-DD. */
-export function lastDayOfMonth(month: string): string {
-  return DateTime.formatIso(
-    DateTime.subtract(DateTime.add(parse(`${month}-01`), { months: 1 }), { days: 1 }),
-  ).slice(0, 10);
 }

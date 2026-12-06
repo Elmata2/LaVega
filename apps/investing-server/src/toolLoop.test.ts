@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import {
-  TOOL_LOOP_FORCED_TEXT_ROUND,
   TOOL_LOOP_MAX_ROUNDS,
   toolLoopStepPolicy,
   toolLoopTurnStatus,
@@ -12,7 +11,6 @@ import {
 
 test("the loop caps at 8 rounds and the 8th is forced text", () => {
   expect(TOOL_LOOP_MAX_ROUNDS).toBe(8);
-  expect(TOOL_LOOP_FORCED_TEXT_ROUND).toBe(8);
   for (let step = 0; step < TOOL_LOOP_MAX_ROUNDS - 1; step += 1) {
     expect(toolLoopStepPolicy(step)).toEqual({
       toolChoice: "auto",

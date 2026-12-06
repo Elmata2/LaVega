@@ -1,3 +1,4 @@
+import { addDays, daysBetween } from "./dates.js";
 import type { RewardsBalance } from "./rewards.js";
 
 /* Manually tracked balances — the LOW-TRUST half of BACKLOG item 7.
@@ -74,17 +75,6 @@ export const DEFAULT_TRACKING_INTERVAL_DAYS = 90;
 /** How far past its due date a number goes from "due" (a quiet ask) to
  *  "overdue" (worth flagging in the alert center). */
 export const TRACKING_OVERDUE_AFTER_DAYS = 30;
-
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
-}
 
 /** Where one tracked number stands at `asOf`. `snoozed` only ever masks a number
  *  that WOULD be due — a fresh one is fresh regardless of a snooze. */

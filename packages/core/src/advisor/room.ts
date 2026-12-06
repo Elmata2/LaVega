@@ -1,8 +1,8 @@
-import { DateTime } from "effect";
 import type { Account, Rule, Tx } from "../model.js";
 import type { EntityProfile } from "../entities.js";
 import { toEur, type ConversionMode } from "../fx.js";
 import { ownAccounts, type OwnAccounts } from "../views.js";
+import { lastDayOfMonth } from "../dates.js";
 import { isIsoDate, isoMonth, previousMonths } from "./months.js";
 import { cleanTxs, historyCoverage, personalView } from "./scopePersonal.js";
 
@@ -60,15 +60,6 @@ export type RoomInput = {
 
 const isEur = (c: string): boolean => c.trim().toUpperCase() === "EUR";
 
-const parse = (iso: string): DateTime.Utc => DateTime.makeUnsafe(iso) as DateTime.Utc;
-
-/** The last calendar day of a YYYY-MM, as YYYY-MM-DD. */
-function lastDayOf(month: string): string {
-  const start = parse(`${month}-01`);
-  const last = DateTime.subtract(DateTime.add(start, { months: 1 }), { days: 1 });
-  return DateTime.formatIso(last).slice(0, 10);
-}
-
 /** A month counts only if every in-scope account that HAS transactions covers
  *  it: its first tx falls on or before day 3 of that month (a later first tx
  *  means the account was linked later and is not in scope that month) and its
@@ -78,7 +69,7 @@ function monthCovered(
   month: string,
   spans: ReadonlyArray<{ first: string; last: string }>,
 ): boolean {
-  const lastDay = lastDayOf(month);
+  const lastDay = lastDayOfMonth(month);
   const day3 = `${month}-03`;
   return spans.every((s) => s.first <= day3 && s.last >= lastDay);
 }
@@ -109,7 +100,7 @@ function blockers(
 ): BlockingAccount[] {
   const out: BlockingAccount[] = [];
   for (const [id, s] of spans) {
-    const stale = months.some((m) => s.last < lastDayOf(m));
+    const stale = months.some((m) => s.last < lastDayOfMonth(m));
     const short = months.some((m) => s.first > `${m}-03`);
     if (stale) out.push({ id, reason: "stale" });
     else if (short) out.push({ id, reason: "short", since: s.first.slice(0, 7) });

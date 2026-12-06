@@ -1,3 +1,4 @@
+import { normalizeComparisonText } from "@lavega/core";
 import catalogue from "../../../../../docs/catalog/catalog.json";
 
 type Entry = { id: string; product: string; kind: string };
@@ -118,13 +119,7 @@ export const byName = (a: string, b: string): number => {
 };
 
 /** Lowercase, accents and punctuation gone, single spaces: both sides of a search. */
-export const normalise = (s: string): string =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+export const normalise = normalizeComparisonText;
 
 /** Names people use that the product label does not contain. Curated by card,
  *  never read from the catalogue's issuer text (Amex's says "NOT ICS"). */

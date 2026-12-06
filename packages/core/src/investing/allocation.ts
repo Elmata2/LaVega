@@ -5,6 +5,7 @@
 
 import type { Position } from "./model.js";
 import { brokerLabel, isBrokerId } from "./brokers.js";
+import { sumKnown } from "./quantity.js";
 import { tryConvertCurrency, type FxRates } from "./portfolio.js";
 
 export type AllocationGroup = "instrument" | "entity" | "broker";
@@ -204,17 +205,6 @@ const UNCLASSIFIED_KEYS = new Set(["", "unclassified", "unknown", "n/a"]);
 
 function isUnclassifiedKey(key: string): boolean {
   return UNCLASSIFIED_KEYS.has(key.trim().toLowerCase());
-}
-
-function sumKnown(values: readonly (number | null)[]): number | null {
-  let total = 0;
-  let known = false;
-  for (const value of values) {
-    if (value === null) continue;
-    total += value;
-    known = true;
-  }
-  return known ? total : null;
 }
 
 /** Build the ladder from already-converted presentation-currency values.

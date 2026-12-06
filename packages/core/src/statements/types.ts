@@ -21,7 +21,6 @@
  *  - reconciliation is report-only with a one-cent tolerance, and the word
  *    "verified" is never printed without checks that actually matched.
  */
-import type { Account } from "../model.js";
 
 /** Sure's `MAX_FILE_SIZE` (25 MB), in bytes. */
 export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
@@ -82,10 +81,6 @@ export function linkDocument(doc: VaultDocument, accountKey: string): VaultDocum
 
 export function rejectDocument(doc: VaultDocument): VaultDocument {
   return { ...doc, reviewStatus: "rejected", accountKey: null };
-}
-
-export function unmatchDocument(doc: VaultDocument): VaultDocument {
-  return { ...doc, reviewStatus: "unmatched", accountKey: null };
 }
 
 /** The metadata of one stored document. Identity is the SHA-256: the same bytes
@@ -192,11 +187,4 @@ export function upsertDocument(
 
 export function removeDocument(documents: readonly VaultDocument[], id: string): VaultDocument[] {
   return documents.filter((doc) => doc.id !== id);
-}
-
-/** The document's own currency, else the linked account's, else EUR. Never a
- *  guess at a rate: this only labels the amount. */
-export function documentCurrency(doc: VaultDocument, accounts: readonly Account[] = []): string {
-  const linked = doc.accountKey == null ? null : accounts.find((a) => a.key === doc.accountKey);
-  return doc.currency ?? linked?.currency ?? "EUR";
 }

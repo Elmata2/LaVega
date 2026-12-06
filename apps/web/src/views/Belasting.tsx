@@ -24,7 +24,7 @@ import {
   nextVatPeriod,
   readSheetCsv,
   readTaxSheet,
-  rebuildVatFlows,
+  rebuildTaxFlows,
   resolveVatSettings,
   suggestTaxSheetMapping,
   sumTaxFigures,
@@ -295,7 +295,7 @@ export default function Belasting({
         }),
       );
     }
-    onSaveScheduledFlows(rebuildVatFlows(scheduledFlows, entities, freshFlows));
+    onSaveScheduledFlows(rebuildTaxFlows(scheduledFlows, entities, freshFlows));
     setSavedNote(
       freshFlows.length === 0 ? c.actions.savedNothing : c.actions.savedSome(freshFlows.length),
     );

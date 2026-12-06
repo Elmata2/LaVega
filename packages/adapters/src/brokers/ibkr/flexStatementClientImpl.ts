@@ -8,6 +8,7 @@ import {
   type PartnerBudgetClient,
 } from "../../partnerBudget/PartnerBudget.js";
 import { accountScopeId, partnerKey, type PartnerKey } from "../../partnerBudget/limits.js";
+import { decodeXml } from "./flexParser.js";
 
 export interface FlexQueryConfig {
   token: string;
@@ -107,18 +108,9 @@ interface FlexErrorContext {
   httpStatus?: number;
 }
 
-function decodeXmlText(value: string): string {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-}
-
 function extractXmlTag(text: string, tagName: string): string | null {
   const match = text.match(new RegExp(`<${tagName}>\\s*([^<]*?)\\s*<\\/${tagName}>`, "i"));
-  return match?.[1] ? decodeXmlText(match[1].trim()) : null;
+  return match?.[1] ? decodeXml(match[1].trim()) : null;
 }
 
 function extractFlexErrorMessage(text: string): string | null {

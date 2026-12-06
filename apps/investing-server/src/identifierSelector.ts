@@ -1,7 +1,6 @@
 import type {
   IdentifierCandidate,
   IdentifierCandidateSelector,
-  IdentifierRequest,
   IdentifierSelection,
 } from "@lavega/adapters";
 import type { SystemOneProvider } from "./systemOne.js";
@@ -114,11 +113,4 @@ export function createSystemOneIdentifierSelector(
       confidence: answer.confidence,
     };
   };
-}
-
-/** The instrument context the provider may send: identity, never position. */
-export function identifierInstrumentContext(
-  request: IdentifierRequest,
-): IdentifierRequest["instrument"] {
-  return request.instrument;
 }

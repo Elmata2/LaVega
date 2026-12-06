@@ -1,4 +1,4 @@
-import { Context, DateTime, Effect, Layer, Schema } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 
 /** A Form 4 transaction is a buy, a sell, or something else (an award, an
  *  option exercise). Only a buy or a sell changes the open-market position. */
@@ -70,20 +70,6 @@ export type SignalsProviderService = {
    *  unavailable snapshot, not a rejected effect. */
   readonly fetch: (symbol: string) => Effect.Effect<SignalsSnapshot, SignalsError>;
 };
-
-/** The catalyst / insider-flow seam. Mirrors `FundamentalsProvider`: a caller
- *  asks for one symbol and gets either data or an explicit unavailable answer. */
-export class SignalsProvider extends Context.Service<SignalsProvider, SignalsProviderService>()(
-  "lavega/investing/SignalsProvider",
-) {
-  /** A provider that never fetches. Used when the tenant has not accepted
-   *  market-data use. */
-  static readonly unavailable = (
-    reason: string,
-    now?: () => string,
-  ): Layer.Layer<SignalsProvider> =>
-    Layer.succeed(SignalsProvider, unavailableSignalsProvider(reason, now));
-}
 
 export function unavailableSignalsSnapshot(
   symbol: string,

@@ -1,3 +1,4 @@
+import { daysBetween } from "./dates.js";
 import { norm } from "./hash.js";
 
 /** A hand-kept points/cashback balance. `intervalDays` and `snoozedUntil` are
@@ -20,12 +21,6 @@ export type RewardProgram = { name: string; category: string; note?: string };
  *  program's balance updates the same row instead of duplicating it. */
 export function makeRewardsBalance(r: Omit<RewardsBalance, "id">): RewardsBalance {
   return { ...r, id: norm(r.program) };
-}
-
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
 }
 
 /** A balance is stale when it was last updated more than `maxDays` before asOf. */

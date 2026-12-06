@@ -13,7 +13,6 @@ export const CHAT_TABS = [
   "punten",
   "backup",
 ] as const;
-export type ChatTab = (typeof CHAT_TABS)[number];
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
 const MAX_CONTEXT_CHARS = 60_000;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Invoice, ScheduledFlow } from "@lavega/core";
-import { makeScheduledFlow, rebuildVatFlows, scheduledInvoiceFlows } from "@lavega/core";
+import { makeScheduledFlow, rebuildTaxFlows, scheduledInvoiceFlows } from "@lavega/core";
 import { mergeScheduledFlows } from "./scheduled-flows";
 
 /* The trap this file exists for: a view is handed only the flows of the scope it
@@ -29,7 +29,7 @@ test("saving from a SCOPED list leaves the out-of-scope flows alone", () => {
   const stored = [bv1, prive];
   const shown = [bv1];
   const fresh = flow({ amountCents: 250_000 }); // recomputed: a different id
-  const saved = rebuildVatFlows(shown, ["BV1"], [fresh]);
+  const saved = rebuildTaxFlows(shown, ["BV1"], [fresh]);
 
   const merged = mergeScheduledFlows(stored, shown, saved, []);
 
@@ -73,7 +73,7 @@ test("an invoice-derived flow is never written back to storage", () => {
   expect(derived).toHaveLength(1);
 
   const shown = [bv1, ...derived];
-  const saved = rebuildVatFlows(shown, ["BV1"], []); // keeps the invoice flow
+  const saved = rebuildTaxFlows(shown, ["BV1"], []); // keeps the invoice flow
 
   const merged = mergeScheduledFlows([bv1, prive], shown, saved, derived);
   expect(merged).toEqual([prive]);
@@ -105,7 +105,7 @@ test("the whole Belasting round trip, scoped, loses nothing outside the scope", 
   const merged = mergeScheduledFlows(
     storedFlows,
     shown,
-    rebuildVatFlows(shown, ["BV1"], [fresh]),
+    rebuildTaxFlows(shown, ["BV1"], [fresh]),
     invoiceFlows,
   );
 

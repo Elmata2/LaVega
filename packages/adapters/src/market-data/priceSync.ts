@@ -1,3 +1,4 @@
+import { addDays } from "@lavega/core";
 import {
   clampToListingStart,
   isPriceFresh,
@@ -351,10 +352,10 @@ export async function syncPrices(input: {
 
     const prefix: { from: string; to: string } | null =
       wanted.from !== undefined && wanted.from < coverage.from
-        ? { from: wanted.from, to: shiftDate(coverage.from, -1) }
+        ? { from: wanted.from, to: addDays(coverage.from, -1) }
         : null;
     const suffix: Window | null =
-      coverage.to < today ? { from: shiftDate(coverage.to, 1), to: today } : null;
+      coverage.to < today ? { from: addDays(coverage.to, 1), to: today } : null;
     if (!prefix && !suffix) return { bars: withSymbol(cachedBars), problems: [], fetched: false };
 
     /* A known listing is fetched directly, skipping the ISIN search and ticker
@@ -550,10 +551,4 @@ function listingChanged(cached: PriceProvenance, quoted: PriceProvenance): boole
 
 function earlier(left: string | undefined, right: string): string | undefined {
   return left === undefined ? right : left < right ? left : right;
-}
-
-function shiftDate(date: string, days: number): string {
-  const value = new Date(`${date}T00:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
 }

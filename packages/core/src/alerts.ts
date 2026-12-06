@@ -9,6 +9,7 @@
 import type { Account, ScheduledFlow, Tx } from "./model.js";
 import { isEurCurrency } from "./model.js";
 import { accountTypeKind } from "./balance.js";
+import { addDays, daysBetween, daysInMonth, shiftMonth } from "./dates.js";
 import { directionOfTx, magnitudeCents, toCents } from "./money.js";
 import { TRANSFER_CATEGORY } from "./transfers.js";
 import type { EntityForecast } from "./forecast.js";
@@ -52,18 +53,6 @@ export type AlertBody =
   | { kind: "no-balance"; count: number };
 
 export type Alert = { id: string; severity: AlertSeverity; body: AlertBody };
-
-/** Whole days from ISO `a` to ISO `b` (b - a), via Date.UTC (locale/TZ-safe). */
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
-}
 
 export type ComputeAlertsInput = {
   accounts: Account[];
@@ -317,8 +306,6 @@ export type SavingsRateChangeInsight = {
   howCalculated: InsightHowCalculated;
 };
 
-export type Insight = SpendingAnomalyInsight | IdleCashInsight | SavingsRateChangeInsight;
-
 /** Categories that move money instead of spending it. Mirrors the web's
  *  `MOVED_CATEGORIES` (statistics.ts) plus the transfer projection: counting a
  *  savings sweep or a credit-card settlement as spending would make the savings
@@ -330,20 +317,6 @@ const INSIGHT_MOVED_CATEGORIES: ReadonlySet<string> = new Set([
 ]);
 
 const monthOf = (iso: string): string => iso.slice(0, 7);
-
-/** `month` shifted by `delta` months, ISO YYYY-MM. */
-function shiftMonth(month: string, delta: number): string {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const total = year * 12 + (monthNumber - 1) + delta;
-  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
-}
-
-/** The true length of the month, taken from its start date — the current month
- *  is a partial period, so its own day count is not the divisor. */
-function daysInMonth(month: string): number {
-  const [year, monthNumber] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-}
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 

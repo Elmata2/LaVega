@@ -45,6 +45,7 @@ import {
   smallWithdrawal,
   nameSome,
   splitProductName,
+  daysBetween,
 } from "@lavega/core";
 import { getLiveEcb, type LiveEcb } from "../../liveFxRate.js";
 import catalogueFile from "../../../../../docs/catalog/catalog.json";
@@ -382,14 +383,6 @@ export function destinationConv(
     if (typeof byDate[iso] === "number" && byDate[iso] > 0) return { code, rate, date: iso };
   }
   return null;
-}
-
-/** Days from `from` to `to` (negative when `to` is earlier); NaN for an unreadable date. */
-function daysBetween(from: string, to: string): number {
-  const a = DateTime.make(from);
-  const b = DateTime.make(to);
-  if (a._tag === "None" || b._tag === "None") return Number.NaN;
-  return (DateTime.toEpochMillis(b.value) - DateTime.toEpochMillis(a.value)) / 86_400_000;
 }
 
 /** The same, from the live ECB table (`liveFxRate.ts`), for a currency the vault's

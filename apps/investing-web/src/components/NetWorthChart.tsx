@@ -5,10 +5,17 @@ import { EmptyState } from "./EmptyState";
 import { Card, CardContent, CardHeader, CardTitle } from "@lavega/ui";
 import { Segmented } from "./ui/segmented";
 import { axisTick, ChartContainer, ChartTooltip } from "./ui/chart";
-import { chartRanges, pointsInWindow, useChartWindow, type ChartWindow } from "./useChartWindow";
+import {
+  allPoints,
+  chartRanges,
+  pointsForWindow,
+  useChartWindow,
+  type ChartWindow,
+} from "./useChartWindow";
 import { shortDate } from "../lib/dates.js";
 import { LineSwatch } from "./Swatch";
 import { compactMoney, count } from "../lib/utils.js";
+import { formatMoney } from "../lib/portfolioFigures.js";
 import { axisDateFormatter } from "../lib/dates.js";
 
 /** A portfolio point, optionally carrying the owner's opted-in Personal total
@@ -44,31 +51,14 @@ type NetWorthChartPoint = Omit<ChartInputPoint, "personalValue"> & {
 };
 
 const dateLabel = shortDate;
-const money = (value: number, currency: string) =>
-  value.toLocaleString("en-GB", { style: "currency", currency, maximumFractionDigits: 2 });
 const displayValue = (value: number | null, currency: string) =>
-  value === null ? "Value unknown" : money(value, currency);
-
-function allPoints(data: Props["data"]): PortfolioValuePoint[] {
-  if (data.All) return data.All;
-  return [
-    ...new Map(
-      Object.values(data)
-        .flatMap((points) => points ?? [])
-        .map((point) => [point.date, point]),
-    ).values(),
-  ].sort((left, right) => left.date.localeCompare(right.date));
-}
+  value === null ? "Value unknown" : formatMoney(value, currency);
 
 export function netWorthPointsForWindow(
   data: Props["data"],
   window: ChartWindow,
 ): PortfolioValuePoint[] {
-  return pointsInWindow(
-    allPoints(data),
-    window,
-    (range) => data[range] ?? (range === "All" ? allPoints(data) : []),
-  );
+  return pointsForWindow(data, window);
 }
 
 export function toNetWorthChartPoint(point: ChartInputPoint): NetWorthChartPoint {
@@ -164,7 +154,9 @@ export function NetWorthChart({ data, currency = "EUR", personalAsOfDate = null 
                     ? activePoint.cashValue - first.cashValue
                     : null;
                 const formatChange = (value: number | null) =>
-                  value === null ? "Unknown" : `${value > 0 ? "+" : ""}${money(value, currency)}`;
+                  value === null
+                    ? "Unknown"
+                    : `${value > 0 ? "+" : ""}${formatMoney(value, currency)}`;
                 const tone = (value: number | null) =>
                   value === null
                     ? "text-muted-foreground"

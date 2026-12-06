@@ -42,6 +42,8 @@
  * rule the Statistieken block already applies to its empty bars.
  */
 
+import { addDays, daysBetween, lastDayOfMonth, shiftMonth } from "./dates.js";
+
 /** An inclusive date range, "YYYY-MM-DD" at both ends. */
 export type PeriodRange = { start: string; end: string };
 
@@ -184,41 +186,7 @@ export type SpendPercentileOptions = {
 
 const monthOf = (iso: string): string => iso.slice(0, 7);
 
-function isoOf(t: Date): string {
-  const y = t.getUTCFullYear();
-  const m = String(t.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(t.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-/** Step a "YYYY-MM" by n months. */
-function shiftMonth(month: string, n: number): string {
-  const [y, m] = month.split("-").map(Number);
-  const total = y * 12 + (m - 1) + n;
-  const year = Math.floor(total / 12);
-  const index = ((total % 12) + 12) % 12;
-  return `${year}-${String(index + 1).padStart(2, "0")}`;
-}
-
 const monthFirstDay = (month: string): string => `${month}-01`;
-
-/** Day 0 of the next month is this month's last day — 28, 29, 30 or 31 without
- *  a table and without a leap-year rule of our own. */
-function monthLastDay(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return isoOf(new Date(Date.UTC(y, m, 0)));
-}
-
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return isoOf(new Date(Date.UTC(y, m - 1, d + n)));
-}
-
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
 
 const min = (a: string, b: string): string => (a < b ? a : b);
 
@@ -253,7 +221,7 @@ export function categorySpendPercentiles(
 
   const endMonth = monthOf(options.asOf);
   const startMonth = shiftMonth(endMonth, -(monthsPerPeriod - 1));
-  const current: PeriodRange = { start: monthFirstDay(startMonth), end: monthLastDay(endMonth) };
+  const current: PeriodRange = { start: monthFirstDay(startMonth), end: lastDayOfMonth(endMonth) };
 
   // How far into the current period the data reaches. Both ends matter: `asOf`
   // is how far the question reaches, `coverage.end` how far the answer can. A
@@ -275,7 +243,7 @@ export function categorySpendPercentiles(
   if (coverage !== null && measuredThrough !== null) {
     for (let k = 1; k <= maxHistory; k++) {
       const periodStart = monthFirstDay(shiftMonth(startMonth, -k * monthsPerPeriod));
-      const periodEnd = monthLastDay(shiftMonth(monthOf(periodStart), monthsPerPeriod - 1));
+      const periodEnd = lastDayOfMonth(shiftMonth(monthOf(periodStart), monthsPerPeriod - 1));
       if (periodStart < coverage.start) break; // no statement for part of it
       const sliceEnd = comparedDays === null ? periodEnd : addDays(periodStart, comparedDays - 1);
       // A February cannot supply a comparable "first 30 days". Dropping it

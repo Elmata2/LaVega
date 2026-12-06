@@ -36,7 +36,6 @@ export const PORTFOLIO_AGENT_IDS = [
   "stanley_druckenmiller",
 ] as const;
 export type PortfolioAgentId = (typeof PORTFOLIO_AGENT_IDS)[number];
-export type PortfolioAgentSignal = "bullish" | "bearish" | "neutral";
 
 export type PortfolioAgentDefinition = {
   id: PortfolioAgentId;

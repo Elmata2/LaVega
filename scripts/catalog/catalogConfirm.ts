@@ -8,6 +8,7 @@
  * open question is the only way a value enters the catalogue.
  */
 import {
+  escapeRegExp,
   unwrapSourceUrl,
   type CatalogField,
   type CatalogValue,
@@ -762,12 +763,11 @@ function variantsOf(name: string, issuer: string | undefined): Variant[] {
   return out;
 }
 
-const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordMatcher = (text: string) =>
   new RegExp(
     String.raw`(?<![\p{L}\p{N}])${text
       .split(" ")
-      .map(escapeRe)
+      .map(escapeRegExp)
       .join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
     "gu",
   );

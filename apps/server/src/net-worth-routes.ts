@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { createPersonalNetWorthRepository } from "@lavega/database";
 import {
   decodeProvenanceCitation,
+  isIsoDay,
   provenanceCitationProblem,
   type ProvenanceCitation,
 } from "@lavega/core";
@@ -22,20 +23,7 @@ const MIN_DATE = "2000-01-01";
 /** Strict YYYY-MM-DD. Rejects what `new Date(str)` would otherwise silently
  *  roll over (2026-13-40 has no business becoming 2027-02-09). */
 function parseIsoDate(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  )
-    return null;
-  return raw;
+  return isIsoDay(raw) ? raw : null;
 }
 
 function isInFuture(date: string, today: string): boolean {

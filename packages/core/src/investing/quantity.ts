@@ -40,6 +40,27 @@ export function orderTrades<T extends Trade>(
 }
 
 /** Signed unit change of one trade. Transfers and splits move no units. */
-export function tradeDelta(trade: Trade): number {
+export function tradeDelta(trade: Pick<Trade, "side" | "quantity">): number {
   return trade.side === "buy" ? trade.quantity : trade.side === "sell" ? -trade.quantity : 0;
+}
+
+/** The money one trade moved in its own currency: the reported amount when the
+ *  broker gave one, otherwise price × quantity. Null when neither is known. */
+export function tradeValue(trade: Pick<Trade, "amount" | "price" | "quantity">): number | null {
+  if (trade.amount !== null) return Math.abs(trade.amount);
+  if (trade.price !== null) return Math.abs(trade.price * trade.quantity);
+  return null;
+}
+
+/** Sum of the values that are known; null when not one of them is. A gap in
+ *  the input must not read as a smaller total. */
+export function sumKnown(values: readonly (number | null)[]): number | null {
+  let total = 0;
+  let known = false;
+  for (const value of values) {
+    if (value === null) continue;
+    total += value;
+    known = true;
+  }
+  return known ? total : null;
 }

@@ -24,7 +24,7 @@
  */
 
 import { Schema } from "effect";
-import type { AgentToolDefinition, AgentToolJsonSchema } from "@lavega/core";
+import { isRecord, type AgentToolDefinition, type AgentToolJsonSchema } from "@lavega/core";
 
 /** One tenant-bound HTTP read of the investing app's own API (the MCP source). */
 export type InvestingToolRead = (path: string) => Promise<{ status: number; body: unknown }>;
@@ -77,10 +77,7 @@ const symbolArgument = (description: string) => ({
   pattern: SYMBOL.source,
 });
 
-const objectBody = (body: unknown): Record<string, unknown> =>
-  typeof body === "object" && body !== null && !Array.isArray(body)
-    ? (body as Record<string, unknown>)
-    : {};
+const objectBody = (body: unknown): Record<string, unknown> => (isRecord(body) ? body : {});
 
 const arrayBody = (body: unknown, key: string): unknown[] => {
   const value = objectBody(body)[key];

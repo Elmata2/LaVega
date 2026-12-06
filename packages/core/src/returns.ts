@@ -1,4 +1,5 @@
 import type { Account, Rule, Tx } from "./model.js";
+import { daysBetween } from "./dates.js";
 import { categorize, ownAccounts, type OwnAccounts } from "./views.js";
 import { accountType } from "./balance.js";
 import type { LearnedFact } from "./facts.js";
@@ -30,8 +31,6 @@ export const CONFIDENT_SPEND_DAYS = 180;
  *  unknown - not zero, and not the old number carried forward. */
 export const MAX_SPEND_GAP_DAYS = 90;
 
-const DAY_MS = 86_400_000;
-
 /**
  *  Note what this does NOT answer: how well the annual total is known. `kind`
  *  is about WHICH outflows count; `extrapolated` is about how much data they
@@ -59,10 +58,6 @@ export type SpendBase = {
    *  the UI must hedge even when `kind` is "exact". */
   extrapolated: boolean;
 };
-
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-}
 
 /** What this account spends in a year, as the base cashback multiplies. */
 export function annualSpendCents(

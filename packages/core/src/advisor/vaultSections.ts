@@ -2,7 +2,6 @@ import type { AdvisorProfile, AdvisorProfileStore } from "./profile.js";
 import { MAX_PROFILE_VERSIONS } from "./profile.js";
 
 export type VaultSection = "profile" | "plan" | "learning" | "events";
-export const VAULT_SECTIONS: readonly VaultSection[] = ["profile", "plan", "learning", "events"];
 
 /** A value with the time it was written; newest write wins on merge. The
  *  payload is opaque here: the plan and AI steps fill the record types. */
@@ -166,11 +165,3 @@ export function mergeProfileStores(
     updatedAt: win.updatedAt,
   };
 }
-
-/** One merge per section, for when two devices wrote. */
-export const SECTION_MERGE = {
-  profile: mergeProfileStores,
-  plan: mergePlan,
-  learning: mergeLearning,
-  events: mergeEvents,
-} as const;

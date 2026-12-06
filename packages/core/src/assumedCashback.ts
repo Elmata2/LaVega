@@ -45,11 +45,6 @@
 import { norm } from "./hash.js";
 import type { FactSource } from "./facts.js";
 
-/** Hoe hard het cijfer is. Dit woord staat ook LETTERLIJK op het scherm, in de
- *  taal van de lezer, want wie "aangenomen" ziet staan kan de vraag stellen en
- *  wie alleen "0%" ziet kan dat niet. */
-export type CashbackTier = "gemeten" | "aangenomen" | "onbekend";
-
 /** Waarom er niets mag worden aangenomen. De reden hoort erbij: "dit is een
  *  spaarrekening" en "deze uitgever verkoopt juist cashback" zijn twee
  *  verschillende antwoorden op dezelfde vraag, en een melding die zijn eigen

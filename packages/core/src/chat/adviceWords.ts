@@ -1,3 +1,5 @@
+import { escapeRegExp } from "../text.js";
+
 /* A WORD CHECK for product and investment advice in the chat's answers. It is not an
  * advice filter: it catches the phrases that tell a person what to buy, sell, open,
  * cancel or switch, and nothing else. The shared list (`findAdviceLanguage`) was built
@@ -33,14 +35,15 @@ const EN = [
 
 const PATTERNS = [...NL, ...EN].map((source) => new RegExp(source, "iu"));
 
-const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** Blank each data string where it stands WHOLE (not inside another word): a name quoted
  *  from the owner's own data is data, not the model's advice. */
 export function maskDataNames(text: string, names: readonly string[]): string {
   return names.reduce(
     (t, name) =>
-      t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, "giu"), " "),
+      t.replace(
+        new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, "giu"),
+        " ",
+      ),
     text,
   );
 }

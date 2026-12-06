@@ -1,5 +1,7 @@
 import type { Account, Tx } from "./model.js";
+import { daysBetween } from "./dates.js";
 import { norm } from "./hash.js";
+import { normalizeWords } from "./text.js";
 import { accountType } from "./balance.js";
 import { accountNamesProduct, type ProductFee } from "./accountCosts.js";
 import {
@@ -293,13 +295,6 @@ export function bestPromoRate(
   return top;
 }
 
-/** Whole days between two ISO dates via Date.UTC (locale/TZ-safe). */
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
-
 /** A detected rate above this (%) is treated as implausible for a savings
  *  account and discarded — it means the current balance is a poor proxy for the
  *  balance that actually earned the interest (e.g. a small/shrunk saldo with a
@@ -333,19 +328,6 @@ export function detectInterestRate(account: Account, txs: Tx[], asOf: string): n
 
 export type RateSource = "manual" | "detected" | "benchmark" | "assumed" | "unknown";
 
-/** A bank name reduced to comparable words: accents folded, punctuation and case
- *  dropped, so "ABN-Amro Bank N.V." and "ABN AMRO Bank" become the same list. */
-function bankWords(bank: string): string[] {
-  return bank
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .split(" ")
-    .filter(Boolean);
-}
-
 /** DO THESE TWO NAMES NAME THE SAME BANK, beyond reasonable doubt?
  *
  *  True when one name IS the other, or is the other's leading run of whole words.
@@ -364,8 +346,8 @@ function bankWords(bank: string): string[] {
  *     "ing", so a Trading 212 balance was paid ING's rate. Whole words only, from
  *     the front, in either direction; genuinely ambiguous pairs stay unmatched. */
 function sameBank(a: string, b: string): boolean {
-  const aw = bankWords(a);
-  const bw = bankWords(b);
+  const aw = normalizeWords(a);
+  const bw = normalizeWords(b);
   if (aw.length === 0 || bw.length === 0) return false;
   const ag = aw.join("");
   const bg = bw.join("");
@@ -404,7 +386,7 @@ export function matchBankBenchmark(
   rates: readonly RateBenchmark[],
   accountName = "",
 ): RateBenchmark | null {
-  if (bankWords(bank).length === 0) return null;
+  if (normalizeWords(bank).length === 0) return null;
   const candidates = rates.filter((r) => keptRate(r) !== null && sameBank(bank, r.bank));
   if (candidates.length === 0) return null;
   const named = norm(accountName);

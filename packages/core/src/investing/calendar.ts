@@ -101,11 +101,6 @@ function countWeekdaysInclusive(first: number, last: number): number {
   return count;
 }
 
-export function isBusinessDay(date: Date): boolean {
-  const day = date.getUTCDay();
-  return day !== SUNDAY && day !== SATURDAY;
-}
-
 /** Weekday days in `from`..`to`, both dates included. Empty, reversed or
  *  malformed bounds yield no dates rather than a wrong range. */
 export function businessDateRange(from: string, to: string): string[] {

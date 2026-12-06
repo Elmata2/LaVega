@@ -1,13 +1,8 @@
+import { safeJsonLd } from "@lavega/core";
 import { landingCopy } from "./landingCopy.js";
 import { EN_BASE, hreflangLinks, type Locale } from "./locale.js";
 
-/** JSON for a <script type="application/ld+json"> body: `<` and line separators escaped so it cannot close the tag. */
-export function safeJsonLd(obj: object): string {
-  return JSON.stringify(obj)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
+export { safeJsonLd };
 
 const esc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

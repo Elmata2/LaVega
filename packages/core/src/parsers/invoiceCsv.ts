@@ -1,6 +1,6 @@
 import type { Invoice } from "../model.js";
 import { norm } from "../hash.js";
-import { splitRows, parseDate, parseAmount, headerIndex } from "./primitives.js";
+import { splitRows, parseDate, parseAmount, headerIndex, pick, sniffDelim } from "./primitives.js";
 
 /* Generic invoice CSV importer — mirrors bankCsv.ts's structure (sniff the
  * delimiter, index the header, fuzzily `pick()` flexible NL/EN column names,
@@ -8,38 +8,6 @@ import { splitRows, parseDate, parseAmount, headerIndex } from "./primitives.js"
  * table of per-bank profiles: exports vary far more between bookkeeping tools
  * than between banks, so there is one column map with generous synonyms
  * instead of a per-source PROFILES table. */
-
-/* --- fuzzy column-name picker, ported verbatim from bankCsv.ts's pick():
- * exact normalized-header match first, then a substring fallback. --- */
-function pick(idx: Record<string, number>, names: string[]): number {
-  for (const n of names) {
-    const k = norm(n);
-    if (k in idx) return idx[k];
-  }
-  for (const n of names) {
-    const k = norm(n);
-    for (const key in idx) {
-      if (key.includes(k)) return idx[key];
-    }
-  }
-  return -1;
-}
-
-/* --- pick a delimiter by counting occurrences in the first few lines; ties
- * favour ';' > ',' > '\t' > '|' (candidate order), default ',' if none found.
- * Ported verbatim from bankCsv.ts's sniffDelim(). --- */
-function sniffDelim(text: string): string {
-  const head = text.split(/\r?\n/).slice(0, 5).join("\n");
-  const cands: Array<[string, number]> = [
-    [";", 0],
-    [",", 0],
-    ["\t", 0],
-    ["|", 0],
-  ];
-  for (const c of cands) c[1] = head.split(c[0]).length - 1;
-  cands.sort((a, b) => b[1] - a[1]);
-  return cands[0][1] > 0 ? cands[0][0] : ",";
-}
 
 const CP_NAMES = [
   "relatie",

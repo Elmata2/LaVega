@@ -1,11 +1,6 @@
 import type { FrankfurterFxProvider } from "@lavega/adapters";
 import type { FxRateRepository } from "@lavega/database";
-import type { FxRate } from "@lavega/core";
-
-const DAY_MS = 86_400_000;
-
-const nextDay = (date: string) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+import { addDays, type FxRate } from "@lavega/core";
 
 /** Saturday or Sunday, in UTC: the days Frankfurter never publishes a rate on. */
 const isWeekend = (date: string) => {
@@ -23,7 +18,7 @@ function isAllWeekend(from: string, to: string): boolean {
   for (let index = 0; index <= 7; index += 1) {
     if (!isWeekend(day)) return false;
     if (day === to) return true;
-    day = nextDay(day);
+    day = addDays(day, 1);
   }
   return false;
 }
@@ -86,11 +81,12 @@ export function createStoredFxProvider(
       if (coversStart && last! >= to) return { rates: stored, problems: [] };
       /* Nothing was ever published for a Saturday/Sunday tail, so asking is a
        * guaranteed-empty roundtrip: a Friday rate does not gain a weekend one. */
-      if (coversStart && isAllWeekend(nextDay(last!), to)) return { rates: stored, problems: [] };
+      if (coversStart && isAllWeekend(addDays(last!, 1), to))
+        return { rates: stored, problems: [] };
       const head = coversStart ? `${last!}|${to}` : "";
       if (head !== "" && wasChecked(head)) return { rates: stored, problems: [] };
 
-      const fetched = await provider.getHistoricalRates(coversStart ? nextDay(last!) : from, to);
+      const fetched = await provider.getHistoricalRates(coversStart ? addDays(last!, 1) : from, to);
       /* Only a clean answer with no rate newer than `last` proves the head is
        * still unpublished. A problem may be a timeout that hid a published rate. */
       if (

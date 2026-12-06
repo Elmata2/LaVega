@@ -30,6 +30,7 @@
  * says which bank wrote it, not the reader's locale.
  */
 import { merchantKey } from "./subscriptions.js";
+import { normalizeComparisonText } from "./text.js";
 
 /** The payment rail a bank names on the row. Same vocabulary as Sure, minus
  *  the packs LaVega does not ship. */
@@ -783,17 +784,6 @@ export function normalizeLabel(
 }
 
 /* ── Merchant registry ────────────────────────────────────────────────────── */
-/** Lowercased, accent-stripped, punctuation-collapsed form used only for
- *  matching. Display text is never rewritten. */
-function comparisonForm(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 /** Whole-token containment, so alias "ah" does not match "ahold". */
 function containsTokens(haystack: string, needle: string): boolean {
   return haystack.length > 0 && ` ${haystack} `.includes(` ${needle} `);
@@ -813,15 +803,15 @@ export function resolveMerchant(
   options: { on?: string | null; region?: string | null } = {},
 ): MerchantMatch {
   const label = normalizeLabel(descriptor, options);
-  const forms = [...new Set([comparisonForm(label.name), comparisonForm(descriptor)])].filter(
-    (form) => form.length > 0,
-  );
+  const forms = [
+    ...new Set([normalizeComparisonText(label.name), normalizeComparisonText(descriptor)]),
+  ].filter((form) => form.length > 0);
 
   let best: { merchant: Merchant; aliasLength: number } | null = null;
   for (const merchant of registry) {
     if (!merchant.key) continue;
     for (const alias of merchant.aliases) {
-      const aliasForm = comparisonForm(alias);
+      const aliasForm = normalizeComparisonText(alias);
       if (!aliasForm) continue;
       if (!forms.some((form) => containsTokens(form, aliasForm))) continue;
       const beats =

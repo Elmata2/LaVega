@@ -61,8 +61,3 @@ export function legacyUserText(message: ReturnType<typeof legacyNormalise>): str
     message.text
   );
 }
-
-/** En de documentblokken: één per PDF — dus altijd nul, want `binary` was leeg. */
-export function legacyDocumentCount(message: ReturnType<typeof legacyNormalise>): number {
-  return message.pdfs.length;
-}

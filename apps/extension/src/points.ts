@@ -60,6 +60,8 @@
  * verschillende zinnen bij. Ze samenvoegen tot één "onbekend" zou van vier
  * verschillende feiten één vage mededeling maken. */
 
+import { normalizeComparisonText } from "@lavega/core";
+import { dagenTussen } from "./aanbod-kern.js";
 import type { PointsRate } from "./generated/points-rates.generated.js";
 
 /** Een saldo zoals hij het zelf heeft ingevoerd. Meer velden zijn er niet, en
@@ -134,14 +136,7 @@ export const VEROUDERD_NA_DAGEN = 90;
  *  "AMEX " en "American Express" bij dezelfde koersregel uit. Diakrieten worden
  *  ontleed en weggehaald: iemand die "Aéroplan" typt hoort niet op de spelling
  *  van zijn accent te stranden. */
-export function normaliseerProgramma(naam: string): string {
-  return naam
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
+export const normaliseerProgramma = normalizeComparisonText;
 
 /** Welke koersregel hoort bij deze programmanaam?
  *
@@ -158,22 +153,6 @@ export function zoekKoers(program: string, rates: readonly PointsRate[]): Points
     for (const a of r.aliases) if (normaliseerProgramma(a) === n) return r;
   }
   return null;
-}
-
-/** Dagen tussen twee ISO-datums. Geen Date-constructor op een losse string:
- *  die accepteert van alles en maakt er stilletjes een datum van. Onleesbare
- *  invoer geeft NaN, en de aanroeper behandelt dat als "leeftijd onbekend" in
- *  plaats van als nul dagen oud. */
-function dagenTussen(vanISO: string, totISO: string): number {
-  const p = (s: string): number | null => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
-    if (!m) return null;
-    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  };
-  const a = p(vanISO);
-  const b = p(totISO);
-  if (a === null || b === null) return Number.NaN;
-  return Math.round((b - a) / 86_400_000);
 }
 
 export type CoverageInput = {

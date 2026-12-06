@@ -5,7 +5,6 @@ import {
   computeProfitTaxPrepayments,
   computeTaxReservations,
   computeVatSetAside,
-  nextBtwDeadline,
   nextVatPeriod,
   resolveVatSettings,
   vatPosition,
@@ -16,71 +15,71 @@ import { reservedCents } from "./scheduledFlows.js";
 import { sumTaxFigures, type TaxFigures, type TaxSheetRow } from "./taxSheet.js";
 import type { Invoice, Tx, VatSettings } from "./model.js";
 
-test("nextBtwDeadline quarterly: mid-Q2, Q1 filing already closed -> Q2 (deadline 07-31)", () => {
-  expect(nextBtwDeadline("quarterly", "2026-05-10")).toEqual({
+test("nextVatPeriod quarterly: mid-Q2, Q1 filing already closed -> Q2 (deadline 07-31)", () => {
+  expect(nextVatPeriod("quarterly", "2026-05-10")).toEqual({
     periodLabel: "Q2 2026",
     periodStart: "2026-04-01",
     periodEnd: "2026-06-30",
     deadline: "2026-07-31",
   });
 });
-test("nextBtwDeadline quarterly: Q3 is labelled and ended by the pack's own third quarter", () => {
-  expect(nextBtwDeadline("quarterly", "2026-08-15")).toEqual({
+test("nextVatPeriod quarterly: Q3 is labelled and ended by the pack's own third quarter", () => {
+  expect(nextVatPeriod("quarterly", "2026-08-15")).toEqual({
     periodLabel: "Q3 2026",
     periodStart: "2026-07-01",
     periodEnd: "2026-09-30",
     deadline: "2026-10-31",
   });
 });
-test("nextBtwDeadline quarterly: Q4 deadline rolls into next year (31 Jan)", () => {
-  expect(nextBtwDeadline("quarterly", "2026-11-15")).toEqual({
+test("nextVatPeriod quarterly: Q4 deadline rolls into next year (31 Jan)", () => {
+  expect(nextVatPeriod("quarterly", "2026-11-15")).toEqual({
     periodLabel: "Q4 2026",
     periodStart: "2026-10-01",
     periodEnd: "2026-12-31",
     deadline: "2027-01-31",
   });
 });
-test("nextBtwDeadline quarterly: 15 Apr -> the unfiled Q1 (due 30 Apr), not in-progress Q2", () => {
-  expect(nextBtwDeadline("quarterly", "2026-04-15")).toEqual({
+test("nextVatPeriod quarterly: 15 Apr -> the unfiled Q1 (due 30 Apr), not in-progress Q2", () => {
+  expect(nextVatPeriod("quarterly", "2026-04-15")).toEqual({
     periodLabel: "Q1 2026",
     periodStart: "2026-01-01",
     periodEnd: "2026-03-31",
     deadline: "2026-04-30",
   });
 });
-test("nextBtwDeadline quarterly: mid-Jan -> Q4 of last year (due 31 Jan)", () => {
-  expect(nextBtwDeadline("quarterly", "2026-01-15")).toEqual({
+test("nextVatPeriod quarterly: mid-Jan -> Q4 of last year (due 31 Jan)", () => {
+  expect(nextVatPeriod("quarterly", "2026-01-15")).toEqual({
     periodLabel: "Q4 2025",
     periodStart: "2025-10-01",
     periodEnd: "2025-12-31",
     deadline: "2026-01-31",
   });
 });
-test("nextBtwDeadline monthly: 4 Aug -> July return still due 31 Aug", () => {
-  expect(nextBtwDeadline("monthly", "2026-08-04")).toEqual({
+test("nextVatPeriod monthly: 4 Aug -> July return still due 31 Aug", () => {
+  expect(nextVatPeriod("monthly", "2026-08-04")).toEqual({
     periodLabel: "jul 2026",
     periodStart: "2026-07-01",
     periodEnd: "2026-07-31",
     deadline: "2026-08-31",
   });
 });
-test("nextBtwDeadline monthly: 5 Sep -> Aug return due 30 Sep", () => {
-  expect(nextBtwDeadline("monthly", "2026-09-05")).toEqual({
+test("nextVatPeriod monthly: 5 Sep -> Aug return due 30 Sep", () => {
+  expect(nextVatPeriod("monthly", "2026-09-05")).toEqual({
     periodLabel: "aug 2026",
     periodStart: "2026-08-01",
     periodEnd: "2026-08-31",
     deadline: "2026-09-30",
   });
 });
-test("nextBtwDeadline monthly: mid-January -> December of LAST year, not month zero", () => {
-  expect(nextBtwDeadline("monthly", "2026-01-15")).toEqual({
+test("nextVatPeriod monthly: mid-January -> December of LAST year, not month zero", () => {
+  expect(nextVatPeriod("monthly", "2026-01-15")).toEqual({
     periodLabel: "dec 2025",
     periodStart: "2025-12-01",
     periodEnd: "2025-12-31",
     deadline: "2026-01-31",
   });
 });
-test("nextBtwDeadline monthly: jan through dec are the pack's own month names", () => {
+test("nextVatPeriod monthly: jan through dec are the pack's own month names", () => {
   const months = [
     "jan",
     "feb",
@@ -111,30 +110,30 @@ test("nextBtwDeadline monthly: jan through dec are the pack's own month names", 
     "2027-01-05",
   ];
   months.forEach((month, i) => {
-    const p = nextBtwDeadline("monthly", nextMonth[i]);
+    const p = nextVatPeriod("monthly", nextMonth[i]);
     expect(p.periodLabel).toBe(`${month} 2026`);
     expect(p.periodStart).toBe(`2026-${String(i + 1).padStart(2, "0")}-01`);
   });
 });
-test("nextBtwDeadline monthly: November's deadline is 31 December, not a year later", () => {
+test("nextVatPeriod monthly: November's deadline is 31 December, not a year later", () => {
   // total = 11 + 1 = 12: the year rolls exactly when the month wraps, and only once.
-  expect(nextBtwDeadline("monthly", "2026-12-05").deadline).toBe("2026-12-31");
+  expect(nextVatPeriod("monthly", "2026-12-05").deadline).toBe("2026-12-31");
 });
-test("nextBtwDeadline quarterly: the deadline day itself is still the open period", () => {
+test("nextVatPeriod quarterly: the deadline day itself is still the open period", () => {
   // 30 Apr 2026 is Q1's last filing day, so Q1 is still the one to file.
-  expect(nextBtwDeadline("quarterly", "2026-04-30").periodLabel).toBe("Q1 2026");
-  expect(nextBtwDeadline("quarterly", "2026-05-01").periodLabel).toBe("Q2 2026");
+  expect(nextVatPeriod("quarterly", "2026-04-30").periodLabel).toBe("Q1 2026");
+  expect(nextVatPeriod("quarterly", "2026-05-01").periodLabel).toBe("Q2 2026");
 });
-test("nextBtwDeadline yearly: 10 Feb -> prior-year return due 31 Mar", () => {
-  expect(nextBtwDeadline("yearly", "2026-02-10")).toEqual({
+test("nextVatPeriod yearly: 10 Feb -> prior-year return due 31 Mar", () => {
+  expect(nextVatPeriod("yearly", "2026-02-10")).toEqual({
     periodLabel: "2025",
     periodStart: "2025-01-01",
     periodEnd: "2025-12-31",
     deadline: "2026-03-31",
   });
 });
-test("nextBtwDeadline yearly: 10 May -> current year (prior return already filed)", () => {
-  expect(nextBtwDeadline("yearly", "2026-05-10")).toEqual({
+test("nextVatPeriod yearly: 10 May -> current year (prior return already filed)", () => {
+  expect(nextVatPeriod("yearly", "2026-05-10")).toEqual({
     periodLabel: "2026",
     periodStart: "2026-01-01",
     periodEnd: "2026-12-31",

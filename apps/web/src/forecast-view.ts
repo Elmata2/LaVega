@@ -1,4 +1,9 @@
-import type { Driver, EntityForecast, ForecastConfidence } from "@lavega/core";
+import {
+  daysBetween,
+  type Driver,
+  type EntityForecast,
+  type ForecastConfidence,
+} from "@lavega/core";
 import { formatWholeEuroIn } from "./format.js";
 import type { Locale } from "./locale.js";
 import { moneyCopy } from "./copy/money.js";
@@ -53,14 +58,6 @@ export function hasBand(f: Pick<EntityForecast, "points">): boolean {
  *  percentage here would claim a precision the grade does not have. */
 export function confidenceLabel(locale: Locale, c: ForecastConfidence): string {
   return moneyCopy[locale].forecast.coverage.confidence[c];
-}
-
-/** Whole days from ISO `a` to ISO `b`. Same Date.UTC arithmetic the engine uses
- *  — `new Date(str)` is locale/TZ-dependent and must not decide copy. */
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
 }
 
 const euro = (locale: Locale, cents: number): string => formatWholeEuroIn(locale, cents / 100);

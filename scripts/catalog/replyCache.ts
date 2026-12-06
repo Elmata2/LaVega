@@ -16,8 +16,6 @@ export type CachedReply = {
 };
 export type ReplyCache = { version: 1; entries: Record<string, CachedReply> };
 
-export const EMPTY_CACHE: ReplyCache = { version: 1, entries: {} };
-
 /** JSON with object keys sorted, so the order a schema was written in does not matter. */
 function stable(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;

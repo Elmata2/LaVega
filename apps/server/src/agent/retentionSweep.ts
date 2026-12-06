@@ -7,6 +7,7 @@ import {
   purgeExpiredSessions,
   type Database,
 } from "@lavega/database";
+import { kindOf } from "./errors.js";
 
 /* The scheduled retention sweep (issue #417).
  *
@@ -50,7 +51,6 @@ export type RetentionSweepResult = {
 
 const log = (event: string, fields: Record<string, string | number> = {}) =>
   console.log(JSON.stringify({ event: `retention.${event}`, ...fields }));
-const kindOf = (error: unknown) => (error instanceof Error ? error.name : "UnknownError");
 
 export function defaultRetentionSweepDeps(database: Database): RetentionSweepDeps {
   return {

@@ -1,7 +1,9 @@
 import type { Account, ScheduledFlow, Tx } from "./model.js";
+import { addDays, addMonths, daysBetween } from "./dates.js";
 import { isEurCurrency } from "./model.js";
 import type { ConversionMode } from "./fx.js";
 import { toEur } from "./fx.js";
+import { mean, std } from "./stats.js";
 import { norm } from "./hash.js";
 import { scheduledFlowsForScope } from "./scheduledFlows.js";
 import { categorize, ownAccounts } from "./views.js";
@@ -59,46 +61,6 @@ const CADENCE_BANDS: ReadonlyArray<{ cadenceDays: number; min: number; max: numb
  *  private; the string is the contract between the two modules. */
 const TRANSFER_CATEGORY = "Eigen overboeking";
 
-/** Whole days between two ISO `YYYY-MM-DD` dates, via `Date.UTC` on the parsed
- *  y/m/d parts — never `new Date(str)`, whose parsing is locale/TZ-dependent. */
-function daysBetween(a: string, b: string): number {
-  const [ay, am, ad] = a.split("-").map(Number);
-  const [by, bm, bd] = b.split("-").map(Number);
-  const ua = Date.UTC(ay, am - 1, ad);
-  const ub = Date.UTC(by, bm - 1, bd);
-  return Math.round((ub - ua) / 86_400_000);
-}
-
-/** Add `n` days to an ISO `YYYY-MM-DD` date, returning a new ISO date. Parses
- *  the y/m/d parts and lets `Date.UTC` do the calendar carry (month/year
- *  rollover), then reads the result back via the UTC getters — deterministic
- *  and, unlike `daysBetween`'s `new Date(str)` hazard, this only ever
- *  constructs a `Date` from a numeric timestamp, which is TZ-safe. */
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  const yy = t.getUTCFullYear();
-  const mm = String(t.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(t.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
-}
-
-/** Add `n` calendar months to an ISO date, keeping the day of the month and
- *  clamping it to the target month's length (2026-01-31 + 1 month =
- *  2026-02-28, and the following step returns to the 28th, not the 31st —
- *  which is what a bank standing order does too). Same TZ-safe construction as
- *  `addDays`. */
-function addMonths(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  // Day 0 of the month AFTER the target is the target's last day.
-  const lastDayOfTarget = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
-  const t = new Date(Date.UTC(y, m - 1 + n, Math.min(d, lastDayOfTarget)));
-  const yy = t.getUTCFullYear();
-  const mm = String(t.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(t.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
-}
-
 /** The `k`-th occurrence after `anchor` for a given cadence.
  *
  *  7 and 14 days ARE their own calendar — a weekly direct debit lands on the
@@ -139,21 +101,6 @@ function median(nums: number[]): number {
   const sorted = [...nums].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
-function mean(nums: number[]): number {
-  return nums.reduce((s, n) => s + n, 0) / nums.length;
-}
-
-/** Sample standard deviation (Bessel's correction: n-1 denominator). The
- *  standard convention for a CV estimated from a sample, and stricter at the
- *  minimum n=3-occurrence case (2 gaps) — the right bias for asserting a stream
- *  is "recurring". Returns 0 for fewer than 2 values. */
-function std(nums: number[]): number {
-  if (nums.length < 2) return 0;
-  const m = mean(nums);
-  const variance = nums.reduce((s, n) => s + (n - m) ** 2, 0) / (nums.length - 1);
-  return Math.sqrt(variance);
 }
 
 /** Snap a median day-gap to the cadence whose band contains it, or null if no

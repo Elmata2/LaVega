@@ -12,7 +12,6 @@
     "bundle:points": "tsx scripts/bundle-points-rates.ts"
   },
   "dependencies": {
-    "@lavega/core": "workspace:*",
-    "effect": "^4.0.1"
+    "@lavega/core": "workspace:*"
   }
 }

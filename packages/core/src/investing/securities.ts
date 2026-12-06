@@ -26,6 +26,8 @@
  * No clock and no I/O here. Callers pass the rows they have and `asOf` dates.
  */
 
+import { daysBetween } from "../dates.js";
+
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const MIC_PATTERN = /^[A-Z0-9]{4}$/;
 
@@ -54,6 +56,11 @@ const MIC_ALIASES: Readonly<Record<string, string>> = {
 export const PROVISIONAL_REFETCH_DAYS = 7;
 
 export type InstrumentKey = string;
+
+/** A ticker as printed, folded to the case and spacing the tables key on. */
+export function normalizeSymbol(symbol: string): string {
+  return symbol.trim().toUpperCase();
+}
 
 /** `isin:US02079K3059`, `sym:AAPL@XNAS`, or `sym:AAPL` when no MIC is known. */
 export function canonicalMic(mic: string | null | undefined): string | null {
@@ -349,10 +356,8 @@ export function providerAffinity(
 }
 
 function dayDistance(from: string, to: string): number | null {
-  const start = Date.parse(`${from}T00:00:00Z`);
-  const end = Date.parse(`${to}T00:00:00Z`);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-  return (end - start) / 86_400_000;
+  const days = daysBetween(from, to);
+  return Number.isFinite(days) ? days : null;
 }
 
 /** A provisional close is re-fetched until its window closes. Returns the date

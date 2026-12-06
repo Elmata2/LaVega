@@ -1,3 +1,5 @@
+import { pctOfCents as pctOfCentsCore, toCents } from "@lavega/core";
+
 /* Centen en Nederlandse notatie. Puur: geen datum, geen I/O.
  *
  * ALLES IN HELE CENTEN. Niet uit netheid maar omdat de uitkomsten van elkaar
@@ -6,19 +8,18 @@
  * boven of onder nul uitkomt — precies de grens waar "wel een aanbeveling" en
  * "geen aanbeveling" van elkaar afhangen. */
 
-/** Een percentage van een bedrag in centen, afgerond op hele centen.
- *  `Math.round` en niet `Math.trunc`: bij 2,5% van € 299,99 is 749,975 cent
- *  dichter bij 750 dan bij 749, en een halve cent kwijtraken per rij maakt de
- *  ranglijst niet eerlijker. */
-export function pctOfCents(amountCents: number, pct: number): number {
-  return Math.round((amountCents * pct) / 100);
-}
+/** Een percentage van een bedrag in centen, afgerond op hele centen. `Math.round`
+ *  en niet `Math.trunc`: bij 2,5% van € 299,99 is 749,975 cent dichter bij 750
+ *  dan bij 749, en een halve cent kwijtraken per rij maakt de ranglijst niet
+ *  eerlijker. De rekenregel staat in packages/core, zodat de app en de extensie
+ *  hetzelfde antwoord geven. */
+export const pctOfCents = pctOfCentsCore;
 
 /** Euro's uit de catalogus (2.55, 270) naar centen. Ook hier ronden, want 2.55
- *  is in binaire floats 2.5499999999999998 en `2.55 * 100` geeft 254.99999. */
-export function eurosToCents(euros: number): number {
-  return Math.round(euros * 100);
-}
+ *  is in binaire floats 2.5499999999999998 en `2.55 * 100` geeft 254.99999.
+ *  `toCents` rondt bovendien halve centen van NEGATIEVE bedragen van nul af
+ *  (ADR 0011), zodat een uitgave van een halve cent geen cent wegvalt. */
+export const eurosToCents = toCents;
 
 const EURO_FORMAT = new Intl.NumberFormat("nl-NL", {
   style: "currency",

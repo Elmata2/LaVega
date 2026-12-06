@@ -1,3 +1,4 @@
+import { escapeHtml } from "@lavega/core";
 import { Marked, type Tokens } from "marked";
 import {
   builtHubs,
@@ -67,14 +68,7 @@ const slug = (s: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-export function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+export const esc = escapeHtml;
 
 const LINK_SCHEMES = ["http", "https", "mailto"];
 const IMAGE_SCHEMES = ["http", "https"];

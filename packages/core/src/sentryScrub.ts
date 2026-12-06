@@ -1,3 +1,4 @@
+import { isRecord } from "./guards.js";
 import { redactProblem } from "./redact.js";
 
 export type SentryApp = "web" | "server" | "investing-web" | "investing-server";
@@ -48,8 +49,6 @@ const CURRENCY_AMOUNT = /(?:[€$]|\b(?:EUR|USD|GBP)\b)\s?-?\d[\d.,]*/gi;
 const DECIMAL_AMOUNT = /-?\d+[.,]\d+(?:\s?(?:EUR|€))?/gi;
 const DIGIT_RUN = /\d{4,}/g;
 
-const isRecord = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const num = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;

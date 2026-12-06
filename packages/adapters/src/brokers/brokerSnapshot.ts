@@ -1,4 +1,4 @@
-import { carryForwardCostBasis } from "@lavega/core";
+import { addDays, carryForwardCostBasis } from "@lavega/core";
 import type {
   BrokerId,
   CashBalance,
@@ -115,12 +115,6 @@ function replaceWindow<T extends { id: string; date: string; account?: string }>
     ),
     ...incoming,
   ];
-}
-
-function addDays(day: string, days: number): string {
-  const moved = new Date(`${day}T00:00:00Z`);
-  moved.setUTCDate(moved.getUTCDate() + days);
-  return moved.toISOString().slice(0, 10);
 }
 
 /* The latest state the cache holds, from every source that dates it. The

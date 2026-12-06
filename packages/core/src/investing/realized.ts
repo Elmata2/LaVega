@@ -24,7 +24,7 @@ import {
   openLotQuantity,
   type CostBasisUnknownReason,
 } from "./costBasis.js";
-import { latestOwnershipAnchors } from "./ownership.js";
+import { latestOwnershipAnchors, ownershipKey } from "./ownership.js";
 import { tryConvertCurrency, type FxRates } from "./portfolio.js";
 import { orderTrades } from "./quantity.js";
 import type { DeepMutable } from "./schema.js";
@@ -278,20 +278,6 @@ export type RealizedIncomeSection = {
   tieOut: IncomeTieOut;
 };
 
-export type RealizedIncomeReport = {
-  /** The presentation currency every cents figure uses. */
-  currency: string;
-  asOf: string;
-  disposals: RealizedDisposal[];
-  holdings: RealizedHolding[];
-  byTreatment: RealizedTreatmentGroup[];
-  accounts: RealizedAccountSummary[];
-  income: RealizedIncomeSection;
-  problems: string[];
-  /** Fixed copy. The report never makes a tax-filing claim. */
-  notice: string;
-};
-
 /* ---------------------------------------------------------------------------
  * Wire contract
  * ------------------------------------------------------------------------- */
@@ -464,10 +450,6 @@ type Ownership = { entity: string; broker: string; account: string };
 
 function ownershipOf(row: { entity: string; broker?: string; account?: string }): Ownership {
   return { entity: row.entity, broker: row.broker ?? "", account: row.account ?? "" };
-}
-
-function ownershipKey(value: Ownership): string {
-  return JSON.stringify([value.entity, value.broker, value.account]);
 }
 
 function holdingKey(value: Ownership, symbol: string): string {

@@ -15,6 +15,20 @@ export type ChartWindow =
 
 type Dated = { date: string };
 
+/** Every point a range map holds, one per date, oldest first. `All` is the
+ *  chart's own complete series when the payload has it; otherwise the ranges
+ *  are folded together and de-duplicated by date. */
+export function allPoints<T extends Dated>(data: Partial<Record<PortfolioRange, T[]>>): T[] {
+  if (data.All) return data.All;
+  return [
+    ...new Map(
+      Object.values(data)
+        .flatMap((points) => points ?? [])
+        .map((point) => [point.date, point]),
+    ).values(),
+  ].sort((left, right) => left.date.localeCompare(right.date));
+}
+
 export function pointsInWindow<T extends Dated>(
   all: readonly T[],
   window: ChartWindow,
@@ -22,6 +36,18 @@ export function pointsInWindow<T extends Dated>(
 ): T[] {
   if (window.kind === "preset") return [...preset(window.range)];
   return all.filter((point) => point.date >= window.from && point.date <= window.to);
+}
+
+/** `data` folded to one series, then narrowed to `window`. */
+export function pointsForWindow<T extends Dated>(
+  data: Partial<Record<PortfolioRange, T[]>>,
+  window: ChartWindow,
+): T[] {
+  return pointsInWindow(
+    allPoints(data),
+    window,
+    (range) => data[range] ?? (range === "All" ? allPoints(data) : []),
+  );
 }
 
 export function positionPointsForRange<T extends Dated>(

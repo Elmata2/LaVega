@@ -15,6 +15,7 @@ import {
   isCovered,
   isSpendable,
   lastTermsCheckedForIssuer,
+  normalizeComparisonText,
   productOf,
   type Account,
   type CatalogueEntryLike,
@@ -27,13 +28,7 @@ import { OTHER_CARD } from "../intake/wizard/cardOptions";
 
 type Provenance = NonNullable<HeldCardInput["provenance"]>;
 
-const norm = (s: string): string =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+const norm = normalizeComparisonText;
 
 /** The catalogue row that describes this card: the row the fee matcher named,
  *  else the row whose product is exactly "<bank> <betaalpas|creditcard>". More

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { daysInCalendarMonth } from "../../dates.js";
 
 /* Strict, DeGiro-specific CSV primitives. This deliberately does not reuse
  * `../primitives.ts`: `splitRows` there guesses delimiters and drops rows per
@@ -13,12 +14,6 @@ export type CsvRow = { line: number; cells: string[] };
 
 /** A parsed CSV file: the trimmed first record plus every later record. */
 export type CsvTable = { header: string[]; rows: CsvRow[]; unterminatedQuoteLine?: number };
-
-export const CsvRowSchema = Schema.Struct({ line: Schema.Int, cells: Schema.Array(Schema.String) });
-export const CsvTableSchema = Schema.Struct({
-  header: Schema.Array(Schema.String),
-  rows: Schema.Array(CsvRowSchema),
-});
 
 /** ISO-4217 code plus a signed decimal amount. */
 export const CurrencyAmount = Schema.Struct({ currency: Schema.String, amount: Schema.Finite });
@@ -213,17 +208,8 @@ export function parseDecimal(raw: string, locale: DeGiroLocale): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-const isLeapYear = (year: number): boolean =>
-  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-
-const daysInMonth = (year: number, month: number): number => {
-  if (month === 2) return isLeapYear(year) ? 29 : 28;
-  if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
-  return 31;
-};
-
 const isoDate = (year: number, month: number, day: number): string | null => {
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
+  if (month < 1 || month > 12 || day < 1 || day > daysInCalendarMonth(year, month)) return null;
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 };
 

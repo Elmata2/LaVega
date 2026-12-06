@@ -1,3 +1,5 @@
+import { createInMemoryTenantFlagStore } from "./inMemoryStores.js";
+
 /** The owner's per-account switch for identifier candidate selection (Jev-03,
  *  issue #136), tenant-scoped and off by default. A set TYPESAFE_API_KEY alone
  *  must never turn this on: selection sends an instrument's identity (name,
@@ -10,15 +12,9 @@ export type IdentifierSelectionSettingStore = {
 };
 
 export function createInMemoryIdentifierSelectionSettingStore(): IdentifierSelectionSettingStore {
-  const settings = new Map<string, boolean>();
-  return {
-    async get(tenantId) {
-      return settings.get(tenantId) ?? false;
-    },
-    async set(tenantId, enabled) {
-      settings.set(tenantId, enabled);
-    },
-  };
+  /* Structurally an `IdentifierSelectionSettingStore`: the shared flag store is
+   * what keeps "off until the owner turns it on" true for every switch. */
+  return createInMemoryTenantFlagStore();
 }
 
 /** The owner's own symbol choice for one ISIN: the most trusted tier of the

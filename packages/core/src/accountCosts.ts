@@ -39,6 +39,7 @@ import { accountType } from "./balance.js";
 import { bankNameMatches, splitProductName } from "./bankNl.js";
 import type { CatalogRoute, CatalogValue } from "./catalog.js";
 import { isCovered } from "./catalog.js";
+import { normalizeComparisonText, normalizeWords } from "./text.js";
 import { issuerToBank } from "./catalogRates.js";
 
 /** De eenheid die het document zelf hanteert. Nooit omgerekend achter de rug van
@@ -333,18 +334,6 @@ export function accountFees(entries: readonly AccountFeeEntryLike[]): ProductFee
 
 /* ─────────────────────────────────────── de prijs bij het CATALOGUSPRODUCT */
 
-/** Namen vergelijken zoals een mens ze leest: kleine letters, zonder accenten,
- *  losse woorden. De catalogus schrijft "Privérekening" en "priverekening" door
- *  elkaar, en dat mag geen twee producten worden. */
-function normProduct(s: string): string {
-  return String(s ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 /** DE PRIJS PER CATALOGUSRIJ, óók als die prijs op een ANDERE rij staat.
  *
  *  `accountFees` levert de rijen die zichzelf prijzen. Deze functie legt daar de
@@ -404,7 +393,7 @@ export function productFeesById(entries: readonly AccountFeeEntryLike[]): Map<st
   const plans = new Map<string, ProductFee[]>();
   for (const f of fees) {
     if (f.group !== "betaalrekening") continue;
-    const key = normProduct(f.product);
+    const key = normalizeComparisonText(f.product);
     const list = plans.get(key);
     if (list) list.push(f);
     else plans.set(key, [f]);
@@ -414,7 +403,7 @@ export function productFeesById(entries: readonly AccountFeeEntryLike[]): Map<st
     if (out.has(e.id)) continue; // eigen prijs gaat voor
     const split = splitProductName(e.product);
     if (!split) continue;
-    const candidates = plans.get(normProduct(split.bank));
+    const candidates = plans.get(normalizeComparisonText(split.bank));
     if (!candidates || candidates.length !== 1) continue;
     const plan = candidates[0];
     // Beide kanten dezelfde bank. `issuerToBank` haalt de merknaam uit de
@@ -434,17 +423,6 @@ export function productFeesById(entries: readonly AccountFeeEntryLike[]): Map<st
 
 /* ─────────────────────────────────────────── de rekening bij het product */
 
-function words(s: string): string[] {
-  return s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .split(" ")
-    .filter(Boolean);
-}
-
 /** GAAT DEZE CATALOGUSRIJ OVER DE BANK VAN DEZE REKENING?
  *
  *  Twee toetsen, en de tweede is niet optioneel: de ABN AMRO Credit Card wordt
@@ -461,10 +439,10 @@ function words(s: string): string[] {
  *  "Trading 212" bevat "ing", en dat heeft eerder al een ING-tarief op een
  *  Trading 212-saldo geplakt. */
 function namesSameProvider(fee: ProductFee, bank: string): boolean {
-  if (words(bank).length === 0) return false;
+  if (normalizeWords(bank).length === 0) return false;
   if (fee.issuer && bankNameMatches(fee.issuer, bank)) return true;
   let run = "";
-  for (const w of words(fee.product)) {
+  for (const w of normalizeWords(fee.product)) {
     run = run === "" ? w : `${run} ${w}`;
     if (bankNameMatches(run, bank)) return true;
   }
@@ -500,9 +478,9 @@ function containsSequence(hay: readonly string[], needle: readonly string[]): bo
  *  tweede, lossere matcher opleveren, en dan zegt het ene scherm dat je die
  *  rekening al hebt terwijl het andere je hem laat openen. */
 export function accountNamesProduct(account: Account, fee: ProductFee): boolean {
-  const needle = words(fee.product.replace(/\([^)]*\)/g, " "));
+  const needle = normalizeWords(fee.product.replace(/\([^)]*\)/g, " "));
   if (needle.length < 2) return false;
-  return containsSequence(words(`${account.bank} ${account.name}`), needle);
+  return containsSequence(normalizeWords(`${account.bank} ${account.name}`), needle);
 }
 
 /** Welke rekeningen kunnen hier überhaupt een pakketprijs hebben. Een spaar- of

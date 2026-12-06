@@ -17,7 +17,6 @@
     "@lavega/core": "workspace:*",
     "@lavega/database": "workspace:*",
     "@lavega/investing-server": "workspace:*",
-    "@neondatabase/serverless": "^1.1.0",
     "@opentelemetry/api-logs": "^0.222.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.222.0",
     "@opentelemetry/resources": "^2.11.0",

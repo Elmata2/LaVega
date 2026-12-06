@@ -68,7 +68,6 @@ export function rebuildTaxFlows(
 }
 
 /** The name this had when VAT was the only tax LaVega reserved for. */
-export const rebuildVatFlows = rebuildTaxFlows;
 
 /** Money already earmarked for tax that hasn't left the account yet — netted
  *  from "beschikbaar saldo". Outflow `vat` and `prepayment` flows that are not

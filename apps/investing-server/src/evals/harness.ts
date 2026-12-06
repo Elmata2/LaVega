@@ -27,7 +27,7 @@
 
 import { createHash } from "node:crypto";
 import { createInvestingTools, type InvestingToolSource } from "../tools/investingTools.js";
-import type { AgentToolDefinition } from "@lavega/core";
+import { isRecord, type AgentToolDefinition } from "@lavega/core";
 
 /** The fixture breaks the tool contract. Distinct from a bad answer: this is
  *  the class of failure a model/prompt change must never cause silently. */
@@ -73,9 +73,6 @@ export type EvalRunResult = {
   readonly answer: string;
 };
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /**
  * Validate arguments against the tool's published JSON Schema. This is
  * deliberately a small, explicit subset (object/array/string/number/integer/
@@ -84,11 +81,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
  * longer satisfies fails HERE, not as a confusing handler error.
  */
 export function schemaProblem(schema: unknown, value: unknown, path = "arguments"): string | null {
-  if (!isPlainObject(schema)) return null;
+  if (!isRecord(schema)) return null;
   const expected = schema.type;
   if (expected === "object") {
-    if (!isPlainObject(value)) return `${path} must be an object`;
-    const properties = isPlainObject(schema.properties) ? schema.properties : {};
+    if (!isRecord(value)) return `${path} must be an object`;
+    const properties = isRecord(schema.properties) ? schema.properties : {};
     const required = Array.isArray(schema.required) ? schema.required : [];
     for (const key of required) if (!(key in value)) return `${path}.${key} is required`;
     if (schema.additionalProperties === false)
@@ -103,7 +100,7 @@ export function schemaProblem(schema: unknown, value: unknown, path = "arguments
   }
   if (expected === "array") {
     if (!Array.isArray(value)) return `${path} must be an array`;
-    if (!isPlainObject(schema.items)) return null;
+    if (!isRecord(schema.items)) return null;
     for (const [index, item] of value.entries()) {
       const problem = schemaProblem(schema.items, item, `${path}[${index}]`);
       if (problem) return problem;
@@ -135,8 +132,8 @@ export function resultContains(actual: unknown, expected: unknown): boolean {
     if (!Array.isArray(actual) || actual.length !== expected.length) return false;
     return expected.every((item, index) => resultContains(actual[index], item));
   }
-  if (isPlainObject(expected)) {
-    if (!isPlainObject(actual)) return false;
+  if (isRecord(expected)) {
+    if (!isRecord(actual)) return false;
     return Object.entries(expected).every(([key, value]) => resultContains(actual[key], value));
   }
   return Object.is(actual, expected);

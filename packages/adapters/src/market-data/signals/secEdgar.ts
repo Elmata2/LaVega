@@ -1,5 +1,5 @@
 import { DateTime, Schema } from "effect";
-import type { InsiderTrade, UpcomingEarnings } from "@lavega/core";
+import { sumKnown, type InsiderTrade, type UpcomingEarnings } from "@lavega/core";
 
 /** SEC asks every automated client to identify itself. A missing contact is a
  *  compliance problem, not a cosmetic header. */
@@ -207,11 +207,6 @@ export function parseForm4Document(
       filingUrl: input.filingUrl,
     };
   });
-}
-
-function sumKnown(values: (number | null)[]): number | null {
-  const known = values.filter((value): value is number => value !== null);
-  return known.length > 0 ? known.reduce((total, value) => total + value, 0) : null;
 }
 
 type YahooCalendar = {

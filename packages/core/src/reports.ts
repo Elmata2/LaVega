@@ -54,9 +54,8 @@ export const REPORT_CALC_IDS = [
   "report-net-savings",
   "report-savings-rate",
 ] as const;
-export type ReportCalcId = (typeof REPORT_CALC_IDS)[number];
-
-const fig = (unit: FigureValue["unit"], value: number | string | null): FigureValue => ({
+/** One "how calculated" figure: a unit and its value (null when unknown). */
+export const fig = (unit: FigureValue["unit"], value: number | string | null): FigureValue => ({
   unit,
   value,
 });

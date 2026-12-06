@@ -38,6 +38,7 @@ import { occurrenceAmountCents } from "./occurrences.js";
 import { hash } from "../hash.js";
 import { magnitudeCents } from "../money.js";
 import { canonicalMerchantKey } from "../labels.js";
+import { normalizeComparisonText } from "../text.js";
 
 /** Sure's exact tier (`matcher.rb:11-18`): a match at or above this score is
  *  written as a confirmed allocation, unless the row is pending or another
@@ -124,23 +125,12 @@ export type BillMatchInput = {
   readonly asOf: string;
 };
 
-/** Language-neutral comparison form: lowercase, no diacritics, one space
- *  between word tokens. Bank labels and bill names meet here. */
-function comparisonForm(raw: string): string {
-  return String(raw ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 /** Token containment in either direction, with short tokens ignored so "de"
  *  or "b.v." cannot make two unrelated names equal. This is the same loose
  *  reading Sure's name matching does without a second dictionary. */
 function nameMatches(needle: string, haystack: string): boolean {
-  const a = comparisonForm(needle);
-  const b = comparisonForm(haystack);
+  const a = normalizeComparisonText(needle);
+  const b = normalizeComparisonText(haystack);
   if (a === "" || b === "") return false;
   if (a === b) return true;
   const aTokens = a.split(" ").filter((t) => t.length >= 3);

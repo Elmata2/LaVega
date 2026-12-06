@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { Predicate, Result, Schema } from "effect";
 import { PersonalNetWorthTotalSchema, type PersonalNetWorthTotal } from "@lavega/core";
-
-function isAbortError(reason: unknown): boolean {
-  return reason instanceof DOMException && reason.name === "AbortError";
-}
+import { isAbortError } from "./utils";
 
 /**
  * The owner's opted-in Personal totals for the net worth chart

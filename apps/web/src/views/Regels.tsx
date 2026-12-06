@@ -13,7 +13,7 @@ import type {
   RuleV2,
   Tx,
 } from "@lavega/core";
-import { CATEGORY_OPTIONS, dryRunRuleChanges, isRuleV2, toCents } from "@lavega/core";
+import { CATEGORY_OPTIONS, dryRunRuleChanges, isIsoDay, isRuleV2, toCents } from "@lavega/core";
 import { useAppLocale } from "../appLocale.js";
 import { adminCopy, type RegelsCopy } from "../copy/admin.js";
 import { categoryLabel } from "../copy/money.js";
@@ -186,22 +186,12 @@ function defaultAction(kind: ActionKind): RuleAction {
   }
 }
 
-function isIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  );
-}
-
 /** The first thing that must change before this draft may be stored, or null.
  *  The message is shown inline; nothing is saved on a failed check. */
 function draftProblem(draft: DraftRule, c: RegelsCopy): string | null {
   if (draft.conditions.length === 0) return c.validation.needsCondition;
   if (draft.actions.length === 0) return c.validation.needsAction;
-  if (draft.effectiveFrom !== "" && !isIsoDate(draft.effectiveFrom)) {
+  if (draft.effectiveFrom !== "" && !isIsoDay(draft.effectiveFrom)) {
     return c.validation.invalidDate;
   }
   for (const condition of draft.conditions) {
@@ -232,8 +222,8 @@ function draftProblem(draft: DraftRule, c: RegelsCopy): string | null {
       case "direction":
         break;
       case "date":
-        if (!isIsoDate(condition.from)) return c.validation.invalidDate;
-        if (condition.op === "between" && !isIsoDate(condition.to ?? "")) {
+        if (!isIsoDay(condition.from)) return c.validation.invalidDate;
+        if (condition.op === "between" && !isIsoDay(condition.to ?? "")) {
           return c.validation.invalidDate;
         }
         break;

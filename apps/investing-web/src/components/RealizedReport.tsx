@@ -8,7 +8,7 @@ import type {
   RealizedIncomeReportData,
   TaxTreatment,
 } from "@lavega/core";
-import { DISPOSAL_LABEL_CATEGORIES } from "@lavega/core";
+import { DISPOSAL_LABEL_CATEGORIES, sumKnown } from "@lavega/core";
 import { formatMoney } from "../lib/portfolioFigures.js";
 import { count } from "../lib/utils.js";
 import { shortDate } from "../lib/dates.js";
@@ -62,11 +62,6 @@ const REASON_COPY: Record<string, string> = {
 
 function reasonCopy(reason: string | null): string {
   return reason === null ? "" : (REASON_COPY[reason] ?? "Reason unavailable");
-}
-
-function sumKnown(values: readonly (number | null)[]): number | null {
-  const known = values.filter((value): value is number => value !== null);
-  return known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0);
 }
 
 function money(cents: number | null, currency: string, signDisplay: "auto" | "always" = "auto") {

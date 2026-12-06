@@ -8,6 +8,7 @@ import {
   type PortfolioRange,
 } from "@lavega/core";
 import { DASHBOARD_REFRESH_EVENT } from "./syncSession";
+import { isAbortError } from "./utils";
 
 export type DashboardState =
   | { status: "loading" }
@@ -224,10 +225,6 @@ function notify(key: string): void {
   const set = listeners.get(key);
   if (!set) return;
   for (const listener of set) listener();
-}
-
-function isAbortError(reason: unknown): boolean {
-  return reason instanceof DOMException && reason.name === "AbortError";
 }
 
 function load(symbol: string | undefined): void {

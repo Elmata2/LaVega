@@ -1,4 +1,6 @@
 import type { ExternalCashFlow } from "./benchmarks.js";
+import { daysBetween } from "../dates.js";
+import { mean } from "../stats.js";
 
 export type MetricPoint = { date: string; value: number | null; usable?: boolean };
 
@@ -35,10 +37,6 @@ function isValidPoint(point: MetricPoint): point is ValidPoint {
   );
 }
 
-function dayDistance(left: string, right: string): number {
-  return (Date.parse(`${right}T00:00:00Z`) - Date.parse(`${left}T00:00:00Z`)) / 86_400_000;
-}
-
 /** Cash movements rolled up per day and prefix-summed once, so an interval's
  *  total is a difference rather than a scan of every flow. */
 type FlowTotals = {
@@ -67,7 +65,6 @@ function flowBetween(totals: FlowTotals, after: string, through: string): number
   if (totals.unknown[to]! !== totals.unknown[from]!) return null;
   return totals.known[to]! - totals.known[from]!;
 }
-
 function alignedReturns(
   points: readonly MetricPoint[],
   flows: FlowTotals | null,
@@ -95,7 +92,7 @@ function alignedReturns(
     const current = { date: point.date, value: point.value };
     values.push(current);
     if (previous) {
-      const distance = dayDistance(previous.date, current.date);
+      const distance = daysBetween(previous.date, current.date);
       const flow = flows === null ? 0 : flowBetween(flows, previous.date, current.date);
       const ret = flow === null ? Number.NaN : (current.value - flow) / previous.value - 1;
       if (
@@ -131,10 +128,6 @@ function flowTotals(flows: readonly ExternalCashFlow[] | undefined): FlowTotals 
     unknown.push(unknown[unknown.length - 1]! + (amount === null ? 1 : 0));
   }
   return { dates, known, unknown };
-}
-
-function mean(values: readonly number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 function sampleVariance(values: readonly number[], meanValue: number): number {

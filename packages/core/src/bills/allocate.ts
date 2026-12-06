@@ -37,7 +37,7 @@ import type {
   BillPriceChange,
   BillRejection,
 } from "./model.js";
-import { billDecisionsOf } from "./model.js";
+import { billCurrency, billDecisionsOf } from "./model.js";
 import type { Account, Tx } from "../model.js";
 import type { BillMatchCandidate, BillMatchInput } from "./match.js";
 import {
@@ -47,6 +47,7 @@ import {
   suggestBillMatches,
 } from "./match.js";
 import { occurrenceAmountCents } from "./occurrences.js";
+import { normalizeComparisonText } from "../text.js";
 
 /** One cent of slack on the "covered" rule. Sure compares `sum >= expected -
  *  0.01`; integer cents make that exactly one cent. */
@@ -172,26 +173,6 @@ export type BillActionOutcome = {
   priceChange: BillPriceChange | null;
 };
 
-/** The currency a bill counts in; an absent value is EUR, as everywhere else. */
-function billCurrency(bill: Bill): string {
-  return (
-    String(bill.currency ?? "")
-      .trim()
-      .toUpperCase() || "EUR"
-  );
-}
-
-/** Normalize a descriptor for alias comparison: lowercase, one space between
- *  tokens. Kept local so allocate.ts has no dependency on the label packs. */
-function aliasForm(raw: string): string {
-  return String(raw ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 /** Apply the close rules after a payment decision, and return what changed.
  *  Pure: the caller merges the result into one vault save. */
 function settleOccurrence(args: {
@@ -267,9 +248,11 @@ function settleOccurrence(args: {
     }
     const alias = (tx?.counterparty ?? "").trim();
     if (alias !== "") {
-      const form = aliasForm(alias);
+      const form = normalizeComparisonText(alias);
       const aliases = bill.aliases ?? [];
-      const known = aliases.some((a) => aliasForm(a) === form) || aliasForm(bill.name) === form;
+      const known =
+        aliases.some((a) => normalizeComparisonText(a) === form) ||
+        normalizeComparisonText(bill.name) === form;
       if (!known && aliases.length < BILL_MAX_ALIASES) {
         bill = { ...bill, aliases: [...aliases, alias] };
       }
@@ -547,9 +530,4 @@ export function runBillMatcher(input: BillMatchInput): BillMatcherRun {
     priceChanges,
     changed: repaired.changed || added.length > 0,
   };
-}
-
-/** The decisions section, safe to hand to a view: never the stored object. */
-export function readBillDecisions(decisions?: BillDecisions): BillDecisions {
-  return billDecisionsOf(decisions);
 }

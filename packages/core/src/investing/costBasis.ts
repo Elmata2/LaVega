@@ -6,7 +6,7 @@
 import type { ManualCostBasis, Position, Trade } from "./model.js";
 import { fromCents, toCents } from "../money.js";
 import { convertCurrency, isFxConversionError, type FxRates } from "./portfolio.js";
-import { orderTrades } from "./quantity.js";
+import { orderTrades, tradeValue } from "./quantity.js";
 
 /* Cost-basis lot book and basis provenance (plan §3 WS4.1 + WS4.2, #295).
  *
@@ -224,12 +224,6 @@ export type CostBasisReplay =
       reason: CostBasisUnknownReason;
       firstBuyDate: string | null;
     };
-
-function tradeValue(trade: Trade): number | null {
-  if (trade.amount !== null) return Math.abs(trade.amount);
-  if (trade.price !== null) return Math.abs(trade.price * trade.quantity);
-  return null;
-}
 
 /** Replay a trade history into a lot book, converting at each trade's own date
  *  (a basis is what was paid then and must not drift with later FX). `other`

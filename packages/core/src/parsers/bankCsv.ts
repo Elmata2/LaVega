@@ -7,6 +7,8 @@ import {
   headerIndex,
   findIban,
   bankFromIban,
+  pick,
+  sniffDelim,
 } from "./primitives.js";
 
 /* Ported from Kasoverzicht.html's PARSERS block: the `profiles` table (486-500),
@@ -315,35 +317,8 @@ const GENERIC_MAP: ColumnMap = {
   dcNeg: ["af", "d", "debet", "debit", "db", "soll"],
 };
 
-function pick(idx: Record<string, number>, names: string[]): number {
-  for (const n of names) {
-    const k = norm(n);
-    if (k in idx) return idx[k];
-  }
-  // fuzzy: header key contains the candidate name
-  for (const n of names) {
-    const k = norm(n);
-    for (const key in idx) {
-      if (key.includes(k)) return idx[key];
-    }
-  }
-  return -1;
-}
-
 /* --- pick a delimiter by counting occurrences in the first few lines; ties
  * favour ';' > ',' > '\t' > '|' (candidate order), default ',' if none found. --- */
-function sniffDelim(text: string): string {
-  const head = text.split(/\r?\n/).slice(0, 5).join("\n");
-  const cands: Array<[string, number]> = [
-    [";", 0],
-    [",", 0],
-    ["\t", 0],
-    ["|", 0],
-  ];
-  for (const c of cands) c[1] = head.split(c[0]).length - 1;
-  cands.sort((a, b) => b[1] - a[1]);
-  return cands[0][1] > 0 ? cands[0][0] : ",";
-}
 
 /* --- ABN AMRO: TAB-delimited, no header, 8 columns. --- */
 function looksLikeABN(rows: string[][]): boolean {

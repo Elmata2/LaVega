@@ -37,6 +37,7 @@ import { composePrompt } from "../agent/prompts.js";
 import type { LlmProvider } from "../agent/provider.js";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
 import { fetchForAgent } from "../agent/unattendedFetch.js";
+import { kindOf } from "../agent/errors.js";
 import { WindowClosedError, whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
 import { FRAMING_PHRASES, moreFacts, WHATSAPP_COPY } from "./copy.js";
 import type { Inbound } from "./webhook.js";
@@ -101,8 +102,6 @@ const EMPTY_MIRROR: AgentMirror = { rules: [], dueDates: [], cardOffer: null };
 const CATEGORIES = [
   ...new Set([...NL_CATEGORY_RULES, ...DE_CATEGORY_RULES].map((r) => r.category)),
 ].sort();
-
-const kindOf = (error: unknown) => (error instanceof Error ? error.name : "UnknownError");
 
 /** Step 1 output to a `ToolCall`. Anything that is not exactly a known call is `unknown`. */
 function toolCallFrom(text: string): ToolCall {

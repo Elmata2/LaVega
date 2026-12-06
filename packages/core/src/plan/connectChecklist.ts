@@ -1,4 +1,5 @@
 import { hasStatedCatalogueCard } from "../model.js";
+import { escapeRegExp } from "../text.js";
 /** Brand id to the lower-case name fragments an account's `bank` may carry.
  *  Each fragment matches as a whole word, so "ing" does not match "Leasing". */
 export const BANK_ALIASES: Record<string, readonly string[]> = {
@@ -43,13 +44,11 @@ export type ConnectChecklistInput = {
   }[];
 };
 
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** Whether an account's bank name is this brand, by whole-word alias match. */
 export const bankMatchesBrand = (bank: string, brand: string): boolean => {
   const name = bank.toLowerCase();
   const aliases = BANK_ALIASES[brand] ?? [brand];
-  return aliases.some((a) => new RegExp(`(^|[^a-z0-9])${escapeRe(a)}($|[^a-z0-9])`).test(name));
+  return aliases.some((a) => new RegExp(`(^|[^a-z0-9])${escapeRegExp(a)}($|[^a-z0-9])`).test(name));
 };
 
 /** Whether an account stands for a connected card or bank: a live bank link

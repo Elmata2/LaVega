@@ -2,7 +2,6 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { isStepCount, ToolLoopAgent, type Agent, type LanguageModel, type ToolSet } from "ai";
 import {
   fetchSignals,
-  renderFundamentalsBrief,
   renderPortfolioBrief,
   renderSignalsBrief,
   type FundamentalsProvider,
@@ -15,6 +14,7 @@ import { getPortfolioAgent, type PortfolioAgentId } from "./portfolioAgent.js";
 import { PORTFOLIO_CHAT_PROFILES } from "./personaProfiles.js";
 import { renderMemoryBrief, type ThreadMemory } from "./chatMemory.js";
 import { createInvestingTools } from "./tools/investingTools.js";
+import { fundamentalsSection } from "./tools/briefSections.js";
 import {
   createChatInvestingSource,
   createMemoryToolDefinitions,
@@ -125,22 +125,6 @@ export function prefetchSymbols(message: string, dashboard: InvestingDashboardDa
     .slice(0, PREFETCH_HOLDINGS)
     .map((position) => position.symbol);
   return [...new Set([...namedSymbols(message, dashboard).slice(0, PREFETCH_NAMED), ...largest])];
-}
-
-async function fundamentalsSection(provider: FundamentalsProvider, symbol: string) {
-  try {
-    const fundamentals = await Promise.race([
-      provider.fetch(symbol),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("timed out")), PREFETCH_TIMEOUT_MS).unref?.(),
-      ),
-    ]);
-    return fundamentals
-      ? renderFundamentalsBrief(fundamentals)
-      : `${symbol}: no company fundamentals (a fund, or a symbol the provider does not know).`;
-  } catch {
-    return `${symbol}: fundamentals unavailable right now.`;
-  }
 }
 
 async function signalsSection(provider: SignalsProviderService, symbol: string) {

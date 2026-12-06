@@ -7,6 +7,8 @@ import {
   type AgentToolJsonSchema,
 } from "../agentTools.js";
 import { accountClassification, accountType, withCurrentBalances } from "../balance.js";
+import { isIsoDay } from "../dates.js";
+import { isRecord } from "../guards.js";
 import { detectSubscriptions } from "../subscriptions.js";
 import { occurrenceAmountCents, upcomingOccurrences } from "../bills/occurrences.js";
 import { cardOfferOf } from "../instinct/cardOffer.js";
@@ -205,16 +207,6 @@ class ArgError extends Error {
     super("invalid arguments");
     this.name = "SchemaError";
   }
-}
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-function isRealDay(v: unknown): v is string {
-  if (typeof v !== "string" || !ISO_DAY.test(v)) return false;
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 /** Exactly these keys: no unknown key, no missing required one. */
@@ -599,7 +591,7 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
     ["from", "to", "sort"],
     ["search", "category", "minCents", "maxCents", "account", "limit"],
   );
-  if (!isRealDay(args.from) || !isRealDay(args.to) || args.from > args.to)
+  if (!isIsoDay(args.from) || !isIsoDay(args.to) || args.from > args.to)
     throw new ArgError(
       "from and to must be real dates written as YYYY-MM-DD, with from not after to.",
     );
@@ -918,7 +910,7 @@ export async function runChatTool(
   });
   const tool = findAgentTool(tools, name);
   if (!tool) return fail({ error: "unknown_tool", hint: "Use only the tools you were given." });
-  if (!isObject(args))
+  if (!isRecord(args))
     return fail({ error: "invalid_arguments", hint: "Arguments must be a JSON object." });
   try {
     const result = (await tool.handler(args)) as ChatEnvelope;

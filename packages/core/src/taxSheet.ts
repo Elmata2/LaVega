@@ -1,7 +1,7 @@
 import { AGENTS, TAX_SHEET_FIELDS, type TaxSheetField } from "./agentFacts.js";
 import { makeFact, type LearnedFact } from "./facts.js";
 import { norm } from "./hash.js";
-import { parseAmount, parseDate, splitRows } from "./parsers/primitives.js";
+import { parseAmount, parseDate, splitRows, sniffDelim } from "./parsers/primitives.js";
 
 /* ── THE OWNER'S OWN SPREADSHEET ───────────────────────────────────────────
  *
@@ -134,19 +134,6 @@ export function readSheetRows(cells: string[][]): SheetTable {
     ),
     rows: rows.slice(1).map((r) => r.map((c) => String(c ?? "").trim())),
   };
-}
-
-function sniffDelim(text: string): string {
-  const head = text.split(/\r?\n/).slice(0, 5).join("\n");
-  const cands: Array<[string, number]> = [
-    [";", 0],
-    [",", 0],
-    ["\t", 0],
-    ["|", 0],
-  ];
-  for (const c of cands) c[1] = head.split(c[0]).length - 1;
-  cands.sort((a, b) => b[1] - a[1]);
-  return cands[0][1] > 0 ? cands[0][0] : ",";
 }
 
 /** Terms that may only match a header EXACTLY. They are real column names on

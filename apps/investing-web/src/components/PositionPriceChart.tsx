@@ -21,6 +21,7 @@ import { LineSwatch, Swatch } from "./Swatch";
 import { Segmented } from "./ui/segmented";
 import { chartRanges, positionPointsForRange, useChartWindow } from "./useChartWindow";
 import { shortDate } from "../lib/dates.js";
+import { formatMoney } from "../lib/portfolioFigures.js";
 import {
   chartPointsWithGaps,
   hasOhlcPoints,
@@ -51,8 +52,7 @@ const markerColors = {
   dividend: "hsl(var(--chart-amber))",
 } as const;
 const dateLabel = shortDate;
-const priceLabel = (value: number, currency: string) =>
-  value.toLocaleString("en-GB", { style: "currency", currency, maximumFractionDigits: 2 });
+const priceLabel = formatMoney;
 const chartHeight = 300;
 
 type HoverPoint = { x: number; y: number; date: string; close: number };

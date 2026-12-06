@@ -59,5 +59,3 @@ export function placePositionMarkers(
   }
   return points;
 }
-
-export const shapePositionPriceSeries = placePositionMarkers;

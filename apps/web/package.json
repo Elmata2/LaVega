@@ -20,18 +20,14 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "effect": "^4.0.1",
-    "gsap": "^3.15.0",
     "posthog-js": "^1.435.8",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.6.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@e2e-dev/core": "^0.25.0",
     "@e2e-dev/web": "^0.17.0",
-    "@fontsource/space-grotesk": "^5.3.0",
     "@sentry/vite-plugin": "^5.4.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/react": "^19.3.0",

@@ -5,6 +5,7 @@ import {
   NL_CATEGORY_RULES,
   PERSON_CATEGORY,
 } from "../categories.js";
+import { isIsoDay } from "../dates.js";
 import { ownAccounts } from "../views.js";
 import { addDays, spendOf, spendOnDay, upcomingRenewals } from "./candidates.js";
 import { INSTINCT_COPY, type MessageLocale } from "./copy.js";
@@ -66,18 +67,6 @@ const KNOWN_CATEGORIES: ReadonlySet<string> = new Set([
 /** The category names `spending_in_range` accepts, sorted: the closed list a model may name. */
 export const TOOL_CATEGORIES: readonly string[] = [...KNOWN_CATEGORIES].sort();
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-function isRealDay(v: unknown): v is string {
-  if (typeof v !== "string" || !ISO_DAY.test(v)) return false;
-  try {
-    addDays(v, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
@@ -102,18 +91,18 @@ export function parseToolCall(raw: unknown): ToolCall {
   switch (raw.tool) {
     case "spending_on_day":
     case "compare_weekday":
-      if (!hasKeys(raw, ["tool", "date"]) || !isRealDay(raw.date)) return UNKNOWN;
+      if (!hasKeys(raw, ["tool", "date"]) || !isIsoDay(raw.date)) return UNKNOWN;
       return { tool: raw.tool, date: raw.date };
     case "spending_in_range": {
       if (!hasKeys(raw, ["tool", "from", "to"], ["category"])) return UNKNOWN;
-      if (!isRealDay(raw.from) || !isRealDay(raw.to) || raw.from > raw.to) return UNKNOWN;
+      if (!isIsoDay(raw.from) || !isIsoDay(raw.to) || raw.from > raw.to) return UNKNOWN;
       if (!("category" in raw)) return { tool: "spending_in_range", from: raw.from, to: raw.to };
       if (typeof raw.category !== "string" || !KNOWN_CATEGORIES.has(raw.category)) return UNKNOWN;
       return { tool: "spending_in_range", from: raw.from, to: raw.to, category: raw.category };
     }
     case "top_categories":
       if (!hasKeys(raw, ["tool", "from", "to"])) return UNKNOWN;
-      if (!isRealDay(raw.from) || !isRealDay(raw.to) || raw.from > raw.to) return UNKNOWN;
+      if (!isIsoDay(raw.from) || !isIsoDay(raw.to) || raw.from > raw.to) return UNKNOWN;
       return { tool: "top_categories", from: raw.from, to: raw.to };
     case "upcoming_charges":
       if (!hasKeys(raw, ["tool", "days"])) return UNKNOWN;

@@ -8,18 +8,11 @@
  *  agent action hands the question to a portfolio persona.
  */
 import { Schema } from "effect";
+import { isFiniteNumber } from "../guards.js";
+import { normalizeSymbol } from "./securities.js";
 import type { CurrentPosition } from "./positions.js";
 import type { DeepMutable } from "./schema.js";
 import type { SectorExposure } from "./summary.js";
-
-export const PORTFOLIO_ALERT_KINDS = [
-  "concentration_holding",
-  "concentration_sector",
-  "upcoming_earnings",
-  "thesis_missing",
-  "thesis_drift",
-  "dividend_sustainability",
-] as const;
 
 export const PortfolioAlertKindSchema = Schema.Union([
   Schema.Literal("concentration_holding"),
@@ -385,10 +378,6 @@ function normalizeFundamentals(
   return result;
 }
 
-function normalizeSymbol(symbol: string): string {
-  return symbol.trim().toUpperCase();
-}
-
 function normalizeKey(key: string | null | undefined): string {
   return key?.trim().toUpperCase() ?? "";
 }
@@ -399,10 +388,6 @@ function parseIsoDate(value: string): number | null {
   if (!Number.isFinite(milliseconds)) return null;
   if (new Date(milliseconds).toISOString().slice(0, 10) !== value) return null;
   return milliseconds;
-}
-
-function isFiniteNumber(value: number | null | undefined): value is number {
-  return value !== undefined && value !== null && Number.isFinite(value);
 }
 
 function formatPercent(value: number): string {

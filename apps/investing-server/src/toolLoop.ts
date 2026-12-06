@@ -18,10 +18,6 @@
 /** Hard cap on model rounds in one turn. Round 8 is the last one. */
 export const TOOL_LOOP_MAX_ROUNDS = 8;
 
-/** The round that must answer in text and call no tool (1-based, matching the
- *  model's own numbering). */
-export const TOOL_LOOP_FORCED_TEXT_ROUND = TOOL_LOOP_MAX_ROUNDS;
-
 export type ToolLoopStepPolicy = {
   /** `none` forces the model to answer in text; `auto` leaves the choice. */
   toolChoice: "none" | "auto";

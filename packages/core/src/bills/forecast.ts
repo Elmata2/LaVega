@@ -25,6 +25,7 @@
  *
  * Deterministic, clock-free (`asOf` is an argument), integer cents. No storage.
  */
+import { addDays } from "../dates.js";
 import type { Bill, BillDecisions, BillOccurrence } from "./model.js";
 import { directionOfTx } from "../money.js";
 import { isEurCurrency } from "../model.js";
@@ -132,13 +133,6 @@ function confidenceFor(observed: number): ForecastCommitmentConfidence {
   return "low";
 }
 
-/** The recorded confidence rule, exported for tests and the docs table. */
-export function billCommitmentConfidence(
-  observedPaymentCount: number,
-): ForecastCommitmentConfidence {
-  return confidenceFor(observedPaymentCount);
-}
-
 /** Does `stream` look like the same series as `bill`? Sign, party, cadence and
  *  amount, in that order; null when it cannot be the same series. */
 function streamClaimScore(bill: Bill, stream: RecurringStream): number | null {
@@ -167,7 +161,7 @@ export function billForecastProjection(input: BillForecastInput): BillForecastPr
   const asOf = input.asOf;
   const decisions = input.decisions;
   const horizonDays = input.horizonDays ?? BILL_FORECAST_HORIZON_DAYS;
-  const horizonEnd = addDaysIso(asOf, horizonDays);
+  const horizonEnd = addDays(asOf, horizonDays);
   const accounts = input.accounts ?? [];
   const streams = detectRecurringStreams([...input.txs]);
 
@@ -256,14 +250,4 @@ export function billForecastProjection(input: BillForecastInput): BillForecastPr
       .filter((stream) => !claimed.has(stream.key))
       .map((stream) => stream.key),
   };
-}
-
-/** Add whole days to an ISO date via UTC parts (no `new Date(str)` parsing). */
-function addDaysIso(iso: string, days: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + days));
-  const yy = t.getUTCFullYear();
-  const mm = String(t.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(t.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
 }

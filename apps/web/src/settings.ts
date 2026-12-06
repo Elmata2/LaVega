@@ -51,28 +51,6 @@ export function setAiExtractionEnabled(on: boolean): void {
   }
 }
 
-const CHAT_KEY = "lavega.chatEnabled";
-
-/** Opt-in toggle for the LaVega chat assistant. Defaults false: no tab
- *  context or message is ever sent to the server (and onward to Mistral)
- *  until the owner explicitly turns this on. A preference, so it lives in
- *  localStorage. */
-export function getChatEnabled(): boolean {
-  try {
-    return typeof localStorage !== "undefined" && localStorage.getItem(CHAT_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function setChatEnabled(on: boolean): void {
-  try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(CHAT_KEY, on ? "1" : "0");
-  } catch {
-    /* quota/serialization errors are non-fatal for a preference */
-  }
-}
-
 const ASSISTANT_KEY = "lavega.aiAssistant";
 
 /** Opt-in for the Assistent chat, PER ACCOUNT: a second account on the same browser
@@ -630,14 +608,6 @@ export function getDefaultScope(): EntityScope {
     return localStorage.getItem(DEFAULT_SCOPE_KEY) === "business" ? "business" : "personal";
   } catch {
     return "personal";
-  }
-}
-
-export function setDefaultScope(scope: EntityScope): void {
-  try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(DEFAULT_SCOPE_KEY, scope);
-  } catch {
-    /* non-fatal for a preference */
   }
 }
 

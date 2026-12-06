@@ -11,6 +11,8 @@
  * no stored transaction sign is read here.
  */
 
+import { normalizeCurrencyCode } from "../fx.js";
+
 /** `dayOfMonth: LAST_DAY` means "the last calendar day of the month";
  *  `weekdayOrdinal: LAST_DAY` means "the last <weekday> of the month". Sure
  *  uses the same `-1` sentinel (`RecurrenceRule::LAST`). */
@@ -331,6 +333,13 @@ export function resolveBillAmountCents(
     return Math.abs(lastPaidCents ?? bill.amountCents);
   }
   return Math.abs(bill.amountCents);
+}
+
+/** The currency a bill counts in; an absent value is EUR, as everywhere else.
+ *  Canonicalised through `normalizeCurrencyCode` so a pence code never reads as
+ *  pounds. */
+export function billCurrency(bill: Pick<Bill, "currency">): string {
+  return normalizeCurrencyCode(String(bill.currency ?? "")) || "EUR";
 }
 
 /** The identity the whole bills stack keys on. String form keeps the pair

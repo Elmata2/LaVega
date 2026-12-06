@@ -120,6 +120,38 @@ export function parseAmount(v: unknown): number | null {
   return isNaN(n) ? null : negate ? -Math.abs(n) : n;
 }
 
+/* --- fuzzy column-name picker: exact normalized-header match first, then a
+ * substring fallback. Shared by the bank, invoice and tax CSV mappers. --- */
+export function pick(idx: Record<string, number>, names: readonly string[]): number {
+  for (const n of names) {
+    const k = norm(n);
+    if (k in idx) return idx[k]!;
+  }
+  for (const n of names) {
+    const k = norm(n);
+    for (const key in idx) {
+      if (key.includes(k)) return idx[key]!;
+    }
+  }
+  return -1;
+}
+
+/* --- pick a delimiter by counting occurrences in the first few lines; ties
+ * favour ';' > ',' > '\t' > '|' (candidate order), default ',' if none found.
+ * --- */
+export function sniffDelim(text: string): string {
+  const head = text.split(/\r?\n/).slice(0, 5).join("\n");
+  const cands: Array<[string, number]> = [
+    [";", 0],
+    [",", 0],
+    ["\t", 0],
+    ["|", 0],
+  ];
+  for (const c of cands) c[1] = head.split(c[0]).length - 1;
+  cands.sort((a, b) => b[1] - a[1]);
+  return cands[0]![1] > 0 ? cands[0]![0] : ",";
+}
+
 /* --- maps a normalized header cell -> column index. --- */
 export function headerIndex(header: string[]): Record<string, number> {
   const idx: Record<string, number> = {};

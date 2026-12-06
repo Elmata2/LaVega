@@ -1,5 +1,6 @@
 import { accountTypeKind } from "../balance.js";
 import { CREDIT_CARD_PAYMENT_CATEGORY } from "../categories.js";
+import { addDays as addDaysIso, daysBetween, isIsoDay } from "../dates.js";
 import { bestRate, detectInterestRate, keptRate } from "../interest.js";
 import { isEurCurrency, type Rule, type Tx } from "../model.js";
 import { detectSubscriptions } from "../subscriptions.js";
@@ -29,13 +30,21 @@ function toUtcMs(day: string): number {
   return ms;
 }
 
+/** `day` plus (or minus) whole days. Strict about its input, and the error
+ *  never echoes the value: this module's messages name no merchant and no
+ *  amount, and a malformed day is often a pasted one. */
 export function addDays(day: string, n: number): string {
-  return new Date(toUtcMs(day) + n * 86_400_000).toISOString().slice(0, 10);
+  return addDaysIso(assertDay(day), n);
 }
 
 /** Whole days from `a` to `b` (positive when b is later). */
 export function daysFromTo(a: string, b: string): number {
-  return Math.round((toUtcMs(b) - toUtcMs(a)) / 86_400_000);
+  return daysBetween(assertDay(a), assertDay(b));
+}
+
+function assertDay(day: string): string {
+  if (!isIsoDay(day)) throw new Error("invalid date");
+  return day;
 }
 
 /** The calendar day in Europe/Amsterdam for an instant. Day boundaries follow

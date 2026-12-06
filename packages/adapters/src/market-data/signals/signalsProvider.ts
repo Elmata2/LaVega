@@ -1,10 +1,6 @@
-import { DateTime, Effect, Layer, Schema } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 import type { InsiderTrade, SignalsProviderService, SignalsSnapshot } from "@lavega/core";
-import {
-  SignalsProvider,
-  SignalsSnapshot as SignalsSnapshotSchema,
-  unavailableSignalsSnapshot,
-} from "@lavega/core";
+import { SignalsSnapshot as SignalsSnapshotSchema, unavailableSignalsSnapshot } from "@lavega/core";
 import { YahooHttpClient } from "../yahoo/http.js";
 import {
   DEFAULT_SEC_USER_AGENT,
@@ -228,11 +224,4 @@ export function createSecEdgarSignalsProvider(
         }
       }),
   };
-}
-
-/** The Layer form, for Effect consumers and tests. */
-export function secEdgarSignalsLayer(
-  options: SignalsProviderOptions = {},
-): Layer.Layer<SignalsProvider> {
-  return Layer.succeed(SignalsProvider, createSecEdgarSignalsProvider(options));
 }

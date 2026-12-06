@@ -12,10 +12,6 @@ export type LadderResult = {
  *  Measured, it is accurate: it corrected bank.nl on Knab. */
 const ORDER: CatalogRoute[] = ["provider-page", "provider-pdf", "wayback", "comparison", "agent"];
 
-export function ladderOrder(): CatalogRoute[] {
-  return [...ORDER];
-}
-
 /** Which PARTIAL to keep when NO rung came back covered — and deliberately not
  *  the ladder order.
  *
@@ -48,10 +44,6 @@ const PARTIAL_ORDER: CatalogRoute[] = [
   "provider-page",
   "comparison",
 ];
-
-export function partialOrder(): CatalogRoute[] {
-  return [...PARTIAL_ORDER];
-}
 
 /** Which of the four parts a figure is missing. Mirrors isCovered's checks so the
  *  recorded reason names the actual shortfall rather than a guess at it. */

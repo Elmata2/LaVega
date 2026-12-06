@@ -18,12 +18,6 @@
  *  only happens after the owner's decision event exists. */
 export type AssistantToolName = "spending_summary" | "account_balances" | "remember_preference";
 
-export const ASSISTANT_TOOL_NAMES: readonly AssistantToolName[] = [
-  "spending_summary",
-  "account_balances",
-  "remember_preference",
-];
-
 /** What the owner decided about a proposed write. A decision is an event; the
  *  latest event per approval id wins, so undo is another decision. */
 export type AssistantDecision = "approved" | "rejected" | "dismissed";

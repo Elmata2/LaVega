@@ -1,3 +1,4 @@
+import { utcDateParts } from "@lavega/core";
 import { createAiUsageRepository, type AiUsage } from "@lavega/database";
 import { runtimeDatabase } from "@lavega/database";
 import { loadBudgetConfig } from "../config.js";
@@ -113,16 +114,11 @@ function memoryKey(scope: "day" | "month", userId: string, period: string): stri
 // roughly once a day, so the 1-2 hour skew near local midnight (the Dutch
 // "vandaag"/"deze maand" wording implies the owner's own calendar) is an
 // accepted tradeoff rather than a bug to fix.
-function todayParts(): { day: string; month: string } {
-  const iso = new Date().toISOString();
-  return { day: iso.slice(0, 10), month: iso.slice(0, 7) };
-}
-
 export async function spentCents(
   userId?: string,
 ): Promise<{ dayCents: number; monthCents: number }> {
   const account = aiAccountId(userId);
-  const { day, month } = todayParts();
+  const { day, month } = utcDateParts();
   const db = runtimeDatabase();
   if (db) return createAiUsageRepository(db).spentCents({ userId: account, day, month });
   if (!warnedNoDatabase) {
@@ -204,7 +200,7 @@ export async function checkBudget(
   }
 
   const worstCase = WORST_CASE_CENTS[route];
-  const { day, month } = todayParts();
+  const { day, month } = utcDateParts();
   const db = runtimeDatabase();
 
   if (db) {
@@ -321,7 +317,7 @@ export async function recordUsage(
   );
 
   try {
-    const { day, month } = todayParts();
+    const { day, month } = utcDateParts();
     const db = runtimeDatabase();
     if (db) {
       const repo = createAiUsageRepository(db);

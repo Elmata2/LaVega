@@ -73,6 +73,14 @@ export function formatSignedPercent(value: number): string {
   });
 }
 
+/** A share as a one-decimal percentage, or "Unavailable" when the figure
+ *  cannot be known — never "NaN%" or a silent zero. */
+export function formatOptionalPercent(value: number | null | undefined): string {
+  return value === null || value === undefined || !Number.isFinite(value)
+    ? "Unavailable"
+    : value.toLocaleString("en-GB", { style: "percent", maximumFractionDigits: 1 });
+}
+
 const holdings = (count: number) => `${count} ${count === 1 ? "holding" : "holdings"}`;
 
 /** Why the value is not the whole truth, in one short line, or null when it is.

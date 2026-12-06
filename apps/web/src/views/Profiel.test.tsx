@@ -19,7 +19,6 @@ vi.mock("../archive", () => ({
   SHOW_OWN_COLUMNS_IMPORT: true,
   SHOW_DOCUMENTS_CARD: true,
   SHOW_CASHBACK_CORRECTION: true,
-  SHOW_NET_WORTH_SHARE: true,
   isArchivedView: () => false,
   isArchivedWidget: () => false,
   initialScope: () =>

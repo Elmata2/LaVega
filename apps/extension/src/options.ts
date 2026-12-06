@@ -40,6 +40,7 @@ import {
   getBronLezing,
   wisBron,
 } from "./store.js";
+import { el, leeg } from "./dom.js";
 import { SITES, type Site } from "./sites.js";
 import type { AanbodToestand, Bron } from "./aanbod-kern.js";
 import { BRONNEN } from "./bronnen.js";
@@ -56,16 +57,6 @@ import {
 } from "./points.js";
 import { citaat, aanbodGrensRegel } from "./lines.js";
 import type { CheckoutCard } from "@lavega/core";
-
-function el(tag: string, klasse: string, tekst?: string): HTMLElement {
-  const e = document.createElement(tag);
-  e.className = klasse;
-  if (tekst !== undefined) e.textContent = tekst;
-  return e;
-}
-function leeg(node: HTMLElement): void {
-  while (node.firstChild) node.removeChild(node.firstChild);
-}
 
 /* ───────────────────────────── de kaarten ────────────────────────────────── */
 

@@ -4,7 +4,7 @@ import { Hono, type Context, type Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { fileURLToPath } from "node:url";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { loadConfig, maskApplicationId } from "./config.js";
 import { getRates } from "./rates.js";
@@ -37,6 +37,7 @@ import { createPublicAuthLimiter } from "./authLimits.js";
 import { apiGuard, guardIsDisabled, INVESTING_API_ALIAS } from "./apiGuard.js";
 import { mcpRouteDependencies, registerMcpRoutes } from "./mcp/routes.js";
 import { sameOriginGuard } from "./sameOrigin.js";
+import { isMainModule } from "@lavega/investing-server/src/isMainModule.js";
 import { withRuntimeDatabase } from "@lavega/database";
 import { LOCAL_TENANT_ID, localeRedirectTarget } from "@lavega/core";
 
@@ -531,17 +532,8 @@ app.get("/*", (c, next) => {
   return serveStatic({ path: `${WEB_DIST}/${shell}` })(c, next);
 });
 
-function isMainModule(): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]));
-  } catch {
-    return false;
-  }
-}
-
 /* Only start listening when run directly (`tsx src/index.ts`), not when imported by tests. */
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   // Bind 0.0.0.0 so a container host (Railway) can reach it for the health check
   // and public traffic — not just loopback.
   serve({ fetch: serverFetch, port: PORT, hostname: "0.0.0.0" }, (info) => {

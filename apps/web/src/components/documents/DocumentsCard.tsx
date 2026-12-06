@@ -293,17 +293,5 @@ export default function DocumentsCard({
   );
 }
 
-/** Kept beside the card so the App handler and the copy stay in one shape. */
-export function documentQueueReasonFor(
-  documents: readonly VaultDocument[],
-  accounts: readonly Account[],
-  id: string,
-): string | null {
-  const item = statementReviewQueue({ documents, accounts }).find(
-    (entry) => entry.document.id === id,
-  );
-  return item?.reason ?? null;
-}
-
 /** Exported for the app walk/test: does a document cover a given month? */
 export { documentCoversMonth, checkDocumentUpload };

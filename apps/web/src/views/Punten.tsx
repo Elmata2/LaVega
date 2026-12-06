@@ -9,6 +9,7 @@ import {
   snoozeTracker,
   parseBalanceReply,
   norm,
+  addDays,
 } from "@lavega/core";
 import { formatEuroIn, localeTag } from "../format.js";
 import { useAppLocale } from "../appLocale.js";
@@ -307,11 +308,7 @@ export function programCategory(program: string): string | null {
  *  something legal in an HTML id attribute. */
 const slug = (s: string): string => s.replace(/[^a-z0-9]+/gi, "-");
 
-export function addDaysISO(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
-}
+export const addDaysISO = addDays;
 
 const MONTHS_NL = [
   "januari",

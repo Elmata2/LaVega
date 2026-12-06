@@ -40,12 +40,6 @@ const enGaps: Record<InvoiceGap, string> = {
   vat: "That VAT amount isn't right.",
 };
 
-/** One inline run of text, optionally with the emphasis a caller renders as
- *  <em>/<strong>/<code>. Copy owns WHERE the emphasis falls, split at author
- *  time, so a reworded sentence can never silently lose it — the view renders
- *  spans positionally and never searches copy text for a substring. */
-export type CopySpan = { text: string; mark?: "em" | "strong" | "code" };
-
 /**
  * Every user-visible string in the admin screens (Facturen, Belasting,
  * Regels, Backup, Koppelingen), in Dutch and English.

@@ -15,6 +15,7 @@
  * op twee manieren oplossen is hoe de twee schermen andere antwoorden gaan
  * geven op dezelfde invoer. */
 
+import { el, leeg } from "./dom.js";
 import { parseAmountToCents, reasonTextHandmatig } from "./read.js";
 import { aanbodLijst } from "./panel.js";
 import { aanbodGrensRegel, puntenLeegRegel, puntenDatumRegel } from "./lines.js";
@@ -32,21 +33,11 @@ const PUNTENKOP = "Punten die je hier hebt liggen";
  *  regel (koers, herkomst, verouderingswaarschuwing). Geen lege datum stil
  *  maken: zie de kop van points.ts over waarom een saldo zonder datum niet
  *  als vers mag ogen. */
-function el(tag: string, klasse: string, tekst?: string): HTMLElement {
-  const e = document.createElement(tag);
-  e.className = klasse;
-  if (tekst !== undefined) e.textContent = tekst;
-  return e;
-}
 
 const uitkomst = document.getElementById("uitkomst") as HTMLDivElement;
 const bedragVeld = document.getElementById("bedrag") as HTMLInputElement;
 const muntVeld = document.getElementById("munt") as HTMLSelectElement;
 const formulier = document.getElementById("formulier") as HTMLFormElement;
-
-function leeg(node: HTMLElement): void {
-  while (node.firstChild) node.removeChild(node.firstChild);
-}
 
 async function bereken(): Promise<void> {
   leeg(uitkomst);

@@ -1,6 +1,12 @@
 import { DateTime } from "effect";
+import { addDays, daysBetween, isIsoDay } from "../dates.js";
 import type { Bill, BillOccurrencePair, BillRule } from "./model.js";
 import { LAST_DAY, billRules } from "./model.js";
+
+/* The day-level primitives the schedule engine shares with the rest of the
+ * package live in `../dates.js`; re-exported here so this module stays the
+ * bills code's one import for them. */
+export { addDays, isIsoDay };
 
 /**
  * The schedule engine: every date a series produces, from its recurrence rules.
@@ -23,23 +29,13 @@ export const SEARCH_CAP_DAYS = 366 * 10;
  *  generation window is padded by three and adjusted dates cannot escape it. */
 export const WEEKEND_MARGIN = 3;
 
-const DAY_MS = 86_400_000;
-
 type Utc = DateTime.Utc;
 
 const parse = (iso: string): Utc => DateTime.makeUnsafe(iso.slice(0, 10)) as Utc;
-const format = (d: DateTime.DateTime): string => DateTime.formatIso(d).slice(0, 10);
-
-/** ISO date plus (or minus) whole days. */
-export function addDays(iso: string, days: number): string {
-  return format(DateTime.add(parse(iso), { days }));
-}
 
 /** Whole days from `from` to `to`; negative when `to` is earlier. */
 export function billDaysBetween(from: string, to: string): number {
-  return Math.round(
-    (DateTime.toEpochMillis(parse(to)) - DateTime.toEpochMillis(parse(from))) / DAY_MS,
-  );
+  return daysBetween(from.slice(0, 10), to.slice(0, 10));
 }
 
 /** 0 = Sunday … 6 = Saturday, the numbering Sure and its schemas use. */
@@ -74,12 +70,6 @@ function clampIntoMonth(iso: string, day: number): string {
 }
 
 const mod = (n: number, m: number): number => ((n % m) + m) % m;
-
-/** True when `iso` is a real calendar date. */
-export function isIsoDay(iso: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
-  return format(parse(iso)) === iso;
-}
 
 /** Average occurrences per year across every rule. Sure turns this into a
  *  monthly-equivalent amount; here it also sizes the search window. */

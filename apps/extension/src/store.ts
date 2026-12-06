@@ -448,4 +448,3 @@ export async function wisBron(bron: Bron): Promise<void> {
 /* Voor de test, net als de zeven hierboven. */
 export const _schoonAanbod = schoonAanbod;
 export const _schoonLezing = schoonLezing;
-export const _schoonPrijs = schoonPrijs;

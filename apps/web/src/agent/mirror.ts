@@ -149,19 +149,8 @@ export class MirrorRefused extends Error {
 }
 
 /** Whether the server has the daily message on for this session. False on any failure. */
-export async function fetchAgentEnabled(): Promise<boolean> {
-  try {
-    const res = await fetch("/api/agent/settings", { credentials: "same-origin" });
-    if (!res.ok) return false;
-    const body = (await res.json()) as { settings?: { enabled?: boolean } | null };
-    return body.settings?.enabled === true;
-  } catch {
-    return false;
-  }
-}
-
-/** Like `fetchAgentEnabled`, but tells "off" from "the server has no such feature" (503)
- *  and from "could not find out" (401, 500, offline): that last one is `unknown`, never off. */
+/** Tells "off" from "the server has no such feature" (503) and from "could not
+ *  find out" (401, 500, offline): that last one is `unknown`, never off. */
 export async function fetchAgentStatus(): Promise<boolean | "unavailable" | "unknown"> {
   try {
     const res = await fetch("/api/agent/settings", { credentials: "same-origin" });

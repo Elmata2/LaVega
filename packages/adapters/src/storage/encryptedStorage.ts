@@ -13,6 +13,7 @@ import {
   normalizeValuation,
   billDecisionsOf,
 } from "@lavega/core";
+import { fromB64 } from "../crypto/vaultCrypto.js";
 import type {
   AdvisorProfileStore,
   ProfileRead,
@@ -283,15 +284,6 @@ export interface VaultStorage extends StorageAdapter, CredentialStore {
   putSection<N extends "plan" | "learning">(name: N, value: SectionValue[N]): Promise<void>;
   /** Union by event id with what is already stored; idempotent. */
   appendEvents(events: readonly VaultEvent[]): Promise<void>;
-}
-
-// Local base64 decode — not exported by vaultCrypto.ts. Plain byte encoding,
-// not crypto.
-function fromB64(b64: string): Uint8Array {
-  const s = atob(b64);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
 }
 
 async function openPasswordBlob<T>(blob: PassphraseCipherBlob, passphrase: string): Promise<T> {

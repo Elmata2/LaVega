@@ -96,6 +96,10 @@
  *      HOST-toestemming het pad ook afdwingt, is hier niet meer relevant — wij
  *      kijken zelf. */
 
+import { ontleedMatch, padIsSpecifiek } from "./match.js";
+
+export { ontleedMatch, padIsSpecifiek };
+
 /** Eén ondersteunde winkel. `match` is een Chrome-matchpatroon en gaat
  *  onveranderd naar `chrome.permissions.request` én naar
  *  `chrome.scripting.registerContentScripts`. Die twee moeten letterlijk
@@ -138,30 +142,6 @@ export const SITES: readonly Site[] = [
  *  plek om te merken dat er een site is bijgekomen zonder toestemmingsregel:
  *  anders faalt `permissions.request` pas in de handen van de gebruiker. */
 export const SITE_MATCHES: readonly string[] = SITES.map((s) => s.match);
-
-/** Een matchpatroon uit elkaar getrokken: het hostdeel en het VASTE stuk pad dat
- *  ervoor staat. `https://www.ikea.com/nl/nl/p/*` → host `www.ikea.com`,
- *  padPrefix `/nl/nl/p/`.
- *
- *  Geeft `null` bij alles wat geen precies aanwijsbare plek is: een
- *  wildcard-subdomein (`https://*.ikea.com/*`), een ander schema dan https, of
- *  een patroon zonder `*` aan het eind. Een kaal domein (`https://www.ikea.com/*`)
- *  komt er wél uit, maar met padPrefix `/` — en dat is precies waar
- *  `padIsSpecifiek` op afgaat. Zo kan zowel de test als de build op dezelfde
- *  ontleding controleren als de opzoekfunctie hieronder gebruikt, in plaats van
- *  op een eigen regex die er nét naast zit. */
-export function ontleedMatch(match: string): { host: string; padPrefix: string } | null {
-  const m = /^https:\/\/([a-z0-9.-]+)(\/[^*]*)\*$/.exec(match);
-  if (!m) return null;
-  return { host: m[1].toLowerCase(), padPrefix: m[2] };
-}
-
-/** Wijst dit patroon een deel van een site aan, of de hele site? `/` is de hele
- *  site en telt dus niet als pad. Gebruikt door sites.test.ts en door de build. */
-export function padIsSpecifiek(match: string): boolean {
-  const d = ontleedMatch(match);
-  return d !== null && d.padPrefix.length > 1;
-}
 
 /** Welke ondersteunde site is dit, gegeven de VOLLEDIGE URL van een pagina?
  *

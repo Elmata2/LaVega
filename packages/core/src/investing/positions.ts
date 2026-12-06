@@ -9,7 +9,7 @@ import {
 } from "./portfolio.js";
 import { latestOwnershipAnchors } from "./ownership.js";
 import { solveXirr } from "./benchmarks.js";
-import { orderTrades } from "./quantity.js";
+import { orderTrades, tradeValue } from "./quantity.js";
 import { instrumentKey } from "./securities.js";
 import {
   indexRecentBars,
@@ -96,12 +96,6 @@ function emptyReturn(
     sinceFirstBuyPercentage: null,
     firstBuyDate,
   };
-}
-
-function tradeValue(trade: Trade): number | null {
-  if (trade.amount !== null) return Math.abs(trade.amount);
-  if (trade.price !== null) return Math.abs(trade.price * trade.quantity);
-  return null;
 }
 
 type BrokerCostLeg = { amount: number; currency: string; date: string };

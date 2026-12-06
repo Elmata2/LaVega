@@ -1,15 +1,19 @@
+import { escapeRegExp } from "../text.js";
+
 /** An agent a tag can name. The web app passes its catalog; the server
  *  passes the six personas. */
 export type MentionAgent = { id: string; displayName: string };
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /* One matcher per agent: "@Warren Buffett", "@Warren" and "@Buffett". The
  * full name comes first so "@Warren Buffett" is not read as "@Warren". */
 function matcherFor(displayName: string): RegExp {
   const [first = "", ...rest] = displayName.split(/\s+/);
   const last = rest.at(-1) ?? first;
-  const names = [`${escape(first)}\\s+${escape(last)}`, escape(first), escape(last)];
+  const names = [
+    `${escapeRegExp(first)}\\s+${escapeRegExp(last)}`,
+    escapeRegExp(first),
+    escapeRegExp(last),
+  ];
   return new RegExp(`^(?:${names.join("|")})(?![\\p{L}\\p{N}_])`, "iu");
 }
 

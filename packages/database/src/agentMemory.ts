@@ -136,8 +136,6 @@ export type AgentMemoryRepository = {
      *  stored under another broker symbol for the same ISIN is still found. */
     heldKeys?: string[];
     namedKeys?: string[];
-    /** @deprecated Use `closeUnheldTheses()` explicitly instead. Ignored here. */
-    closeUnheld?: boolean;
   }): Promise<MemorySummary>;
   /** Transitions active theses for symbols/keys no longer held to dormant. */
   closeUnheldTheses(input: { held: string[]; heldKeys?: string[] }): Promise<number>;

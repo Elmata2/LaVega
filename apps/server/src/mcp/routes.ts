@@ -22,6 +22,7 @@ import {
   buildAgentTools,
   capAgentToolResult,
   findAgentTool,
+  isRecord,
   safeAgentToolError,
   validateAccountWrapperMap,
   type AgentToolDefinition,
@@ -179,13 +180,7 @@ function jsonResponse(
 
 const acceptedResponse = () => new Response(null, { status: 202, headers: responseHeaders() });
 
-const objectParams = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const objectParams = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 /** Echo the negotiated protocol revision when the client states one. */
 const protocolEcho = (request: Request): Record<string, string> => {
@@ -201,7 +196,7 @@ function toolCallSuccess(name: string, capped: CappedAgentToolResult): Record<st
     : json;
   return {
     content: [{ type: "text", text }],
-    ...(isPlainObject(capped.value) ? { structuredContent: capped.value } : {}),
+    ...(isRecord(capped.value) ? { structuredContent: capped.value } : {}),
     _meta: {
       tool: name,
       truncated: capped.truncated,
@@ -281,7 +276,7 @@ export async function handleMcpRequest(
     await audit("unknown", null, "refused");
     return jsonResponse(400, jsonRpcError(null, JSON_RPC_CODES.parseError, "Parse error"));
   }
-  if (!isPlainObject(payload)) {
+  if (!isRecord(payload)) {
     await audit("unknown", null, "refused");
     return jsonResponse(400, jsonRpcError(null, JSON_RPC_CODES.invalidRequest, "Invalid Request"));
   }

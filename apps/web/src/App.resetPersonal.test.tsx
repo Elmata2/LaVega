@@ -8,13 +8,6 @@ import type { VaultOwner } from "./vaultKey.js";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/* The share card is hidden in Profiel for now (SHOW_NET_WORTH_SHARE in archive.ts).
- * These tests drive the share state through its toggle, so they show it. */
-vi.mock("./archive", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./archive")>()),
-  SHOW_NET_WORTH_SHARE: true,
-}));
-
 /* An unlocked vault: every read resolves at once, so the app reaches gate
  * "ready" without ever touching IndexedDB. Only the methods App.tsx actually
  * calls on mount/render are here — the rest of the real VaultStorage

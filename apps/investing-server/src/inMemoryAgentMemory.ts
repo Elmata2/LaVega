@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { normalizeSymbol } from "@lavega/core";
 import type {
   AgentMemoryExport,
   AgentMemoryRepository,
@@ -25,8 +26,6 @@ type TenantMemoryState = {
   observations: Observation[];
   letters: PortfolioLetter[];
 };
-
-const normalizeSymbol = (symbol: string): string => symbol.trim().toUpperCase();
 
 function createTenantState(): TenantMemoryState {
   return {

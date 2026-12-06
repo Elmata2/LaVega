@@ -1,9 +1,9 @@
-import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createRuntimeApp } from "./index.js";
+import { isMainModule } from "./isMainModule.js";
 import { redactProblem } from "@lavega/core";
 import { createFileSharedPriceStore, runtimePriceStoreFile } from "./filePriceStore.js";
 import {
@@ -89,16 +89,7 @@ export function createStaticFetch(applicationFetch: ApplicationFetch, root = sta
   };
 }
 
-function isMainModule(): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   /* One shared, instrument-keyed price series for this installation, in a file
    * store (issue #307). It converts an old per-tenant `prices.json` once. */
   const priceStoreFile = runtimePriceStoreFile();

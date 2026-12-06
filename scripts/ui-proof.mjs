@@ -14,9 +14,8 @@
  *   bun run ui:proof --app=investing --engine=playwright --out=.artifacts/ui-proof/pr-410
  */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const WEB_MODES = {
@@ -185,7 +184,6 @@ function buildUrl(opts, mode) {
 
 async function startServers(opts) {
   const children = [];
-  const tempDirs = [];
 
   if (opts.app === "web") {
     if (!(await isPortOpen(opts.port))) {
@@ -205,8 +203,6 @@ async function startServers(opts) {
     }
   } else {
     if (!(await isPortOpen(opts.apiPort, "/health"))) {
-      const dataDir = mkdtempSync(join(tmpdir(), "lavega-ui-proof-"));
-      tempDirs.push(dataDir);
       const serverDir = resolve("apps/investing-server");
       const tsxBin = resolve("node_modules", ".bin", "tsx");
       const apiChild = spawn(tsxBin, ["src/standalone.ts"], {
@@ -215,7 +211,6 @@ async function startServers(opts) {
           ...process.env,
           INVESTING_DEV_FIXTURE: "1",
           PORT: String(opts.apiPort),
-          LAVEGA_DATA_DIR: dataDir,
         },
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -244,13 +239,6 @@ async function startServers(opts) {
       for (const child of children) {
         try {
           child.kill("SIGTERM");
-        } catch {
-          /* ignore */
-        }
-      }
-      for (const dir of tempDirs) {
-        try {
-          rmSync(dir, { recursive: true, force: true });
         } catch {
           /* ignore */
         }

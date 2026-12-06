@@ -12,6 +12,7 @@
  * extracted text (or the owner) can pass it as `text`; the confidence tiers are
  * Sure's, and a detection that found nothing scores 0.1 rather than pretending.
  */
+import { lastDayOfMonth } from "../dates.js";
 import type { DetectedMetadata } from "./review.js";
 
 const DATE_PATTERNS: RegExp[] = [
@@ -96,11 +97,6 @@ function isoOf(year: number, month: number, day: number): string | null {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso ? null : iso;
 }
 
-function lastDayOf(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-}
-
 /** Every ISO day a text or filename spells, in the order found. */
 export function datesIn(raw: string): string[] {
   const out: string[] = [];
@@ -169,12 +165,12 @@ export function detectStatementMetadata(input: DetectInput): DetectedMetadata {
     } else if (dates.length === 1) {
       const month = (dates[0] as string).slice(0, 7);
       periodFrom = `${month}-01`;
-      periodTo = lastDayOf(month);
+      periodTo = lastDayOfMonth(month);
     } else {
       const month = monthIn(text);
       if (month != null) {
         periodFrom = `${month}-01`;
-        periodTo = lastDayOf(month);
+        periodTo = lastDayOfMonth(month);
       }
     }
     accountLast4 =
@@ -192,12 +188,12 @@ export function detectStatementMetadata(input: DetectInput): DetectedMetadata {
     } else if (filenameDates.length === 1) {
       const month = (filenameDates[0] as string).slice(0, 7);
       periodFrom = `${month}-01`;
-      periodTo = lastDayOf(month);
+      periodTo = lastDayOfMonth(month);
     } else {
       const month = monthIn(basename);
       if (month != null) {
         periodFrom = `${month}-01`;
-        periodTo = lastDayOf(month);
+        periodTo = lastDayOfMonth(month);
       }
     }
     if (periodFrom != null) sources.push("filename");
