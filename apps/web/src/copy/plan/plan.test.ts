@@ -396,6 +396,7 @@ const cardsProbes = (): CardsFigures[] => {
     criteria: [],
     sharedCases: true as const,
     advice: NO_ADVICE,
+    heldForeign: null,
     heldFeeYearCents: null,
     heldFeeNotCounted: 0,
   };

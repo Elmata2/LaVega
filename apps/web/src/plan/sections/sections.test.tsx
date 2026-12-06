@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useEffect, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   SECTION_IDS,
   accountFees,
@@ -22,6 +22,7 @@ import {
   type CardsFigures,
   type DebtFigures,
   type EntityProfile,
+  type HeldForeign,
   type MonthFigures,
   type PlanDiff,
   type SpendingFigures,
@@ -1502,4 +1503,74 @@ test("C2: the own-cards table agrees with the upper block, the header shows the 
   const li = [...calc.querySelectorAll("li")].map((l) => l.textContent);
   expect(new Set(li).size).toBe(li.length);
   unmount();
+});
+
+describe("held cards abroad line", () => {
+  const withForeign = (heldForeign: HeldForeign | null) => {
+    const { ctx, result } = cardsCtx();
+    return {
+      ctx,
+      result: {
+        ...result,
+        figures: { ...result.figures, heldForeign },
+      } as SectionResult<CardsFigures>,
+    };
+  };
+  const base: HeldForeign = {
+    cheapest: { name: "Broker", pct: 0.5, conditional: false },
+    main: { name: "Bank", pct: 1.4, conditional: false },
+    unknownCount: 0,
+    saving: null,
+  };
+  const show = (h: HeldForeign | null) => {
+    const { ctx, result } = withForeign(h);
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    return c;
+  };
+
+  test("the line shows the rates, without a flag when nothing is conditional or unknown", () => {
+    const c = show(base);
+    expect(q(c, "plan-held-foreign")!.textContent).toContain(
+      "Abroad: Broker charges 0.5% against 1.4%",
+    );
+    expect(q(c, "plan-held-foreign-conditions")).toBeNull();
+    expect(q(c, "plan-held-foreign-unknown")).toBeNull();
+    unmount();
+  });
+
+  test("a conditional card and an unknown count each carry a small flag", () => {
+    const c = show({
+      ...base,
+      cheapest: { ...base.cheapest, conditional: true },
+      unknownCount: 2,
+    });
+    expect(q(c, "plan-held-foreign-conditions")).not.toBeNull();
+    expect(q(c, "plan-held-foreign-unknown")!.textContent).toContain(
+      "2 cards with no known surcharge",
+    );
+    unmount();
+  });
+
+  test("a conditional main card carries the conditions flag even when the cheapest is plain", () => {
+    const c = show({ ...base, main: { ...base.main, conditional: true } });
+    expect(q(c, "plan-held-foreign-conditions")).not.toBeNull();
+    expect(q(c, "plan-held-foreign-unknown")).toBeNull();
+    unmount();
+  });
+
+  test("a single unknown-surcharge card carries the unknown flag", () => {
+    const c = show({ ...base, unknownCount: 1 });
+    expect(q(c, "plan-held-foreign-unknown")!.textContent).toContain(
+      "1 card with no known surcharge",
+    );
+    expect(q(c, "plan-held-foreign-conditions")).toBeNull();
+    unmount();
+  });
+
+  test("nothing when there is nothing true to say", () => {
+    const c = show(null);
+    expect(q(c, "plan-held-foreign")).toBeNull();
+    unmount();
+  });
 });

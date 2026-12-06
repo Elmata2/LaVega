@@ -1,0 +1,187 @@
+import { describe, expect, test } from "vitest";
+import { heldForeignAdvice, type ForeignCard } from "./heldForeign.js";
+
+const card = (cardKey: string, pct: number | null, o: Partial<ForeignCard> = {}): ForeignCard => ({
+  cardKey,
+  name: `Card ${cardKey}`,
+  pct,
+  conditional: false,
+  disputed: false,
+  foreignCents: 0,
+  ...o,
+});
+/** 12 measured months: the window total is the yearly figure. */
+const MEASURED = { months: 12 } as const;
+
+describe("heldForeignAdvice", () => {
+  test("names the lowest held surcharge against the main card; the saving is priced on the spend that sits on dearer cards", () => {
+    const r = heldForeignAdvice({
+      cards: [
+        card("a", 0.5),
+        card("b", 1.4, { foreignCents: 300_000 }),
+        card("c", 2, { foreignCents: 0 }),
+      ],
+      mainKey: "b",
+      measured: MEASURED,
+    });
+    expect(r).toEqual({
+      cheapest: { name: "Card a", pct: 0.5, conditional: false },
+      main: { name: "Card b", pct: 1.4, conditional: false },
+      unknownCount: 0,
+      saving: { annualCents: 2700 },
+    });
+  });
+
+  test("rates only when foreign spend is not measured", () => {
+    const r = heldForeignAdvice({
+      cards: [card("a", 0.5), card("b", 1.4, { foreignCents: 300_000 })],
+      mainKey: "b",
+      measured: null,
+    });
+    expect(r).toMatchObject({ cheapest: { pct: 0.5 }, main: { pct: 1.4 }, saving: null });
+  });
+
+  test("a measured year of 6 months is scaled to a year", () => {
+    const r = heldForeignAdvice({
+      cards: [card("a", 0), card("b", 1, { foreignCents: 50_000 })],
+      mainKey: "b",
+      measured: { months: 6 },
+    });
+    expect(r?.saving).toEqual({ annualCents: 1000 });
+  });
+
+  test("no saving when the foreign spend already sits on the cheapest card", () => {
+    const r = heldForeignAdvice({
+      cards: [card("a", 0, { foreignCents: 300_000 }), card("b", 1.4)],
+      mainKey: "b",
+      measured: MEASURED,
+    });
+    expect(r).toMatchObject({ cheapest: { pct: 0 }, saving: null });
+  });
+
+  test("no saving when foreign spend sits on a card whose surcharge is unknown, conditional, or not on this window", () => {
+    const base = [card("a", 0), card("b", 1.4)];
+    for (const spender of [
+      card("c", null, { foreignCents: 100 }),
+      card("c", 2, { foreignCents: 100, conditional: true }),
+      card("c", 2, { foreignCents: null }),
+    ])
+      expect(
+        heldForeignAdvice({ cards: [...base, spender], mainKey: "b", measured: MEASURED })?.saving,
+      ).toBeNull();
+  });
+
+  test("a conditional cheapest or main card keeps its place, carries the flag and has no saving", () => {
+    const cheapest = heldForeignAdvice({
+      cards: [card("a", 0, { conditional: true }), card("b", 1.4, { foreignCents: 300_000 })],
+      mainKey: "b",
+      measured: MEASURED,
+    });
+    expect(cheapest).toMatchObject({
+      cheapest: { name: "Card a", conditional: true },
+      saving: null,
+    });
+    const main = heldForeignAdvice({
+      cards: [card("a", 0.5), card("b", 1, { conditional: true, foreignCents: 300_000 })],
+      mainKey: "b",
+      measured: MEASURED,
+    });
+    expect(main).toMatchObject({ main: { conditional: true }, saving: null });
+  });
+
+  test("at the lowest rate an unconditional card is named before a conditional one", () => {
+    const r = heldForeignAdvice({
+      cards: [card("a", 0, { conditional: true }), card("z", 0), card("b", 1.4)],
+      mainKey: "b",
+      measured: null,
+    });
+    expect(r?.cheapest).toMatchObject({ name: "Card z", conditional: false });
+  });
+
+  test("a card with an unknown surcharge is not ranked, only counted", () => {
+    const r = heldForeignAdvice({
+      cards: [card("u", null), card("a", 1.4), card("b", 2)],
+      mainKey: "b",
+      measured: null,
+    });
+    expect(r).toMatchObject({ cheapest: { name: "Card a" }, unknownCount: 1 });
+  });
+
+  test("nothing: fewer than two known surcharges", () => {
+    expect(
+      heldForeignAdvice({ cards: [card("b", 2)], mainKey: "b", measured: MEASURED }),
+    ).toBeNull();
+    expect(
+      heldForeignAdvice({
+        cards: [card("b", 2), card("u", null)],
+        mainKey: "b",
+        measured: MEASURED,
+      }),
+    ).toBeNull();
+    expect(heldForeignAdvice({ cards: [], mainKey: null, measured: null })).toBeNull();
+  });
+
+  test("nothing: all known surcharges equal", () => {
+    expect(
+      heldForeignAdvice({
+        cards: [card("a", 1.4), card("b", 1.4)],
+        mainKey: "a",
+        measured: MEASURED,
+      }),
+    ).toBeNull();
+  });
+
+  test("nothing: no main card, its surcharge unknown, or the main card is already (tied) cheapest", () => {
+    const cards = [card("a", 0), card("b", 1.4), card("u", null)];
+    expect(heldForeignAdvice({ cards, mainKey: null, measured: null })).toBeNull();
+    expect(heldForeignAdvice({ cards, mainKey: "u", measured: null })).toBeNull();
+    expect(heldForeignAdvice({ cards, mainKey: "a", measured: null })).toBeNull();
+    expect(
+      heldForeignAdvice({
+        cards: [card("a", 0), card("b", 0), card("c", 1)],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+  });
+
+  test("a main card that is not among the held cards gives nothing", () => {
+    expect(
+      heldForeignAdvice({ cards: [card("a", 0), card("b", 1)], mainKey: "zz", measured: null }),
+    ).toBeNull();
+  });
+
+  test("nothing when a learned fact for any held card disagrees with the catalogue figure: the other screens read the fact", () => {
+    const cards = [card("a", 0), card("b", 1.4)];
+    expect(heldForeignAdvice({ cards, mainKey: "b", measured: null })).not.toBeNull();
+    for (const k of [0, 1])
+      expect(
+        heldForeignAdvice({
+          cards: cards.map((c, n) => (n === k ? { ...c, disputed: true } : c)),
+          mainKey: "b",
+          measured: null,
+        }),
+      ).toBeNull();
+    // An unknown-surcharge card carrying a fact is disputed too: the fact says it has one.
+    expect(
+      heldForeignAdvice({
+        cards: [...cards, card("u", null, { disputed: true })],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+  });
+
+  test("a conditional main card gives no saving even when the spend sits on other dearer cards", () => {
+    const r = heldForeignAdvice({
+      cards: [
+        card("a", 0),
+        card("b", 1, { conditional: true }),
+        card("c", 2, { foreignCents: 300_000 }),
+      ],
+      mainKey: "b",
+      measured: MEASURED,
+    });
+    expect(r).toMatchObject({ main: { conditional: true }, saving: null });
+  });
+});

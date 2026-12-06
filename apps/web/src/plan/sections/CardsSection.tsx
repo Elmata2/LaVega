@@ -30,7 +30,7 @@ import {
   type StatedCardRow,
 } from "../statedCards.js";
 import SectionCard from "../SectionCard.js";
-import CardAdviceBlock from "./CardAdvice.js";
+import CardAdviceBlock, { HeldForeignLine } from "./CardAdvice.js";
 import CardBalancesEditor from "./CardBalancesEditor.js";
 import {
   CalcList,
@@ -248,6 +248,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
                 onSave: (ids) => saveProfile(ctx, (p) => applyStatedPackages(p, ids, ctx.asOf)),
               }}
             />
+            <HeldForeignLine heldForeign={f.heldForeign} />
             <StatusBody
               section="cards"
               result={result}
