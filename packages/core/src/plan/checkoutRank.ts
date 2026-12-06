@@ -80,7 +80,14 @@ import { mayAssumeNoCashback } from "../assumedCashback.js";
 import type { CatalogValue } from "../catalog.js";
 import type { CatalogueEntryLike } from "../catalogRates.js";
 import { norm } from "../hash.js";
-import { coveredNumber, pointValuation, programForCard, ratePlanOf } from "./cardAdvice.js";
+import {
+  coveredNumber,
+  feeNeedsOtherProduct,
+  heldPackagesOf,
+  pointValuation,
+  programForCard,
+  ratePlanOf,
+} from "./cardAdvice.js";
 import type { PlanPreferences } from "./preferences.js";
 
 export type Currency = string;
@@ -1341,7 +1348,12 @@ function buildRow(
     /* Alleen bij een omrekening: in euro's speelt het tarief niet. Een tarief dat een abonnement nodig heeft, waarvan de prijs hier niet in zit,
      * is geen schone nettorij: bij de kaartkosten zet dit een voorbehoud, dus
      * `feeClaim` hieronder is niet "vast" en de rij blijft bruto. */
-    ...(card.ratePlan !== undefined && !euroPurchase
+    ...(card.ratePlan !== undefined &&
+    !euroPurchase &&
+    feeNeedsOtherProduct(
+      card.id,
+      heldPackagesOf({ creditIds: [], anyIds: input.heldIds, statedPackageIds: [] }),
+    )
       ? [{ soort: "abonnement-nodig" as const, veld: "kaartkosten" as const, plan: card.ratePlan }]
       : []),
   ];

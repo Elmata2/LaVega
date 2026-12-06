@@ -20,6 +20,7 @@ const note = (o: Partial<Extract<FeeNote, { kind: "package" }>> = {}): FeeNote =
   forRate: false,
   alternative: null,
   seenPlan: null,
+  packageSource: null,
   ...o,
 });
 
@@ -64,6 +65,7 @@ test("a plan the card's rate needs: neutral about plans the engine cannot see, a
       yearlyCents: 4_788,
       applied,
       seenPlan,
+      packageSource: applied ? null : "account",
     });
   const f2 = {
     eurExact: (c: number) => `EUR ${(c / 100).toFixed(2)}`,
@@ -85,7 +87,7 @@ test("a plan the card's rate needs: neutral about plans the engine cannot see, a
     const paid = line(rate(false, "paid"));
     expect(paid, locale).not.toContain("EUR 47.88");
     expect(paid, locale).not.toMatch(/subtract|trek dat bedrag/);
-    expect(paid, locale).toMatch(locale === "nl" ? /al voor/ : /already pay/);
+    expect(paid, locale).toMatch(locale === "nl" ? /rekeningen/ : /accounts/);
     // Free seen: he is on Free; no subtract hint, no Free offered as an alternative.
     const onFree = line(rate(true, "free"));
     expect(onFree, locale).not.toMatch(/subtract|trek dat bedrag/);
@@ -139,4 +141,48 @@ test("the travel caveat for a rate that needs a plan, NL and EN", () => {
   expect(optimiseCopy.en.travel.caveat(c)).toBe(
     "This rate holds without a yearly limit only on bunq Core or higher; the price of that plan is not in this amount.",
   );
+});
+
+test("a price that is not added says where the belief comes from, and never that the user has it as a fact", () => {
+  const want = {
+    stated: { nl: /opgegeven/, en: /stated/ },
+    account: { nl: /rekeningen/, en: /accounts/ },
+    card: {
+      nl: /Je hebt een kaart die hierbij hoort.*ervan uit/,
+      en: /hold a card that comes with it.*assume/,
+    },
+  } as const;
+  for (const membership of [true, false])
+    for (const src of ["stated", "account", "card"] as const)
+      for (const locale of ["nl", "en"] as const) {
+        const t = cardAdviceCopy[locale].feeNoteLine(
+          note({ applied: false, membership, packageSource: src }),
+          0,
+          f,
+        );
+        expect(t, `${locale} ${src} ${membership}`).toMatch(want[src][locale]);
+        expect(t).not.toMatch(/heb je al\b|already have|Je hebt deze kaart|You hold this card/i);
+      }
+  const plan = (src: "stated" | "account") =>
+    cardAdviceCopy.nl.feeNoteLine(
+      note({
+        name: "bunq Core",
+        forRate: true,
+        applied: false,
+        seenPlan: "paid",
+        packageSource: src,
+      }),
+      0,
+      f,
+    );
+  expect(plan("stated")).toMatch(/opgegeven/);
+  expect(plan("account")).toMatch(/rekeningen/);
+});
+
+test("a user on another ING package: the note says the price is not known, in both languages", () => {
+  const n: FeeNote = { kind: "unknown", why: "other-package-held" };
+  expect(cardAdviceCopy.nl.feeNoteLine(n, 0, f)).toMatch(/ander ING-pakket/);
+  expect(cardAdviceCopy.en.feeNoteLine(n, 0, f)).toMatch(/another ING package/);
+  for (const locale of ["nl", "en"] as const)
+    expect(cardAdviceCopy[locale].reasons["other-package-held"].length).toBeGreaterThan(10);
 });

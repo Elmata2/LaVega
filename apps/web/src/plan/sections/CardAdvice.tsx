@@ -16,6 +16,7 @@ import { wizardCopy } from "../../copy/wizard.js";
 import StatusLine from "../../components/ui/StatusLine.js";
 import CardPicker from "../../intake/wizard/CardPicker.js";
 import { OTHER_CARD } from "../../intake/wizard/cardOptions.js";
+import PackagePicker, { packageChoices } from "./PackagePicker.js";
 import { useSectionCopy } from "./common.js";
 
 /** How many ranked cards are listed; the user's own cards are always listed too. */
@@ -167,7 +168,14 @@ function VerdictFlags({ advice }: { advice: CardAdvice }) {
 /** A business or corporate card the user holds: it is compared with personal spending. */
 const isBusinessCard = (o: CardOption): boolean => o.held && /business|corporate/.test(o.cardId);
 
-export function Ranked({ advice }: { advice: CardAdvice }) {
+export function Ranked({
+  advice,
+  packages,
+}: {
+  advice: CardAdvice;
+  /** The stored package answers and how to store them. Absent (a read-only screen): no flag. */
+  packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> };
+}) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
   const top = advice.options.slice(0, SHOWN);
@@ -181,6 +189,13 @@ export function Ranked({ advice }: { advice: CardAdvice }) {
         </p>
       )}
       <h5 className="m-0 mt-2 mb-1 text-[0.85rem] font-semibold">{c.rankedTitle}</h5>
+      {packages !== undefined && (
+        <PackagePicker
+          choices={packageChoices(rows, c.packagePicker.plans)}
+          picked={packages.picked}
+          onSave={packages.onSave}
+        />
+      )}
       <ol className="m-0 grid gap-2 pl-5 text-[0.9rem]" data-testid="plan-card-ranking">
         {rows.map((o) => (
           <li key={o.cardId} data-testid="plan-card-option">
@@ -319,8 +334,11 @@ export function CardInterest({ advice }: { advice: CardAdvice }) {
 export default function CardAdviceBlock({
   advice,
   onIdentify,
+  packages,
 }: {
   advice: CardAdvice;
+  /** The stored package answers and how to store them; see `Ranked`. */
+  packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> };
   /** Stores the card the user names on the connected account. Absent: no question. */
   onIdentify?: (accountKey: string, cardId: string) => Promise<void> | void;
 }) {
@@ -375,7 +393,7 @@ export default function CardAdviceBlock({
               {c.interestIgnored}
             </p>
           )}
-          <Ranked advice={advice} />
+          <Ranked advice={advice} {...(packages === undefined ? {} : { packages })} />
         </>
       ) : (
         <p className="m-0 text-[0.9rem]" data-testid="plan-card-verdict">

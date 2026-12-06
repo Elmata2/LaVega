@@ -185,3 +185,18 @@ test("planProfileOf exposes the new fields and they change profileHash", () => {
     expect(one.profileHash, k).not.toBe(empty.profileHash);
   }
 });
+
+test("statedPackageIds: the picked packages, then the stated debit-card rows; both change profileHash", () => {
+  const stated = { source: "stated" as const, at: "2026-12-05" };
+  const none = planProfileOf(storeWith({ ...base }));
+  expect(none.statedPackageIds).toEqual([]);
+  const both = planProfileOf(
+    storeWith({
+      ...base,
+      statedPackages: { value: ["ing-go"], ...stated },
+      statedDebitCards: { value: ["bunq-core-betaalpas", "other"], ...stated },
+    }),
+  );
+  expect(both.statedPackageIds).toEqual(["ing-go", "bunq-core-betaalpas", "other"]);
+  expect(both.profileHash).not.toBe(none.profileHash);
+});

@@ -143,6 +143,9 @@ export type SourceRef = {
 export type NotComparableReason =
   | "fee-unknown"
   | "fee-condition-unknown"
+  /** The user holds another package that replaces the one the fee note needs: the price
+   *  of the card on it is not in the catalogue. */
+  | "other-package-held"
   | "fx-unknown"
   | "points-unknown"
   /** No covered cashback figure and no typed assumed zero: unknown is never zero. */
@@ -272,6 +275,84 @@ export const FREE_PLAN_HELD_CARDS: ReadonlySet<string> = new Set([
   "bunq-free-betaalpas",
 ]);
 
+/** Packages that take the place of ING Go, by their own tiers: the FEE_CONDITIONS notes
+ *  above say the card is "inbegrepen" on ING Extra and 50% off on ING More, so a user on
+ *  one of them pays neither the Go price nor a price this catalogue holds for the card.
+ *  Only these two are named: no source read says more. */
+const OTHER_TIER_OF: Readonly<Record<string, readonly string[]>> = {
+  "ing-go": ["ing-more", "ing-extra"],
+};
+
+const PLAN_IDS: readonly string[] = ["bunq-core", "bunq-pro", "bunq-elite"];
+
+/** Every id that stands for a package, plan or membership: what the user can hold. */
+const PACKAGE_IDS: ReadonlySet<string> = new Set([
+  ...Object.values(FEE_CONDITIONS).flatMap((c) =>
+    c.kind === "package" ? [c.packageId, ...(c.forRate?.plans ?? [])] : [],
+  ),
+  ...Object.values(OTHER_TIER_OF).flat(),
+]);
+
+/** Where the belief that the user holds a package comes from. "stated": the user said so
+ *  (a picked package or a stated debit-plan row). "account": a linked account that is
+ *  itself the package or plan row. "card": an inference, nothing shows the package: the
+ *  user holds a credit card that is sold with it. */
+export type PackageSource = "stated" | "account" | "card";
+
+const packageIdOf = (id: string): string | null =>
+  PLAN_OF_HELD_CARD[id] ?? (PACKAGE_IDS.has(id) ? id : null);
+
+/** The one set of packages, plans and memberships the user is believed to hold, each with
+ *  its source, strongest first: stated, then account, then card. The engine, and every
+ *  screen that prices a package-dependent card, read this and nothing else. Only positive
+ *  evidence is in it: absence means "not known", never "does not have".
+ *  - `creditIds`: the held credit cards (each is a FEE_CONDITIONS key or not).
+ *  - `anyIds`: every id the account matcher or the wizard gave, debit and plan rows too.
+ *  - `statedPackageIds`: packages the user picked, and the debit-card rows he stated. */
+export function heldPackagesOf(i: {
+  creditIds: readonly string[];
+  anyIds: readonly string[];
+  statedPackageIds: readonly string[];
+}): Map<string, PackageSource> {
+  const out = new Map<string, PackageSource>();
+  const add = (id: string, source: PackageSource) => {
+    const pkg = packageIdOf(id);
+    if (pkg !== null && !out.has(pkg)) out.set(pkg, source);
+  };
+  for (const id of i.statedPackageIds) add(id, "stated");
+  for (const id of i.anyIds) add(id, "account");
+  // A plan he stated loses to an account that shows the free plan: the linked account is
+  // what the bank says, so the price stays until a paid plan is seen on an account. A
+  // stated Free row is not an account: two things he stated do not overrule each other.
+  const freeSeen = i.anyIds.some((id) => FREE_PLAN_HELD_CARDS.has(id));
+  if (freeSeen && !PLAN_IDS.some((p) => out.get(p) === "account"))
+    for (const p of PLAN_IDS) if (out.get(p) === "stated") out.delete(p);
+  for (const id of i.creditIds) {
+    const cond = FEE_CONDITIONS[id];
+    if (cond?.kind === "package" && cond.forRate === undefined && !out.has(cond.packageId))
+      out.set(cond.packageId, "card");
+  }
+  return out;
+}
+
+/** True when the card's base fee is not what the card costs and the set does not say
+ *  otherwise: a minimum-spend fee, or a bunq card whose rate needs a plan that is not
+ *  held. The screens that show a held card's own fee (the own-cards table, the upper
+ *  "Jouw kaarten" block) read this, so they agree with each other and with the advice
+ *  list: unknown, never the lower base figure. */
+export function feeNeedsOtherProduct(
+  cardId: string,
+  packages: ReadonlyMap<string, PackageSource>,
+): boolean {
+  const cond = FEE_CONDITIONS[cardId];
+  if (cond?.kind === "min-spend") return true;
+  return (
+    cond?.kind === "package" &&
+    cond.forRate !== undefined &&
+    !cond.forRate.plans.some((p) => packages.has(p))
+  );
+}
+
 /** What the fee condition did to this card's yearly fee, for the screen. */
 export type FeeNote =
   | { kind: "min-spend"; thresholdCents: number; otherwiseCents: number; met: boolean }
@@ -294,8 +375,10 @@ export type FeeNote =
        *  holds on (no plan price added); "free" is the free plan (price still added,
        *  the tier is not modelled); null is nothing seen. */
       seenPlan: "paid" | "free" | null;
+      /** Where the belief that dropped the price comes from; null when the price is added. */
+      packageSource: PackageSource | null;
     }
-  | { kind: "unknown"; why: "package-price-unknown" };
+  | { kind: "unknown"; why: "package-price-unknown" | "other-package-held" };
 
 export type CardOption = {
   cardId: string;
@@ -504,6 +587,9 @@ export type CardAdviceInput = {
   catalogue: readonly CatalogueEntryLike[];
   /** Catalogue ids of the credit cards the user holds (stated plus bank data). */
   heldIds: readonly string[];
+  /** Packages and plans the user picked, and the debit-card rows he stated (a bunq plan
+   *  row counts as that plan). Read with `heldIds` by `heldPackagesOf`. */
+  statedPackageIds?: readonly string[];
   /** The user also stated a card that is not in the catalogue. */
   hasOtherCard: boolean;
   /** Connected credit cards no catalogue row was found for. Each blocks the baseline. */
@@ -648,7 +734,7 @@ function optionFor(
   annualCents: number,
   annualForeignCents: number,
   preferences: PlanPreferences,
-  paidPackages: ReadonlySet<string>,
+  packages: ReadonlyMap<string, PackageSource>,
   freePlanSeen: boolean,
   byId: ReadonlyMap<string, CatalogueEntryLike>,
 ): CardOption {
@@ -693,25 +779,43 @@ function optionFor(
         );
         // The price of a plan the card's rate needs follows the PLAN, never the card:
         // the card exists on the free plan, so holding it says nothing about the plan.
-        const applied =
+        const planSeen =
+          cond.forRate === undefined ? undefined : cond.forRate.plans.find((p) => packages.has(p));
+        // A held card on a package is itself in the set (source card), so it is never
+        // charged the package it sits on, as before.
+        const source: PackageSource | null =
           cond.forRate !== undefined
-            ? !cond.forRate.plans.some((p) => paidPackages.has(p))
-            : !held && !paidPackages.has(cond.packageId);
-        feeCents = applied ? base + yearlyCents : base;
-        feeNote = {
-          kind: "package",
-          name: cond.name,
-          packageId: cond.packageId,
-          yearlyCents,
-          asOf: pkgFee.checkedAt,
-          sourceUrl: pkgFee.sourceUrl,
-          applied,
-          membership: cond.membership === true,
-          forRate: cond.forRate !== undefined,
-          alternative: cond.forRate?.alternative ?? null,
-          seenPlan:
-            cond.forRate === undefined ? null : !applied ? "paid" : freePlanSeen ? "free" : null,
-        };
+            ? planSeen === undefined
+              ? null
+              : packages.get(planSeen)!
+            : (packages.get(cond.packageId) ?? null);
+        const applied = source === null;
+        const otherTier = (OTHER_TIER_OF[cond.packageId] ?? []).some((t) => packages.has(t));
+        // An account that shows another tier beats a package only inferred from a card (or
+        // seen on another account): only an explicit answer overrules it. A card he HOLDS
+        // is exempt: its own fee is a cost he pays, whatever tier the account shows.
+        if (!held && source !== "stated" && otherTier) {
+          feeCents = null;
+          feeNote = { kind: "unknown", why: "other-package-held" };
+          reasons.push("other-package-held");
+        } else {
+          feeCents = applied ? base + yearlyCents : base;
+          feeNote = {
+            kind: "package",
+            name: cond.name,
+            packageId: cond.packageId,
+            yearlyCents,
+            asOf: pkgFee.checkedAt,
+            sourceUrl: pkgFee.sourceUrl,
+            applied,
+            membership: cond.membership === true,
+            forRate: cond.forRate !== undefined,
+            alternative: cond.forRate?.alternative ?? null,
+            seenPlan:
+              cond.forRate === undefined ? null : !applied ? "paid" : freePlanSeen ? "free" : null,
+            packageSource: source,
+          };
+        }
       }
     }
     sources.push({ field: "fee", asOf: fee.checkedAt, sourceUrl: fee.sourceUrl });
@@ -951,19 +1055,11 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
     return kind === undefined || kind === "creditcard";
   });
   const held = new Set(heldIds);
-  const paidPackages = new Set(
-    heldIds.flatMap((id) => {
-      const cond = FEE_CONDITIONS[id];
-      return cond?.kind === "package" && cond.forRate === undefined ? [cond.packageId] : [];
-    }),
+  const statedPackageIds = i.statedPackageIds ?? [];
+  const packages = heldPackagesOf({ creditIds: heldIds, anyIds: i.heldIds, statedPackageIds });
+  const freePlanSeen = [...i.heldIds, ...statedPackageIds].some((id) =>
+    FREE_PLAN_HELD_CARDS.has(id),
   );
-  // A paid plan he states or connects (as its debit-card row) is a plan he pays, whatever
-  // card he holds. `i.heldIds` is read unfiltered here: the filter above keeps credit cards.
-  for (const id of i.heldIds) {
-    const plan = PLAN_OF_HELD_CARD[id];
-    if (plan !== undefined) paidPackages.add(plan);
-  }
-  const freePlanSeen = i.heldIds.some((id) => FREE_PLAN_HELD_CARDS.has(id));
   // A card ING (or any issuer) no longer sells is offered to nobody, but it stays here
   // for the user who holds it: dropping it would make his card "not in the catalogue"
   // and blank his verdict. The same holds for a business or corporate card he holds:
@@ -986,7 +1082,7 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
             annualCents,
             annualForeignCents,
             i.preferences,
-            paidPackages,
+            packages,
             freePlanSeen,
             byId,
           ),

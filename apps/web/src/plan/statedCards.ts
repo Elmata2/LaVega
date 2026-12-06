@@ -1,5 +1,8 @@
 import {
   FEE_PERIOD_MONTHS,
+  feeNeedsOtherProduct,
+  heldPackagesOf,
+  type PackageSource,
   isCovered,
   readAccountFee,
   type CatalogValue,
@@ -61,6 +64,22 @@ function yearlyFee(entry: CatalogueEntryLike): CardFact {
   };
 }
 
+/** The one set of packages the upper "Jouw kaarten" block reads: the plan's own set
+ *  (`heldPackagesOf`), so a card whose fee needs a plan the set does not hold is unknown
+ *  here too. The picked packages and the stated debit rows count as stated. */
+export function statedPackageSet(i: {
+  statedCredit: readonly string[];
+  statedDebit: readonly string[];
+  heldIds: Iterable<string>;
+  statedPackages: readonly string[];
+}): ReadonlyMap<string, PackageSource> {
+  return heldPackagesOf({
+    creditIds: [],
+    anyIds: [...i.statedCredit, ...i.heldIds],
+    statedPackageIds: [...i.statedPackages, ...i.statedDebit],
+  });
+}
+
 /** The stated cards as rows with sourced catalogue facts. A card the bank data
  *  already holds (same catalogue id) is not repeated; an id the catalogue no
  *  longer has gets `unknownLabel` and no facts. */
@@ -70,6 +89,7 @@ export function statedCardRows(
   heldCatalogueIds: ReadonlySet<string>,
   otherLabels: { credit: string; debit: string },
   unknownLabel: string,
+  packages: ReadonlyMap<string, PackageSource> = new Map(),
 ): StatedCardRow[] {
   const row = (id: string, kind: CardKind): StatedCardRow | null => {
     const label = kind === "credit" ? "credit" : "debit";
@@ -98,7 +118,9 @@ export function statedCardRows(
       id,
       name: picked === id ? entry.product : picked,
       kind: label,
-      yearlyFee: yearlyFee(entry),
+      // A fee the comparison changes (a minimum spend, a plan its rate needs) is not the
+      // base fee: unknown here, as in the table, until the plan is known.
+      yearlyFee: feeNeedsOtherProduct(id, packages) ? null : yearlyFee(entry),
       fxFeePct: sourced(entry, "fxFeePct"),
       pointsPerEuro: sourced(entry, "pointsPerEuro"),
     };

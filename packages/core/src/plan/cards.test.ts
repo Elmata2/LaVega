@@ -1468,3 +1468,95 @@ describe("a held card's fee is read as a cost the person pays (C2)", () => {
     }
   });
 });
+
+describe("a held bunq card's own fee follows the plan the user holds", () => {
+  const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const id = "bunq-creditcard";
+  const e = REAL.find((x) => x.id === id)!;
+  const f = accountFees([e])[0] ?? null;
+  const run = (statedPackageIds: string[], statedCardIds: string[] = [id]) =>
+    computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [acct("X", { type: "Creditcard", name: e.product })],
+        heldCards: [card("stated:" + id, { fee: f })],
+        profile: {
+          statedCardIds,
+          statedPackageIds,
+          spendStatedRange: { lowCents: 300_000, highCents: 500_000 },
+        } as never,
+      }),
+    );
+
+  test("no plan known: unknown, as the advice list adds a plan price", () => {
+    expect(run([]).figures.criteria[0]!.annualFee).toMatchObject({ known: false, cents: null });
+  });
+  test("a stated paid plan: the base fee, known", () => {
+    for (const plan of ["bunq-core", "bunq-pro-betaalpas"]) {
+      const r = run([plan]);
+      expect(r.figures.criteria[0]!.annualFee, plan).toMatchObject({ known: true, cents: 0 });
+    }
+  });
+  test("a stated free plan is no paid plan: still unknown", () => {
+    expect(run(["bunq-free-betaalpas"]).figures.criteria[0]!.annualFee.known).toBe(false);
+  });
+  test("a stated paid plan is not undone by a stated free row: both are his own answers, the paid one counts", () => {
+    expect(run(["bunq-core", "bunq-free-betaalpas"]).figures.criteria[0]!.annualFee).toMatchObject({
+      known: true,
+      cents: 0,
+    });
+  });
+});
+
+test("the plan hands the stated packages to the advice: a stated bunq plan removes the plan price from the card", () => {
+  const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const adviceFee = (statedPackageIds: string[]) =>
+    computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [acct("X", { type: "Betaalrekening", name: "Betaalrekening" })],
+        heldCards: [],
+        profile: {
+          statedCardIds: ["bunq-creditcard"],
+          statedPackageIds,
+          spendStatedRange: { lowCents: 300_000, highCents: 500_000 },
+        } as never,
+      }),
+    ).figures.advice.options.find((o) => o.cardId === "bunq-creditcard")!.feeCents;
+  const yearly = (id: string) =>
+    accountFees([REAL.find((x) => x.id === id)!])[0]!.amount.perYearCents;
+  expect(adviceFee([])).toBe(yearly("bunq-creditcard") + yearly("bunq-core"));
+  expect(adviceFee(["bunq-core"])).toBe(0);
+  expect(adviceFee(["bunq-pro-betaalpas"])).toBe(0);
+});
+
+describe("a held ING tier card with an account on the matching tier: table and comparison agree", () => {
+  const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+  for (const [id, tier] of [
+    ["ing-creditcard-more", "ing-more"],
+    ["ing-creditcard-extra", "ing-extra"],
+    ["ing-creditcard-max", "ing-max"],
+  ] as const) {
+    test(id, () => {
+      const e = REAL.find((x) => x.id === id)!;
+      const f = accountFees([e])[0] ?? null;
+      const r = computeCards(
+        planInput({
+          catalogue: REAL,
+          accounts: [acct("X", { type: "Creditcard", name: e.product })],
+          heldCards: [card("stated:" + id, { fee: f })],
+          profile: {
+            statedCardIds: [id, tier],
+            spendStatedRange: { lowCents: 300_000, highCents: 500_000 },
+          } as never,
+        }),
+      );
+      const table = r.figures.criteria[0]!.annualFee;
+      const option = r.figures.advice.options.find((o) => o.cardId === id)!;
+      expect(table.known, id).toBe(true);
+      expect(option.feeCents, id).toBe(table.cents);
+      expect(r.figures.advice.baseline.kind, id).toBe("best-held");
+      expect(r.figures.advice.verdict.kind, id).not.toBe("unknown-baseline");
+    });
+  }
+});

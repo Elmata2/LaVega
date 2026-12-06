@@ -31,13 +31,18 @@ afterEach(() => {
 const mount = (
   advice: CardAdvice,
   onIdentify?: (accountKey: string, cardId: string) => Promise<void> | void,
+  packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> },
 ): HTMLElement => {
   el = document.createElement("div");
   document.body.append(el);
   root = createRoot(el);
   act(() =>
     root!.render(
-      <CardAdviceBlock advice={advice} {...(onIdentify === undefined ? {} : { onIdentify })} />,
+      <CardAdviceBlock
+        advice={advice}
+        {...(onIdentify === undefined ? {} : { onIdentify })}
+        {...(packages === undefined ? {} : { packages })}
+      />,
     ),
   );
   return el;
@@ -934,4 +939,79 @@ test("unknown-baseline verdict: singular noun takes a singular verb, plural take
   expect(verdictWith(2, "nl")).toMatch(/^Je huidige kaarten zijn niet te vergelijken: /);
   expect(verdictWith(1, "en")).toMatch(/^Your current card cannot be compared: /);
   expect(verdictWith(2, "en")).toMatch(/^Your current cards cannot be compared: /);
+});
+
+// The package question, over the real catalogue and synthetic users (no real account data).
+const pkgAdvice = (heldIds: string[], statedPackageIds: string[] = []) =>
+  computeCardAdvice({
+    ...base,
+    catalogue: REAL,
+    spend: { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 },
+    heldIds,
+    statedPackageIds,
+  });
+
+test("a package price is in the figures and nothing shows the package: one flag opens the question, and ticking a plan stores it", async () => {
+  const saved: string[][] = [];
+  const c = mount(pkgAdvice(["bunq-creditcard"]), undefined, {
+    picked: [],
+    onSave: async (ids) => {
+      saved.push(ids);
+    },
+  });
+  const flag = q(c, "plan-card-flag-package");
+  expect(flag).not.toBeNull();
+  expect(q(c, "plan-card-package-picker")).toBeNull();
+  act(() => flag!.click());
+  expect(q(c, "plan-card-package-picker")).not.toBeNull();
+  const core = q(c, "plan-card-package-bunq-core") as HTMLInputElement;
+  await act(async () => core.click());
+  expect(saved).toEqual([["bunq-core"]]);
+});
+
+// One package card alone (bunq), so the flag's presence depends only on the plan answer.
+const bunqOnly = (heldIds: string[], statedPackageIds: string[] = []) =>
+  computeCardAdvice({
+    ...base,
+    catalogue: REAL.filter((e) =>
+      ["bunq-creditcard", "bunq-core", "bunq-pro", "bunq-elite"].includes(e.id),
+    ),
+    spend: { windowCents: 600_000, months: 6, foreignCents: 60_000, excludedForeignCount: 0 },
+    heldIds,
+    statedPackageIds,
+  });
+
+test("the flag is there while the plan is not known, and gone once it is stated or linked", () => {
+  const handlers = { picked: [] as string[], onSave: async () => {} };
+  expect(q(mount(bunqOnly([])), "plan-card-flag-package")).toBeNull(); // no handler: no flag
+  const none = mount(bunqOnly([]), undefined, handlers);
+  expect(q(none, "plan-card-flag-package")).not.toBeNull();
+  act(() => root!.unmount());
+  const stated = mount(bunqOnly([], ["bunq-core"]), undefined, {
+    ...handlers,
+    picked: ["bunq-core"],
+  });
+  expect(q(stated, "plan-card-flag-package")).toBeNull();
+  act(() => root!.unmount());
+  const linked = mount(bunqOnly(["bunq-pro"]), undefined, handlers);
+  expect(q(linked, "plan-card-flag-package")).toBeNull();
+});
+
+test("no flag without a save handler (a read-only screen) and none when no card carries a package", () => {
+  const c = mount(pkgAdvice(["bunq-creditcard"]));
+  expect(q(c, "plan-card-flag-package")).toBeNull();
+  const plain = computeCardAdvice({ ...base });
+  const c2 = mount(plain, undefined, { picked: [], onSave: async () => {} });
+  expect(q(c2, "plan-card-flag-package")).toBeNull();
+});
+
+test("English: the flag reads in English", () => {
+  document.cookie = "lavega_locale=en";
+  const c = mount(pkgAdvice(["bunq-creditcard"]), undefined, {
+    picked: [],
+    onSave: async () => {},
+  });
+  expect(q(c, "plan-card-flag-package")?.textContent).toBe(
+    cardAdviceCopy.en.packagePicker.flag.label,
+  );
 });

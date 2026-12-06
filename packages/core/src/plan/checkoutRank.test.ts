@@ -134,6 +134,25 @@ describe("de bunq creditcard: een door de eigenaar vastgestelde nul aan de kassa
     expect(bunq.charge).toBeNull();
   });
 
+  it("een aangevinkte betaalde bunq-abonnementsrij haalt het voorbehoud weg; Free of niets laat het staan", () => {
+    const met = (heldIds: string[]) => {
+      const r = rankCheckout({
+        cards: CHECKOUT_CARDS,
+        heldIds,
+        currency: "USD",
+        amountCents: 50_000,
+        asOf: ASOF,
+      });
+      return [...r.mine, ...r.openWorthIt, ...r.openBackwards, ...r.openUnknownCost]
+        .find((x) => x.card.id === "bunq-creditcard")!
+        .caveats.some((c) => c.soort === "abonnement-nodig");
+    };
+    for (const plan of ["bunq-core-betaalpas", "bunq-pro-betaalpas", "bunq-elite-betaalpas"])
+      expect(met([plan]), plan).toBe(false);
+    for (const heldIds of [[], ["bunq-free-betaalpas"], ["bunq-creditcard"], ["ing-betaalpas"]])
+      expect(met(heldIds), heldIds.join()).toBe(true);
+  });
+
   it("bij een aankoop in euro's is het tarief niet aan de orde: geen voorbehoud, rij als zonder", () => {
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,

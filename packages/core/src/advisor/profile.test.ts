@@ -245,6 +245,20 @@ test("decodes a profile without statedDebitCards and round-trips it", () => {
   expect(back.current).toEqual(p);
 });
 
+test("decodes a profile without statedPackages (an old vault) and round-trips it", () => {
+  const dec = Schema.decodeUnknownSync(AdvisorProfile);
+  expect(
+    dec({ removed: [], intake: { blocksDone: 3, step0: "none" } }).statedPackages,
+  ).toBeUndefined();
+  const p = new AdvisorProfile({
+    ...emptyProfile(),
+    statedPackages: { value: ["ing-go", "bunq-core"], source: "stated", at: "2026-12-05" },
+  });
+  const s = { current: p, versions: [], updatedAt: "2026-12-05" };
+  const back = Effect.runSync(decodeProfileStore(encodeProfileStore(s)));
+  expect(back.current).toEqual(p);
+});
+
 test("round-trips work and statedCards", () => {
   const p = new AdvisorProfile({
     ...emptyProfile(),

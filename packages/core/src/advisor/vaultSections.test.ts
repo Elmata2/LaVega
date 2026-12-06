@@ -107,6 +107,14 @@ test("profileUpdatedAt sees statedDebitCards", () => {
   expect(profileUpdatedAt(p)).toBe("2026-10-28");
 });
 
+test("profileUpdatedAt sees statedPackages", () => {
+  const p = new AdvisorProfile({
+    ...emptyProfile(),
+    statedPackages: { value: ["ing-go"], source: "stated", at: "2026-12-05" },
+  });
+  expect(profileUpdatedAt(p)).toBe("2026-12-05");
+});
+
 test("profileUpdatedAt sees work and statedCards", () => {
   const base = emptyProfile();
   const w = new AdvisorProfile({
