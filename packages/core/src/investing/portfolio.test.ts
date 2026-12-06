@@ -1465,3 +1465,141 @@ test("a second anchor from a backfill: the nearest anchor still walks within the
     expect(point.positionsValue, point.date).toBe(point.date < "2026-06-01" ? 8000 : 9300);
   }
 });
+
+test("marks foreign-currency holdings unpriced once the only FX rate ages past the carry limit", () => {
+  const result = computePortfolioValueSeries(
+    [
+      {
+        entity: "personal",
+        broker: "ibkr",
+        symbol: "AAPL",
+        quantity: 10,
+        averagePrice: 100,
+        marketPrice: 110,
+        marketValue: 1100,
+        currency: "USD",
+        asOf: "2025-02-03",
+      },
+    ],
+    [
+      {
+        id: "t1",
+        entity: "personal",
+        broker: "ibkr",
+        date: "2025-01-02",
+        symbol: "AAPL",
+        side: "buy",
+        quantity: 10,
+        price: 100,
+        amount: -1000,
+        currency: "USD",
+        commission: 1,
+      },
+    ],
+    [
+      { symbol: "AAPL", date: "2025-01-02", close: 100, currency: "USD" },
+      { symbol: "AAPL", date: "2025-01-03", close: 105, currency: "USD" },
+      { symbol: "AAPL", date: "2025-02-03", close: 110, currency: "USD" },
+    ],
+    "EUR",
+    [{ base: "EUR", date: "2025-01-02", rates: { USD: 1.1, EUR: 1 } }],
+    { today: "2025-02-03" },
+  );
+
+  expect(result.find(({ date }) => date === "2025-01-03")?.positionsValue).toBeCloseTo(
+    (10 * 105) / 1.1,
+    6,
+  );
+  const expired = result.find(({ date }) => date === "2025-02-03");
+  expect(expired?.positionsValue).toBeNull();
+  expect(expired?.unpriced).toEqual(["AAPL"]);
+});
+
+test("tradeSettlement keeps foreign commissionCurrency in its own cash wallet instead of mixing currencies", () => {
+  /* USD buy of $1000 with €1 commission (e.g. DeGiro EUR fee on a USD trade).
+   * Starting with €1001 and $1000 funded, after the trade EUR holds €1000 and USD holds $0. */
+  const fx = [{ base: "EUR", date: "2026-01-05", rates: { USD: 1.25, EUR: 1 } }];
+  const result = computePortfolioValueSeries(
+    [
+      {
+        entity: "personal",
+        broker: "degiro",
+        symbol: "AAPL",
+        quantity: 10,
+        averagePrice: 100,
+        marketPrice: 100,
+        marketValue: 1000,
+        currency: "USD",
+        asOf: "2026-01-06",
+      },
+    ],
+    [
+      {
+        id: "t-fx-fee",
+        entity: "personal",
+        broker: "degiro",
+        date: "2026-01-06",
+        symbol: "AAPL",
+        side: "buy",
+        quantity: 10,
+        price: 100,
+        amount: -1000,
+        currency: "USD",
+        commission: 1,
+        commissionCurrency: "EUR",
+      },
+    ],
+    [
+      { symbol: "AAPL", date: "2026-01-05", close: 100, currency: "USD" },
+      { symbol: "AAPL", date: "2026-01-06", close: 100, currency: "USD" },
+    ],
+    "EUR",
+    fx,
+    {
+      today: "2026-01-06",
+      cashBalances: [
+        { entity: "personal", broker: "degiro", currency: "EUR", amount: 1000, asOf: "2026-01-06" },
+        { entity: "personal", broker: "degiro", currency: "USD", amount: 0, asOf: "2026-01-06" },
+      ],
+      cashFlows: [
+        {
+          id: "dep-eur",
+          entity: "personal",
+          broker: "degiro",
+          date: "2026-01-05",
+          kind: "deposit",
+          amount: 1001,
+          currency: "EUR",
+        },
+        {
+          id: "dep-usd",
+          entity: "personal",
+          broker: "degiro",
+          date: "2026-01-05",
+          kind: "deposit",
+          amount: 1000,
+          currency: "USD",
+        },
+      ],
+      cashCoverage: [
+        {
+          entity: "personal",
+          broker: "degiro",
+          status: "complete",
+          from: "2026-01-05",
+          to: "2026-01-06",
+          tradeCash: "trade-settlement",
+        },
+      ],
+    },
+  );
+
+  const beforeTrade = result.find(({ date }) => date === "2026-01-05");
+  const afterTrade = result.find(({ date }) => date === "2026-01-06");
+  expect(beforeTrade?.cashUnknown).toEqual([]);
+  expect(afterTrade?.cashUnknown).toEqual([]);
+  /* Day 1: €1001 + $1000 / 1.25 = €1801. Day 2: €1000 cash + $1000/1.25 AAPL = €1800. */
+  expect(beforeTrade?.cashValue).toBeCloseTo(1801, 6);
+  expect(afterTrade?.cashValue).toBeCloseTo(1000, 6);
+  expect(afterTrade?.value).toBeCloseTo(1800, 6);
+});

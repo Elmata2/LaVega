@@ -10,12 +10,13 @@ export function inCurrentShareUnits(
   bars: readonly PriceBar[],
 ): { positions: Position[]; trades: Trade[] } {
   const splits = new Map<string, Array<{ date: string; ratio: number }>>();
-  for (const bar of bars) {
+  for (let index = 0; index < bars.length; index += 1) {
+    const bar = bars[index]!;
     if (bar.split === undefined || bar.split === 1 || !(bar.split > 0)) continue;
-    splits.set(bar.symbol, [
-      ...(splits.get(bar.symbol) ?? []),
-      { date: bar.date, ratio: bar.split },
-    ]);
+    const split = { date: bar.date, ratio: bar.split };
+    const list = splits.get(bar.symbol);
+    if (list) list.push(split);
+    else splits.set(bar.symbol, [split]);
   }
   /** A split takes effect at the open, so a record dated on the split day is
    *  already in the new units. */

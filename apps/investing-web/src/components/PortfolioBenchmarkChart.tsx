@@ -96,6 +96,16 @@ export function PortfolioBenchmarkChart({
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const editedRef = useRef(false);
+  /* The newest selection this page asked the server for. Toggles read it
+   * instead of the render's `selected`, so two clicks dispatched before React
+   * re-renders build on each other instead of each rebuilding from the same
+   * stale list. */
+  const selectedRef = useRef<string[]>(selected);
+  const confirmedSelectedRef = useRef<string[]>(selected);
+  /* One generation per save: only the newest PUT may apply its answer, so a
+   * slow one cannot overwrite the state a newer toggle already owns. */
+  const selectionGeneration = useRef(0);
+  const selectionRequest = useRef<AbortController | null>(null);
   const fullPoints = useMemo(() => allPoints(data), [data]);
   const presetPoints = useCallback(
     (range: PortfolioRange) => data[range] ?? (range === "All" ? fullPoints : []),
@@ -126,6 +136,8 @@ export function PortfolioBenchmarkChart({
       .then((payload) => {
         if (controller.signal.aborted || editedRef.current || !Array.isArray(payload.symbols))
           return;
+        selectedRef.current = payload.symbols;
+        confirmedSelectedRef.current = payload.symbols;
         setSelected(payload.symbols);
         setVisible(new Set(["portfolio", ...payload.symbols]));
       })
@@ -166,8 +178,16 @@ export function PortfolioBenchmarkChart({
     };
   }, [comparing, query, selected]);
 
-  async function replaceSelection(symbols: string[]) {
+  async function replaceSelection(update: (current: string[]) => string[]) {
     editedRef.current = true;
+    const previous = selectedRef.current;
+    const symbols = update(previous);
+    const generation = (selectionGeneration.current += 1);
+    selectedRef.current = symbols;
+    /* A newer save owns the state now; this request's answer is not wanted. */
+    selectionRequest.current?.abort();
+    const controller = new AbortController();
+    selectionRequest.current = controller;
     setBusy(true);
     setSelectionError(null);
     try {
@@ -175,22 +195,30 @@ export function PortfolioBenchmarkChart({
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ symbols }),
+        signal: controller.signal,
       });
       if (!response.ok) throw new Error("Failed to save selection");
+      if (generation !== selectionGeneration.current) return;
+      confirmedSelectedRef.current = symbols;
       setSelected(symbols);
+      /* Functional derives from the colours on screen right now: a symbol this
+       * save added becomes visible, one it kept keeps its current visibility. */
       setVisible(
         (current) =>
           new Set([
             "portfolio",
-            ...symbols.filter((symbol) => current.has(symbol) || !selected.includes(symbol)),
+            ...symbols.filter((symbol) => current.has(symbol) || !previous.includes(symbol)),
           ]),
       );
       window.dispatchEvent(new Event("lavega:dashboard-refresh"));
       await requestRefresh();
     } catch (error) {
+      if (generation !== selectionGeneration.current) return;
+      selectedRef.current = confirmedSelectedRef.current;
       setSelectionError(error instanceof Error ? error.message : "Failed to save selection");
     } finally {
-      setBusy(false);
+      if (selectionRequest.current === controller) selectionRequest.current = null;
+      if (generation === selectionGeneration.current) setBusy(false);
     }
   }
 
@@ -290,7 +318,7 @@ export function PortfolioBenchmarkChart({
                   disabled={busy}
                   aria-label={`${symbol} remove`}
                   onClick={() =>
-                    void replaceSelection(selected.filter((entry) => entry !== symbol))
+                    void replaceSelection((current) => current.filter((entry) => entry !== symbol))
                   }
                   className="pressable -mr-1 rounded-full px-1 text-muted-foreground hover:text-foreground"
                 >
@@ -353,7 +381,7 @@ export function PortfolioBenchmarkChart({
                     type="button"
                     disabled={busy}
                     onClick={() => {
-                      void replaceSelection([...selected, result.symbol]);
+                      void replaceSelection((current) => [...current, result.symbol]);
                       setComparing(false);
                       setSearch({ kind: "idle" });
                       setQuery("");

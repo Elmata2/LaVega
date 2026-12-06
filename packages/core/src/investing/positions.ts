@@ -11,7 +11,13 @@ import { latestOwnershipAnchors } from "./ownership.js";
 import { solveXirr } from "./benchmarks.js";
 import { orderTrades } from "./quantity.js";
 import { instrumentKey } from "./securities.js";
-import { valuePosition, type QuoteQuality } from "./valuation.js";
+import {
+  indexRecentBars,
+  recentBars,
+  valuePosition,
+  type QuoteQuality,
+  type RecentSample,
+} from "./valuation.js";
 
 export type PositionPriceStatus = QuoteQuality;
 export type PositionReturnStatus =
@@ -139,7 +145,7 @@ export function calculatePositionReturn(
       );
       const feeEur = convertCurrency(
         Math.abs(trade.commission!),
-        trade.currency,
+        trade.commissionCurrency ?? trade.currency,
         presentationCurrency,
         trade.date,
         fxRates,
@@ -310,6 +316,9 @@ export function buildCurrentPositions(input: {
   presentationCurrency: string;
   fxRates: FxRates;
   today: string;
+  /** The newest closes per symbol, when a caller already indexed them for the
+   *  same bars and date. Saves a second walk over the whole history. */
+  recentBars?: ReadonlyMap<string, RecentSample>;
 }): CurrentPosition[] {
   // Grouped by entity + symbol because that is the row a reader wants, but the
   // quantity inside a group is rebuilt per ownership key first: a group can
@@ -318,19 +327,32 @@ export function buildCurrentPositions(input: {
   const groups = new Map<string, Position[]>();
   for (const position of input.positions) {
     const groupKey = key(position);
-    groups.set(groupKey, [...(groups.get(groupKey) ?? []), position]);
+    const group = groups.get(groupKey);
+    if (group) group.push(position);
+    else groups.set(groupKey, [position]);
   }
 
-  // Index bars once; a per-group scan of the full history is O(symbols × bars).
-  // Bars are market data without an entity, so they match every holding group
-  // of the same tenant + symbol.
-  const barsBySymbol = new Map<string, PriceBar[]>();
-  for (const bar of input.priceBars) {
-    const listKey = bar.symbol.toUpperCase();
-    const list = barsBySymbol.get(listKey);
-    if (list) list.push(bar);
-    else barsBySymbol.set(listKey, [bar]);
+  // Indexed once: a group's trades and dividends are otherwise re-scanned out
+  // of the whole history, which is O(groups × rows) on every dashboard build.
+  const tradesByKey = new Map<string, Trade[]>();
+  for (const trade of input.trades) {
+    const groupKey = key(trade);
+    const group = tradesByKey.get(groupKey);
+    if (group) group.push(trade);
+    else tradesByKey.set(groupKey, [trade]);
   }
+  const dividendsByKey = new Map<string, Dividend[]>();
+  for (const dividend of input.dividends) {
+    const groupKey = key(dividend);
+    const group = dividendsByKey.get(groupKey);
+    if (group) group.push(dividend);
+    else dividendsByKey.set(groupKey, [dividend]);
+  }
+
+  // Indexed once, and down to what a valuation reads: `valuePosition` asks for
+  // the two newest closes at or before `today`, so indexing every bar of every
+  // symbol only to hand the whole history over is wasted work.
+  const recentBySymbol = input.recentBars ?? indexRecentBars(input.priceBars, input.today);
 
   const current = [...groups.entries()].flatMap(([groupKey, positions]) => {
     const anchors = latestOwnershipAnchors(positions);
@@ -340,7 +362,7 @@ export function buildCurrentPositions(input: {
     // whose brokers' remaining quantities happen to cancel.
     if (Math.abs(quantity) <= EPSILON) return [];
     const valuation = valuePosition({
-      bars: barsBySymbol.get(sample.symbol.toUpperCase()) ?? [],
+      bars: recentBars(recentBySymbol.get(sample.symbol.toUpperCase())),
       quantity,
       valuationDate: input.today,
       presentationCurrency: input.presentationCurrency,
@@ -348,8 +370,8 @@ export function buildCurrentPositions(input: {
     });
     const marketValue = valuation.value;
     const priceStatus = valuation.quality;
-    const groupTrades = input.trades.filter((trade) => key(trade) === groupKey);
-    const groupDividends = input.dividends.filter((dividend) => key(dividend) === groupKey);
+    const groupTrades = tradesByKey.get(groupKey) ?? [];
+    const groupDividends = dividendsByKey.get(groupKey) ?? [];
     const providerCoverage = brokerCostCoverage(anchors);
     const basis = selectCostBasis({
       presentationCurrency: input.presentationCurrency,

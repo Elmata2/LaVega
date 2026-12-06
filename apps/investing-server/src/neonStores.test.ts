@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   createNeonBenchmarkSelectionStore,
+  createNeonCashFlowStore,
   createNeonInvestingLayoutStore,
   createNeonMarketDataConsentStore,
   createNeonSectorCorrectionStore,
@@ -101,4 +102,28 @@ test("sector corrections and the inference setting run under the caller's tenant
   await createNeonSectorInferenceSettingStore(db).set("user-b", true);
 
   expect(identities(calls)).toEqual(["user-a", "user-a", "user-b"]);
+});
+
+test("the cash-flow store resolves its tenant per call, so one built store serves every tenant", async () => {
+  const { db, calls } = fakeDatabase([{ cash_flow_rules: [], cash_flow_suggestions: [] }]);
+  let tenantId = "user-a";
+  const store = createNeonCashFlowStore(db, () => tenantId);
+
+  await store.listRules();
+  tenantId = "user-b";
+  await store.listSuggestions();
+  await store.saveRulesAndSuggestions!([], []);
+
+  /* Each call ran under the tenant the runtime had at that moment, so a
+   * runtime reused by a second request never answers from the first one's
+   * preferences row. */
+  expect(identities(calls)).toEqual(["user-a", "user-b", "user-b"]);
+});
+
+test("a fixed tenant id still works for the single-tenant local runtime", async () => {
+  const { db, calls } = fakeDatabase([{ cash_flow_rules: [] }]);
+  const store = createNeonCashFlowStore(db, "local");
+
+  expect(await store.listRules()).toEqual([]);
+  expect(identities(calls)).toEqual(["local"]);
 });

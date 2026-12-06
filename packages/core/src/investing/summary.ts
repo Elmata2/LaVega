@@ -39,11 +39,42 @@ function dayDistance(left: string, right: string): number {
   return (Date.parse(`${right}T00:00:00Z`) - Date.parse(`${left}T00:00:00Z`)) / 86_400_000;
 }
 
+/** Cash movements rolled up per day and prefix-summed once, so an interval's
+ *  total is a difference rather than a scan of every flow. */
+type FlowTotals = {
+  dates: string[];
+  known: number[];
+  unknown: number[];
+};
+
+/** Number of `dates` (ascending) that are <= `value`. */
+function countAtMost(dates: readonly string[], value: string): number {
+  let low = 0;
+  let high = dates.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (dates[middle]! <= value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Signed flows in `(after, through]`, null when one of them is unknown. */
+function flowBetween(totals: FlowTotals, after: string, through: string): number | null {
+  const from = countAtMost(totals.dates, after);
+  const to = countAtMost(totals.dates, through);
+  if (to <= from) return 0;
+  if (totals.unknown[to]! !== totals.unknown[from]!) return null;
+  return totals.known[to]! - totals.known[from]!;
+}
+
 function alignedReturns(
   points: readonly MetricPoint[],
-  flows: ReadonlyMap<string, number | null>,
+  flows: FlowTotals | null,
 ): { returns: DatedReturn[]; invalidIntervals: number; values: ValidPoint[] } {
-  const input = [...points].sort((left, right) => left.date.localeCompare(right.date));
+  const input = [...points].sort((left, right) =>
+    left.date < right.date ? -1 : left.date > right.date ? 1 : 0,
+  );
   const counts = new Map<string, number>();
   for (const point of input) counts.set(point.date, (counts.get(point.date) ?? 0) + 1);
   const returns: DatedReturn[] = [];
@@ -65,14 +96,8 @@ function alignedReturns(
     values.push(current);
     if (previous) {
       const distance = dayDistance(previous.date, current.date);
-      let flow = 0;
-      let flowKnown = true;
-      for (const [flowDate, amount] of flows)
-        if (flowDate > previous.date && flowDate <= current.date) {
-          if (amount === null) flowKnown = false;
-          else flow += amount;
-        }
-      const ret = flowKnown ? (current.value - flow) / previous.value - 1 : Number.NaN;
+      const flow = flows === null ? 0 : flowBetween(flows, previous.date, current.date);
+      const ret = flow === null ? Number.NaN : (current.value - flow) / previous.value - 1;
       if (
         !Number.isFinite(distance) ||
         distance <= 0 ||
@@ -88,14 +113,24 @@ function alignedReturns(
   return { returns, invalidIntervals, values };
 }
 
-function flowMap(flows: readonly ExternalCashFlow[] | undefined): Map<string, number | null> {
-  const result = new Map<string, number | null>();
+function flowTotals(flows: readonly ExternalCashFlow[] | undefined): FlowTotals {
+  const byDate = new Map<string, number | null>();
   for (const flow of flows ?? []) {
-    const current = result.get(flow.date);
-    if (flow.amount === null || !Number.isFinite(flow.amount)) result.set(flow.date, null);
-    else if (current !== null) result.set(flow.date, (current ?? 0) + flow.amount);
+    const current = byDate.get(flow.date);
+    if (flow.amount === null || !Number.isFinite(flow.amount)) byDate.set(flow.date, null);
+    else if (current !== null) byDate.set(flow.date, (current ?? 0) + flow.amount);
   }
-  return result;
+  const dates = [...byDate.keys()].sort((left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  const known: number[] = [0];
+  const unknown: number[] = [0];
+  for (const date of dates) {
+    const amount = byDate.get(date)!;
+    known.push(known[known.length - 1]! + (amount ?? 0));
+    unknown.push(unknown[unknown.length - 1]! + (amount === null ? 1 : 0));
+  }
+  return { dates, known, unknown };
 }
 
 function mean(values: readonly number[]): number {
@@ -125,7 +160,7 @@ export function computePortfolioMetrics(input: {
     startDate: null,
     endDate: null,
   };
-  const flows = flowMap(input.externalCashFlows);
+  const flows = flowTotals(input.externalCashFlows);
   const aligned = alignedReturns(input.valuePoints, flows);
   const returns = aligned.returns;
   let drawdown: number | null = null;
@@ -164,7 +199,7 @@ export function computePortfolioMetrics(input: {
   let alpha: number | null = null;
   let pairedObservationDays = 0;
   if (input.benchmarkPoints) {
-    const benchmark = alignedReturns(input.benchmarkPoints, new Map());
+    const benchmark = alignedReturns(input.benchmarkPoints, null);
     const benchmarkByDate = new Map(
       benchmark.returns.map((entry) => [`${entry.start}|${entry.date}`, entry.ret]),
     );

@@ -1,11 +1,11 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { databaseOver } from "@lavega/database/testing";
 import {
   authorizedCronRequest,
   CRON_MAX_HOPS,
   currentInvestingTenant,
-  forwardInvesting,
   investingDist,
   investingOwnsApiPath,
   investingTenantId,
@@ -123,44 +123,115 @@ test("rewriteInvestingRequest strips /investing for static and health paths", ()
   expect(new URL(api.url).pathname).toBe("/api/investing/dashboard");
 });
 
-test("forwardInvesting builds an investing runtime per request", async () => {
-  const first = await forwardInvesting(new Request("https://lavega.dev/investing/health"), "local");
-  const second = await forwardInvesting(
+test("one investing runtime serves every request made on the same database, not one per request", async () => {
+  // A fresh module: the runtime cache is module state, and an earlier test has
+  // already built one.
+  vi.resetModules();
+  const mount = await import("./investing-mount.js");
+
+  const first = await mount.forwardInvesting(
+    new Request("https://lavega.dev/investing/health"),
+    "local",
+  );
+  const second = await mount.forwardInvesting(
     new Request("https://lavega.dev/api/investing/dashboard"),
     "user-1",
   );
+
   expect(await first.text()).toBe("path:/health");
   expect(await second.text()).toBe("path:/api/investing/dashboard");
-  expect(createRuntimeAppMock).toHaveBeenCalledTimes(2);
+  /* Building the runtime costs the Hono app, fifteen stores and the static
+   * handler. Same database, same runtime: one build for both requests. */
+  expect(createRuntimeAppMock).toHaveBeenCalledTimes(1);
+  expect(createStaticFetchMock).toHaveBeenCalledTimes(1);
   expect(createStaticFetchMock).toHaveBeenCalledWith(expect.any(Function), investingDist());
-  expect(createRuntimeAppMock).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({ dashboardCache: dashboardCacheMock }),
-  );
-  expect(createRuntimeAppMock).toHaveBeenNthCalledWith(
-    2,
+  expect(createRuntimeAppMock).toHaveBeenCalledWith(
     expect.objectContaining({ dashboardCache: dashboardCacheMock }),
   );
 });
 
+test("the routing table and the forwarded request share one build", async () => {
+  vi.resetModules();
+  const mount = await import("./investing-mount.js");
+
+  expect(await mount.investingOwnsApiPath("/api/investing/dashboard")).toBe(true);
+  await mount.forwardInvesting(new Request("https://lavega.dev/api/investing/dashboard"), "u1");
+
+  expect(createRuntimeAppMock).toHaveBeenCalledTimes(1);
+});
+
+test("a different database builds a different runtime and never reuses the old one", async () => {
+  vi.resetModules();
+  const mount = await import("./investing-mount.js");
+  const poolA = { id: "pool-a" };
+  const poolB = { id: "pool-b" };
+
+  runtimeDatabaseMock.mockReturnValueOnce(poolA);
+  await mount.forwardInvesting(new Request("https://lavega.dev/api/investing/dashboard"), "u1");
+  runtimeDatabaseMock.mockReturnValueOnce(poolB);
+  await mount.forwardInvesting(new Request("https://lavega.dev/api/investing/dashboard"), "u2");
+  // Back to the first pool: the cache holds only the latest pair.
+  runtimeDatabaseMock.mockReturnValueOnce(poolA);
+  await mount.forwardInvesting(new Request("https://lavega.dev/api/investing/dashboard"), "u3");
+
+  /* Each invocation gets its own Neon pool (docs/investing/STACK.md), so a
+   * runtime built on another pool must never answer the next request. */
+  expect(createRuntimeAppMock).toHaveBeenCalledTimes(3);
+});
+
 test("the runtime gets the Neon partner budget with a database, and one process-wide memory budget without", async () => {
+  vi.resetModules();
+  const mount = await import("./investing-mount.js");
   const lastOptions = () =>
     (createRuntimeAppMock.mock.calls.at(-1) as unknown as [Record<string, unknown>])[0];
 
-  runtimeDatabaseMock.mockReturnValue({});
-  await forwardInvesting(new Request("https://lavega.dev/investing/health"), "user-1");
+  runtimeDatabaseMock.mockReturnValueOnce({ id: "pool" });
+  await mount.forwardInvesting(new Request("https://lavega.dev/investing/health"), "user-1");
   expect(lastOptions().partnerBudget).toBeDefined();
   expect(lastOptions()).not.toHaveProperty("partnerBudgetClient");
 
   runtimeDatabaseMock.mockReturnValue(null);
-  await forwardInvesting(new Request("https://lavega.dev/investing/health"), "local");
+  await mount.forwardInvesting(new Request("https://lavega.dev/investing/health"), "local");
   const first = lastOptions().partnerBudgetClient;
   expect(first).toBeDefined();
   expect(lastOptions()).not.toHaveProperty("partnerBudget");
 
-  // The per-request runtime is rebuilt, the memory budget it is given is not.
-  await forwardInvesting(new Request("https://lavega.dev/investing/health"), "local");
+  // The runtime is reused, the memory budget it was given is the same one.
+  await mount.forwardInvesting(new Request("https://lavega.dev/investing/health"), "local");
   expect(lastOptions().partnerBudgetClient).toBe(first);
+});
+
+test("the cash-flow store the mount builds follows each request's tenant, not the one that built the runtime", async () => {
+  vi.resetModules();
+  const mount = await import("./investing-mount.js");
+  const identities: unknown[] = [];
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.startsWith("SELECT set_config")) identities.push(values?.[0]);
+      return { rows: [] };
+    },
+    release: () => undefined,
+  };
+  const pool = databaseOver(async () => client);
+  runtimeDatabaseMock.mockReturnValue(pool);
+
+  // Tenant A's request is what builds the runtime; the store must not capture it.
+  await mount.forwardInvesting(
+    new Request("https://lavega.dev/api/investing/cash-flow-rules"),
+    "user-a",
+  );
+  const options = (
+    createRuntimeAppMock.mock.calls.at(-1) as unknown as [Record<string, unknown>]
+  )[0];
+  const store = options.cashFlowStore as { listRules(): Promise<unknown> };
+
+  identities.length = 0;
+  await mount.withInvestingTenant("user-a", () => store.listRules());
+  await mount.withInvestingTenant("user-b", () => store.listRules());
+
+  /* One runtime, two tenants: each read ran under the tenant its request named,
+   * so the second user never reads the first user's rules row. */
+  expect(identities).toEqual(["user-a", "user-b"]);
 });
 
 test("shouldMountInvesting is false when dist is missing", () => {

@@ -227,6 +227,20 @@ describe("realised disposals", () => {
     });
   });
 
+  test("the disposal fee converts from the currency the broker booked it in", () => {
+    /* The fill is USD; DeGiro's 1.00 fee row is EUR. Converting the fee as USD
+     * would shave 9 cents off the cost and overstate the realised gain. */
+    const { settlement: _settlement, ...sellWithoutSettlement } = SELL;
+    const result = report({
+      trades: [BUY, { ...sellWithoutSettlement, commission: 1, commissionCurrency: "EUR" }],
+    });
+    const [disposal] = result.disposals;
+    expect(disposal!.feesCents).toBe(100);
+    // 600 USD at 1.10 = 545.4545 EUR gross, less the 1 EUR fee as booked.
+    expect(disposal!.netProceedsCents).toBe(54_445);
+    expect(disposal!.realizedGainCents).toBe(8_945);
+  });
+
   test("a broker cash figure that disagrees is a visible difference, not a silent pass", () => {
     const result = report({
       trades: [BUY, { ...SELL, settlement: { currency: "USD", amount: 580 } }],
@@ -966,6 +980,40 @@ describe("realised holdings", () => {
     });
     expect(result.holdings[0]!.basisSource).toBeNull();
     expect(result.holdings[0]!.costBasisCents).toBeNull();
+  });
+
+  test("a manual basis whose anchors do not all convert is unknown, not a partial sum", () => {
+    /* One owner, two anchors (a pie plus a direct holding). The EUR leg needs
+     * no rate; the USD leg's only observation is 15 days stale, so it cannot
+     * be converted. Reporting the EUR leg alone would understate a basis the
+     * report cannot actually know. */
+    const positions = [
+      {
+        ...blankPosition({ asOf: "2026-05-05", quantity: 5 }),
+        manualCostBasis: { amountCents: 10_000, currency: "EUR", locked: true },
+      },
+      {
+        ...blankPosition({ asOf: "2026-05-05", quantity: 2, currency: "USD" }),
+        manualCostBasis: { amountCents: 5_500, currency: "USD", locked: true },
+      },
+    ];
+    const missing = report({ positions, trades: [] }).holdings[0]!;
+    expect(missing.costBasisCents).toBeNull();
+    expect(missing.basisSource).toBeNull();
+    expect(missing.unrealizedGainCents).toBeNull();
+
+    // Both legs convertible: the answer is the whole sum, not one anchor.
+    const both = report({
+      positions: [
+        positions[0]!,
+        {
+          ...positions[1]!,
+          manualCostBasis: { amountCents: 5_500, currency: "EUR", locked: true },
+        },
+      ],
+      trades: [],
+    });
+    expect(both.holdings[0]!.costBasisCents).toBe(15_500);
   });
 
   test("a partial provider cost does not stand in for the whole holding", () => {

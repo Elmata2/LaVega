@@ -308,7 +308,7 @@ export function replayCostBasis(input: {
       );
       feePresented = convertCurrency(
         Math.abs(trade.commission),
-        trade.currency,
+        trade.commissionCurrency ?? trade.currency,
         input.presentationCurrency,
         trade.date,
         input.fxRates,

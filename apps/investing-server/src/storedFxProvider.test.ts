@@ -90,3 +90,56 @@ test("storage that fails leaves the provider answering as before", async () => {
     rate("2024-01-05"),
   ]);
 });
+
+/* 2024-01-05 is a Friday: the weekend after it can never publish a rate, so a
+ * read that ends on the Sunday must be answered from the calendar. */
+test("a weekend tail past the last stored rate asks the provider nothing", async () => {
+  const store = memoryStore([rate("2024-01-05")]);
+  const provider = frankfurter([]);
+  const fx = createStoredFxProvider(store, provider);
+
+  expect(await fx.getHistoricalRates("2024-01-05", "2024-01-07")).toEqual({
+    rates: [rate("2024-01-05")],
+    problems: [],
+  });
+  expect(provider.getHistoricalRates).not.toHaveBeenCalled();
+});
+
+/* 2024-12-31 is the last published day; 2025-01-01 is a TARGET holiday, so the
+ * provider answers with no newer rate. Without the checked-head cache every
+ * dashboard read asks again for the same empty tail. */
+test("a tail the provider proved empty is not asked again inside the window", async () => {
+  let now = 1_000;
+  const store = memoryStore([rate("2024-12-31")]);
+  const provider = frankfurter([]);
+  const fx = createStoredFxProvider(store, provider, { now: () => now, checkedTtlMs: 900_000 });
+
+  expect((await fx.getHistoricalRates("2024-12-31", "2025-01-01")).rates).toEqual([
+    rate("2024-12-31"),
+  ]);
+  expect(provider.getHistoricalRates).toHaveBeenCalledOnce();
+  expect(provider.getHistoricalRates).toHaveBeenCalledWith("2025-01-01", "2025-01-01");
+
+  now += 899_000;
+  expect((await fx.getHistoricalRates("2024-12-31", "2025-01-01")).rates).toEqual([
+    rate("2024-12-31"),
+  ]);
+  expect(provider.getHistoricalRates).toHaveBeenCalledOnce();
+
+  /* Past the window the head is checked again: today's rate may have landed. */
+  now += 2_000;
+  await fx.getHistoricalRates("2024-12-31", "2025-01-01");
+  expect(provider.getHistoricalRates).toHaveBeenCalledTimes(2);
+});
+
+test("a failed tail fetch is never cached as an empty head", async () => {
+  const store = memoryStore([rate("2024-12-31")]);
+  const provider = frankfurter([], ["Frankfurter historical FX request failed: timeout"]);
+  const fx = createStoredFxProvider(store, provider);
+
+  expect((await fx.getHistoricalRates("2024-12-31", "2025-01-01")).problems).toEqual([
+    "Frankfurter historical FX request failed: timeout",
+  ]);
+  await fx.getHistoricalRates("2024-12-31", "2025-01-01");
+  expect(provider.getHistoricalRates).toHaveBeenCalledTimes(2);
+});

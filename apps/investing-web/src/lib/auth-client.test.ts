@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
+import { dismissAlert, setAlertsOwner } from "./alertsResource";
+import { portfolioChat } from "./portfolioAgents";
 import {
   getSession,
   passwordResetCallbackUrl,
@@ -14,6 +16,9 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  setAlertsOwner(null);
+  localStorage.clear();
 });
 
 test("getSession returns null when auth is not configured (503)", async () => {
@@ -190,4 +195,26 @@ test("signOut rejects on a network error", async () => {
     vi.fn(() => Promise.reject(new TypeError("offline"))),
   );
   await expect(signOut()).rejects.toThrow("sign-out-failed");
+});
+
+test("signOut drops every user-scoped cache before it posts", async () => {
+  localStorage.setItem("lavega.investing.dashboard.user-a", "{}");
+  setAlertsOwner("user-a");
+  dismissAlert("alert-a");
+  const chat = portfolioChat("warren_buffett", "thread-1");
+
+  const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 200 })));
+  vi.stubGlobal("fetch", fetchMock);
+  await signOut();
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem("lavega.investing.dashboard.user-a")).toBeNull();
+  /* The chat cache is keyed by thread id alone, so the old conversation must be
+   * gone rather than shared with whoever signs in next. */
+  expect(portfolioChat("warren_buffett", "thread-1")).not.toBe(chat);
+  /* No owner: a stray dismissal writes nothing under the account that left. */
+  dismissAlert("alert-b");
+  expect(
+    JSON.parse(localStorage.getItem("lavega.investing.dismissedAlerts.user-a") ?? "[]"),
+  ).toEqual(["alert-a"]);
 });

@@ -188,6 +188,38 @@ export function createSharedPriceRepository(db: Database): SharedPriceRepository
     return (await exists(key.alias)) ? key.alias : key.key;
   };
 
+  /** The same fallback as `resolveReadKey`, for many keys at once: one query
+   *  for every candidate key rather than two per key. Without an alias on any
+   *  key the requested key is always the answer, so a batch of plain keys
+   *  costs no existence query at all. */
+  const resolveReadKeys = async (
+    keys: readonly SharedPriceKey[],
+  ): Promise<Array<{ requested: string; actual: string }>> => {
+    if (!keys.some((key) => key.alias !== undefined))
+      return keys.map((key) => ({ requested: key.key, actual: key.key }));
+    const candidates = [
+      ...new Set(
+        keys.flatMap((key) => (key.alias === undefined ? [key.key] : [key.key, key.alias])),
+      ),
+    ];
+    const result = await db.http.query(
+      `SELECT DISTINCT instrument_key FROM investing.instrument_price_bars WHERE instrument_key = ANY($1::text[])
+       UNION
+       SELECT DISTINCT instrument_key FROM investing.instrument_price_coverage WHERE instrument_key = ANY($1::text[])`,
+      [candidates],
+    );
+    const present = new Set(result.rows.map((row) => row.instrument_key as string));
+    return keys.map((key) => ({
+      requested: key.key,
+      actual:
+        key.alias === undefined || present.has(key.key)
+          ? key.key
+          : present.has(key.alias)
+            ? key.alias
+            : key.key,
+    }));
+  };
+
   const touchCoverage = (instrumentKey: string) =>
     db.http.query(
       "UPDATE investing.instrument_price_coverage SET updated_at = CURRENT_TIMESTAMP WHERE instrument_key = $1",
@@ -209,12 +241,10 @@ export function createSharedPriceRepository(db: Database): SharedPriceRepository
       return result.rows.map(sharedPriceBarRow);
     },
     async getRanges(keys) {
-      const resolved = await Promise.all(
-        keys.map(async (key) => ({ requested: key.key, actual: await resolveReadKey(key) })),
-      );
       const out = new Map<string, SharedPriceBarRow[]>();
       for (const key of keys) out.set(key.key, []);
-      if (resolved.length === 0) return out;
+      if (keys.length === 0) return out;
+      const resolved = await resolveReadKeys(keys);
       const result = await db.http.query(
         `SELECT ${SHARED_PRICE_BAR_COLUMNS} FROM investing.instrument_price_bars
          WHERE instrument_key = ANY($1::text[]) ORDER BY date`,

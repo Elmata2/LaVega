@@ -24,11 +24,11 @@ function isAllocationBucket(value: unknown): value is Allocation["buckets"][numb
   );
 }
 
-/** The envelope `isDashboardData` used to check: every required top-level field
- *  is present and typed. The shared schema is stricter (it validates each entry
- *  of every array), so this only backs the repair path a malformed entry falls
+/** The trusted shape of a dashboard payload: every required top-level field is
+ *  present and typed. The shared schema is stricter (it validates each entry of
+ *  every array), so this only backs the repair path a malformed entry falls
  *  through to, exactly as the hand-written guard did. */
-function isDashboardEnvelope(value: unknown): value is InvestingDashboardData {
+function hasDashboardShape(value: unknown): value is InvestingDashboardData {
   if (!Predicate.isObject(value)) return false;
   if (typeof value.presentationCurrency !== "string") return false;
   if (typeof value.dataVersion !== "number") return false;
@@ -95,7 +95,7 @@ function decodeDashboardData(payload: unknown): InvestingDashboardData | null {
   const decoded = Schema.decodeUnknownResult(InvestingDashboardDataSchema)(payload);
   if (Result.isSuccess(decoded))
     return normalizeDashboardData(decoded.success as InvestingDashboardData);
-  return isDashboardEnvelope(payload) ? normalizeDashboardData(payload) : null;
+  return hasDashboardShape(payload) ? normalizeDashboardData(payload) : null;
 }
 
 async function fetchDashboard(
@@ -112,12 +112,80 @@ async function fetchDashboard(
 }
 
 const STORAGE_PREFIX = "lavega.investing.dashboard.";
+/** Stored payloads carry this envelope so the restore path can tell a cache it
+ *  wrote itself (cheap shape check) from a legacy raw payload (full schema). */
+const STORAGE_VERSION = 1;
+
+type DashboardEnvelope = { v: typeof STORAGE_VERSION; data: InvestingDashboardData };
+
+/** A cache this module wrote. Cheap on purpose: a trusted self-written body
+ *  must not pay for the Effect Schema walk over every array entry on boot. */
+function isDashboardEnvelope(value: unknown): value is DashboardEnvelope {
+  return Predicate.isObject(value) && value.v === STORAGE_VERSION && "data" in value;
+}
+
+/** Restores one stored dashboard. A body this module wrote only needs the cheap
+ *  shape check and the array repair; a legacy raw entry (written before the
+ *  envelope existed) still goes through the full schema walk. */
+function readStoredDashboard(value: unknown): InvestingDashboardData | null {
+  if (isDashboardEnvelope(value))
+    return hasDashboardShape(value.data) ? normalizeDashboardData(value.data) : null;
+  return decodeDashboardData(value);
+}
 
 /* The last dashboard each query showed, so a page opened again renders it at
  * once while its request refreshes it. It belongs to one signed-in user: a new
  * owner starts empty, and only that owner's overview is kept across reloads. */
 const lastShown = new Map<string, InvestingDashboardData>();
 let owner: string | null = null;
+/* Bumped whenever the signed-in account changes. Every request captures it, so
+ * a response that lands after the switch can neither reach the UI nor be stored
+ * under the next account's key. */
+let ownerGeneration = 0;
+
+/* The persisted copy is a convenience for the next page load, not part of the
+ * render, so it is written in an idle slot: `JSON.stringify` plus `setItem`
+ * over a full portfolio array is a main-thread stall right after a response
+ * lands. Exactly one write is ever pending; a newer write, an owner switch or
+ * a sign-out cancels it, and the generation re-check inside the callback makes
+ * a stale write impossible even if a cancellation were ever missed. */
+let pendingWrite: (() => void) | null = null;
+
+function cancelPendingDashboardWrite(): void {
+  pendingWrite?.();
+  pendingWrite = null;
+}
+
+function writeDashboard(ownerId: string, data: InvestingDashboardData): void {
+  try {
+    localStorage.setItem(
+      STORAGE_PREFIX + ownerId,
+      JSON.stringify({ v: STORAGE_VERSION, data } satisfies DashboardEnvelope),
+    );
+  } catch {
+    // Full or disabled storage: the in-memory copy still serves navigation.
+  }
+}
+
+function scheduleDashboardWrite(ownerId: string, data: InvestingDashboardData): void {
+  cancelPendingDashboardWrite();
+  const generation = ownerGeneration;
+  const flush = () => {
+    pendingWrite = null;
+    /* Every owner change bumps the generation, so this covers an owner switch
+     * and a sign-out alike; the owner comparison keeps a same-generation
+     * remount from writing under a key that is no longer the signed-in one. */
+    if (generation !== ownerGeneration || owner !== ownerId) return;
+    writeDashboard(ownerId, data);
+  };
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    const handle = window.requestIdleCallback(flush, { timeout: 1_000 });
+    pendingWrite = () => window.cancelIdleCallback(handle);
+    return;
+  }
+  const handle = setTimeout(flush, 0);
+  pendingWrite = () => clearTimeout(handle);
+}
 
 const queryKey = (symbol: string | undefined) => symbol ?? "";
 
@@ -168,16 +236,21 @@ function load(symbol: string | undefined): void {
   const controller = new AbortController();
   entry.controller = controller;
   const generation = (entry.generation += 1);
+  const ownerAtLoad = ownerGeneration;
   if (entry.state.status === "error") entry.state = shownOrLoading(symbol);
   notify(queryKey(symbol));
   void fetchDashboard(symbol, controller.signal)
     .then((data) => {
+      /* The account changed while this request was in flight: the answer belongs
+       * to nobody signed in now, so it is dropped rather than stored or shown. */
+      if (ownerAtLoad !== ownerGeneration) return;
       if (controller.signal.aborted || generation !== entry.generation) return;
-      remember(symbol, data);
+      remember(symbol, data, ownerAtLoad);
       entry.state = { status: "ready", data };
       notify(queryKey(symbol));
     })
     .catch((reason: unknown) => {
+      if (ownerAtLoad !== ownerGeneration) return;
       if (controller.signal.aborted || generation !== entry.generation || isAbortError(reason))
         return;
       const message = reason instanceof Error ? reason.message : "Failed to load dashboard";
@@ -230,41 +303,69 @@ function refreshAll(): void {
 if (typeof window !== "undefined")
   window.addEventListener(DASHBOARD_REFRESH_EVENT, () => refreshAll());
 
+/* Drops every cached read and every request in flight for the account that is
+ * leaving. Nothing the old owner's requests still hold can be written afterwards:
+ * the generation moves first, so their completions are dropped on arrival. */
+function dropOwnerData(): string[] {
+  ownerGeneration += 1;
+  cancelPendingDashboardWrite();
+  for (const entry of entries.values()) entry.controller?.abort();
+  entries.clear();
+  lastShown.clear();
+  return [...listeners.keys()].filter((key) => (listeners.get(key)?.size ?? 0) > 0);
+}
+
+/** Scopes the cached reads to the signed-in account. A switch aborts every
+ *  request in flight, empties every cached read, and re-reads each identity a
+ *  mounted consumer is still watching under the new account — so a page cannot
+ *  keep rendering the last account's portfolio, and a late response from that
+ *  account cannot be stored under this one's key. */
 export function setDashboardOwner(userId: string | null): void {
   if (userId === owner) return;
   owner = userId;
-  lastShown.clear();
-  if (!userId) return;
+  const activeKeys = dropOwnerData();
+  if (!userId) {
+    /* Signed out: every subscriber reads as loading/empty rather than as the
+     * previous owner's portfolio. */
+    for (const key of activeKeys) notify(key);
+    return;
+  }
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_PREFIX + userId) ?? "null");
-    const data = decodeDashboardData(stored);
+    const data = readStoredDashboard(stored);
     if (data) lastShown.set("", data);
   } catch {
     // Unreadable storage only costs the head start; the request still loads the page.
   }
+  for (const key of activeKeys) load(key === "" ? undefined : key);
 }
 
-export function forgetDashboards(): void {
+/** Drops every in-memory dashboard read, aborts requests in flight, and removes
+ *  persisted `localStorage` caches except for `keepOwner` (when provided).
+ *  Signing out passes nothing (purges all keys); scoping to an incoming account
+ *  passes that account's id so another account's persisted portfolio is wiped
+ *  while the incoming account keeps its instant first paint. */
+export function forgetDashboards(keepOwner?: string | null): void {
   owner = null;
-  lastShown.clear();
-  for (const entry of entries.values()) entry.controller?.abort();
-  entries.clear();
+  const activeKeys = dropOwnerData();
+  const keepKey = keepOwner ? STORAGE_PREFIX + keepOwner : null;
   try {
     for (const key of Object.keys(localStorage))
-      if (key.startsWith(STORAGE_PREFIX)) localStorage.removeItem(key);
+      if (key.startsWith(STORAGE_PREFIX) && key !== keepKey) localStorage.removeItem(key);
   } catch {
     // Storage that cannot be listed cannot hold a dashboard either.
   }
+  for (const key of activeKeys) notify(key);
 }
 
-function remember(symbol: string | undefined, data: InvestingDashboardData) {
+/* Stores one owner's overview. The generation check is what makes a deferred
+ * write safe: a request that started under another account returns before this
+ * runs, so no payload is ever written under the wrong owner's key. */
+function remember(symbol: string | undefined, data: InvestingDashboardData, ownerAtWrite: number) {
+  if (ownerAtWrite !== ownerGeneration) return;
   lastShown.set(queryKey(symbol), data);
   if (!owner || symbol) return;
-  try {
-    localStorage.setItem(STORAGE_PREFIX + owner, JSON.stringify(data));
-  } catch {
-    // Full or disabled storage: the in-memory copy still serves navigation.
-  }
+  scheduleDashboardWrite(owner, data);
 }
 
 function snapshotFor(symbol: string | undefined): DashboardState {

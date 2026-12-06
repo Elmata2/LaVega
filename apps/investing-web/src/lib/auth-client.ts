@@ -4,8 +4,7 @@
  * everywhere else, and the surface it needs here is three endpoints. */
 
 import { fetchAuthSession, postAuthJson, postSignOut, readAuthJson } from "@lavega/ui";
-import { forgetDashboards } from "./dashboardResource";
-import { forgetLayout } from "./layoutResource";
+import { resetUserScopedCaches } from "./userScope";
 
 export type AuthUser = { id: string; email: string; name?: string | null };
 
@@ -100,8 +99,10 @@ export async function signIn(input: { email: string; password: string }): Promis
 }
 
 export async function signOut(): Promise<void> {
-  // Portfolio data kept for a fast reload must not outlive the session on a shared device.
-  forgetDashboards();
-  forgetLayout();
+  /* Nothing user-scoped may outlive the session on a shared device: the cached
+   * portfolio, the layout queue, dismissed alerts, portfolio chats and the sync
+   * poll all go before the request, so even a failed sign-out leaves none of
+   * the previous owner's data behind. */
+  resetUserScopedCaches();
   await postSignOut();
 }

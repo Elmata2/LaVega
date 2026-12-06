@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1012,6 +1013,62 @@ test("a tenant's broker sync status is its own, not the last caller's", async ()
 
   expect(started.status).not.toBe("idle");
   expect(untouched.status).toBe("idle");
+});
+
+test("one reused runtime keeps two tenants' concurrent requests apart", async () => {
+  /* The runtime is built once and reused, so the tenant can only travel with
+   * the request — here the same async-local scope the mount uses. Both reads
+   * are held until they are in flight together, which is the state that leaked
+   * data when the runtime captured a tenant at build time. */
+  const scope = new AsyncLocalStorage<string>();
+  const started: string[] = [];
+  let overlapped = false;
+  let releaseBoth!: () => void;
+  const bothInFlight = new Promise<void>((resolve) => (releaseBoth = resolve));
+  const benchmarkSymbols = vi.fn(async (tenantId: string) => {
+    started.push(tenantId);
+    if (started.length === 2) {
+      overlapped = true;
+      releaseBoth();
+    }
+    await Promise.race([bothInFlight, new Promise((resolve) => setTimeout(resolve, 5_000))]);
+    return [`BENCH-${tenantId}`];
+  });
+  const runtimeApp = await createRuntimeApp({
+    priceStore: createInMemorySharedPriceStore(),
+    benchmarkSymbols,
+    resolveTenantId: () => scope.getStore() ?? "local",
+  });
+  const asTenant = <T>(tenantId: string, work: () => T | Promise<T>) =>
+    Promise.resolve(scope.run(tenantId, work));
+
+  const [alpha, beta] = await Promise.all([
+    asTenant("tenant-a", async () => runtimeApp.request("/api/investing/dashboard")),
+    asTenant("tenant-b", async () => runtimeApp.request("/api/investing/dashboard")),
+  ]);
+
+  expect(overlapped).toBe(true);
+  expect(started.sort()).toEqual(["tenant-a", "tenant-b"]);
+  const benchmarkSymbolsFor = async (response: Response) =>
+    ((await response.json()) as { benchmarks: Array<{ symbol: string }> }).benchmarks.map(
+      (series) => series.symbol,
+    );
+  expect(await benchmarkSymbolsFor(alpha)).toEqual(["BENCH-tenant-a"]);
+  expect(await benchmarkSymbolsFor(beta)).toEqual(["BENCH-tenant-b"]);
+
+  /* The per-tenant runtimes are separate too: one tenant starting a sync is not
+   * visible as the other tenant's status. */
+  await asTenant("tenant-a", async () =>
+    runtimeApp.request("/api/brokers/sync?force=true", { method: "POST" }),
+  );
+  const [alphaStatus, betaStatus] = await Promise.all([
+    asTenant("tenant-a", async () => runtimeApp.request("/api/brokers/sync/status")),
+    asTenant("tenant-b", async () => runtimeApp.request("/api/brokers/sync/status")),
+  ]);
+  const status = async (response: Response) =>
+    ((await response.json()) as { status: string }).status;
+  expect(await status(alphaStatus)).not.toBe("idle");
+  expect(await status(betaStatus)).toBe("idle");
 });
 
 test("IBKR missing plus a paused T212 result still keeps T212 positions", () => {

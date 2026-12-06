@@ -298,7 +298,9 @@ export function planThesisMigration(
     const key = instrumentKeyForSymbol(resolved, thesis.symbol);
     assignments.push({ symbol: thesis.symbol, instrumentKey: key });
     if (!key) continue;
-    groups.set(key, [...(groups.get(key) ?? []), thesis]);
+    const group = groups.get(key);
+    if (group) group.push(thesis);
+    else groups.set(key, [thesis]);
   }
 
   const merges: ThesisMigrationPlan["merges"] = [];

@@ -28,17 +28,41 @@ export function classifyTrailingGap(businessDaysBehind: number, hasGap: boolean)
   return "incomplete";
 }
 
-/** Historical account risk. Partial valuations are never market returns. */
-export function buildHistoricalRisk(
-  data: InvestingDashboardData,
-  range: RiskRange = "1Y",
-  benchmarkSymbol?: string,
-) {
+/** One range's dates as the dashboard carries them. */
+type RiskPoint = InvestingDashboardData["portfolio"]["1Y"][number];
+
+/** Everything a risk report derives from the range alone: the ownership index,
+ *  the basis, the measured window, and the portfolio's own metrics. None of it
+ *  depends on which benchmark the report is compared with, so it is asked once
+ *  per range rather than once per range per benchmark. */
+type RangeAnalysis = {
+  range: RiskRange;
+  points: readonly RiskPoint[];
+  basis: RiskBasis;
+  known: (point: RiskPoint) => boolean;
+  valueOf: (point: RiskPoint) => number | null;
+  flows: InvestingDashboardData["externalCashFlows"];
+  measured: RiskPoint[];
+  window: RiskPoint[];
+  lastKnownIndex: number;
+  trailingGap: TrailingGap;
+  isStale: boolean;
+  start: number;
+  /** The portfolio's own metrics, unpaired with a benchmark. */
+  base: PortfolioMetrics;
+  drawdown: number | null;
+  missingPrices: string[];
+  missingCash: string[];
+  missingHoldings: string[];
+  estimatedPrices: boolean;
+  estimatedCash: string[];
+  coverage: number | null;
+  negativeCashDays: number;
+};
+
+function analyseRange(data: InvestingDashboardData, range: RiskRange): RangeAnalysis {
   const points = data.portfolio[range];
-  const benchmark = benchmarkSymbol
-    ? data.benchmarks.find((item) => item.symbol === benchmarkSymbol)
-    : data.benchmarks[0];
-  const isImmaterial = (point: (typeof points)[number]): boolean => {
+  const isImmaterial = (point: RiskPoint): boolean => {
     const hasUnresolved =
       point.unpriced.length > 0 ||
       point.forwardFilled.length > 0 ||
@@ -48,9 +72,8 @@ export function buildHistoricalRisk(
     if (unaccounted == null || point.value == null) return false;
     return Math.abs(unaccounted) <= RISK_MATERIALITY_THRESHOLD * Math.abs(point.value);
   };
-  const accountKnown = (point: (typeof points)[number]) =>
-    point.cashUnknown.length === 0 && isImmaterial(point);
-  const holdingsKnown = (point: (typeof points)[number]) =>
+  const accountKnown = (point: RiskPoint) => point.cashUnknown.length === 0 && isImmaterial(point);
+  const holdingsKnown = (point: RiskPoint) =>
     isImmaterial(point) &&
     (Number.isFinite(point.holdingsReturn) ||
       (point === points[0] && point.holdingsReturn === undefined));
@@ -64,7 +87,7 @@ export function buildHistoricalRisk(
     if (holdingsKnown(point)) index *= 1 + (point.holdingsReturn ?? 0);
     holdingsIndex.set(point.date, index);
   }
-  const returnCount = (usable: (point: (typeof points)[number]) => boolean, holdings: boolean) =>
+  const returnCount = (usable: (point: RiskPoint) => boolean, holdings: boolean) =>
     computePortfolioMetrics({
       valuePoints: points.map((point) => ({
         date: point.date,
@@ -80,7 +103,7 @@ export function buildHistoricalRisk(
       ? "holdings"
       : "account";
   const known = basis === "holdings" ? holdingsKnown : accountKnown;
-  const valueOf = (point: (typeof points)[number]) =>
+  const valueOf = (point: RiskPoint) =>
     basis === "holdings" ? holdingsIndex.get(point.date)! : point.value;
   const flows = basis === "holdings" ? [] : data.externalCashFlows;
 
@@ -131,20 +154,91 @@ export function buildHistoricalRisk(
   const negativeCashDays = knownPoints.filter(
     (point) => point.cashValue !== null && point.cashValue < -0.01,
   ).length;
-  const computed = computePortfolioMetrics({
+  const base = computePortfolioMetrics({
     valuePoints: measured.map((point) => ({
       date: point.date,
       value: valueOf(point),
       usable: known(point),
     })),
     externalCashFlows: flows,
-    benchmarkPoints: benchmark?.points,
     minObservations: RISK_MINIMUM_OBSERVATIONS,
   });
   const drawdown = computePortfolioMetrics({
     valuePoints: window.map((point) => ({ date: point.date, value: valueOf(point) })),
     externalCashFlows: flows,
   }).maxDrawdown;
+  return {
+    range,
+    points,
+    basis,
+    known,
+    valueOf,
+    flows,
+    measured,
+    window,
+    lastKnownIndex,
+    trailingGap,
+    isStale,
+    start,
+    base,
+    drawdown,
+    missingPrices,
+    missingCash,
+    missingHoldings,
+    estimatedPrices,
+    estimatedCash,
+    coverage,
+    negativeCashDays,
+  };
+}
+
+/** The report a benchmark makes of an already-analysed range. */
+function riskReport(
+  data: InvestingDashboardData,
+  analysis: RangeAnalysis,
+  benchmarkSymbol: string | undefined,
+) {
+  const {
+    range,
+    points,
+    basis,
+    known,
+    valueOf,
+    flows,
+    measured,
+    window,
+    lastKnownIndex,
+    trailingGap,
+    isStale,
+    start,
+    base,
+    drawdown,
+    missingPrices,
+    missingCash,
+    missingHoldings,
+    estimatedPrices,
+    estimatedCash,
+    coverage,
+    negativeCashDays,
+  } = analysis;
+  const benchmark = benchmarkSymbol
+    ? data.benchmarks.find((item) => item.symbol === benchmarkSymbol)
+    : data.benchmarks[0];
+  // Beta and alpha are the only part of the metrics a benchmark can change,
+  // so the portfolio's own metrics are not recomputed when there is none.
+  const computed =
+    benchmark === undefined
+      ? base
+      : computePortfolioMetrics({
+          valuePoints: measured.map((point) => ({
+            date: point.date,
+            value: valueOf(point),
+            usable: known(point),
+          })),
+          externalCashFlows: flows,
+          benchmarkPoints: benchmark.points,
+          minObservations: RISK_MINIMUM_OBSERVATIONS,
+        });
   const available =
     lastKnownIndex >= 0 && !isStale && computed.observationDays >= RISK_MINIMUM_OBSERVATIONS;
   const metrics = available
@@ -227,6 +321,15 @@ export function buildHistoricalRisk(
   };
 }
 
+/** Historical account risk. Partial valuations are never market returns. */
+export function buildHistoricalRisk(
+  data: InvestingDashboardData,
+  range: RiskRange = "1Y",
+  benchmarkSymbol?: string,
+) {
+  return riskReport(data, analyseRange(data, range), benchmarkSymbol);
+}
+
 export type HistoricalRisk = ReturnType<typeof buildHistoricalRisk>["risk"];
 
 /** The whole answer `buildHistoricalRisk` produces: the metrics plus the risk
@@ -254,16 +357,19 @@ const RISK_RANGES: readonly RiskRange[] = ["6M", "1Y", "All"];
 
 /** The whole projection, computed from an already-built read model over the
  *  series it holds: one call per configured benchmark — or one no-benchmark
- *  entry when none is set — for each `RiskRange`. */
+ *  entry when none is set — for each `RiskRange`. Each range is analysed once
+ *  and then read against every benchmark, because the index, basis and window
+ *  it derives are the portfolio's own. */
 export function buildRiskProjection(data: InvestingDashboardData): InvestingRiskProjection {
   const defaultBenchmark = data.benchmarks[0]?.symbol ?? null;
   const symbols =
     defaultBenchmark === null ? [""] : data.benchmarks.map((benchmark) => benchmark.symbol);
+  const analyses = new Map(RISK_RANGES.map((range) => [range, analyseRange(data, range)] as const));
   const byBenchmark: Record<string, Partial<Record<RiskRange, HistoricalRiskReport>>> = {};
   for (const symbol of symbols) {
     const perRange: Partial<Record<RiskRange, HistoricalRiskReport>> = {};
     for (const range of RISK_RANGES)
-      perRange[range] = buildHistoricalRisk(data, range, symbol || undefined);
+      perRange[range] = riskReport(data, analyses.get(range)!, symbol || undefined);
     byBenchmark[symbol] = perRange;
   }
   return { byBenchmark, defaultBenchmark };

@@ -357,3 +357,46 @@ test("a resumed sync merges the latest persisted history instead of its warm sna
   // The dashboard, plus one claim per scheduled broker.
   expect(persistence.reads).toHaveBeenCalledTimes(3);
 });
+
+/* Regression: relabelling one account used to call the process-wide price
+ * invalidation, which emptied every tenant's cached dashboard. A metadata
+ * write for Tenant A must leave Tenant B's warm build alone. */
+test("a wrapper change for one tenant keeps another tenant's cached dashboard", async () => {
+  persistence.snapshots.set("tenant-a", snapshot(1));
+  persistence.snapshots.set("tenant-b", snapshot(2));
+  let tenant = "tenant-a";
+  const app = await createRuntimeApp({
+    priceStore: createInMemorySharedPriceStore(),
+    resolveTenantId: () => tenant,
+  });
+  const read = async () => {
+    const response = await app.request("/api/investing/dashboard");
+    expect(response.status).toBe(200);
+    return {
+      body: (await response.json()) as InvestingDashboardData,
+      phases: response.headers.get("Server-Timing") ?? "",
+    };
+  };
+
+  expect((await read()).body.positions[0]?.quantity).toBe(1);
+  tenant = "tenant-b";
+  expect((await read()).body.positions[0]?.quantity).toBe(2);
+
+  tenant = "tenant-a";
+  const put = await app.request("/api/investing/account-wrappers", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      entries: [{ broker: "trading212", account: "ISA", wrapper: "isa" }],
+    }),
+  });
+  expect(put.status).toBe(200);
+
+  /* Tenant B's build is unrelated to that write, so it is still warm: its read
+   * answers from the in-process cache, which is the only path with no broker
+   * phase in the timing header. */
+  tenant = "tenant-b";
+  const warm = await read();
+  expect(warm.body.positions[0]?.quantity).toBe(2);
+  expect(warm.phases).not.toContain("broker");
+});

@@ -274,6 +274,46 @@ describe("benchmark chart domain", () => {
     ]);
   });
 
+  test("a flow dated on the start date is already inside the start value", () => {
+    /* `start.value` is end-of-day, exactly like the TWR series' `(after,
+     * until]` reading, so a flow dated on the start date is already in the 100.
+     * Counting it again would value a 150 contribution that ends at 110. */
+    const points = [
+      { date: "2025-01-01", value: 100 },
+      { date: "2026-01-01", value: 110 },
+    ];
+    const startFlow = [{ date: "2025-01-01", amount: 50 }];
+
+    expect(computeXirrSeries(points, startFlow)[1]?.xirr).toBeCloseTo(0.1, 6);
+    expect(computeXirrSeries(points, [])[1]?.xirr).toBeCloseTo(0.1, 6);
+    // An unknown amount on the start date cannot change the answer either: the
+    // value already speaks for that day, so it is not a flow the solver needs.
+    expect(computeXirrSeries(points, [{ date: "2025-01-01", amount: null }])[1]?.xirr).toBeCloseTo(
+      0.1,
+      6,
+    );
+  });
+
+  test("a flow dated on the start date is not mirrored into benchmark units", () => {
+    const portfolio = [
+      { date: "2025-01-01", value: 100 },
+      { date: "2026-01-01", value: 110 },
+    ];
+    const benchmark = [
+      { date: "2025-01-01", value: 100 },
+      { date: "2026-01-01", value: 110 },
+    ];
+
+    expect(
+      computeBenchmarkXirrSeries(portfolio, benchmark, [{ date: "2025-01-01", amount: 50 }])[1]
+        ?.xirr,
+    ).toBeCloseTo(0.1, 6);
+    expect(
+      computeBenchmarkXirrSeries(portfolio, benchmark, [{ date: "2025-01-01", amount: null }])[1]
+        ?.xirr,
+    ).toBeCloseTo(0.1, 6);
+  });
+
   test("mirrors owner flows into benchmark units and requires every flow price", () => {
     const portfolio = [
       { date: "2025-01-01", value: 100 },

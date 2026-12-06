@@ -324,7 +324,6 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
     options.partnerBudgetClient ??
     createPartnerBudgetClient(options.partnerBudget ?? PartnerBudget.memoryLayer);
   const priceStore = options.priceStore;
-  const cashFlowStore = options.cashFlowStore ?? createMemoryCashFlowStore();
   const benchmarkSelectionStore =
     options.benchmarkSelectionStore ?? createInMemoryBenchmarkSelectionStore();
   const investingLayoutStore = options.investingLayoutStore ?? createInMemoryInvestingLayoutStore();
@@ -352,7 +351,18 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
     priceDataVersion += 1;
     dashboardCache.invalidate();
   };
+  /* A tenant's own metadata write evicts that tenant's builds only.
+   * `onPriceDataChanged` bumps a process-wide version and clears every tenant,
+   * which is the right blast radius for a shared price write and the wrong one
+   * for relabelling one account. */
+  const invalidateTenantDashboard = (tenantId: string) => dashboardCache.invalidate(tenantId);
   const resolveTenantId = options.resolveTenantId ?? (() => LOCAL_TENANT_ID);
+  /* Cash-flow rules and suggestions are injected as one store for the whole
+   * runtime, so it has to resolve its tenant per call: the runtime is reused
+   * across requests and one cron pass drives several tenants through it. The
+   * mount injects Neon's (which resolves per call); this default is the
+   * in-memory one a bare runtime and a test get. */
+  const cashFlowStore = options.cashFlowStore ?? createMemoryCashFlowStore();
   /* The request path must not import node:async_hooks, so systemOneUsage is
    * handed its database source here rather than importing it. See its comment. */
   useDatabaseSource(runtimeDatabase);
@@ -936,14 +946,37 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
     };
   };
 
+  /* The tenant context is the only per-request thing left: the app, the routes
+   * and everything stateless are built once. What genuinely holds one tenant's
+   * state — the vault reader, the broker data cache, sync progress, the
+   * dashboard snapshot repository, the Effect runtime over them — is built per
+   * tenant and keyed here, never shared between tenants.
+   *
+   * Bounded on purpose: a process that serves many users must not keep a
+   * runtime (and its broker snapshot cache) for every tenant it has ever seen.
+   * Entries are least-recently-used evicted, and dropping one only loses an
+   * in-memory cache — its durable state lives in the vault and in Neon, so the
+   * next request rebuilds it from there. */
+  const MAX_TENANT_RUNTIMES = 64;
   const tenantRuntimes = new Map<string, Promise<Awaited<ReturnType<typeof buildTenantRuntime>>>>();
   const tenantRuntime = (tenantId: string) => {
-    let runtime = tenantRuntimes.get(tenantId);
-    if (!runtime) {
-      runtime = buildTenantRuntime(tenantId);
-      tenantRuntimes.set(tenantId, runtime);
-      // A build that fails must not be cached as this tenant's runtime forever.
-      void runtime.catch(() => tenantRuntimes.delete(tenantId));
+    const cached = tenantRuntimes.get(tenantId);
+    if (cached) {
+      // Re-insert so the map's order stays a least-recently-used order.
+      tenantRuntimes.delete(tenantId);
+      tenantRuntimes.set(tenantId, cached);
+      return cached;
+    }
+    const runtime = buildTenantRuntime(tenantId);
+    tenantRuntimes.set(tenantId, runtime);
+    // A build that fails must not be cached as this tenant's runtime forever.
+    void runtime.catch(() => {
+      if (tenantRuntimes.get(tenantId) === runtime) tenantRuntimes.delete(tenantId);
+    });
+    while (tenantRuntimes.size > MAX_TENANT_RUNTIMES) {
+      const oldest = tenantRuntimes.keys().next().value;
+      if (oldest === undefined || oldest === tenantId) break;
+      tenantRuntimes.delete(oldest);
     }
     return runtime;
   };
@@ -1334,7 +1367,8 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
         alertEvaluator,
         deGiroImportRequest,
         onPriceDataChanged,
-        onAccountWrappersChanged: onPriceDataChanged,
+        onAccountWrappersChanged: invalidateTenantDashboard,
+        invalidateDashboard: invalidateTenantDashboard,
         priceSyncProgressStore,
       }),
     );
@@ -1408,7 +1442,8 @@ export async function createRuntimeApp(options: RuntimeAppOptions) {
       alertEvaluator,
       deGiroImportRequest,
       onPriceDataChanged,
-      onAccountWrappersChanged: onPriceDataChanged,
+      onAccountWrappersChanged: invalidateTenantDashboard,
+      invalidateDashboard: invalidateTenantDashboard,
       priceSyncProgressStore,
       problemReporter: createProblemReporter({ dsn, sentry }),
     }),

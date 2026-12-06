@@ -413,6 +413,56 @@ test("position detail does not estimate incomplete return history", () => {
   });
 });
 
+test("position detail counts a manual basis once per owner, not once per snapshot", () => {
+  /* Two snapshots of one owner describe one holding: the newer supersedes the
+   * older. Reading every row's manual basis would add the superseded figure on
+   * top of the current one — the same N-counting `buildCurrentPositions`
+   * already avoids by anchoring on the latest `asOf`. */
+  const dashboard = buildInvestingDashboard({
+    positions: [
+      {
+        entity: "personal",
+        symbol: "MANUAL",
+        quantity: 4,
+        averagePrice: null,
+        marketPrice: 20,
+        marketValue: 80,
+        currency: "EUR",
+        asOf: "2026-01-02",
+        manualCostBasis: { amountCents: 4000, currency: "EUR", locked: true },
+      },
+      {
+        entity: "personal",
+        symbol: "MANUAL",
+        quantity: 6,
+        averagePrice: null,
+        marketPrice: 20,
+        marketValue: 120,
+        currency: "EUR",
+        asOf: "2026-01-05",
+        manualCostBasis: { amountCents: 6000, currency: "EUR", locked: true },
+      },
+    ],
+    trades: [],
+    dividends: [],
+    priceBars: [{ symbol: "MANUAL", date: "2026-01-05", close: 20, currency: "EUR" }],
+    benchmarkBars: [],
+    presentationCurrency: "EUR",
+    fxRates: [],
+    selectedSymbol: "MANUAL",
+    today: "2026-01-05",
+  });
+
+  expect(dashboard.position).toMatchObject({
+    quantity: 6,
+    basis: { status: "known", source: "manual", amountCents: 6000, locked: true },
+  });
+  expect(dashboard.positions[0]).toMatchObject({
+    quantity: 6,
+    basis: { status: "known", source: "manual", amountCents: 6000 },
+  });
+});
+
 test("broker cost after an unreconciled sale exposes unrealized return only", () => {
   const dashboard = buildInvestingDashboard({
     positions: [

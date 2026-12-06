@@ -29,7 +29,7 @@ import { tryConvertCurrency, type FxRates } from "./portfolio.js";
 import { orderTrades } from "./quantity.js";
 import type { DeepMutable } from "./schema.js";
 import { inCurrentShareUnits } from "./splits.js";
-import { valuePosition } from "./valuation.js";
+import { indexRecentBars, recentBars, valuePosition, type RecentSample } from "./valuation.js";
 
 /* Realised-gain and income report (plan §3 WS4.3 + WS4.4, #296).
  *
@@ -474,6 +474,18 @@ function holdingKey(value: Ownership, symbol: string): string {
   return `${ownershipKey(value)}\u0000${symbol.toUpperCase()}`;
 }
 
+/** How many snapshots dated after `date` lead a newest-first list. */
+function snapshotCount(snapshots: readonly Position[], date: string): number {
+  let low = 0;
+  let high = snapshots.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (snapshots[middle]!.asOf > date) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 function convertOrNull(
   value: number,
   from: string,
@@ -492,6 +504,12 @@ function tradeGross(trade: Trade): number | null {
   return null;
 }
 
+/** The currency the fee is booked in: the broker's own when it says so
+ *  (DeGiro fees a USD fill in the account's EUR), else the trade's. */
+function feeCurrency(trade: Trade): string {
+  return trade.commissionCurrency ?? trade.currency;
+}
+
 /** Sum a list of cents figures, keeping null only when nothing is known. */
 function sumCents(values: readonly (number | null)[]): number | null {
   let total = 0;
@@ -502,6 +520,17 @@ function sumCents(values: readonly (number | null)[]): number | null {
     known = true;
   }
   return known ? total : null;
+}
+
+/** All legs or nothing, matching `costBasis.ts`'s `convertLegs`: a total
+ *  missing one anchor's rate is not a smaller total, it is an unknown one. */
+function sumConverted(values: readonly (number | null)[]): number | null {
+  let total = 0;
+  for (const value of values) {
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
 }
 
 /** One snapshot row's basis per unit, in presentation currency at `date`, with
@@ -551,7 +580,9 @@ function snapshotUnitBasis(
 
 /** The basis still held, in presentation currency, from the snapshot anchors.
  *  Follows the same priority as `selectCostBasis`: manual when every anchor
- *  carries one, else provider cost, else broker-reported average price. */
+ *  carries one, else provider cost, else broker-reported average price. Every
+ *  leg must convert: a total missing one anchor's rate is not a smaller total,
+ *  it is an unknown one. */
 function snapshotRemainingBasis(
   anchors: readonly Position[],
   presentationCurrency: string,
@@ -559,7 +590,7 @@ function snapshotRemainingBasis(
 ): number | null {
   if (anchors.length === 0) return null;
   if (anchors.every((anchor) => anchor.manualCostBasis)) {
-    const total = sumCents(
+    const total = sumConverted(
       anchors.map((anchor) =>
         convertOrNull(
           anchor.manualCostBasis!.amountCents / 100,
@@ -576,7 +607,7 @@ function snapshotRemainingBasis(
     anchor.brokerCost?.status === "known" ? anchor.brokerCost : null,
   );
   if (providerLegs.every((leg): leg is NonNullable<typeof leg> => leg !== null)) {
-    const total = sumCents(
+    const total = sumConverted(
       anchors.map((anchor, index) =>
         convertOrNull(
           providerLegs[index]!.amount,
@@ -590,7 +621,7 @@ function snapshotRemainingBasis(
     if (total !== null) return total;
   }
   if (anchors.every((anchor) => anchor.averagePrice !== null)) {
-    const total = sumCents(
+    const total = sumConverted(
       anchors.map((anchor) =>
         convertOrNull(
           anchor.averagePrice! * anchor.quantity,
@@ -614,7 +645,11 @@ function snapshotRemainingBasis(
  *  falls back to the broker snapshot instead of inventing a number. */
 function replayDisposals(input: {
   trades: readonly Trade[];
-  positions: readonly Position[];
+  /** This holding's broker snapshots, newest first. The caller has already
+   *  limited them to the trades' ownership and symbol, so a sell only needs
+   *  the statements dated up to it — not a scan and re-sort of every snapshot
+   *  in the account. */
+  snapshots: readonly Position[];
   presentationCurrency: string;
   fxRates: FxRates;
   wrappers: readonly AccountWrapperEntry[];
@@ -649,7 +684,7 @@ function replayDisposals(input: {
         ? null
         : convertOrNull(
             feeValue,
-            trade.currency,
+            feeCurrency(trade),
             input.presentationCurrency,
             trade.date,
             input.fxRates,
@@ -674,16 +709,7 @@ function replayDisposals(input: {
     const heldBefore = before;
     applySell(book, trade.quantity);
 
-    const snapshotRows = input.positions
-      .filter((position) => {
-        const owner = ownershipOf(position);
-        return (
-          ownershipKey(owner) === ownershipKey(ownership) &&
-          position.symbol.toUpperCase() === trade.symbol.toUpperCase() &&
-          position.asOf <= trade.date
-        );
-      })
-      .sort((left, right) => right.asOf.localeCompare(left.asOf));
+    const snapshotRows = input.snapshots.slice(snapshotCount(input.snapshots, trade.date));
 
     let costBasis: number | null = null;
     let basisSource: RealizedBasisSource | null = null;
@@ -778,21 +804,25 @@ function buildHoldings(input: {
   fxRates: FxRates;
   today: string;
   wrappers: readonly AccountWrapperEntry[];
+  recentBars?: ReadonlyMap<string, RecentSample>;
 }): RealizedHolding[] {
   const groups = new Map<string, Position[]>();
   for (const position of input.positions) {
     const key = holdingKey(ownershipOf(position), position.symbol);
-    groups.set(key, [...(groups.get(key) ?? []), position]);
+    const group = groups.get(key);
+    if (group) group.push(position);
+    else groups.set(key, [position]);
   }
-  const barsBySymbol = new Map<string, PriceBar[]>();
-  for (const bar of input.priceBars) {
-    const key = bar.symbol.toUpperCase();
-    barsBySymbol.set(key, [...(barsBySymbol.get(key) ?? []), bar]);
-  }
+  // Only the two newest closes at or before `today` can back a valuation, so
+  // they are indexed per symbol here rather than grouping and sorting every
+  // bar of the history.
+  const recentBySymbol = input.recentBars ?? indexRecentBars(input.priceBars, input.today);
   const tradesByHolding = new Map<string, Trade[]>();
   for (const trade of input.trades) {
     const key = holdingKey(ownershipOf(trade), trade.symbol);
-    tradesByHolding.set(key, [...(tradesByHolding.get(key) ?? []), trade]);
+    const group = tradesByHolding.get(key);
+    if (group) group.push(trade);
+    else tradesByHolding.set(key, [trade]);
   }
 
   const holdings: RealizedHolding[] = [];
@@ -803,7 +833,7 @@ function buildHoldings(input: {
     if (Math.abs(quantity) <= EPSILON) continue;
     const ownership = ownershipOf(sample);
     const valuation = valuePosition({
-      bars: barsBySymbol.get(sample.symbol.toUpperCase()) ?? [],
+      bars: recentBars(recentBySymbol.get(sample.symbol.toUpperCase())),
       quantity,
       valuationDate: input.today,
       presentationCurrency: input.presentationCurrency,
@@ -833,7 +863,7 @@ function buildHoldings(input: {
           ? null
           : convertOrNull(
               fee,
-              trade.currency,
+              feeCurrency(trade),
               input.presentationCurrency,
               trade.date,
               input.fxRates,
@@ -1113,6 +1143,9 @@ export function buildRealizedReport(input: {
   fxRates: FxRates;
   accountWrappers?: readonly AccountWrapperEntry[];
   today: string;
+  /** The newest closes per symbol, when a caller already indexed them for the
+   *  same bars and date. Saves a second walk over the whole history. */
+  recentBars?: ReadonlyMap<string, RecentSample>;
 }): RealizedIncomeReportData {
   const restated = inCurrentShareUnits(input.positions, input.trades, input.priceBars ?? []);
   const wrappers = input.accountWrappers ?? [];
@@ -1120,14 +1153,27 @@ export function buildRealizedReport(input: {
   const tradeGroups = new Map<string, Trade[]>();
   for (const trade of restated.trades) {
     const key = holdingKey(ownershipOf(trade), trade.symbol);
-    tradeGroups.set(key, [...(tradeGroups.get(key) ?? []), trade]);
+    const group = tradeGroups.get(key);
+    if (group) group.push(trade);
+    else tradeGroups.set(key, [trade]);
   }
+  // Indexed once, newest statement first: a disposal asks only for the
+  // statements that precede it, which is a prefix of this list.
+  const snapshotsByHolding = new Map<string, Position[]>();
+  for (const position of restated.positions) {
+    const key = holdingKey(ownershipOf(position), position.symbol);
+    const group = snapshotsByHolding.get(key);
+    if (group) group.push(position);
+    else snapshotsByHolding.set(key, [position]);
+  }
+  for (const group of snapshotsByHolding.values())
+    group.sort((left, right) => (left.asOf < right.asOf ? 1 : left.asOf > right.asOf ? -1 : 0));
   const disposals: RealizedDisposal[] = [];
-  for (const trades of tradeGroups.values())
+  for (const [key, trades] of tradeGroups)
     disposals.push(
       ...replayDisposals({
         trades,
-        positions: restated.positions,
+        snapshots: snapshotsByHolding.get(key) ?? [],
         presentationCurrency: input.presentationCurrency,
         fxRates: input.fxRates,
         wrappers,
@@ -1143,6 +1189,7 @@ export function buildRealizedReport(input: {
     fxRates: input.fxRates,
     today: input.today,
     wrappers,
+    ...(input.recentBars ? { recentBars: input.recentBars } : {}),
   });
   const income = buildIncome({
     dividends: input.dividends,
