@@ -18,8 +18,6 @@ export type TileFact = {
   /** Null: not known. The tile then shows `flag` in its place. */
   value: string | null;
   flag: TileFlag;
-  /** Shown as a title on the value: the source's own words, if any. */
-  hint?: string;
   assumed?: boolean;
   /** A short source marker shown after the value, e.g. "geschat via banktarief". */
   note?: string;
@@ -43,6 +41,8 @@ export type CardTileModel = {
   netCents?: number;
   /** A short visible note, e.g. that points are part of the figure. */
   marker?: string;
+  /** The source's own conditions text, for a fold. */
+  conditions?: string[];
 };
 
 export type TileFormat = {
@@ -58,14 +58,12 @@ export function feeFact(
   f: TileFormat,
   name: string,
   yearlyCents: number | null,
-  hint?: string | null,
 ): TileFact {
   return {
     key: "fee",
     label: t.fee,
     value: yearlyCents === null ? null : yearlyCents === 0 ? t.free : `${f.eur(yearlyCents)}`,
     flag: { label: t.feeUnknown, detail: t.feeUnknownDetail(name), fix: "accounts" },
-    ...(hint ? { hint } : {}),
   };
 }
 
@@ -125,7 +123,7 @@ function optionTile(
     tag: tone === "held" ? t.yours : t.recommended,
     ...(o.held ? { cardId: o.cardId } : {}),
     facts: [
-      feeFact(t, f, name, o.feeCents, o.feeConditions),
+      feeFact(t, f, name, o.feeCents),
       fxFact(t, f, name, o.fxFeePct),
       cashbackFact(t, f, name, o.cashbackPct, o.cashbackTier === "assumed"),
       ...(points ? [points] : []),
@@ -133,6 +131,7 @@ function optionTile(
     issues: [],
     ...(o.netCents === null ? {} : { net: t.netPerYear(f.eur(o.netCents)), netCents: o.netCents }),
     ...(o.pointsUnvalued ? { marker: t.pointsNotCounted } : {}),
+    ...(o.feeConditions ? { conditions: [o.feeConditions] } : {}),
   };
 }
 
