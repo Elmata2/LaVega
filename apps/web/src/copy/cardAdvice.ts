@@ -73,6 +73,8 @@ export type CardAdviceCopy = {
     conditionFlag: (cardName: string) => { label: string; detail: string };
     /** Held cards with no known surcharge: counted, not ranked. */
     unknownFlag: (n: number) => { label: string; detail: string };
+    /** Held cards with no catalogue figure but a stored surcharge fact (from the user or the terms agent): counted, not ranked. */
+    statedFlag: (n: number) => { label: string; detail: string };
   };
   /** The comparison leaves out card interest while a balance is carried. */
   interestIgnored: string;
@@ -278,7 +280,7 @@ const nl: CardAdviceCopy = {
         h.saving === null
           ? ""
           : ` Waren de buitenlandse uitgaven die je kaarten betaalden (gemeten) naar ${h.cheapest.name} gegaan, dan scheelde dat ca. ${cents(h.saving.annualCents, f)} per jaar.`
-      }`,
+      }${h.mainAmongMeasured ? " Je hoofdkaart is gekozen onder de kaarten met genoeg historie; een kaart die je kort hebt, telt hier nog niet mee." : ""}`,
     conditionFlag: (name) => ({
       label: `voorwaarden ${name}`,
       detail: `De opslag van ${name} geldt met een limiet, een maximum of een abonnement. Lees de voorwaarden van de bron.`,
@@ -287,6 +289,11 @@ const nl: CardAdviceCopy = {
       label: `${n} ${n === 1 ? "kaart" : "kaarten"} zonder bekende opslag`,
       detail:
         "Van deze kaarten is de opslag niet bekend. Ze staan niet in de vergelijking hierboven.",
+    }),
+    statedFlag: (n) => ({
+      label: `${n} ${n === 1 ? "kaart" : "kaarten"} met opgeslagen opslag`,
+      detail:
+        "De opslag van deze kaarten komt uit een opgeslagen gegeven, niet uit de catalogus. Ze staan niet in de vergelijking hierboven.",
     }),
   },
   interestIgnored:
@@ -595,7 +602,7 @@ const en: CardAdviceCopy = {
         h.saving === null
           ? ""
           : ` Had the foreign spending your cards paid (measured) gone on ${h.cheapest.name}, you would have saved about ${cents(h.saving.annualCents, f)} a year.`
-      }`,
+      }${h.mainAmongMeasured ? " Your main card was chosen among the cards with enough history; a card you have had only a short while does not count here yet." : ""}`,
     conditionFlag: (name) => ({
       label: `conditions ${name}`,
       detail: `The surcharge of ${name} holds with a limit, a cap or a plan. Read the source's terms.`,
@@ -603,6 +610,11 @@ const en: CardAdviceCopy = {
     unknownFlag: (n) => ({
       label: `${n} ${n === 1 ? "card" : "cards"} with no known surcharge`,
       detail: "The surcharge of these cards is not known. They are not in the comparison above.",
+    }),
+    statedFlag: (n) => ({
+      label: `${n} ${n === 1 ? "card" : "cards"} with a stored surcharge`,
+      detail:
+        "The surcharge of these cards comes from a stored fact, not from the catalogue. They are not in the comparison above.",
     }),
   },
   interestIgnored:

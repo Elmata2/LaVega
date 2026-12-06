@@ -338,7 +338,7 @@ export function HeldForeignLine({ heldForeign: h }: { heldForeign: HeldForeign |
   return (
     <div className="mb-3" data-testid="plan-held-foreign">
       <p className="m-0 text-[0.9rem]">{c.line(h, fmt)}</p>
-      {(conditional.length > 0 || h.unknownCount > 0) && (
+      {(conditional.length > 0 || h.unknownCount > 0 || h.statedCount > 0) && (
         <p className="m-0 mt-1 flex flex-wrap gap-1">
           {conditional.map((k, n) => (
             <IssueFlag
@@ -349,6 +349,9 @@ export function HeldForeignLine({ heldForeign: h }: { heldForeign: HeldForeign |
           ))}
           {h.unknownCount > 0 && (
             <IssueFlag {...c.unknownFlag(h.unknownCount)} data-testid="plan-held-foreign-unknown" />
+          )}
+          {h.statedCount > 0 && (
+            <IssueFlag {...c.statedFlag(h.statedCount)} data-testid="plan-held-foreign-stated" />
           )}
         </p>
       )}

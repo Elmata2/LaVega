@@ -28,8 +28,10 @@ describe("heldForeignAdvice", () => {
       cheapest: { name: "Card a", pct: 0.5, conditional: false },
       main: { name: "Card b", pct: 1.4, conditional: false },
       unknownCount: 0,
+      statedCount: 0,
       saving: { annualCents: 2700 },
       spendOnDearer: false,
+      mainAmongMeasured: false,
     });
   });
 
@@ -173,6 +175,44 @@ describe("heldForeignAdvice", () => {
     ).toBeNull();
   });
 
+  test("an unknown-surcharge card whose fact is not below the cheapest known rate no longer silences the line; it is counted", () => {
+    const cards = [card("a", 0), card("b", 1.4), card("c", 2), card("d", 2.5)];
+    const u = (factPct: number) => card("u", null, { disputed: true, factPct });
+    const r = heldForeignAdvice({ cards: [...cards, u(1)], mainKey: "b", measured: null });
+    expect(r).toEqual({
+      cheapest: { name: "Card a", pct: 0, conditional: false },
+      main: { name: "Card b", pct: 1.4, conditional: false },
+      unknownCount: 0,
+      statedCount: 1,
+      saving: null,
+      spendOnDearer: false,
+      mainAmongMeasured: false,
+    });
+    // A fact equal to the cheapest known rate cannot make the named card wrong.
+    expect(
+      heldForeignAdvice({ cards: [...cards, u(0)], mainKey: "b", measured: null }),
+    ).not.toBeNull();
+    // A fact below the cheapest known rate would make "cheapest" wrong: silent.
+    expect(
+      heldForeignAdvice({
+        cards: [card("a", 0.5), card("b", 1.4), u(0.2)],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+  });
+
+  test("a card with a known surcharge that a fact contradicts still silences the line, with or without a fact value", () => {
+    const cards = [card("a", 0), card("b", 1.4)];
+    expect(
+      heldForeignAdvice({
+        cards: [...cards, card("c", 2, { disputed: true, factPct: 1.5 })],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+  });
+
   test("a conditional main card gives no saving even when the spend sits on other dearer cards", () => {
     const r = heldForeignAdvice({
       cards: [
@@ -199,6 +239,7 @@ describe("heldForeignAdvice", () => {
         main: { name: "Debit" },
         saving: { annualCents: 1800 },
         spendOnDearer: true,
+        mainAmongMeasured: false,
       });
     });
 
@@ -246,6 +287,36 @@ describe("heldForeignAdvice", () => {
       expect(run([{ ...cheap, conditional: true }, dear])).toBeNull();
       expect(run([cheap, { ...dear, disputed: true }])).toBeNull();
       expect(run([cheap, { ...dear, foreignCents: null }])).toBeNull();
+    });
+  });
+});
+
+describe("heldForeignAdvice: main card among the cards with enough history", () => {
+  const card = (cardKey: string, pct: number): ForeignCard => ({
+    cardKey,
+    name: cardKey,
+    pct,
+    conditional: false,
+    disputed: false,
+    foreignCents: 0,
+  });
+  test("amongMeasured is carried to the result", () => {
+    const r = heldForeignAdvice({
+      cards: [card("A", 1.4), card("B", 0.5)],
+      mainKey: "A",
+      measured: null,
+      amongMeasured: true,
+    });
+    expect(r).toMatchObject({ mainAmongMeasured: true, saving: null });
+  });
+
+  test("a measured window with foreign spend gives no saving when the main card is among the measured", () => {
+    const cards: ForeignCard[] = [{ ...card("A", 1.4), foreignCents: 300_000 }, card("B", 0.5)];
+    const input = { cards, mainKey: "A", measured: { months: 12 } };
+    expect(heldForeignAdvice(input)).toMatchObject({ saving: { annualCents: 2700 } });
+    expect(heldForeignAdvice({ ...input, amongMeasured: true })).toMatchObject({
+      saving: null,
+      mainAmongMeasured: true,
     });
   });
 });

@@ -273,7 +273,7 @@ export function buildHeldCards(i: {
       fee,
       fxFeePct: fx?.value ?? null,
       ...fxCaveatOf(fx),
-      ...(fxFactDiffers ? { fxFactDiffers } : {}),
+      ...(fxFactDiffers && factFx !== null ? { fxFactDiffers, fxFactPct: factFx } : {}),
       pointsPerEuro: pts?.value ?? null,
       programId: programFor(account, i.rewards),
       ...interestOf(entry),
