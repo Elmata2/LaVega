@@ -1520,6 +1520,7 @@ describe("held cards abroad line", () => {
     cheapest: { name: "Broker", pct: 0.5, conditional: false },
     main: { name: "Bank", pct: 1.4, conditional: false },
     unknownCount: 0,
+    statedCount: 0,
     saving: null,
     spendOnDearer: false,
   };
@@ -1545,6 +1546,7 @@ describe("held cards abroad line", () => {
       ...base,
       cheapest: { ...base.cheapest, conditional: true },
       unknownCount: 2,
+      statedCount: 0,
     });
     expect(q(c, "plan-held-foreign-conditions")).not.toBeNull();
     expect(q(c, "plan-held-foreign-unknown")!.textContent).toContain(
@@ -1590,6 +1592,13 @@ describe("held cards abroad line", () => {
       "1 card with no known surcharge",
     );
     expect(q(c, "plan-held-foreign-conditions")).toBeNull();
+    unmount();
+  });
+
+  test("a card with a stated surcharge is flagged as such, not as unknown", () => {
+    const c = show({ ...base, statedCount: 1 });
+    expect(q(c, "plan-held-foreign-stated")!.textContent).toContain("1 card with a stored surcharge");
+    expect(q(c, "plan-held-foreign-unknown")).toBeNull();
     unmount();
   });
 

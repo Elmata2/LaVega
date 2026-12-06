@@ -717,6 +717,7 @@ export function computeCards(
             ? feeNeedsOtherProduct(id, packages)
             : c.fxCaveat === true,
         disputed: c.fxFactDiffers === true,
+        ...(c.fxFactPct === undefined ? {} : { factPct: c.fxFactPct }),
         foreignCents: isStatedCard(c)
           ? 0
           : own === null

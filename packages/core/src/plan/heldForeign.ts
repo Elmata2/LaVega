@@ -12,8 +12,12 @@ export type ForeignCard = {
   conditional: boolean;
   /** A learned fact (what the user or the terms agent stored, which Valuta and the travel
    *  block read) gives this card another surcharge than the catalogue: the screens would
-   *  disagree, so the line is not shown. */
+   *  disagree, so the line is not shown. An unknown catalogue figure contradicts nothing:
+   *  such a card is only counted, and the line stays unless its fact (`factPct`) is below
+   *  the cheapest known rate, which would make "cheapest" wrong. */
   disputed: boolean;
+  /** The learned fact's surcharge on a disputed card; absent when not read. */
+  factPct?: number;
   /** Foreign-currency spend seen on this card's own account over the measured window;
    *  null when it could not be read on the same months as the window. */
   foreignCents: number | null;
@@ -24,6 +28,9 @@ export type HeldForeign = {
   main: { name: string; pct: number; conditional: boolean };
   /** Held cards whose surcharge is unknown: not ranked, only counted. */
   unknownCount: number;
+  /** Held cards with no catalogue figure but a learned fact (the user's own answer): not
+   *  ranked either, counted apart so the screen does not call a stated figure unknown. */
+  statedCount: number;
   /** What the foreign spend measured on the dearer cards would have saved a year on the
    *  cheapest card. Null: not measured, or not honest to price (see below). */
   saving: { annualCents: number } | null;
@@ -39,8 +46,14 @@ export function heldForeignAdvice(i: {
    *  history, or foreign lines left out of the figure). */
   measured: { months: number } | null;
 }): HeldForeign | null {
-  if (i.cards.some((c) => c.disputed)) return null;
   const known = i.cards.filter((c): c is ForeignCard & { pct: number } => c.pct !== null);
+  const lowestKnown = Math.min(...known.map((c) => c.pct));
+  if (
+    i.cards.some(
+      (c) => c.disputed && (c.pct !== null || c.factPct === undefined || c.factPct < lowestKnown),
+    )
+  )
+    return null;
   const main = known.find((c) => c.cardKey === i.mainKey);
   if (main === undefined) return null;
   // At the lowest rate a card without a condition is named first.
@@ -80,7 +93,8 @@ export function heldForeignAdvice(i: {
   return {
     cheapest: pick(cheapest),
     main: pick(main),
-    unknownCount: i.cards.length - known.length,
+    unknownCount: i.cards.filter((c) => c.pct === null && c.factPct === undefined).length,
+    statedCount: i.cards.filter((c) => c.pct === null && c.factPct !== undefined).length,
     saving,
     spendOnDearer: mainIsCheapest,
   };

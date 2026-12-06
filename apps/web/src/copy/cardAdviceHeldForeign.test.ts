@@ -7,6 +7,7 @@ const base: HeldForeign = {
   cheapest: { name: "Broker betaalpas", pct: 0.5, conditional: false },
   main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
   unknownCount: 0,
+  statedCount: 0,
   saving: null,
   spendOnDearer: false,
 };
@@ -43,6 +44,9 @@ test("the flags are complete in both languages and the count is a kind, not a se
     const u = c.unknownFlag(2);
     expect(u.label).toContain("2");
     expect(u.detail.length).toBeGreaterThan(0);
+    const s = c.statedFlag(2);
+    expect(s.label).toContain("2");
+    expect(s.detail).not.toBe(u.detail);
   }
 });
 
@@ -73,6 +77,7 @@ test("main card already cheapest: the line says spend sits on a dearer card, nam
     cheapest: { name: "Bank betaalpas", pct: 1.4, conditional: false },
     main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
     unknownCount: 0,
+    statedCount: 0,
     saving: { annualCents: 1800 },
     spendOnDearer: true,
   };

@@ -1618,6 +1618,7 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       cheapest: { name: "Broker betaalpas", pct: 0.5, conditional: false },
       main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
       unknownCount: 0,
+      statedCount: 0,
       saving: { annualCents: 2700 },
       spendOnDearer: false,
     });
@@ -1661,6 +1662,33 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
   test("case 6: a held card with an unknown surcharge is counted, not ranked", () => {
     const r = go([fxCard("MAIN", 2), fxCard("A", 1.4), fxCard("U", null)]);
     expect(r).toMatchObject({ cheapest: { pct: 1.4 }, unknownCount: 1 });
+  });
+
+  test("a learned fact on a card with no catalogue figure counts it as unknown; the line stays (fact not below the cheapest)", () => {
+    const u = (factPct: number) =>
+      fxCard("U", null, { fxFactDiffers: true, fxFactPct: factPct, label: "Debit zonder cijfer" });
+    const cards = (factPct: number) => [
+      fxCard("MAIN", 1.4),
+      fxCard("B", 0, { label: "Broker betaalpas" }),
+      fxCard("C", 2),
+      u(factPct),
+    ];
+    expect(go(cards(1))).toMatchObject({
+      cheapest: { pct: 0 },
+      unknownCount: 0,
+      statedCount: 1,
+      saving: null,
+    });
+    // A conflict with a figure the catalogue does have stays silent.
+    expect(
+      go([
+        fxCard("MAIN", 1.4),
+        fxCard("B", 0),
+        fxCard("C", 2, { fxFactDiffers: true, fxFactPct: 1.5 }),
+      ]),
+    ).toBeNull();
+    // A fact below the cheapest known rate would make "cheapest" wrong.
+    expect(go([fxCard("MAIN", 1.4), fxCard("B", 0.5), u(0.2)])).toBeNull();
   });
 
   test("foreign spend already on the cheapest card is not a saving", () => {

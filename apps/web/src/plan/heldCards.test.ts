@@ -719,6 +719,16 @@ test("a fact equal to the catalogue figure within rounding is not a difference; 
     e.id === "rabobank-betaalpas" ? { ...e, fields: {} } : e,
   );
   expect(mark([fxFact("Rabobank betaalpas", "1,4")], noFigure)).toEqual([true, false]);
+  // The disputed card carries the fact's figure, so the foreign line can tell a fact that
+  // is below the cheapest known rate from one that is not.
+  const pcts = buildHeldCards({
+    ...base,
+    entries: noFigure,
+    accounts: heldAccounts(PAIR),
+    facts: [fxFact("Rabobank betaalpas", "1,4")],
+    assumptionOn: false,
+  }).map((c) => c.fxFactPct);
+  expect(pcts).toEqual([1.4, undefined]);
 });
 
 test("smoke on the real catalogue: a bank debit card and the 0% broker card give a line, shape only", () => {

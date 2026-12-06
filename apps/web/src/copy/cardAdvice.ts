@@ -73,6 +73,8 @@ export type CardAdviceCopy = {
     conditionFlag: (cardName: string) => { label: string; detail: string };
     /** Held cards with no known surcharge: counted, not ranked. */
     unknownFlag: (n: number) => { label: string; detail: string };
+    /** Held cards with no catalogue figure but a stored surcharge fact (from the user or the terms agent): counted, not ranked. */
+    statedFlag: (n: number) => { label: string; detail: string };
   };
   /** The comparison leaves out card interest while a balance is carried. */
   interestIgnored: string;
@@ -287,6 +289,11 @@ const nl: CardAdviceCopy = {
       label: `${n} ${n === 1 ? "kaart" : "kaarten"} zonder bekende opslag`,
       detail:
         "Van deze kaarten is de opslag niet bekend. Ze staan niet in de vergelijking hierboven.",
+    }),
+    statedFlag: (n) => ({
+      label: `${n} ${n === 1 ? "kaart" : "kaarten"} met opgeslagen opslag`,
+      detail:
+        "De opslag van deze kaarten komt uit een opgeslagen gegeven, niet uit de catalogus. Ze staan niet in de vergelijking hierboven.",
     }),
   },
   interestIgnored:
@@ -603,6 +610,11 @@ const en: CardAdviceCopy = {
     unknownFlag: (n) => ({
       label: `${n} ${n === 1 ? "card" : "cards"} with no known surcharge`,
       detail: "The surcharge of these cards is not known. They are not in the comparison above.",
+    }),
+    statedFlag: (n) => ({
+      label: `${n} ${n === 1 ? "card" : "cards"} with a stored surcharge`,
+      detail:
+        "The surcharge of these cards comes from a stored fact, not from the catalogue. They are not in the comparison above.",
     }),
   },
   interestIgnored:

@@ -28,6 +28,7 @@ describe("heldForeignAdvice", () => {
       cheapest: { name: "Card a", pct: 0.5, conditional: false },
       main: { name: "Card b", pct: 1.4, conditional: false },
       unknownCount: 0,
+      statedCount: 0,
       saving: { annualCents: 2700 },
       spendOnDearer: false,
     });
@@ -167,6 +168,43 @@ describe("heldForeignAdvice", () => {
     expect(
       heldForeignAdvice({
         cards: [...cards, card("u", null, { disputed: true })],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+  });
+
+  test("an unknown-surcharge card whose fact is not below the cheapest known rate no longer silences the line; it is counted", () => {
+    const cards = [card("a", 0), card("b", 1.4), card("c", 2), card("d", 2.5)];
+    const u = (factPct: number) => card("u", null, { disputed: true, factPct });
+    const r = heldForeignAdvice({ cards: [...cards, u(1)], mainKey: "b", measured: null });
+    expect(r).toEqual({
+      cheapest: { name: "Card a", pct: 0, conditional: false },
+      main: { name: "Card b", pct: 1.4, conditional: false },
+      unknownCount: 0,
+      statedCount: 1,
+      saving: null,
+      spendOnDearer: false,
+    });
+    // A fact equal to the cheapest known rate cannot make the named card wrong.
+    expect(
+      heldForeignAdvice({ cards: [...cards, u(0)], mainKey: "b", measured: null }),
+    ).not.toBeNull();
+    // A fact below the cheapest known rate would make "cheapest" wrong: silent.
+    expect(
+      heldForeignAdvice({
+        cards: [card("a", 0.5), card("b", 1.4), u(0.2)],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+  });
+
+  test("a card with a known surcharge that a fact contradicts still silences the line, with or without a fact value", () => {
+    const cards = [card("a", 0), card("b", 1.4)];
+    expect(
+      heldForeignAdvice({
+        cards: [...cards, card("c", 2, { disputed: true, factPct: 1.5 })],
         mainKey: "b",
         measured: null,
       }),
