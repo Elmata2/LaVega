@@ -2,6 +2,7 @@ import type { Account, Tx, Rule } from "./model.js";
 import type { DryRunResult, RuleDecision, RuleTx } from "./rules/model.js";
 import { compileRules, evaluateRules, dryRunRules } from "./rules/index.js";
 import { norm } from "./hash.js";
+import { directionOfTx } from "./money.js";
 import {
   NL_CATEGORY_RULES_NORMALIZED,
   matchNorm,
@@ -243,7 +244,7 @@ export function categorizeDetailed(
 
   // A direction-specific built-in (e.g. "salaris" -> Inkomen) only applies to
   // its own direction; an entry without a `sign` applies to both.
-  const sign = tx.amount >= 0 ? "in" : "out";
+  const sign = directionOfTx(tx);
   for (const r of NL_CATEGORY_RULES_NORMALIZED) {
     if (r.weak) continue; // a mechanism, not a merchant — held back to the end
     if (r.sign && r.sign !== sign) continue;

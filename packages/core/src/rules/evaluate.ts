@@ -23,7 +23,7 @@
  *    other patch fields are the editor's preview; nothing persists them.
  */
 import { matchNorm } from "../categories.js";
-import { toCents } from "../money.js";
+import { directionOfTx, toCents } from "../money.js";
 import type {
   RuleAction,
   RuleAttribute,
@@ -170,7 +170,7 @@ function matchFields(rule: CompiledRule, tx: RuleTx): RuleField[] | null {
         add("category");
         break;
       case "direction":
-        if ((tx.amount >= 0 ? "in" : "out") !== condition.direction) return null;
+        if (directionOfTx(tx) !== condition.direction) return null;
         add("direction");
         break;
       case "date":

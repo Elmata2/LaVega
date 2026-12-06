@@ -31,6 +31,7 @@
  */
 import type { Bill, BillDecisions, BillMatchDecision, BillOccurrence } from "./model.js";
 import type { Account, Tx } from "../model.js";
+import { directionOfTx } from "../money.js";
 import { EMPTY_BILL_DECISIONS } from "./model.js";
 import { billDaysBetween, occurrencesPerYear } from "./schedule.js";
 import { occurrenceAmountCents } from "./occurrences.js";
@@ -356,7 +357,7 @@ export function billMatchCandidates(input: BillMatchInput): BillMatchCandidate[]
     for (const tx of input.txs) {
       if (tx.amount === 0) continue;
       if (currencyCode(tx.currency) !== billCurrency) continue;
-      if (bill.direction === "out" ? tx.amount >= 0 : tx.amount <= 0) continue;
+      if (directionOfTx(tx) !== bill.direction) continue;
       if (bill.accountKey != null && tx.accountKey !== bill.accountKey) continue;
       // Capacity: one transaction may fund several bills, but not more than
       // it holds.

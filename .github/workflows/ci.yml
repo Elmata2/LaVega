@@ -36,6 +36,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
+      - run: bun run format
+      - run: bun run check:attribution
+      - run: bun run check:boundaries
       # The verify-investing CLI is a skill, not a workspace package, so
       # `turbo run test` never reaches its node:test suite. It is black-box
       # (spawns the real CLI against a stub server and fake binaries) and

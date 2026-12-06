@@ -9,7 +9,7 @@
 import type { Account, ScheduledFlow, Tx } from "./model.js";
 import { isEurCurrency } from "./model.js";
 import { accountTypeKind } from "./balance.js";
-import { magnitudeCents, toCents } from "./money.js";
+import { directionOfTx, magnitudeCents, toCents } from "./money.js";
 import { TRANSFER_CATEGORY } from "./transfers.js";
 import type { EntityForecast } from "./forecast.js";
 import type { TrackedStatus } from "./tracking.js";
@@ -360,7 +360,8 @@ function earliestTxDate(txs: readonly Tx[]): string | null {
 function categorySpend(txs: readonly Tx[], month: string): Map<string, number> {
   const totals = new Map<string, number>();
   for (const tx of txs) {
-    if (!isEurCurrency(tx.currency) || tx.amount >= 0 || tx.excluded === true) continue;
+    if (!isEurCurrency(tx.currency) || directionOfTx(tx) !== "out" || tx.excluded === true)
+      continue;
     if (monthOf(tx.date) !== month) continue;
     const category = tx.category ?? "";
     if (!category || INSIGHT_MOVED_CATEGORIES.has(category)) continue;
@@ -520,8 +521,9 @@ function monthlySavingsRate(
     if (!isEurCurrency(tx.currency) || tx.excluded === true) continue;
     if (tx.category && INSIGHT_MOVED_CATEGORIES.has(tx.category)) continue;
     if (monthOf(tx.date) !== month) continue;
-    if (tx.amount > 0) incomeCents += magnitudeCents(tx.amount);
-    else if (tx.amount < 0) spendingCents += magnitudeCents(tx.amount);
+    if (tx.amount === 0) continue;
+    if (directionOfTx(tx) === "in") incomeCents += magnitudeCents(tx.amount);
+    else spendingCents += magnitudeCents(tx.amount);
   }
   if (incomeCents <= 0) return null;
   // (income - spending) / income: the same formula as Sure's cash flow

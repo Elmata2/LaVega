@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import type { Tx } from "./model.js";
 
 /** The ONE boundary where a stored transaction sign becomes a direction.
@@ -9,6 +10,18 @@ import type { Tx } from "./model.js";
  *  Sure stores outflow positive (`app/models/entry.rb:325-327`); this module
  *  keeps LaVega's negative-outflow convention at the `Tx` boundary. */
 export type Direction = "in" | "out";
+
+export const IntegerCentsSchema = Schema.Int;
+
+export const isIntegerCents = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value);
+
+export const assertIntegerCents = (value: number, label = "amountCents"): number => {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`${label} must be a safe integer number of cents, got ${String(value)}`);
+  }
+  return value;
+};
 
 export const directionOfTx = (tx: Pick<Tx, "amount">): Direction => (tx.amount < 0 ? "out" : "in");
 

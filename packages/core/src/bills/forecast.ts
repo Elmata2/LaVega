@@ -26,6 +26,7 @@
  * Deterministic, clock-free (`asOf` is an argument), integer cents. No storage.
  */
 import type { Bill, BillDecisions, BillOccurrence } from "./model.js";
+import { directionOfTx } from "../money.js";
 import { isEurCurrency } from "../model.js";
 import type { Account, Tx } from "../model.js";
 import type {
@@ -110,7 +111,7 @@ function observedPaymentCount(
   for (const tx of txs) {
     if (tx.date > asOf) continue;
     if (allocatedAccountMatch(bill, tx, accounts) === false) continue;
-    if (bill.direction === "out" ? tx.amount >= 0 : tx.amount <= 0) continue;
+    if (tx.amount === 0 || directionOfTx(tx) !== bill.direction) continue;
     if (!billMatchesPartyText(bill, `${tx.counterparty ?? ""} ${tx.description ?? ""}`)) continue;
     if (Math.abs(Math.round(Math.abs(tx.amount) * 100) - expected) > band) continue;
     count += 1;

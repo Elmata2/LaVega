@@ -63,7 +63,16 @@ export type CurrentPosition = {
   basis?: CostBasisSummary;
 };
 
-const EPSILON = 1e-9;
+export const POSITION_QUANTITY_EPSILON = 1e-9;
+const EPSILON = POSITION_QUANTITY_EPSILON;
+
+/** True when a holding has a non-zero open quantity (above float dust).
+ *  Zero-quantity rows are closed positions and must never be treated as open. */
+export const isOpenPosition = (position: { quantity: number }): boolean =>
+  Number.isFinite(position.quantity) && Math.abs(position.quantity) > POSITION_QUANTITY_EPSILON;
+
+export const isClosedPosition = (position: { quantity: number }): boolean =>
+  !isOpenPosition(position);
 
 function emptyReturn(
   status: PositionReturnStatus,
@@ -223,7 +232,7 @@ export function calculatePositionReturn(
 }
 
 export function brokerCostCoverage(positions: readonly Position[]): BrokerCostCoverage {
-  const held = positions.filter((position) => Math.abs(position.quantity) > EPSILON);
+  const held = positions.filter(isOpenPosition);
   const heldQuantity = held.reduce((sum, position) => sum + Math.abs(position.quantity), 0);
   const known = held.filter(
     (
@@ -338,7 +347,7 @@ export function buildCurrentPositions(input: {
     const quantity = anchors.reduce((sum, position) => sum + position.quantity, 0);
     // A holding every owner has closed out is not a row, and neither is one
     // whose brokers' remaining quantities happen to cancel.
-    if (Math.abs(quantity) <= EPSILON) return [];
+    if (isClosedPosition({ quantity })) return [];
     const valuation = valuePosition({
       bars: barsBySymbol.get(sample.symbol.toUpperCase()) ?? [],
       quantity,

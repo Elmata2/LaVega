@@ -25,6 +25,7 @@ import {
   brokerCostCoverage,
   buildCurrentPositions,
   calculatePositionReturn,
+  isOpenPosition,
   type CurrentPosition,
   type PositionPriceStatus,
   type PositionReturn,
@@ -768,7 +769,7 @@ function buildPositionDetail(input: {
   }
   const snapshotQuantity = anchoredSnapshotQuantity(input.positions);
   const quantity = input.positions.length > 0 ? snapshotQuantity : reconstructedQuantity;
-  const status = Math.abs(quantity) > 1e-9 ? "open" : "closed";
+  const status = isOpenPosition({ quantity }) ? "open" : "closed";
   const bars = input.bars
     .filter((bar) => bar.date <= input.today)
     .sort((left, right) => left.date.localeCompare(right.date));

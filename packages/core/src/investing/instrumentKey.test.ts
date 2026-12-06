@@ -21,6 +21,7 @@ test("a malformed ISIN is ignored and the symbol form is used", () => {
 
 test("the currency is normalised to upper case and the symbol is used as given", () => {
   expect(instrumentKey({ symbol: "aapl_US_EQ", currency: "gbp" })).toBe("sym:aapl_US_EQ:GBP");
+  expect(instrumentKey({ symbol: "LSEG.L", currency: "GBp" })).toBe("sym:LSEG.L:GBX");
 });
 
 test("the same ISIN and currency share one series across venues", () => {

@@ -14,10 +14,12 @@
  *    symbol is the middle segment of `sym:`, so parsing is never needed;
  *  - benchmarks and ISIN-less tickers use `sym:`.
  */
+import { normalizeCurrencyCode } from "../fx.js";
+
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
 export function instrumentKey(input: { symbol: string; isin?: string; currency: string }): string {
-  const currency = input.currency.toUpperCase();
+  const currency = normalizeCurrencyCode(input.currency);
   const isin = input.isin?.toUpperCase();
   return isin && ISIN.test(isin) ? `isin:${isin}:${currency}` : `sym:${input.symbol}:${currency}`;
 }

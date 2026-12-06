@@ -1,5 +1,14 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { directionOfTx, fromCents, magnitudeCents, toCents } from "./money.js";
+import {
+  IntegerCentsSchema,
+  assertIntegerCents,
+  directionOfTx,
+  fromCents,
+  isIntegerCents,
+  magnitudeCents,
+  toCents,
+} from "./money.js";
 
 /* ADR 0011's one boundary: a stored sign becomes a direction here, and every
  * ported matching/total formula compares these integer cents instead of floats.
@@ -43,4 +52,21 @@ test("magnitudeCents is the positive shape a matching rule compares", () => {
   expect(magnitudeCents(-0.005)).toBe(1);
   expect(magnitudeCents(0)).toBe(0);
   expect(magnitudeCents(-5000)).toBe(magnitudeCents(5000));
+});
+
+test("integer cents guards reject floats, NaN, Infinity, and unsafe integers", () => {
+  expect(isIntegerCents(0)).toBe(true);
+  expect(isIntegerCents(-12345)).toBe(true);
+  expect(isIntegerCents(10.5)).toBe(false);
+  expect(isIntegerCents(Number.NaN)).toBe(false);
+  expect(isIntegerCents(Number.POSITIVE_INFINITY)).toBe(false);
+  expect(isIntegerCents(Number.MAX_SAFE_INTEGER + 1)).toBe(false);
+
+  expect(assertIntegerCents(-4200)).toBe(-4200);
+  expect(() => assertIntegerCents(12.34, "budgetCents")).toThrow(/budgetCents/);
+
+  const decode = Schema.decodeUnknownSync(IntegerCentsSchema);
+  expect(decode(100)).toBe(100);
+  expect(decode(-1)).toBe(-1);
+  expect(() => decode(10.5)).toThrow();
 });

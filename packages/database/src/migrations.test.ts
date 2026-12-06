@@ -117,6 +117,133 @@ test("every RLS-enabled table in personal and investing also forces it, except p
   ).toEqual([]);
 });
 
+test("every personal/investing table outside the explicit non-tenant allowlist requires non-null user_id, forced RLS, and app.user_id policies (ADR 0004)", async () => {
+  const SHARED_OR_PREAUTH_TABLES = new Set([
+    "investing.api_tokens", // pre-auth bearer token lookup (0027)
+    "investing.fx_rates",
+    "investing.instrument_price_bars",
+    "investing.instrument_price_claims",
+    "investing.instrument_price_coverage",
+    "investing.mcp_audit", // written during auth before tenant context (0027)
+    "investing.partner_budgets",
+    "investing.sector_profiles",
+    "personal.agent_link_attempts",
+    "personal.eb_pending_auth",
+    "personal.rate_limit_buckets",
+  ]);
+  // Legacy rows written before 0013 carry NULL user_id; table still enforces forced RLS (0025).
+  const NULLABLE_LEGACY_USER_ID = new Set(["personal.ai_usage"]);
+
+  const tables = await db.query<{
+    schema: string;
+    table: string;
+    enabled: boolean;
+    forced: boolean;
+  }>(
+    `SELECT n.nspname AS schema, c.relname AS table, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('personal', 'investing') AND c.relkind = 'r'
+     ORDER BY 1, 2`,
+  );
+
+  const userIdCols = await db.query<{
+    table_schema: string;
+    table_name: string;
+    is_nullable: string;
+  }>(
+    `SELECT table_schema, table_name, is_nullable
+     FROM information_schema.columns
+     WHERE table_schema IN ('personal', 'investing') AND column_name = 'user_id'`,
+  );
+  const userIdByTable = new Map(
+    userIdCols.rows.map((r) => [`${r.table_schema}.${r.table_name}`, r.is_nullable]),
+  );
+
+  const policies = await db.query<{
+    schemaname: string;
+    tablename: string;
+    qual: string | null;
+    with_check: string | null;
+  }>(
+    `SELECT schemaname, tablename, qual, with_check
+     FROM pg_policies
+     WHERE schemaname IN ('personal', 'investing')`,
+  );
+  const policiesByTable = new Map<
+    string,
+    Array<{ qual: string | null; with_check: string | null }>
+  >();
+  for (const p of policies.rows) {
+    const key = `${p.schemaname}.${p.tablename}`;
+    const list = policiesByTable.get(key) ?? [];
+    list.push({ qual: p.qual, with_check: p.with_check });
+    policiesByTable.set(key, list);
+  }
+
+  const violations: string[] = [];
+  for (const row of tables.rows) {
+    const key = `${row.schema}.${row.table}`;
+    if (SHARED_OR_PREAUTH_TABLES.has(key)) continue;
+    const nullable = userIdByTable.get(key);
+    if (nullable === undefined) {
+      violations.push(`${key}: missing user_id column`);
+    } else if (nullable !== "NO" && !NULLABLE_LEGACY_USER_ID.has(key)) {
+      violations.push(`${key}: user_id must be NOT NULL`);
+    }
+    if (!row.enabled || !row.forced) violations.push(`${key}: must enable and FORCE RLS`);
+    const tablePolicies = policiesByTable.get(key) ?? [];
+    const hasScopedPolicy = tablePolicies.some(
+      (p) => (p.qual ?? "").includes("app.user_id") && (p.with_check ?? "").includes("app.user_id"),
+    );
+    if (!hasScopedPolicy) {
+      violations.push(`${key}: missing RLS policy enforcing app.user_id in USING and WITH CHECK`);
+    }
+  }
+  expect(violations).toEqual([]);
+});
+
+test("every SECURITY DEFINER function in personal/investing pins search_path and revokes PUBLIC execute (ADR 0004)", async () => {
+  const fns = await db.query<{
+    schema: string;
+    name: string;
+    proconfig: string[] | null;
+    public_exec: boolean;
+    runtime_exec: boolean;
+  }>(
+    `SELECT n.nspname AS schema,
+            p.proname AS name,
+            p.proconfig,
+            has_function_privilege('public', p.oid, 'EXECUTE') AS public_exec,
+            has_function_privilege('lavega_runtime', p.oid, 'EXECUTE') AS runtime_exec
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname IN ('personal', 'investing') AND p.prosecdef = true
+     ORDER BY 1, 2`,
+  );
+  expect(fns.rows.length).toBeGreaterThan(0);
+
+  const violations: string[] = [];
+  for (const fn of fns.rows) {
+    const key = `${fn.schema}.${fn.name}`;
+    const config = fn.proconfig ?? [];
+    const hasPinnedSearchPath = config.some(
+      (entry) => entry.startsWith("search_path=") && entry.includes("pg_catalog"),
+    );
+    if (!hasPinnedSearchPath) {
+      violations.push(
+        `${key}: SECURITY DEFINER must pin search_path (got ${JSON.stringify(config)})`,
+      );
+    }
+    if (fn.public_exec) {
+      violations.push(`${key}: SECURITY DEFINER must REVOKE EXECUTE FROM PUBLIC`);
+    }
+    if (!fn.runtime_exec) {
+      violations.push(`${key}: SECURITY DEFINER must grant EXECUTE to lavega_runtime`);
+    }
+  }
+  expect(violations).toEqual([]);
+});
+
 test("personal.eb_pending_auth deliberately has neither RLS nor FORCE — the bank's cross-site redirect cannot be relied on to carry a session cookie, so the row's own unguessable key is the credential", async () => {
   const rows = await db.query<{ enabled: boolean; forced: boolean }>(
     `SELECT c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced

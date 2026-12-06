@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 import type { Dividend } from "./dividend.js";
 import type { Position, PriceBar, Trade } from "./model.js";
-import { brokerCostCoverage, buildCurrentPositions, calculatePositionReturn } from "./positions.js";
+import {
+  brokerCostCoverage,
+  buildCurrentPositions,
+  calculatePositionReturn,
+  isClosedPosition,
+  isOpenPosition,
+} from "./positions.js";
 
 const rates = [
   { base: "EUR", date: "2026-01-02", rates: { USD: 2 } },
@@ -509,4 +515,15 @@ test("broker cost converts wallet currency once", () => {
     unrealizedGain: 20,
     totalReturn: null,
   });
+});
+
+test("isOpenPosition / isClosedPosition treat zero and float-dust quantities as closed", () => {
+  expect(isOpenPosition({ quantity: 5 })).toBe(true);
+  expect(isOpenPosition({ quantity: -2 })).toBe(true);
+  expect(isOpenPosition({ quantity: 0 })).toBe(false);
+  expect(isOpenPosition({ quantity: 1e-12 })).toBe(false);
+  expect(isOpenPosition({ quantity: Number.NaN })).toBe(false);
+  expect(isClosedPosition({ quantity: 0 })).toBe(true);
+  expect(isClosedPosition({ quantity: 1e-12 })).toBe(true);
+  expect(isClosedPosition({ quantity: 0.0001 })).toBe(false);
 });

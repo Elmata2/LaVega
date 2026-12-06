@@ -5,7 +5,19 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["repos/*", "**/repos/*"],
+            "message": "repos/ is read-only reference material — never import from it."
+          }
+        ]
+      }
+    ]
+  },
   "env": {
     "builtin": true
   },
@@ -19,6 +31,130 @@
     "repos/**"
   ],
   "overrides": [
+    {
+      "files": ["packages/core/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "fs",
+                "message": "packages/core must remain pure (no Node I/O)."
+              },
+              {
+                "name": "path",
+                "message": "packages/core must remain pure (no Node I/O)."
+              },
+              {
+                "name": "http",
+                "message": "packages/core must remain pure (no Node I/O)."
+              },
+              {
+                "name": "https",
+                "message": "packages/core must remain pure (no Node I/O)."
+              },
+              {
+                "name": "crypto",
+                "message": "packages/core must remain pure (no Node I/O)."
+              },
+              {
+                "name": "child_process",
+                "message": "packages/core must remain pure (no Node I/O)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["repos/*", "**/repos/*"],
+                "message": "repos/ is read-only reference material — never import from it."
+              },
+              {
+                "group": ["node:*"],
+                "message": "packages/core must remain pure (no Node built-in I/O imports)."
+              },
+              {
+                "group": [
+                  "@lavega/adapters",
+                  "@lavega/adapters/*",
+                  "@lavega/database",
+                  "@lavega/database/*",
+                  "@lavega/server",
+                  "@lavega/server/*",
+                  "@lavega/investing-server",
+                  "@lavega/investing-server/*",
+                  "@neondatabase/*"
+                ],
+                "message": "packages/core must never import concrete adapters, database drivers, or servers."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/core/src/**/*.test.*",
+        "packages/core/src/__fixtures__/**",
+        "packages/core/src/n8n/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["repos/*", "**/repos/*"],
+                "message": "repos/ is read-only reference material — never import from it."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/**", "apps/investing-web/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["repos/*", "**/repos/*"],
+                "message": "repos/ is read-only reference material — never import from it."
+              },
+              {
+                "group": [
+                  "@lavega/database",
+                  "@lavega/database/*",
+                  "@lavega/server",
+                  "@lavega/server/*",
+                  "@lavega/investing-server",
+                  "@lavega/investing-server/*",
+                  "@neondatabase/*"
+                ],
+                "message": "Browser apps must never import server or database packages."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/**/*.test.*", "apps/investing-web/src/**/*.test.*"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["repos/*", "**/repos/*"],
+                "message": "repos/ is read-only reference material — never import from it."
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "files": ["apps/investing-web/src/**"],
       "rules": {
