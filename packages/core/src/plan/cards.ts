@@ -12,16 +12,20 @@ import {
 } from "../netBenefit.js";
 import { isStale } from "../rewards.js";
 import {
+  CARD_ADVICE_MIN_MONTHS,
+  cardSpendBasis,
   carriesCardDebt,
   computeCardAdvice,
   feeNeedsOtherProduct,
   heldPackagesOf,
+  ratePlanOf,
   type BufferInput,
   type CardAdvice,
   type PackageSource,
 } from "./cardAdvice.js";
 import { STATED_CARD_NOT_CREDIT, STATED_CARD_OTHER, type Tx } from "../model.js";
 import type { ForeignSpend, SpendArea } from "../advisor/profile.js";
+import { heldForeignAdvice, type HeldForeign } from "./heldForeign.js";
 import { fig } from "./internal.js";
 import { spendHistory, type SpendHistory, type SpendHistoryInput } from "./spending.js";
 import { pointsValueRange, type PointsValueRange } from "./pointsValue.js";
@@ -206,6 +210,10 @@ export type CardsFigures = {
   }[];
   /** Foreign-currency card spend left out (no conversion). */
   excludedForeignCount: number;
+  /** Which held card costs least on foreign-currency spend, set against the main card;
+   *  null when there is nothing true to say. Beside `advice`, never in it: the daily
+   *  message reads the advice. */
+  heldForeign: HeldForeign | null;
   /** Recommendations over the whole catalogue, the stated balances and points. */
   advice: CardAdvice;
   /** Only when the person said they do not always pay the card off. Cards are
@@ -683,6 +691,45 @@ export function computeCards(
   const knownFees = criteria.flatMap((c) =>
     c.annualFee.cents === null ? [] : [c.annualFee.cents],
   );
+  // Foreign spend is a measure only on a long enough history, with no foreign line left
+  // out, in the advice's own words ("measured"). Each card's share is read on its own
+  // account over the same months; where the months differ it is not read at all.
+  const foreignMeasured =
+    cardSpendBasis(advice).kind === "measured" &&
+    months >= CARD_ADVICE_MIN_MONTHS &&
+    excludedForeignCount === 0 &&
+    advice.spend.excludedForeignCount === 0;
+  const sameMonths = (h: { months: readonly string[] }) =>
+    h.months.length === all.months.length && h.months.every((m, n) => m === all.months[n]);
+  const heldForeign = heldForeignAdvice({
+    cards: criteria.map((row) => {
+      const c = candidates.find((h) => h.accountKey === row.cardKey)!;
+      const id = c.catalogueId ?? null;
+      const own = isStatedCard(c) || !foreignMeasured ? null : history(new Set([c.accountKey]));
+      return {
+        cardKey: row.cardKey,
+        name: row.name,
+        pct: row.fxFeePct.value,
+        // A card whose rate needs a plan is conditional exactly when the engine does not
+        // see the plan held; any other card by the catalogue text's own limit or cap.
+        conditional:
+          id !== null && ratePlanOf(id) !== null
+            ? feeNeedsOtherProduct(id, packages)
+            : c.fxCaveat === true,
+        disputed: c.fxFactDiffers === true,
+        foreignCents: isStatedCard(c)
+          ? 0
+          : own === null
+            ? null
+            : own.foreignCents === 0 || sameMonths(own)
+              ? own.foreignCents
+              : null,
+      };
+    }),
+    mainKey: cardInUseKey,
+    measured: foreignMeasured ? { months } : null,
+  });
+
   const figures: CardsFigures = {
     criteria,
     heldFeeYearCents: knownFees.length === 0 ? null : knownFees.reduce((a, b) => a + b, 0),
@@ -698,6 +745,7 @@ export function computeCards(
     breakEven,
     balances,
     excludedForeignCount,
+    heldForeign,
     advice,
     ...(revolver
       ? {

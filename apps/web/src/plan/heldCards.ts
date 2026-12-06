@@ -10,6 +10,7 @@ import {
   accountType,
   factEntry,
   factNumber,
+  fxCaveat,
   heldCashbackOf,
   isCovered,
   isSpendable,
@@ -113,11 +114,24 @@ export function catalogueIdByAccount(
 function sourced(
   entry: CatalogueEntryLike | null,
   key: "fxFeePct" | "pointsPerEuro" | "interestPct",
-): { value: number; provenance: { asOf: string; sourceUrl: string | null } } | null {
+): {
+  value: number;
+  provenance: { asOf: string; sourceUrl: string | null };
+  conditions: string | null;
+} | null {
   const v = entry?.fields?.[key];
   if (v === undefined || !isCovered(v) || typeof v.value !== "number") return null;
-  return { value: v.value, provenance: { asOf: v.checkedAt, sourceUrl: v.sourceUrl ?? null } };
+  return {
+    value: v.value,
+    provenance: { asOf: v.checkedAt, sourceUrl: v.sourceUrl ?? null },
+    conditions: v.conditions ?? null,
+  };
 }
+
+/** The held card's fx surcharge has a limit or a cap in the catalogue text (the travel
+ *  block's own reader, `fxCaveat`): only true when the figure is a covered one. */
+const fxCaveatOf = (fx: { conditions: string | null } | null): Pick<HeldCardInput, "fxCaveat"> =>
+  fx !== null && fxCaveat(fx.conditions) !== null ? { fxCaveat: true } : {};
 
 /** The rewards programme whose name the card's bank-and-name contains, when
  *  exactly one does. Null otherwise. */
@@ -150,6 +164,7 @@ export function statedHeldCard(
     cashback,
     fee: accountFees([entry])[0] ?? null,
     fxFeePct: fx?.value ?? null,
+    ...fxCaveatOf(fx),
     pointsPerEuro: pts?.value ?? null,
     programId: null,
     ...(interest === null ? {} : { interestPct: interest.value }),
@@ -242,6 +257,10 @@ export function buildHeldCards(i: {
           : (cost.agreeing[0] ?? null);
     const fx = sourced(entry, "fxFeePct");
     const pts = sourced(entry, "pointsPerEuro");
+    // Valuta and the travel block read the learned fact (a correction outranks the
+    // catalogue); the plan reads the catalogue. Where the two differ the plan says so.
+    const factFx = product ? factNumber(i.facts, TRAVEL_AGENT, product, "fxFeePct") : null;
+    const fxFactDiffers = factFx !== null && (fx === null || Math.abs(factFx - fx.value) > 1e-9);
     const provenance: Provenance = {
       ...(fx === null ? {} : { fxFeePct: fx.provenance }),
       ...(pts === null ? {} : { pointsPerEuro: pts.provenance }),
@@ -253,6 +272,8 @@ export function buildHeldCards(i: {
       cashback,
       fee,
       fxFeePct: fx?.value ?? null,
+      ...fxCaveatOf(fx),
+      ...(fxFactDiffers ? { fxFactDiffers } : {}),
       pointsPerEuro: pts?.value ?? null,
       programId: programFor(account, i.rewards),
       ...interestOf(entry),

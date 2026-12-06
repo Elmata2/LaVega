@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
+  computeCards,
   computeCardAdvice,
   emptyPlanPreferences,
   CATALOGUE_KINDS_FOR,
@@ -10,8 +11,13 @@ import {
   heldCashbackOf,
   lastTermsCheckedForIssuer,
   productOf,
+  ownAccounts,
+  planProfileOf,
+  rankFxRoutes,
+  rankSpendOptions,
   type Account,
   type LearnedFact,
+  type Tx,
   type RewardsBalance,
 } from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
@@ -43,6 +49,64 @@ const fact = (subject: string, value: string): LearnedFact => ({
 });
 
 const base = { entries: CATALOGUE_ENTRIES, rewards: [] as RewardsBalance[] };
+
+/** Catalogue rows written out for the numbers and condition text the own-cards foreign
+ *  line is asserted on, so a weekly catalogue refresh cannot move these tests. The ids
+ *  are real; the rates and the conditions text are fixed here. */
+const fxRow = (
+  id: string,
+  product: string,
+  issuer: string,
+  kind: "betaalpas" | "creditcard",
+  pct: number,
+  conditions = "Card payments in a foreign currency.",
+): (typeof CATALOGUE_ENTRIES)[number] =>
+  ({
+    id,
+    product,
+    issuer,
+    kind,
+    fields: {
+      fxFeePct: {
+        value: pct,
+        route: "provider-page",
+        sourceUrl: "https://example.test/terms",
+        checkedAt: "2026-10-01",
+        conditions,
+        conditionsKnown: true,
+      },
+    },
+  }) as (typeof CATALOGUE_ENTRIES)[number];
+const FIXTURE_ENTRIES = [
+  fxRow("rabobank-betaalpas", "Rabobank betaalpas", "Rabobank", "betaalpas", 1.4),
+  fxRow("ing-betaalpas", "ING betaalpas", "ING", "betaalpas", 1.4),
+  fxRow("ing-creditcard", "ING creditcard", "ING", "creditcard", 2),
+  fxRow("trade-republic-betaalpas", "Trade Republic betaalpas", "Trade Republic", "betaalpas", 0),
+  fxRow(
+    "american-express-business-gold-card",
+    "American Express Business Gold Card",
+    "American Express",
+    "creditcard",
+    2.5,
+  ),
+  fxRow(
+    "revolut-standard-betaalpas",
+    "Revolut Standard betaalpas",
+    "Revolut",
+    "betaalpas",
+    1,
+    "Applies only above the monthly exchange limit.",
+  ),
+  fxRow(
+    "ing-platinumcard",
+    "ING platinum card",
+    "ING",
+    "creditcard",
+    2,
+    "Charged above the monthly allowance.",
+  ),
+  fxRow("bunq-creditcard", "bunq creditcard", "bunq", "creditcard", 0.5),
+];
 
 /** What Optimalisatie.tsx derives for one spendable account, written out. */
 function optimalisatieDerivation(a: Account, facts: LearnedFact[], assumptionOn: boolean) {
@@ -439,4 +503,293 @@ test("a learned cashback fact still wins over the catalogue figure for an accoun
     assumptionOn: true,
   });
   expect(card!.cashback).toMatchObject({ tier: "gemeten", pct: 2 });
+});
+
+test("a card whose surcharge has a limit or a cap in the catalogue text is marked, a plain one is not", () => {
+  const held = (id: string, type?: Account["type"]) =>
+    buildHeldCards({
+      ...base,
+      entries: FIXTURE_ENTRIES,
+      accounts: [acct("k", { name: id, bank: "Zz", ...(type ? { type } : {}), statedCardId: id })],
+      facts: [],
+      assumptionOn: false,
+    })[0]!;
+  // Revolut: 1% only above a monthly limit, on weekends.
+  expect(held("revolut-standard-betaalpas").fxCaveat).toBe(true);
+  expect(held("ing-platinumcard", "Creditcard").fxCaveat).toBe(true);
+  for (const id of ["rabobank-betaalpas", "ing-betaalpas", "ing-creditcard"])
+    expect(held(id).fxCaveat).toBeFalsy();
+  expect(held("american-express-business-gold-card", "Creditcard").fxCaveat).toBeFalsy();
+  // No catalogue row: no text, nothing marked.
+  expect(held("not-a-card").fxCaveat).toBeFalsy();
+});
+
+// The own-cards foreign line on the real catalogue rows, synthetic amounts.
+const MONTHS = Array.from(
+  { length: 12 },
+  (_, n) => `${2025 + Math.floor((9 + n) / 12)}-${String(((9 + n) % 12) + 1).padStart(2, "0")}`,
+);
+const tx = (accountKey: string, date: string, amount: number, o: Partial<Tx> = {}): Tx => ({
+  id: `${accountKey}-${date}-${amount}-${o.currency ?? "EUR"}`,
+  accountKey,
+  date,
+  amount,
+  currency: "EUR",
+  counterparty: "Shop",
+  description: "",
+  category: "Boodschappen",
+  manual: false,
+  ...o,
+});
+const heldAccounts = (held: HeldSpec[]): Account[] =>
+  held.map((h) =>
+    acct(h.key, {
+      name: h.bank,
+      bank: h.bank,
+      statedCardId: h.id,
+      balance: 0,
+      balanceDate: "2026-10-20",
+      ...(h.credit ? { type: "Creditcard" as const } : {}),
+    }),
+  );
+type HeldSpec = { key: string; id: string; bank: string; credit?: boolean; perMonth: number };
+function foreignLine(held: HeldSpec[], foreignOn: string | null, facts: LearnedFact[] = []) {
+  const accounts = heldAccounts(held);
+  const txs = [
+    ...held.flatMap((h) =>
+      MONTHS.flatMap((m) => [
+        tx(h.key, `${m}-01`, 1, { category: "Salaris" }),
+        tx(h.key, `${m}-15`, -h.perMonth),
+      ]),
+    ),
+    ...(foreignOn === null
+      ? []
+      : MONTHS.map((m) => tx(foreignOn, `${m}-16`, -250, { currency: "USD", category: "Reizen" }))),
+  ];
+  const heldCards = buildHeldCards({
+    ...base,
+    entries: FIXTURE_ENTRIES,
+    accounts,
+    facts,
+    assumptionOn: false,
+  });
+  const r = computeCards({
+    profile: planProfileOf(null),
+    txs,
+    accounts,
+    entityProfiles: [],
+    rules: [],
+    own: ownAccounts(accounts),
+    rewards: [],
+    catalogue: FIXTURE_ENTRIES,
+    rates: [],
+    heldCards,
+    preferences: emptyPlanPreferences(),
+    events: [],
+    mode: "convert",
+    fxHistory: { USD: Object.fromEntries(MONTHS.map((m) => [`${m}-16`, 1])) },
+    movedCategories: new Set(),
+    asOf: "2026-10-24",
+  });
+  return r.figures.heldForeign;
+}
+
+test("real rows: a bank debit card and a credit card, 3,000 foreign on the credit card, are priced", () => {
+  const r = foreignLine(
+    [
+      { key: "CC", id: "ing-creditcard", bank: "ING", credit: true, perMonth: 900 },
+      { key: "DB", id: "rabobank-betaalpas", bank: "Rabobank", perMonth: 50 },
+    ],
+    "CC",
+  );
+  expect(r).toMatchObject({
+    cheapest: { pct: 1.4, conditional: false },
+    main: { pct: 2, conditional: false },
+    saving: { annualCents: 1800 },
+  });
+});
+
+test("real rows: the owner's five cards, 3,000 foreign on the bank debit card: the 0% broker card is named with the amount", () => {
+  const r = foreignLine(
+    [
+      { key: "DB", id: "rabobank-betaalpas", bank: "Rabobank", perMonth: 600 },
+      { key: "BR", id: "trade-republic-betaalpas", bank: "Trade Republic", perMonth: 50 },
+      { key: "CC", id: "ing-creditcard", bank: "ING", credit: true, perMonth: 50 },
+      {
+        key: "AX",
+        id: "american-express-business-gold-card",
+        bank: "American Express",
+        credit: true,
+        perMonth: 50,
+      },
+    ],
+    "DB",
+  );
+  expect(r).toMatchObject({
+    cheapest: { pct: 0, conditional: false },
+    main: { pct: 1.4 },
+    saving: { annualCents: 4200 },
+  });
+});
+
+test("real rows: a neobank card whose 1% holds only above a limit is flagged, and so is the amount", () => {
+  const r = foreignLine(
+    [
+      { key: "DB", id: "rabobank-betaalpas", bank: "Rabobank", perMonth: 600 },
+      { key: "NE", id: "revolut-standard-betaalpas", bank: "Revolut", perMonth: 50 },
+      { key: "CC", id: "ing-creditcard", bank: "ING", credit: true, perMonth: 50 },
+    ],
+    "DB",
+  );
+  expect(r).toMatchObject({
+    cheapest: { pct: 1, conditional: true },
+    main: { pct: 1.4 },
+    saving: null,
+  });
+});
+
+test("real rows: one credit card, or two with the same surcharge, say nothing", () => {
+  expect(
+    foreignLine(
+      [{ key: "CC", id: "ing-creditcard", bank: "ING", credit: true, perMonth: 900 }],
+      "CC",
+    ),
+  ).toBeNull();
+  expect(
+    foreignLine(
+      [
+        { key: "A", id: "rabobank-betaalpas", bank: "Rabobank", perMonth: 600 },
+        { key: "B", id: "ing-betaalpas", bank: "ING", perMonth: 50 },
+      ],
+      "A",
+    ),
+  ).toBeNull();
+});
+
+test("real rows: the bunq credit card's 0.5% needs a bunq plan the account does not show: flagged, no amount", () => {
+  const r = foreignLine(
+    [
+      { key: "DB", id: "rabobank-betaalpas", bank: "Rabobank", perMonth: 600 },
+      { key: "BQ", id: "bunq-creditcard", bank: "bunq", credit: true, perMonth: 50 },
+    ],
+    "DB",
+  );
+  expect(r).toMatchObject({ cheapest: { pct: 0.5, conditional: true }, saving: null });
+});
+
+const fxFact = (subject: string, value: string): LearnedFact => ({
+  id: factId(TRAVEL_AGENT, subject, "fxFeePct"),
+  agent: TRAVEL_AGENT,
+  subject,
+  key: "fxFeePct",
+  value,
+  source: "user",
+  updatedAt: "2026-09-01",
+});
+const PAIR: HeldSpec[] = [
+  { key: "DB", id: "rabobank-betaalpas", bank: "Rabobank", perMonth: 600 },
+  { key: "BR", id: "trade-republic-betaalpas", bank: "Trade Republic", perMonth: 50 },
+];
+const same = [fxFact("Rabobank betaalpas", "1,4"), fxFact("Trade Republic betaalpas", "0")];
+
+test("a learned fact that differs from the catalogue figure marks the held card; an equal or no fact does not", () => {
+  const mark = (facts: LearnedFact[]) =>
+    buildHeldCards({ ...base, accounts: heldAccounts(PAIR), facts, assumptionOn: false }).map(
+      (c) => c.fxFactDiffers === true,
+    );
+  expect(mark([])).toEqual([false, false]);
+  expect(mark(same)).toEqual([false, false]);
+  expect(
+    mark([fxFact("Rabobank betaalpas", "1,4"), fxFact("Trade Republic betaalpas", "3")]),
+  ).toEqual([false, true]);
+});
+
+test("a fact equal to the catalogue figure within rounding is not a difference; a fact on a card with no catalogue figure is", () => {
+  const mark = (facts: LearnedFact[], entries = FIXTURE_ENTRIES) =>
+    buildHeldCards({
+      ...base,
+      entries,
+      accounts: heldAccounts(PAIR),
+      facts,
+      assumptionOn: false,
+    }).map((c) => c.fxFactDiffers === true);
+  expect(mark([fxFact("Rabobank betaalpas", "1,4000000001")])).toEqual([false, false]);
+  expect(mark([fxFact("Rabobank betaalpas", "1,5")])).toEqual([true, false]);
+  const noFigure = FIXTURE_ENTRIES.map((e) =>
+    e.id === "rabobank-betaalpas" ? { ...e, fields: {} } : e,
+  );
+  expect(mark([fxFact("Rabobank betaalpas", "1,4")], noFigure)).toEqual([true, false]);
+});
+
+test("smoke on the real catalogue: a bank debit card and the 0% broker card give a line, shape only", () => {
+  const accounts = heldAccounts(PAIR);
+  const cards = buildHeldCards({ ...base, accounts, facts: [], assumptionOn: false });
+  const r = computeCards({
+    profile: planProfileOf(null),
+    txs: PAIR.flatMap((h) =>
+      MONTHS.flatMap((m) => [
+        tx(h.key, `${m}-01`, 1, { category: "Salaris" }),
+        tx(h.key, `${m}-15`, -h.perMonth),
+      ]),
+    ),
+    accounts,
+    entityProfiles: [],
+    rules: [],
+    own: ownAccounts(accounts),
+    rewards: [],
+    catalogue: CATALOGUE_ENTRIES,
+    rates: [],
+    heldCards: cards,
+    preferences: emptyPlanPreferences(),
+    events: [],
+    mode: "convert",
+    fxHistory: {},
+    movedCategories: new Set(),
+    asOf: "2026-10-24",
+  }).figures.heldForeign;
+  expect(r).not.toBeNull();
+  expect(r!.cheapest.pct).toBeLessThan(r!.main.pct);
+});
+
+describe("the own-cards line agrees with Valuta and the travel block", () => {
+  const options = (facts: LearnedFact[]) => rankSpendOptions(heldAccounts(PAIR), facts);
+  const routes = (facts: LearnedFact[]) =>
+    rankFxRoutes({
+      accounts: heldAccounts(PAIR),
+      facts,
+      entries: FIXTURE_ENTRIES,
+      amountEur: 1000,
+    });
+  const pctOf = (rows: { bank: string; pct: number | null }[], bank: string) =>
+    rows.find((r) => r.bank === bank)?.pct ?? null;
+
+  test("same figures everywhere: the card the line calls cheaper is not ranked dearer by either screen", () => {
+    const line = foreignLine(PAIR, "DB", same)!;
+    expect(line).toMatchObject({
+      cheapest: { name: "Trade Republic", pct: 0 },
+      main: { name: "Rabobank", pct: 1.4 },
+    });
+    const travel = options(same);
+    expect(travel.findIndex((o) => o.provider === "Trade Republic betaalpas")).toBeLessThan(
+      travel.findIndex((o) => o.provider === "Rabobank betaalpas"),
+    );
+    const valuta = routes(same);
+    expect(pctOf(valuta, "Trade Republic")).toBeLessThan(pctOf(valuta, "Rabobank")!);
+  });
+
+  test("a corrected figure on the travel side silences the line: the screens would disagree", () => {
+    const corrected = [
+      fxFact("Rabobank betaalpas", "1,4"),
+      fxFact("Trade Republic betaalpas", "3"),
+    ];
+    expect(foreignLine(PAIR, "DB", corrected)).toBeNull();
+    // The other screens now rank Trade Republic dearer, which the line would have denied.
+    const travel = options(corrected);
+    expect(travel[0]!.provider).toBe("Rabobank betaalpas");
+  });
+
+  test("no facts: the travel block ranks nothing, so it cannot contradict the line", () => {
+    expect(options([]).every((o) => o.netCostPct === null)).toBe(true);
+    expect(foreignLine(PAIR, "DB", [])).toMatchObject({ cheapest: { name: "Trade Republic" } });
+  });
 });

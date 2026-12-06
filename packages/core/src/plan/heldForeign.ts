@@ -1,0 +1,81 @@
+/** Which of the cards the user already holds costs least on foreign-currency spend, set
+ *  against the card the plan treats as the main one. Only own cards, debit cards
+ *  included: a new card for foreign spend is what the comparison and the travel block say.
+ *  Pure: `computeCards` gathers the rows from the same facts the criteria table shows. */
+
+export type ForeignCard = {
+  cardKey: string;
+  name: string;
+  /** Surcharge in percentage points, as in the catalogue; null when unknown (not ranked). */
+  pct: number | null;
+  /** The surcharge has a limit, a cap or a plan behind it: not unconditional. */
+  conditional: boolean;
+  /** A learned fact (what the user or the terms agent stored, which Valuta and the travel
+   *  block read) gives this card another surcharge than the catalogue: the screens would
+   *  disagree, so the line is not shown. */
+  disputed: boolean;
+  /** Foreign-currency spend seen on this card's own account over the measured window;
+   *  null when it could not be read on the same months as the window. */
+  foreignCents: number | null;
+};
+
+export type HeldForeign = {
+  cheapest: { name: string; pct: number; conditional: boolean };
+  main: { name: string; pct: number; conditional: boolean };
+  /** Held cards whose surcharge is unknown: not ranked, only counted. */
+  unknownCount: number;
+  /** What the foreign spend measured on the dearer cards would have saved a year on the
+   *  cheapest card. Null: not measured, or not honest to price (see below). */
+  saving: { annualCents: number } | null;
+};
+
+export function heldForeignAdvice(i: {
+  cards: readonly ForeignCard[];
+  mainKey: string | null;
+  /** The measured window length; null when foreign spend is not a measure (stated, short
+   *  history, or foreign lines left out of the figure). */
+  measured: { months: number } | null;
+}): HeldForeign | null {
+  if (i.cards.some((c) => c.disputed)) return null;
+  const known = i.cards.filter((c): c is ForeignCard & { pct: number } => c.pct !== null);
+  const main = known.find((c) => c.cardKey === i.mainKey);
+  if (main === undefined) return null;
+  // At the lowest rate a card without a condition is named first.
+  const cheapest = [...known].sort(
+    (a, b) =>
+      a.pct - b.pct ||
+      Number(a.conditional) - Number(b.conditional) ||
+      a.name.localeCompare(b.name),
+  )[0]!;
+  if (main.pct <= cheapest.pct) return null;
+
+  // Priced only when every card that carried foreign spend has a known, unconditional
+  // surcharge, and so do the two named cards: a condition may make the real gap smaller.
+  let saving: HeldForeign["saving"] = null;
+  const spenders = i.cards.filter((c) => c.foreignCents !== 0);
+  if (
+    i.measured !== null &&
+    i.measured.months > 0 &&
+    !cheapest.conditional &&
+    !main.conditional &&
+    spenders.every((c) => c.pct !== null && !c.conditional && c.foreignCents !== null)
+  ) {
+    const cents = spenders.reduce(
+      (n, c) => n + (c.foreignCents! * (c.pct! - cheapest.pct)) / 100,
+      0,
+    );
+    const annual = Math.round((cents * 12) / i.measured.months);
+    if (annual > 0) saving = { annualCents: annual };
+  }
+  const pick = (c: ForeignCard & { pct: number }) => ({
+    name: c.name,
+    pct: c.pct,
+    conditional: c.conditional,
+  });
+  return {
+    cheapest: pick(cheapest),
+    main: pick(main),
+    unknownCount: i.cards.length - known.length,
+    saving,
+  };
+}

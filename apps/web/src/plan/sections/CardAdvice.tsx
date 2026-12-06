@@ -4,6 +4,7 @@ import {
   STATED_CARD_OTHER,
   type CardAdvice,
   type CardOption,
+  type HeldForeign,
   type SourceRef,
   type Verdict,
 } from "@lavega/core";
@@ -325,6 +326,30 @@ export function CardInterest({ advice }: { advice: CardAdvice }) {
         </div>
       ))}
     </>
+  );
+}
+
+/** One line on the cards the user already holds: which charges least on foreign-currency
+ *  spend. A limit or plan and unranked cards are small flags, never explanatory text. */
+export function HeldForeignLine({ heldForeign: h }: { heldForeign: HeldForeign | null }) {
+  const { locale, fmt } = useSectionCopy();
+  if (h === null) return null;
+  const c = cardAdviceCopy[locale].heldForeign;
+  const conditional = h.cheapest.conditional || h.main.conditional;
+  return (
+    <div className="mb-3" data-testid="plan-held-foreign">
+      <p className="m-0 text-[0.9rem]">{c.line(h, fmt)}</p>
+      {(conditional || h.unknownCount > 0) && (
+        <p className="m-0 mt-1 flex flex-wrap gap-1">
+          {conditional && (
+            <IssueFlag {...c.conditionFlag} data-testid="plan-held-foreign-conditions" />
+          )}
+          {h.unknownCount > 0 && (
+            <IssueFlag {...c.unknownFlag(h.unknownCount)} data-testid="plan-held-foreign-unknown" />
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 

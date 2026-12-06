@@ -103,7 +103,12 @@ const card = (key: string, o: Partial<HeldCardInput> = {}): HeldCardInput => ({
   ...o,
 });
 
-const run = (over: Partial<PlanInput> & { cards?: HeldCardInput[] } = {}) => {
+const run = (
+  over: Omit<Partial<PlanInput>, "profile"> & {
+    cards?: HeldCardInput[];
+    profile?: Partial<PlanProfile>;
+  } = {},
+) => {
   const { cards = [], ...rest } = over;
   const accounts = rest.accounts ?? cards.map((c) => acct(c.accountKey));
   return computeCards(planInput({ accounts, heldCards: cards, ...rest }));
@@ -841,6 +846,8 @@ describe("computeCards", () => {
         txs: spendOn("A", 10_000),
       });
       expect(r.figures.interest).toBeUndefined();
+      // One held card: the foreign line is null, the only addition.
+      expect(r.figures.heldForeign).toBeNull();
       expect(Object.keys(r.figures).sort()).toEqual(
         [
           "advice",
@@ -852,6 +859,7 @@ describe("computeCards", () => {
           "excludedForeignCount",
           "heldFeeNotCounted",
           "heldFeeYearCents",
+          "heldForeign",
           "months",
           "nets",
           "notCardableSpendCents",
@@ -1559,4 +1567,205 @@ describe("a held ING tier card with an account on the matching tier: table and c
       expect(r.figures.advice.verdict.kind, id).not.toBe("unknown-baseline");
     });
   }
+});
+
+describe("heldForeign: own cards for foreign-currency spend", () => {
+  const FX_HISTORY = { USD: Object.fromEntries(MONTHS.map((m) => [`${m}-16`, 1])) };
+  /** A held card with a sourced surcharge (tier measured) and its own account. */
+  const fxCard = (key: string, pct: number | null, o: Partial<HeldCardInput> = {}) =>
+    card(key, {
+      fxFeePct: pct,
+      ...(pct === null ? {} : { provenance: { fxFeePct: PROV.fxFeePct } }),
+      ...o,
+    });
+  const foreign = (key: string, perYearEur: number): Tx[] =>
+    MONTHS.map((m) =>
+      mkTx("Hotel", `${m}-16`, -perYearEur / 12, {
+        accountKey: key,
+        category: "Reizen",
+        currency: "USD",
+      }),
+    );
+  /** `main` spends most at home, so it is the card in use. */
+  const go = (
+    cards: HeldCardInput[],
+    foreignOn: Record<string, number> = {},
+    over: Omit<Partial<PlanInput>, "profile"> & { profile?: Partial<PlanProfile> } = {},
+  ) =>
+    run({
+      cards,
+      txs: [
+        ...cards.flatMap((c, n) => spendOn(c.accountKey, n === 0 ? 900_00 : 10_00)),
+        ...Object.entries(foreignOn).flatMap(([k, v]) => foreign(k, v)),
+      ],
+      mode: "convert",
+      fxHistory: FX_HISTORY,
+      ...over,
+    }).figures.heldForeign;
+
+  test("case 1: five held, 3000 a year measured on the main card: names the lowest, prices the spend", () => {
+    const r = go(
+      [
+        fxCard("MAIN", 1.4, { label: "Bank betaalpas" }),
+        fxCard("BROKER", 0.5, { label: "Broker betaalpas" }),
+        fxCard("NEO", 1, { label: "Neo betaalpas" }),
+        fxCard("ING", 2, { label: "ING Creditcard" }),
+        fxCard("AMEX", 2.5, { label: "Amex Gold" }),
+      ],
+      { MAIN: 3000 },
+    );
+    expect(r).toEqual({
+      cheapest: { name: "Broker betaalpas", pct: 0.5, conditional: false },
+      main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
+      unknownCount: 0,
+      saving: { annualCents: 2700 },
+    });
+  });
+
+  test("case 2: no foreign spend seen: the rates only", () => {
+    const r = go([fxCard("MAIN", 1.4), fxCard("B", 0.5)]);
+    expect(r).toMatchObject({ cheapest: { pct: 0.5 }, main: { pct: 1.4 }, saving: null });
+  });
+
+  test("case 3 and 7: one held card with a surcharge gives nothing", () => {
+    expect(go([fxCard("ING", 2)], { ING: 3000 })).toBeNull();
+    expect(go([fxCard("ING", 2), fxCard("U", null)], { ING: 3000 })).toBeNull();
+  });
+
+  test("case 4: two held cards with the same surcharge give nothing", () => {
+    expect(go([fxCard("A", 1.4), fxCard("B", 1.4)], { A: 3000 })).toBeNull();
+  });
+
+  test("case 5: a cheapest card whose catalogue text has a limit carries the condition, no figure", () => {
+    const r = go([fxCard("MAIN", 1.4), fxCard("B", 0, { fxCaveat: true })], { MAIN: 3000 });
+    expect(r).toMatchObject({ cheapest: { pct: 0, conditional: true }, saving: null });
+  });
+
+  test("case 5: bunq credit card is conditional until a bunq plan is held, then it is not", () => {
+    const bunq = (o: Partial<HeldCardInput> = {}) =>
+      fxCard("B", 0.5, { catalogueId: "bunq-creditcard", fxCaveat: true, ...o });
+    const without = go([fxCard("MAIN", 1.4), bunq()], { MAIN: 3000 });
+    expect(without).toMatchObject({ cheapest: { conditional: true }, saving: null });
+    const withPlan = go(
+      [fxCard("MAIN", 1.4), bunq()],
+      { MAIN: 3000 },
+      { profile: { statedPackageIds: ["bunq-core"] } },
+    );
+    expect(withPlan).toMatchObject({
+      cheapest: { conditional: false },
+      saving: { annualCents: 2700 },
+    });
+  });
+
+  test("case 6: a held card with an unknown surcharge is counted, not ranked", () => {
+    const r = go([fxCard("MAIN", 2), fxCard("A", 1.4), fxCard("U", null)]);
+    expect(r).toMatchObject({ cheapest: { pct: 1.4 }, unknownCount: 1 });
+  });
+
+  test("foreign spend already on the cheapest card is not a saving", () => {
+    const r = go([fxCard("MAIN", 1.4), fxCard("B", 0)], { B: 3000 });
+    expect(r).toMatchObject({ cheapest: { pct: 0 }, saving: null });
+  });
+
+  test("foreign lines left out (separate mode) give the rates only", () => {
+    const r = go([fxCard("MAIN", 1.4), fxCard("B", 0.5)], { MAIN: 3000 }, { mode: "separate" });
+    expect(r).toMatchObject({ cheapest: { pct: 0.5 }, saving: null });
+  });
+
+  test("a short history (stated answers, under three full months) gives the rates only", () => {
+    const last = MONTHS.slice(-2);
+    const cards = [fxCard("MAIN", 1.4), fxCard("B", 0.5)];
+    const r = run({
+      cards,
+      txs: [
+        ...cards.flatMap((c, n) =>
+          spendOn(c.accountKey, n === 0 ? 900_00 : 10_00).filter((t) =>
+            last.some((m) => t.date.startsWith(m)),
+          ),
+        ),
+        ...foreign("MAIN", 3000).filter((t) => last.some((m) => t.date.startsWith(m))),
+      ],
+      mode: "convert",
+      fxHistory: FX_HISTORY,
+      profile: {
+        spendStatedRange: { lowCents: 200_000, highCents: 300_000 },
+        foreignSpend: "often",
+      },
+    }).figures;
+    expect(r.advice.basis).toBe("stated");
+    expect(r.heldForeign).toMatchObject({ cheapest: { pct: 0.5 }, saving: null });
+  });
+
+  test("a foreign line that could not be converted (no rate) gives the rates only", () => {
+    const cards = [fxCard("MAIN", 1.4), fxCard("B", 0.5)];
+    const r = run({
+      cards,
+      txs: [
+        ...cards.flatMap((c, n) => spendOn(c.accountKey, n === 0 ? 900_00 : 10_00)),
+        ...foreign("MAIN", 3000),
+        mkTx("Hotel", `${MONTHS[5]}-17`, -50, { accountKey: "MAIN", currency: "GBP" }),
+      ],
+      mode: "convert",
+      fxHistory: FX_HISTORY,
+    }).figures;
+    expect(r.excludedForeignCount).toBe(1);
+    expect(r.heldForeign).toMatchObject({ cheapest: { pct: 0.5 }, saving: null });
+  });
+
+  test("foreign spend on an account whose own months differ from the window is not priced", () => {
+    // NEW has only the last 4 months, so the window is 4 months; OLD's foreign spend sits
+    // in months before that and must not be annualised over the shorter window.
+    const late = MONTHS.slice(-4);
+    const cards = [fxCard("OLD", 1.4), fxCard("NEW", 0.5)];
+    const r = run({
+      cards,
+      txs: [
+        ...spendOn("OLD", 900_00),
+        ...spendOn("NEW", 10_00).filter((t) => late.some((m) => t.date.startsWith(m))),
+        ...foreign("OLD", 3000).filter((t) => !late.some((m) => t.date.startsWith(m))),
+      ],
+      mode: "convert",
+      fxHistory: FX_HISTORY,
+    }).figures;
+    expect(r.heldForeign).toMatchObject({
+      main: { pct: 1.4 },
+      cheapest: { pct: 0.5 },
+      saving: null,
+    });
+  });
+
+  test("a stated card next to measured held cards does not suppress the saving", () => {
+    const r = go(
+      [fxCard("MAIN", 1.4), fxCard("B", 0.5), fxCard("stated:x", 2)],
+      { MAIN: 3000 },
+      { accounts: [acct("MAIN"), acct("B")] },
+    );
+    expect(r).toMatchObject({ cheapest: { pct: 0.5 }, saving: { annualCents: 2700 } });
+  });
+
+  test("a card with fewer months and no foreign spend does not suppress the saving", () => {
+    const late = MONTHS.slice(-4);
+    const inLate = (t: Tx) => late.some((m) => t.date.startsWith(m));
+    // MAIN (with the foreign spend) sets the 4-month window; B has 12 months and no foreign.
+    const cards = [fxCard("MAIN", 1.4), fxCard("B", 0.5)];
+    const r = run({
+      cards,
+      txs: [
+        ...spendOn("MAIN", 900_00).filter(inLate),
+        ...spendOn("B", 10_00),
+        ...foreign("MAIN", 3000).filter(inLate),
+      ],
+      mode: "convert",
+      fxHistory: FX_HISTORY,
+    }).figures;
+    expect(r.heldForeign).toMatchObject({ cheapest: { pct: 0.5 }, saving: { annualCents: 2700 } });
+  });
+
+  test("the daily-message offer reads the advice, which the new line is not part of", () => {
+    const f = run({
+      cards: [fxCard("MAIN", 1.4), fxCard("B", 0.5)],
+    }).figures;
+    expect("heldForeign" in f.advice).toBe(false);
+    expect(JSON.stringify(f.advice)).not.toContain("heldForeign");
+  });
 });

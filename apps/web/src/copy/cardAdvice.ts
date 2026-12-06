@@ -4,6 +4,7 @@ import {
   type CardAdvice,
   type CardOption,
   type FeeNote,
+  type HeldForeign,
   type InterestAdvice,
   type NotComparableReason,
   type PointsAdvice,
@@ -61,6 +62,15 @@ export type CardAdviceCopy = {
   notComparableTitle: (n: number) => string;
   notComparableLine: (o: CardOption) => string;
   reasons: Record<NotComparableReason, string>;
+  /** One line on the cards the user already holds: which charges least on foreign-currency
+   *  spend, against the main card; with the measured saving when there is one. */
+  heldForeign: {
+    line: (h: HeldForeign, f: PlanFmt) => string;
+    /** A cheapest or main card whose surcharge has a limit, a cap or a plan behind it. */
+    conditionFlag: { label: string; detail: string };
+    /** Held cards with no known surcharge: counted, not ranked. */
+    unknownFlag: (n: number) => { label: string; detail: string };
+  };
   /** The comparison leaves out card interest while a balance is carried. */
   interestIgnored: string;
   /** Shown near the verdict when the spend comes from the wizard answers. */
@@ -257,6 +267,24 @@ const nl: CardAdviceCopy = {
   basisMeasured: (months, leftOut = 0) =>
     `${leftOut > 0 ? "Ten minste gemeten" : "Gemeten"} over ${months} volle maanden aan kaartuitgaven.`,
   basisLeftOut: (n) => `${n} ${n === 1 ? "rekening" : "rekeningen"} niet in dit bedrag.`,
+  heldForeign: {
+    line: (h, f) =>
+      `Buitenland: ${h.cheapest.name} rekent ${pct(h.cheapest.pct, f)} opslag, je hoofdkaart ${h.main.name} ${pct(h.main.pct, f)}.${
+        h.saving === null
+          ? ""
+          : ` Waren de buitenlandse uitgaven die je kaarten betaalden (gemeten) naar ${h.cheapest.name} gegaan, dan scheelde dat ca. ${cents(h.saving.annualCents, f)} per jaar.`
+      }`,
+    conditionFlag: {
+      label: "voorwaarden",
+      detail:
+        "De opslag van een van deze kaarten geldt met een limiet, een maximum of een abonnement. Lees de voorwaarden van de bron.",
+    },
+    unknownFlag: (n) => ({
+      label: `${n} ${n === 1 ? "kaart" : "kaarten"} zonder bekende opslag`,
+      detail:
+        "Van deze kaarten is de opslag niet bekend. Ze staan niet in de vergelijking hierboven.",
+    }),
+  },
   interestIgnored:
     "Let op: de rente van kaarten zit niet in deze vergelijking, want de catalogus heeft geen kaartrentes. Bij een openstaand saldo kan de rente zwaarder wegen dan dit verschil.",
   conditionsTitle: "voorwaarden van de bron",
@@ -555,6 +583,23 @@ const en: CardAdviceCopy = {
   basisMeasured: (months, leftOut = 0) =>
     `${leftOut > 0 ? "Measured at least" : "Measured"} over ${months} full months of card spending.`,
   basisLeftOut: (n) => `${n} ${n === 1 ? "account" : "accounts"} not in this figure.`,
+  heldForeign: {
+    line: (h, f) =>
+      `Abroad: ${h.cheapest.name} charges ${pct(h.cheapest.pct, f)} against ${pct(h.main.pct, f)} on your main card, ${h.main.name}.${
+        h.saving === null
+          ? ""
+          : ` Had the foreign spending your cards paid (measured) gone on ${h.cheapest.name}, you would have saved about ${cents(h.saving.annualCents, f)} a year.`
+      }`,
+    conditionFlag: {
+      label: "conditions",
+      detail:
+        "The surcharge of one of these cards holds with a limit, a cap or a plan. Read the source's terms.",
+    },
+    unknownFlag: (n) => ({
+      label: `${n} ${n === 1 ? "card" : "cards"} with no known surcharge`,
+      detail: "The surcharge of these cards is not known. They are not in the comparison above.",
+    }),
+  },
   interestIgnored:
     "Note: card interest is not part of this comparison, because the catalogue has no card rates. With a balance carried over, interest can weigh more than this difference.",
   conditionsTitle: "the source's terms",

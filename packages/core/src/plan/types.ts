@@ -155,6 +155,12 @@ export type HeldCardInput = {
   cashback: HeldCashback;
   fee: ProductFee | null;
   fxFeePct: number | null;
+  /** The catalogue text of the fx surcharge names a limit or a cap (web layer, from the
+   *  travel block's `fxCaveat`): the surcharge is not unconditional. Absent: no such text. */
+  fxCaveat?: boolean;
+  /** A learned fact for this product gives another fx surcharge than the catalogue figure
+   *  (or the catalogue has none): Valuta and the travel block read the fact. */
+  fxFactDiffers?: boolean;
   pointsPerEuro: number | null;
   programId: string | null;
   /** Yearly interest on a balance carried on the card, percentage points (like
