@@ -109,10 +109,13 @@ export const POINTS_PROGRAMME_CLASS: Readonly<Record<string, PointsClass>> = {
   [norm("Flying Blue (KLM/Air France)")]: "unverified",
 };
 
+/** A business or corporate card, by its catalogue id. The one test every caller shares. */
+export const isBusinessCardId = (cardId: string): boolean => /business|corporate/.test(cardId);
+
 /** The rewards programme a catalogue card earns into (the name the Punten tab
  *  lists), or null when we do not know one. Consumer American Express only. */
 export function programForCard(cardId: string): string | null {
-  if (/business|corporate/.test(cardId)) return null;
+  if (isBusinessCardId(cardId)) return null;
   if (cardId.startsWith("flying-blue-american-express-")) return "Flying Blue (KLM/Air France)";
   if (cardId.startsWith("american-express-")) return "American Express Membership Rewards";
   return null;
@@ -132,7 +135,7 @@ function pointsProgrammeOf(cardId: string): string | null {
 
 /** Business and corporate cards are offered to nobody: they need a business or an
  *  employer. A user who holds one still has it compared (see the universe below). */
-const isConsumerCard = (e: CatalogueEntryLike): boolean => !/business|corporate/.test(e.id);
+const isConsumerCard = (e: CatalogueEntryLike): boolean => !isBusinessCardId(e.id);
 
 export type SourceRef = {
   field: "fee" | "fx" | "points" | "cashback" | "pointValue";

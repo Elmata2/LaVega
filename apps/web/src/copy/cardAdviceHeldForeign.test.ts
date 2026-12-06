@@ -8,6 +8,7 @@ const base: HeldForeign = {
   main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
   unknownCount: 0,
   saving: null,
+  spendOnDearer: false,
 };
 const line = (locale: "nl" | "en", h: HeldForeign = base) =>
   cardAdviceCopy[locale].heldForeign.line(h, planFmt(locale));
@@ -37,8 +38,8 @@ test("no saving: the line carries no euro amount", () => {
 test("the flags are complete in both languages and the count is a kind, not a sentence of figures", () => {
   for (const l of ["nl", "en"] as const) {
     const c = cardAdviceCopy[l].heldForeign;
-    expect(c.conditionFlag.label.length).toBeGreaterThan(0);
-    expect(c.conditionFlag.detail.length).toBeGreaterThan(0);
+    expect(c.conditionFlag("X").label.length).toBeGreaterThan(0);
+    expect(c.conditionFlag("X").detail.length).toBeGreaterThan(0);
     const u = c.unknownFlag(2);
     expect(u.label).toContain("2");
     expect(u.detail.length).toBeGreaterThan(0);
@@ -55,6 +56,33 @@ test("no ranking word, no imperative opening", () => {
 
 test("the conditions flag names the condition, not a reason for a missing amount", () => {
   // The flag also shows when no foreign spend is known, so it cannot claim why no amount is shown.
-  expect(cardAdviceCopy.nl.heldForeign.conditionFlag.detail).not.toMatch(/bedrag/i);
-  expect(cardAdviceCopy.en.heldForeign.conditionFlag.detail).not.toMatch(/amount/i);
+  expect(cardAdviceCopy.nl.heldForeign.conditionFlag("X").detail).not.toMatch(/bedrag/i);
+  expect(cardAdviceCopy.en.heldForeign.conditionFlag("X").detail).not.toMatch(/amount/i);
+});
+
+test("the conditions flag names the card it belongs to, in label and detail", () => {
+  for (const l of ["nl", "en"] as const) {
+    const f = cardAdviceCopy[l].heldForeign.conditionFlag("Broker betaalpas");
+    expect(f.label).toContain("Broker betaalpas");
+    expect(f.detail).toContain("Broker betaalpas");
+  }
+});
+
+test("main card already cheapest: the line says spend sits on a dearer card, names the cheapest and the measured figure", () => {
+  const h: HeldForeign = {
+    cheapest: { name: "Bank betaalpas", pct: 1.4, conditional: false },
+    main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
+    unknownCount: 0,
+    saving: { annualCents: 1800 },
+    spendOnDearer: true,
+  };
+  for (const l of ["nl", "en"] as const) {
+    const t = line(l, h);
+    expect(t).toContain("Bank betaalpas");
+    expect(t).toContain("€18");
+    expect(t).not.toMatch(/hoofdkaart|main card/);
+  }
+  expect(line("nl", h)).toContain("Buitenlandse uitgaven stonden op een duurdere kaart.");
+  expect(line("en", h)).toContain("Foreign spending went on a dearer card.");
+  for (const l of ["nl", "en"] as const) expect(line(l, h)).not.toMatch(/\b(nu|now)\b/i);
 });

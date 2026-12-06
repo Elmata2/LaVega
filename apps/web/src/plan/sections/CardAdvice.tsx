@@ -1,6 +1,7 @@
 import {
   STATED_CARD_NOT_CREDIT,
   cardSpendBasis,
+  isBusinessCardId,
   STATED_CARD_OTHER,
   type CardAdvice,
   type CardOption,
@@ -135,15 +136,14 @@ export function CardCaveats() {
   );
 }
 
-/** The small flags under the verdict: a business card as the baseline, and a figure that rests
- *  on a reference value the verdict lines do not already flag (the held card has the larger
- *  points value, or the verdict is a keep). */
+/** The small flag under the verdict: a figure that rests on a reference value the verdict
+ *  lines do not already flag (the held card has the larger points value, or the verdict is a
+ *  keep). A held business card is flagged once, on its row in the ranked list. */
 function VerdictFlags({ advice }: { advice: CardAdvice }) {
   const { locale } = useSectionCopy();
   const c = cardAdviceCopy[locale];
   const v = advice.verdict;
   const baseId = advice.baseline.kind === "best-held" ? advice.baseline.cardId : null;
-  const business = baseId !== null && /business|corporate/.test(baseId);
   const heldOpt = advice.options.find((o) => o.cardId === baseId);
   const linesFlag =
     v.kind === "switch" &&
@@ -155,10 +155,9 @@ function VerdictFlags({ advice }: { advice: CardAdvice }) {
       (v.best.pointsBasis === "reference" || v.parts.pointsBasis === "reference")) ||
     ((v.kind === "switch" || v.kind === "keep") && heldOpt?.pointsBasis === "reference");
   const reference = rests && !linesFlag;
-  if (!business && !reference) return null;
+  if (!reference) return null;
   return (
     <p className="m-0 mt-1 flex flex-wrap gap-1" data-testid="plan-card-verdict-flags">
-      {business && <IssueFlag {...c.flags.business} data-testid="plan-card-flag-business" />}
       {reference && <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />}
     </p>
   );
@@ -167,7 +166,7 @@ function VerdictFlags({ advice }: { advice: CardAdvice }) {
 /** The ranked list the unknown-baseline sentence announces. Exported so Optimalisatie
  *  prints the same list under the same sentence. */
 /** A business or corporate card the user holds: it is compared with personal spending. */
-const isBusinessCard = (o: CardOption): boolean => o.held && /business|corporate/.test(o.cardId);
+const isBusinessCard = (o: CardOption): boolean => o.held && isBusinessCardId(o.cardId);
 
 export function Ranked({
   advice,
@@ -335,15 +334,19 @@ export function HeldForeignLine({ heldForeign: h }: { heldForeign: HeldForeign |
   const { locale, fmt } = useSectionCopy();
   if (h === null) return null;
   const c = cardAdviceCopy[locale].heldForeign;
-  const conditional = h.cheapest.conditional || h.main.conditional;
+  const conditional = [h.cheapest, h.main].filter((k) => k.conditional);
   return (
     <div className="mb-3" data-testid="plan-held-foreign">
       <p className="m-0 text-[0.9rem]">{c.line(h, fmt)}</p>
-      {(conditional || h.unknownCount > 0) && (
+      {(conditional.length > 0 || h.unknownCount > 0) && (
         <p className="m-0 mt-1 flex flex-wrap gap-1">
-          {conditional && (
-            <IssueFlag {...c.conditionFlag} data-testid="plan-held-foreign-conditions" />
-          )}
+          {conditional.map((k, n) => (
+            <IssueFlag
+              key={n}
+              {...c.conditionFlag(k.name)}
+              data-testid="plan-held-foreign-conditions"
+            />
+          ))}
           {h.unknownCount > 0 && (
             <IssueFlag {...c.unknownFlag(h.unknownCount)} data-testid="plan-held-foreign-unknown" />
           )}

@@ -29,6 +29,7 @@ describe("heldForeignAdvice", () => {
       main: { name: "Card b", pct: 1.4, conditional: false },
       unknownCount: 0,
       saving: { annualCents: 2700 },
+      spendOnDearer: false,
     });
   });
 
@@ -183,5 +184,68 @@ describe("heldForeignAdvice", () => {
       measured: MEASURED,
     });
     expect(r).toMatchObject({ main: { conditional: true }, saving: null });
+  });
+
+  describe("the main card is already the cheapest", () => {
+    const cheap = card("a", 1.4, { name: "Debit" });
+    test("measured foreign spend on a dearer held card: say so, with the measured difference", () => {
+      const r = heldForeignAdvice({
+        cards: [cheap, card("b", 2, { foreignCents: 300_000 })],
+        mainKey: "a",
+        measured: MEASURED,
+      });
+      expect(r).toMatchObject({
+        cheapest: { name: "Debit", pct: 1.4 },
+        main: { name: "Debit" },
+        saving: { annualCents: 1800 },
+        spendOnDearer: true,
+      });
+    });
+
+    test("the same without measured spend: nothing (rates only, main not the cheapest)", () => {
+      expect(
+        heldForeignAdvice({
+          cards: [cheap, card("b", 2, { foreignCents: 300_000 })],
+          mainKey: "a",
+          measured: null,
+        }),
+      ).toBeNull();
+    });
+
+    test("foreign spend only on the cheapest card: nothing", () => {
+      expect(
+        heldForeignAdvice({
+          cards: [{ ...cheap, foreignCents: 300_000 }, card("b", 2)],
+          mainKey: "a",
+          measured: MEASURED,
+        }),
+      ).toBeNull();
+    });
+
+    test("one card, or all rates equal: nothing", () => {
+      expect(
+        heldForeignAdvice({
+          cards: [{ ...cheap, foreignCents: 300_000 }],
+          mainKey: "a",
+          measured: MEASURED,
+        }),
+      ).toBeNull();
+      expect(
+        heldForeignAdvice({
+          cards: [cheap, card("b", 1.4, { foreignCents: 300_000 })],
+          mainKey: "a",
+          measured: MEASURED,
+        }),
+      ).toBeNull();
+    });
+
+    test("a conditional cheapest card, a disputed fact or an unreadable spend: nothing", () => {
+      const dear = card("b", 2, { foreignCents: 300_000 });
+      const run = (cards: ForeignCard[]) =>
+        heldForeignAdvice({ cards, mainKey: "a", measured: MEASURED });
+      expect(run([{ ...cheap, conditional: true }, dear])).toBeNull();
+      expect(run([cheap, { ...dear, disputed: true }])).toBeNull();
+      expect(run([cheap, { ...dear, foreignCents: null }])).toBeNull();
+    });
   });
 });

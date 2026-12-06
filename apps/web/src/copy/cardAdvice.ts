@@ -27,7 +27,9 @@ export type CardAdviceCopy = {
   yours: string;
   /** Headline when nothing can be computed (not enough history, no spend, nothing comparable). */
   noAdvice: (a: CardAdvice, fmt: PlanFmt) => string;
-  verdict: (a: CardAdvice, fmt: PlanFmt) => string;
+  /** `pointsAt`: the value per point (formatted) the headline holds at, when a scan follows;
+   *  each locale writes its own framing so the sentence stays one sentence. */
+  verdict: (a: CardAdvice, fmt: PlanFmt, pointsAt?: string) => string;
   /** The part of a switch gain that is points, with the value per point used. */
   gainOfWhichPoints: (amount: string, centsPerPoint: string) => string;
   /** After the verdict, when the engine's answer changes with the value of a Membership Rewards
@@ -66,8 +68,9 @@ export type CardAdviceCopy = {
    *  spend, against the main card; with the measured saving when there is one. */
   heldForeign: {
     line: (h: HeldForeign, f: PlanFmt) => string;
-    /** A cheapest or main card whose surcharge has a limit, a cap or a plan behind it. */
-    conditionFlag: { label: string; detail: string };
+    /** One named card (the cheapest or the main one) whose surcharge has a limit, a cap or a
+     *  plan behind it: the flag says which card. */
+    conditionFlag: (cardName: string) => { label: string; detail: string };
     /** Held cards with no known surcharge: counted, not ranked. */
     unknownFlag: (n: number) => { label: string; detail: string };
   };
@@ -235,23 +238,25 @@ const nl: CardAdviceCopy = {
       : a.state === "no-spend"
         ? "Er zijn geen uitgaven gevonden die met een kaart te betalen zijn. Zonder uitgaven valt er niets te vergelijken."
         : `Nog geen kaartadvies: van deze kaarten ontbreken gegevens${distinct(a.notComparable, nl.reasons)}.`,
-  verdict: (a, f) => {
+  verdict: (a, f, at) => {
     const v = a.verdict;
     const best = a.options[0];
+    const tegen = at === undefined ? "" : `Tegen ${at} cent per punt `;
     if (v.kind === "switch") {
       const base = a.baseline;
+      const head = at === undefined ? "Aanbeveling" : `${tegen}is de aanbeveling`;
       if (base.kind === "best-held")
-        return `Aanbeveling: ${v.best.name}. Bij jouw uitgaven is de nettowaarde ${cents(v.best.netCents!, f)} per jaar, ${cents(v.gainCents, f)} meer dan ${base.name} (${cents(base.netCents, f)}).`;
-      return `Aanbeveling: ${v.best.name}. Bij jouw uitgaven is de nettowaarde ${cents(v.best.netCents!, f)} per jaar. Zonder creditcard is dat ${cents(0, f)}.`;
+        return `${head}: ${v.best.name}. Bij jouw uitgaven is de nettowaarde ${cents(v.best.netCents!, f)} per jaar, ${cents(v.gainCents, f)} meer dan ${base.name} (${cents(base.netCents, f)}).`;
+      return `${head}: ${v.best.name}. Bij jouw uitgaven is de nettowaarde ${cents(v.best.netCents!, f)} per jaar. Zonder creditcard is dat ${cents(0, f)}.`;
     }
     if (v.kind === "points-break-even" && a.baseline.kind === "best-held")
       return `Je kaart ${a.baseline.name} levert ${f.count(v.pointsPerYear)} punten of miles per jaar op. Die kunnen we niet waarderen. Zonder punten is ${v.best.name} ${cents(v.costDiffCents, f)} per jaar goedkoper. Is een punt of mile voor jou minder dan ${f.plain(Math.floor(v.breakEvenCentsPerPoint * 100) / 100)} cent waard, dan loont overstappen zeker. De punten van ${v.best.name} zijn daarbij niet meegeteld.`;
     if (v.kind === "keep" && v.pointsNotValued)
-      return `Overstappen levert op kosten te weinig op. De punten of miles van je kaart ${a.baseline.kind === "best-held" ? a.baseline.name : ""} zijn niet gewaardeerd en zitten niet in een bedrag.`;
+      return `${at === undefined ? "Overstappen levert" : `${tegen}levert overstappen`} op kosten te weinig op. De punten of miles van je kaart ${a.baseline.kind === "best-held" ? a.baseline.name : ""} zijn niet gewaardeerd en zitten niet in een bedrag.`;
     if (v.kind === "keep" && best !== undefined)
       return best.held
-        ? `Je kaart ${best.name} is bij jouw uitgaven de beste van de kaarten die we kunnen vergelijken (${cents(best.netCents!, f)} per jaar).`
-        : `Je huidige kaart is al dichtbij de beste: ${best.name} zou ${cents(v.gainCents, f)} per jaar meer opleveren. Dat is te weinig om over te stappen.`;
+        ? `${at === undefined ? "Je kaart" : `${tegen}is je kaart`} ${best.name} ${at === undefined ? "is " : ""}bij jouw uitgaven de beste van de kaarten die we kunnen vergelijken (${cents(best.netCents!, f)} per jaar).`
+        : `${at === undefined ? "Je huidige kaart is" : `${tegen}is je huidige kaart`} al dichtbij de beste: ${best.name} zou ${cents(v.gainCents, f)} per jaar meer opleveren. Dat is te weinig om over te stappen.`;
     if (v.kind === "no-card-worth-it")
       return "Zonder creditcard betaal je niets. Geen kaart in de catalogus levert bij jouw uitgaven genoeg op om dat te veranderen.";
     if (v.kind === "unknown-baseline")
@@ -269,16 +274,15 @@ const nl: CardAdviceCopy = {
   basisLeftOut: (n) => `${n} ${n === 1 ? "rekening" : "rekeningen"} niet in dit bedrag.`,
   heldForeign: {
     line: (h, f) =>
-      `Buitenland: ${h.cheapest.name} rekent ${pct(h.cheapest.pct, f)} opslag, je hoofdkaart ${h.main.name} ${pct(h.main.pct, f)}.${
+      `Buitenland: ${h.cheapest.name} rekent ${pct(h.cheapest.pct, f)} opslag${h.spendOnDearer ? ". Buitenlandse uitgaven stonden op een duurdere kaart" : `, je hoofdkaart ${h.main.name} ${pct(h.main.pct, f)}`}.${
         h.saving === null
           ? ""
           : ` Waren de buitenlandse uitgaven die je kaarten betaalden (gemeten) naar ${h.cheapest.name} gegaan, dan scheelde dat ca. ${cents(h.saving.annualCents, f)} per jaar.`
       }`,
-    conditionFlag: {
-      label: "voorwaarden",
-      detail:
-        "De opslag van een van deze kaarten geldt met een limiet, een maximum of een abonnement. Lees de voorwaarden van de bron.",
-    },
+    conditionFlag: (name) => ({
+      label: `voorwaarden ${name}`,
+      detail: `De opslag van ${name} geldt met een limiet, een maximum of een abonnement. Lees de voorwaarden van de bron.`,
+    }),
     unknownFlag: (n) => ({
       label: `${n} ${n === 1 ? "kaart" : "kaarten"} zonder bekende opslag`,
       detail:
@@ -552,23 +556,25 @@ const en: CardAdviceCopy = {
       : a.state === "no-spend"
         ? "No spending was found that can be paid by card. Without spending there is nothing to compare."
         : `No card advice yet: data missing for these cards${distinct(a.notComparable, en.reasons)}.`,
-  verdict: (a, f) => {
+  verdict: (a, f, at) => {
     const v = a.verdict;
     const best = a.options[0];
+    const atWords = at === undefined ? "" : `At ${at} cent per point `;
     if (v.kind === "switch") {
       const base = a.baseline;
+      const head = at === undefined ? "Recommendation" : `${atWords}the recommendation is`;
       if (base.kind === "best-held")
-        return `Recommendation: ${v.best.name}. At your spending its net value is ${cents(v.best.netCents!, f)} a year, ${cents(v.gainCents, f)} more than ${base.name} (${cents(base.netCents, f)}).`;
-      return `Recommendation: ${v.best.name}. At your spending its net value is ${cents(v.best.netCents!, f)} a year. Without a credit card that is ${cents(0, f)}.`;
+        return `${head}: ${v.best.name}. At your spending its net value is ${cents(v.best.netCents!, f)} a year, ${cents(v.gainCents, f)} more than ${base.name} (${cents(base.netCents, f)}).`;
+      return `${head}: ${v.best.name}. At your spending its net value is ${cents(v.best.netCents!, f)} a year. Without a credit card that is ${cents(0, f)}.`;
     }
     if (v.kind === "points-break-even" && a.baseline.kind === "best-held")
       return `Your card ${a.baseline.name} earns ${f.count(v.pointsPerYear)} points or miles a year. We cannot value them. Without points, ${v.best.name} costs ${cents(v.costDiffCents, f)} a year less. If a point or mile is worth less than ${f.plain(Math.floor(v.breakEvenCentsPerPoint * 100) / 100)} cent to you, switching surely pays. The points of ${v.best.name} are not counted in that.`;
     if (v.kind === "keep" && v.pointsNotValued)
-      return `Switching saves too little on costs. The points or miles of your card ${a.baseline.kind === "best-held" ? a.baseline.name : ""} are not valued and are not in any amount.`;
+      return `${at === undefined ? "Switching saves" : `${atWords}switching saves`} too little on costs. The points or miles of your card ${a.baseline.kind === "best-held" ? a.baseline.name : ""} are not valued and are not in any amount.`;
     if (v.kind === "keep" && best !== undefined)
       return best.held
-        ? `Your card ${best.name} is the best of the cards we can compare at your spending (${cents(best.netCents!, f)} a year).`
-        : `Your current card is already close to the best: ${best.name} would earn ${cents(v.gainCents, f)} a year more. That is too little to switch for.`;
+        ? `${at === undefined ? "Your card" : `${atWords}your card`} ${best.name} is the best of the cards we can compare at your spending (${cents(best.netCents!, f)} a year).`
+        : `${at === undefined ? "Your current card is" : `${atWords}your current card is`} already close to the best: ${best.name} would earn ${cents(v.gainCents, f)} a year more. That is too little to switch for.`;
     if (v.kind === "no-card-worth-it")
       return "Without a credit card you pay nothing. No card in the catalogue earns enough at your spending to change that.";
     if (v.kind === "unknown-baseline")
@@ -585,16 +591,15 @@ const en: CardAdviceCopy = {
   basisLeftOut: (n) => `${n} ${n === 1 ? "account" : "accounts"} not in this figure.`,
   heldForeign: {
     line: (h, f) =>
-      `Abroad: ${h.cheapest.name} charges ${pct(h.cheapest.pct, f)} against ${pct(h.main.pct, f)} on your main card, ${h.main.name}.${
+      `Abroad: ${h.cheapest.name} charges ${pct(h.cheapest.pct, f)}${h.spendOnDearer ? ". Foreign spending went on a dearer card" : ` against ${pct(h.main.pct, f)} on your main card, ${h.main.name}`}.${
         h.saving === null
           ? ""
           : ` Had the foreign spending your cards paid (measured) gone on ${h.cheapest.name}, you would have saved about ${cents(h.saving.annualCents, f)} a year.`
       }`,
-    conditionFlag: {
-      label: "conditions",
-      detail:
-        "The surcharge of one of these cards holds with a limit, a cap or a plan. Read the source's terms.",
-    },
+    conditionFlag: (name) => ({
+      label: `conditions ${name}`,
+      detail: `The surcharge of ${name} holds with a limit, a cap or a plan. Read the source's terms.`,
+    }),
     unknownFlag: (n) => ({
       label: `${n} ${n === 1 ? "card" : "cards"} with no known surcharge`,
       detail: "The surcharge of these cards is not known. They are not in the comparison above.",
@@ -856,18 +861,18 @@ const membershipEn = (name: string): string => {
 };
 
 /** With a scan the headline and its gain hold at the issuer's reference value only: the
- *  statement below says what changes above it. Frames every verdict a scan can accompany. */
-const framed = (c: CardAdviceCopy, frame: (r: string) => string): CardAdviceCopy => ({
+ *  statement below says what changes above it. Hands every verdict a scan can accompany that
+ *  value, formatted; each locale writes its own framing. */
+const framed = (c: CardAdviceCopy): CardAdviceCopy => ({
   ...c,
   verdict: (a, f) => {
-    const text = c.verdict(a, f);
     const v = a.verdict.kind;
-    if (a.pointsScan === undefined || text === "" || (v !== "switch" && v !== "keep")) return text;
-    return `${frame(f.plain(a.pointsScan[0]!.fromCentsPerPoint))}${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+    if (a.pointsScan === undefined || (v !== "switch" && v !== "keep")) return c.verdict(a, f);
+    return c.verdict(a, f, f.plain(a.pointsScan[0]!.fromCentsPerPoint));
   },
 });
 
 export const cardAdviceCopy: Record<Locale, CardAdviceCopy> = {
-  nl: framed(nl, (r) => `Bij ${r} cent per punt: `),
-  en: framed(en, (r) => `At ${r} cent per point: `),
+  nl: framed(nl),
+  en: framed(en),
 };
