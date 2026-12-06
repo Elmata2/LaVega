@@ -28,6 +28,8 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
   tier: Record<CardTier, string>;
   /** A criteria value the catalogue has no figure for. */
   unknownValue: string;
+  /** The sentence behind the flag on an unknown fee or cashback cell. */
+  gap: { annualFee: string; cashback: string };
   /** The block over the cards a person named in the intake, with catalogue facts. */
   stated: {
     title: string;
@@ -66,6 +68,8 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
   pointsLine: (name: string, net: CardNet, fmt: PlanFmt) => string | null;
   balanceLine: (points: number, expiresOn: string | null, stale: boolean, fmt: PlanFmt) => string;
   breakEvenLine: (name: string, annualSpendCents: number | null, fmt: PlanFmt) => string;
+  /** One line for every card with no net value, instead of one line per card. */
+  noNetLine: (names: readonly string[]) => string;
   /** No market value is assumed for a point. */
   noMarketValue: string;
   /** Filled only from a verified card-terms fact. */
@@ -74,6 +78,22 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
 
 /** The advice block shows the figure of a card it ranks; the per-card line is for the rest. */
 export const notInAdvice = (n: CardNet): boolean => n.inAdvice !== true;
+
+/** A net with both figures, over some spend: its per-card line states them. With no
+ *  spend there is nothing to net, so no line states a fee against zero spend. */
+export const hasNetFigures = (n: CardNet): boolean =>
+  n.spendCents > 0 && n.netCents !== null && n.earnedCents !== null;
+
+/** The cards the advice does not cover and that have no net value over their spend,
+ *  by name. */
+export const noNetNames = (nets: readonly CardNet[]): string[] =>
+  nets.filter((n) => notInAdvice(n) && n.spendCents > 0 && !hasNetFigures(n)).map((n) => n.name);
+
+/** The break-even lines that state an amount; a card without one is a gap the
+ *  table already shows. */
+export const breakEvenWithAmount = <T extends { annualSpendCents: number | null }>(
+  rows: readonly T[],
+): T[] => rows.filter((b) => b.annualSpendCents !== null);
 
 /** The reason line never compares the cards: it names what the rows below
  *  show. Which card nets more is for the reader to see in the figures. */
@@ -123,6 +143,11 @@ const nl: CardsCopy = {
     unknown: "onbekend",
   },
   unknownValue: "onbekend",
+  gap: {
+    annualFee:
+      "De jaarkosten van deze kaart zijn niet vast bekend (geen catalogusprijs, of een voorwaarde), dus er is niets geschat.",
+    cashback: "De cashback van deze kaart is niet bekend, dus er is niets geschat.",
+  },
   stated: {
     title: "Jouw kaarten",
     otherDebitCard: "Een andere pas",
@@ -184,13 +209,15 @@ const nl: CardsCopy = {
     annualSpendCents === null
       ? `${name}: het bedrag waarbij de jaarkosten zijn terugverdiend is niet te berekenen.`
       : `${name}: de jaarkosten zijn terugverdiend bij ${fmt.eur(annualSpendCents)} uitgaven per jaar.`,
+  noNetLine: (names) =>
+    `Geen nettowaarde berekend, want de cashback of de jaarkosten is onbekend: ${names.join(", ")}.`,
   noMarketValue:
     "LaVega neemt geen marktwaarde per punt aan. Een waarde komt uit een gepubliceerde koers van de aanbieder, met bron en datum bij de punten hierboven, of uit voorbeelden die jij invult.",
   facts: { cardTerms: (value, source) => `${value} (${source})` },
   headline: (f, fmt) =>
-    f.cardableSpendCents <= 0
+    f.heldFeeYearCents === null
       ? DASH
-      : `${fmt.eur(f.cardableSpendCents)} aan uitgaven die met een kaart te betalen zijn`,
+      : `${fmt.eurExact(f.heldFeeYearCents)} per jaar aan kaartkosten${f.heldFeeNotCounted > 0 ? ` · ${f.heldFeeNotCounted} niet meegeteld` : ""}`,
   explain: {
     simple: (f, fmt) => {
       const out: string[] = [];
@@ -198,7 +225,8 @@ const nl: CardsCopy = {
         out.push(
           `Over ${f.months} maanden was ${fmt.eur(f.cardableSpendCents)} aan uitgaven met een kaart te betalen.`,
         );
-      for (const n of f.nets.filter(notInAdvice)) out.push(nl.netLine(n, fmt));
+      for (const n of f.nets.filter((x) => notInAdvice(x) && hasNetFigures(x)))
+        out.push(nl.netLine(n, fmt));
       return out;
     },
     detailed: (f, fmt) => {
@@ -210,11 +238,11 @@ const nl: CardsCopy = {
         out.push(nl.feeShareNote(f.months));
       }
       for (const n of f.nets.filter(notInAdvice)) {
-        out.push(nl.netLine(n, fmt));
+        if (hasNetFigures(n)) out.push(nl.netLine(n, fmt));
         const p = nl.pointsLine(n.name, n, fmt);
         if (p !== null) out.push(p);
       }
-      for (const b of f.breakEven) {
+      for (const b of breakEvenWithAmount(f.breakEven)) {
         const name = f.nets.find((n) => n.cardKey === b.cardKey)?.name ?? b.cardKey;
         out.push(nl.breakEvenLine(name, b.annualSpendCents, fmt));
       }
@@ -293,6 +321,11 @@ const en: CardsCopy = {
     unknown: "unknown",
   },
   unknownValue: "unknown",
+  gap: {
+    annualFee:
+      "This card's yearly fee is not known for sure (no catalogue price, or a condition), so nothing has been estimated.",
+    cashback: "This card's cashback is not known, so nothing has been estimated.",
+  },
   stated: {
     title: "Your cards",
     otherDebitCard: "Another debit card",
@@ -354,13 +387,15 @@ const en: CardsCopy = {
     annualSpendCents === null
       ? `${name}: the break-even amount cannot be calculated.`
       : `${name}: the annual fee is earned back at ${fmt.eur(annualSpendCents)} of spending a year.`,
+  noNetLine: (names) =>
+    `No net value calculated, because the cashback or the yearly fee is unknown: ${names.join(", ")}.`,
   noMarketValue:
     "LaVega assumes no market value per point. A value comes from a rate the provider publishes, with its source and date next to the points above, or from examples you enter.",
   facts: { cardTerms: (value, source) => `${value} (${source})` },
   headline: (f, fmt) =>
-    f.cardableSpendCents <= 0
+    f.heldFeeYearCents === null
       ? DASH
-      : `${fmt.eur(f.cardableSpendCents)} of spending that fits on a card`,
+      : `${fmt.eurExact(f.heldFeeYearCents)} a year in card fees${f.heldFeeNotCounted > 0 ? ` · ${f.heldFeeNotCounted} not counted` : ""}`,
   explain: {
     simple: (f, fmt) => {
       const out: string[] = [];
@@ -368,7 +403,8 @@ const en: CardsCopy = {
         out.push(
           `Over ${f.months} months, ${fmt.eur(f.cardableSpendCents)} of spending fit on a card.`,
         );
-      for (const n of f.nets.filter(notInAdvice)) out.push(en.netLine(n, fmt));
+      for (const n of f.nets.filter((x) => notInAdvice(x) && hasNetFigures(x)))
+        out.push(en.netLine(n, fmt));
       return out;
     },
     detailed: (f, fmt) => {
@@ -380,11 +416,11 @@ const en: CardsCopy = {
         out.push(en.feeShareNote(f.months));
       }
       for (const n of f.nets.filter(notInAdvice)) {
-        out.push(en.netLine(n, fmt));
+        if (hasNetFigures(n)) out.push(en.netLine(n, fmt));
         const p = en.pointsLine(n.name, n, fmt);
         if (p !== null) out.push(p);
       }
-      for (const b of f.breakEven) {
+      for (const b of breakEvenWithAmount(f.breakEven)) {
         const name = f.nets.find((n) => n.cardKey === b.cardKey)?.name ?? b.cardKey;
         out.push(en.breakEvenLine(name, b.annualSpendCents, fmt));
       }

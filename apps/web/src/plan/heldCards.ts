@@ -18,6 +18,7 @@ import {
   type Account,
   type CatalogueEntryLike,
   type HeldCardInput,
+  type HeldCashback,
   type LearnedFact,
   type RewardsBalance,
 } from "@lavega/core";
@@ -129,10 +130,13 @@ function programFor(account: Account, rewards: readonly RewardsBalance[]): strin
   return hits.length === 1 ? hits[0]!.id : null;
 }
 
-/** A card the person stated, as a held row: no account, no learned cashback
- *  fact, and the catalogue has no cashback figure, so its cashback is unknown,
- *  never an assumed zero. */
-export function statedHeldCard(entry: CatalogueEntryLike): HeldCardInput {
+/** A card the person stated, as a held row: no account and no learned cashback
+ *  fact. `cashback` defaults to unknown, never an assumed zero; the plan passes
+ *  the figure the comparison uses (`statedCashback`). */
+export function statedHeldCard(
+  entry: CatalogueEntryLike,
+  cashback: HeldCashback = { tier: "onbekend", reason: "soort-onbekend" },
+): HeldCardInput {
   const fx = sourced(entry, "fxFeePct");
   const pts = sourced(entry, "pointsPerEuro");
   const provenance: Provenance = {
@@ -143,7 +147,7 @@ export function statedHeldCard(entry: CatalogueEntryLike): HeldCardInput {
   return {
     accountKey: `${STATED_CARD_PREFIX}${entry.id}`,
     label: entry.product,
-    cashback: { tier: "onbekend", reason: "soort-onbekend" },
+    cashback,
     fee: accountFees([entry])[0] ?? null,
     fxFeePct: fx?.value ?? null,
     pointsPerEuro: pts?.value ?? null,
@@ -151,6 +155,37 @@ export function statedHeldCard(entry: CatalogueEntryLike): HeldCardInput {
     ...(interest === null ? {} : { interestPct: interest.value }),
     ...(Object.keys(provenance).length === 0 ? {} : { provenance }),
   };
+}
+
+/** The catalogue's own cashback figure for a card, when it is covered (value,
+ *  source and date), in the shape a learned fact has. */
+function catalogueCashbackFact(
+  entry: CatalogueEntryLike | null,
+): { pct: number; source: "agent"; updatedAt: string } | null {
+  const v = entry?.fields?.cashbackPct;
+  return v !== undefined && isCovered(v) && typeof v.value === "number" && v.value >= 0
+    ? { pct: v.value, source: "agent", updatedAt: v.checkedAt }
+    : null;
+}
+
+/** The cashback of a stated credit card, by the rule the comparison reads it
+ *  with: a covered catalogue figure is measured, else the same assumption gate
+ *  (`mayAssumeNoCashback`, through `heldCashbackOf`) gives an assumed zero or
+ *  unknown. The person's assumption switch still turns the assumed zero off. */
+function statedCashback(
+  entry: CatalogueEntryLike,
+  entries: readonly CatalogueEntryLike[],
+  assumptionOn: boolean,
+): HeldCashback {
+  const issuer = entry.issuer ?? "";
+  return heldCashbackOf({
+    issuer,
+    kind: entry.kind ?? "",
+    productName: entry.product,
+    fact: catalogueCashbackFact(entry),
+    assumptionOn,
+    lastCheckedAt: lastTermsCheckedForIssuer(entries, issuer, CATALOGUE_KINDS_FOR.creditcard),
+  });
 }
 
 /** The cards the cards section works on. The cashback state is derived exactly
@@ -178,11 +213,20 @@ export function buildHeldCards(i: {
     const fact = factEntry(i.facts, TRAVEL_AGENT, product, "cashbackPct");
     const pct = product ? factNumber(i.facts, TRAVEL_AGENT, product, "cashbackPct") : null;
     const kind = accountType(account) === "Creditcard" ? "creditcard" : "betaalpas";
+    const cost = costs.get(account.key);
+    const catalogueId = catalogueIdOf(account, i.entries, feeProductIdOf(cost));
+    const entry = i.entries.find((e) => e.id === catalogueId) ?? null;
+    // What the person typed wins; else the catalogue's covered figure, as the comparison reads it.
     const cashback = heldCashbackOf({
       issuer: account.bank ?? "",
       kind,
       productName: product,
-      fact: pct !== null && fact ? { pct, source: fact.source, updatedAt: fact.updatedAt } : null,
+      fact:
+        pct !== null && fact
+          ? { pct, source: fact.source, updatedAt: fact.updatedAt }
+          : kind === "creditcard"
+            ? catalogueCashbackFact(entry)
+            : null,
       assumptionOn: i.assumptionOn,
       lastCheckedAt: lastTermsCheckedForIssuer(
         i.entries,
@@ -190,15 +234,12 @@ export function buildHeldCards(i: {
         CATALOGUE_KINDS_FOR[kind],
       ),
     });
-    const cost = costs.get(account.key);
     const fee =
       cost?.kind !== "known"
         ? null
         : cost.matchedBy === "product-name"
           ? cost.fee
           : (cost.agreeing[0] ?? null);
-    const catalogueId = catalogueIdOf(account, i.entries, feeProductIdOf(cost));
-    const entry = i.entries.find((e) => e.id === catalogueId) ?? null;
     const fx = sourced(entry, "fxFeePct");
     const pts = sourced(entry, "pointsPerEuro");
     const provenance: Provenance = {
@@ -220,12 +261,12 @@ export function buildHeldCards(i: {
   });
   const held = heldCatalogueIds(i.accounts, i.entries);
   const byId = new Map(i.entries.map((e) => [e.id, e]));
-  // A stated card has no account and no learned cashback fact, and the catalogue
-  // has no cashback figure: its cashback is unknown, never an assumed zero.
+  // A stated card has no account and no learned cashback fact: its cashback is
+  // read the way the comparison reads it (see `statedCashback`).
   const stated = [...new Set(i.statedCreditIds ?? [])].flatMap((id): HeldCardInput[] => {
     const entry = byId.get(id);
     if (id === OTHER_CARD || entry === undefined || held.has(id)) return [];
-    return [statedHeldCard(entry)];
+    return [statedHeldCard(entry, statedCashback(entry, i.entries, i.assumptionOn))];
   });
   return [...bank, ...stated];
 }

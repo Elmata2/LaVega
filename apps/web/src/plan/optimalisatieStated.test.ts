@@ -31,7 +31,7 @@ test("a stated credit card becomes a held row with unknown cashback, never zero"
   expect(row!.card.cashback.tier).toBe("onbekend");
 });
 
-test("the row is the same one the plan builds", () => {
+test("the row is the one the plan builds, except its cashback: the plan reads it the way the comparison does (C2), Optimalisatie keeps unknown", () => {
   const plan = buildHeldCards({
     accounts: [],
     facts: [],
@@ -41,7 +41,9 @@ test("the row is the same one the plan builds", () => {
     statedCreditIds: [AMEX],
   });
   const [row] = statedHeldRows(ans({ credit: [AMEX] }), [], CATALOGUE_ENTRIES);
-  expect(row!.card).toEqual(plan[0]);
+  expect({ ...row!.card, cashback: null }).toEqual({ ...plan[0], cashback: null });
+  expect(row!.card.cashback.tier).toBe("onbekend");
+  expect(plan[0]!.cashback.tier).toBe("gemeten");
 });
 
 test("a card the bank data holds is not a stated row", () => {

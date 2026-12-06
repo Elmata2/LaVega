@@ -10,9 +10,15 @@ import {
 import Button from "../../components/ui/Button.js";
 import CardLink from "../../components/ui/CardLink.js";
 import { Table, TableWrap, Td, Th } from "../../components/ui/Table.js";
+import IssueFlag from "../../components/ui/IssueFlag.js";
 import StatusLine from "../../components/ui/StatusLine.js";
 import { cardsCopy, factLine } from "../../copy/plan/index.js";
-import { notInAdvice } from "../../copy/plan/cards.js";
+import {
+  breakEvenWithAmount,
+  hasNetFigures,
+  noNetNames,
+  notInAdvice,
+} from "../../copy/plan/cards.js";
 import { CATALOGUE_ENTRIES } from "../../catalogue-rates.js";
 import { heldCatalogueIds } from "../heldCards.js";
 import {
@@ -108,6 +114,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
       ? [...f.nets].sort((x, y) => x.name.localeCompare(y.name, locale))
       : f.nets;
   const unadvisedNets = nets.filter(notInAdvice);
+  const noNet = noNetNames(nets);
   const programs = [
     ...new Set([
       ...f.balances.map((b) => b.programId),
@@ -122,9 +129,20 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
 
   /** A catalogue figure in its own unit: percentages for cashback and the
    *  foreign-currency markup, a plain number for points per euro. */
-  const crit = (v: CriteriaValue, show: (n: number) => string) =>
+  const gap = (column: "annualFee" | "cashback") => (
+    <IssueFlag
+      label={copy.unknownValue}
+      detail={copy.gap[column]}
+      data-testid={`plan-cards-gap-${column}`}
+    />
+  );
+  const crit = (v: CriteriaValue, show: (n: number) => string, column?: "cashback") =>
     v.value === null || v.tier === "unknown" ? (
-      copy.unknownValue
+      column === undefined ? (
+        copy.unknownValue
+      ) : (
+        gap(column)
+      )
     ) : (
       <>
         {show(v.value)}
@@ -152,10 +170,10 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
             )}
           </>
         ) : (
-          copy.unknownValue
+          gap("annualFee")
         );
       case "cashback":
-        return crit(r.cashbackPct, fmt.points);
+        return crit(r.cashbackPct, fmt.points, "cashback");
       case "fxFee":
         return crit(r.fxFeePct, fmt.points);
       case "pointsPerEuro":
@@ -276,14 +294,18 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
               lines={[
                 f.cardableSpendCents > 0 ? copy.feeShareNote(f.months) : null,
                 ...unadvisedNets.flatMap((n) => {
-                  const lines = [copy.netLine(n, fmt), copy.pointsLine(n.name, n, fmt)];
+                  const lines = [
+                    hasNetFigures(n) ? copy.netLine(n, fmt) : null,
+                    copy.pointsLine(n.name, n, fmt),
+                  ];
                   return n.cardKey.startsWith(STATED_CARD_PREFIX)
                     ? lines.map((l) =>
                         l === null ? null : `${l.replace(/\.$/, "")} (${copy.statedEstimate}).`,
                       )
                     : lines;
                 }),
-                ...f.breakEven.map((b) =>
+                noNet.length > 0 ? copy.noNetLine(noNet) : null,
+                ...breakEvenWithAmount(f.breakEven).map((b) =>
                   copy.breakEvenLine(
                     f.nets.find((n) => n.cardKey === b.cardKey)?.name ?? b.cardKey,
                     b.annualSpendCents,
