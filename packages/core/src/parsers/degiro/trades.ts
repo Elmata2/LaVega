@@ -28,7 +28,15 @@ import {
  * A trade, its commission and its AutoFX legs share one `Order Id` and one
  * `Datum`+`Tijd`. Partial fills share the `Order Id` but have their own time and
  * their own commission row, so the grouping key is all three: summing a whole
- * `Order Id` would bill every fill for every fee.
+ * `Order Id` would bill every fill for every fee. Two fills that DeGiro does
+ * book in the same minute therefore form one group, and its one commission row
+ * belongs to the group, not to each fill: it is split across the executions by
+ * execution amount, with the remainder on the last one, so the group total
+ * stays exactly what the statement charged.
+ *
+ * Commission is booked in the ACCOUNT's currency, the execution in its own. A
+ * USD fill fees in EUR, so the trade carries `commissionCurrency` and every
+ * reader converts the fee from that currency instead of assuming the trade's.
  */
 
 export type AccountTrades = {
@@ -186,10 +194,28 @@ export function readAccountTrades(text: string): AccountTrades {
 
   const trades: Omit<Trade, "entity" | "id">[] = [];
   for (const group of groups.values()) {
-    const commission = group
-      .filter((row) => COMMISSION_DESCRIPTION.test(row.description))
-      .reduce((sum, row) => sum + row.amount, 0);
+    /* Commissions in one group are summed only when they share a currency: a
+     * group that somehow books EUR and USD fees is reported rather than added
+     * as if the two denominations were the same number. */
+    const commissionRows = group.filter((row) => COMMISSION_DESCRIPTION.test(row.description));
+    const commissionCurrency = commissionRows[0]?.currency;
+    let commission = 0;
+    for (const row of commissionRows) {
+      if (row.currency !== commissionCurrency) {
+        problems.push(
+          `rij ${row.line}: commissie in ${row.currency} naast ${commissionCurrency} — niet opgeteld`,
+        );
+        continue;
+      }
+      commission += row.amount;
+    }
 
+    /* The executions of this group, before any fee is attached: a group fee is
+     * split across them, so the fee cannot be known row by row. */
+    const executions: Array<{
+      trade: Omit<Trade, "entity" | "id" | "commission">;
+      amount: number;
+    }> = [];
     for (const row of group) {
       if (!EXECUTION_DESCRIPTION.test(row.description)) continue;
       const execution = parseExecution(row.description);
@@ -210,21 +236,42 @@ export function readAccountTrades(text: string): AccountTrades {
       // The side comes from the verb, never from the `Mutatie` sign: the sign is
       // the cash direction, and a fee-bearing sell is still a sell.
       const side = execution.verb === "koop" || execution.verb === "buy" ? "buy" : "sell";
-      trades.push({
-        date: row.date,
-        ...(row.time ? { executionAt: `${row.date}T${row.time}:00` } : {}),
-        symbol,
-        ...(row.isin ? { isin: row.isin } : {}),
-        ...(row.product ? { description: row.product } : {}),
-        side,
-        quantity: execution.quantity,
-        price: execution.price,
-        amount: row.amount,
-        currency: row.currency,
-        commission,
-        ...(row.orderId ? { brokerTradeId: row.orderId } : {}),
+      executions.push({
+        amount: Math.abs(row.amount),
+        trade: {
+          date: row.date,
+          ...(row.time ? { executionAt: `${row.date}T${row.time}:00` } : {}),
+          symbol,
+          ...(row.isin ? { isin: row.isin } : {}),
+          ...(row.product ? { description: row.product } : {}),
+          side,
+          quantity: execution.quantity,
+          price: execution.price,
+          amount: row.amount,
+          currency: row.currency,
+          ...(row.orderId ? { brokerTradeId: row.orderId } : {}),
+        },
       });
     }
+
+    /* Pro-rata by execution amount, remainder on the last execution, so the
+     * fills add up to exactly the group's commission. A group with no weight to
+     * split by (every amount zero) puts the whole fee on the last fill rather
+     * than dropping it. */
+    const weight = executions.reduce((sum, execution) => sum + execution.amount, 0);
+    let allocated = 0;
+    executions.forEach(({ trade, amount }, index) => {
+      const last = index === executions.length - 1;
+      const share = last ? commission - allocated : weight > 0 ? (commission * amount) / weight : 0;
+      if (!last) allocated += share;
+      trades.push({
+        ...trade,
+        commission: share,
+        ...(commissionCurrency && commissionCurrency !== trade.currency
+          ? { commissionCurrency }
+          : {}),
+      });
+    });
   }
 
   return { trades, cashFlows, problems };

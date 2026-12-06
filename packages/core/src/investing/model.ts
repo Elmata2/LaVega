@@ -313,6 +313,11 @@ export type Trade = {
   amount: number | null;
   currency: string;
   commission: number | null;
+  /** The currency `commission` is denominated in, when the broker books the fee
+   *  in a different one than the execution (DeGiro charges a USD fill's fee in
+   *  the account's EUR). Absent means the fee is in `currency`, which is what
+   *  every trade persisted before this field means. */
+  commissionCurrency?: string;
   /** Signed cash the trade moved in the account wallet, when the broker
    *  reports it (negative for a buy). Absent means it settled in `currency`
    *  as amount plus commission. */

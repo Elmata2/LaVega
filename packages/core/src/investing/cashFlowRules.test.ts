@@ -95,6 +95,27 @@ test("a confirmed rule replaces other and applies the switch's sign normalisatio
   expect(result.problems).toEqual(["unrelated problem"]);
 });
 
+test("a rule resolves every flow of the same unknown type, not just the first", () => {
+  /* One vocabulary word can arrive as many rows. Resolving one reference per
+   * type would leave the other rows `other` and their problems pending, so the
+   * owner would keep being asked about a word they already confirmed. */
+  const flows = [flow("r1", "other", 100), flow("r2", "other", 25), flow("r3", "other", 5)];
+  const problems = [
+    PROBLEM("r1", "NEW_KIND"),
+    PROBLEM("r2", "NEW_KIND"),
+    PROBLEM("r3", "NEW_KIND"),
+  ];
+  const result = applyCashFlowKindRules({
+    broker: "trading212",
+    flows,
+    problems,
+    rules: [rule({ kind: "deposit" })],
+  });
+  expect(result.flows.map((row) => row.kind)).toEqual(["deposit", "deposit", "deposit"]);
+  expect(result.flows.map((row) => row.amount)).toEqual([100, 25, 5]);
+  expect(result.problems).toEqual([]);
+});
+
 test("a rule is scoped to its broker: the same word at another broker is untouched", () => {
   const ibkrFlow = flow("r1", "other", 100, { broker: "ibkr", id: "cash-ibkr" });
   const result = applyCashFlowKindRules({

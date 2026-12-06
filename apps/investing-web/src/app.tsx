@@ -1,5 +1,5 @@
 import { useChat } from "@ai-sdk/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -14,6 +14,7 @@ import {
 } from "react-router-dom";
 import {
   findMentions,
+  type AccountWrapperEntry,
   type DisposalLabelCategory,
   type DisposalLabelEntry,
   type InvestingDashboardData,
@@ -55,6 +56,7 @@ import {
   withDisposalLabel,
   withoutDisposalLabel,
 } from "./lib/disposalLabels.js";
+import { createLatestWriter } from "./lib/latestWrite.js";
 import { useScrollFade } from "./lib/useScrollFade.js";
 import { PortfolioBenchmarkChart } from "./components/PortfolioBenchmarkChart";
 import { PortfolioSummaryCard, type SummaryState } from "./components/PortfolioSummaryCard";
@@ -63,7 +65,12 @@ import { PortfolioFigureNotes, PortfolioKpiRow } from "./components/PortfolioKpi
 import { DeGiroHoldingsNote } from "./components/DeGiroHoldingsNote.js";
 import { OverviewStatus, mergeStatusItems, type StatusItem } from "./components/OverviewStatus.js";
 import { PortfolioAlertsStrip } from "./components/PortfolioAlertsStrip.js";
-import { formatMoney, formatSignedPercent, portfolioFigures } from "./lib/portfolioFigures.js";
+import {
+  formatMoney,
+  formatSignedPercent,
+  portfolioFigures,
+  type PortfolioFigures,
+} from "./lib/portfolioFigures.js";
 import { holdingIdentityLine } from "./lib/holdingIdentity.js";
 import { shortDate } from "./lib/dates.js";
 import { readDashboard, useDashboard } from "./lib/dashboardResource";
@@ -223,6 +230,23 @@ function PositionList({
     ? (requestedSort as PositionSort)
     : "value";
   const direction: SortDirection = searchParams.get("direction") === "asc" ? "asc" : "desc";
+  const sorted = useMemo(
+    () =>
+      [...positions].sort((left, right) => {
+        if (sort === "instrument") {
+          const result = `${left.description ?? left.symbol}\u0000${left.entity}`.localeCompare(
+            `${right.description ?? right.symbol}\u0000${right.entity}`,
+            "en",
+          );
+          return result * (direction === "asc" ? 1 : -1);
+        }
+        if (sort === "value") return numericCompare(left.marketValue, right.marketValue, direction);
+        if (sort === "weight")
+          return numericCompare(left.portfolioWeight, right.portfolioWeight, direction);
+        return numericCompare(left.returns.totalReturn, right.returns.totalReturn, direction);
+      }),
+    [positions, sort, direction],
+  );
   if (positions.length === 0)
     return (
       <EmptyState
@@ -230,19 +254,6 @@ function PositionList({
         description="Connect a broker or import a statement to see your investments."
       />
     );
-  const sorted = [...positions].sort((left, right) => {
-    if (sort === "instrument") {
-      const result = `${left.description ?? left.symbol}\u0000${left.entity}`.localeCompare(
-        `${right.description ?? right.symbol}\u0000${right.entity}`,
-        "en",
-      );
-      return result * (direction === "asc" ? 1 : -1);
-    }
-    if (sort === "value") return numericCompare(left.marketValue, right.marketValue, direction);
-    if (sort === "weight")
-      return numericCompare(left.portfolioWeight, right.portfolioWeight, direction);
-    return numericCompare(left.returns.totalReturn, right.returns.totalReturn, direction);
-  });
   const money = (value: number) =>
     value.toLocaleString("en-GB", {
       style: "currency",
@@ -423,8 +434,13 @@ function PositionList({
   );
 }
 
-function PortfolioKpis({ data }: { data: InvestingDashboardData }) {
-  const figures = portfolioFigures(data);
+function PortfolioKpis({
+  data,
+  figures,
+}: {
+  data: InvestingDashboardData;
+  figures: PortfolioFigures;
+}) {
   const { portfolioValue, dailyChange, dailyChangePercentage, totalReturn, since } = figures;
   const money = (value: number | null, signDisplay: "auto" | "always" = "auto") =>
     value === null ? "Value unknown" : formatMoney(value, data.presentationCurrency, signDisplay);
@@ -484,6 +500,19 @@ function AgentView() {
   const dashboard = useDashboard();
   const { catalog, reload } = useAgentCatalog();
   const [input, setInput] = useState("");
+  /* Sorted once per dashboard payload, not on every keystroke and streamed
+   *  message. Only the count is read, but the copy and sort are over every
+   *  position. */
+  const dashboardPositions = dashboard.status === "ready" ? dashboard.data.positions : null;
+  const contextPositions = useMemo(
+    () =>
+      dashboardPositions
+        ? [...dashboardPositions].sort(
+            (left, right) => (right.marketValue ?? -Infinity) - (left.marketValue ?? -Infinity),
+          )
+        : ([] as InvestingDashboardData["positions"]),
+    [dashboardPositions],
+  );
 
   const agents = catalog.status === "ready" ? catalog.agents : [];
   const agent = agents.find((item) => item.id === agentId);
@@ -594,10 +623,6 @@ function AgentView() {
   if (!agent) {
     return <EmptyState title="Agent not found" description="Choose an agent from the overview." />;
   }
-
-  const contextPositions = [...dashboard.data.positions].sort(
-    (left, right) => (right.marketValue ?? -Infinity) - (left.marketValue ?? -Infinity),
-  );
 
   /* The portfolio chat reads the whole portfolio: no single instrument, and the
    * agent recalls the owner's Thesis through its own memory tools. */
@@ -1225,13 +1250,19 @@ function Overview() {
         ? { status: "error", message: state.message }
         : { status: "loading" };
   const refreshRisk = () => readDashboard();
+  /* The sector read only needs the layout (whether a sector widget is on
+   * screen); it must not wait for the dashboard, whose own read is in flight in
+   * parallel. Its reload key follows the dashboard version so the exposure is
+   * re-weighted when a newer payload lands. */
   const { state: sectorState, refresh: refreshSectors } = useSectors(
-    dashboardReady && showSectors,
+    layoutReady && showSectors,
     `${dataVersion}`,
   );
 
+  /* The letter is independent of the dashboard read: start it with the layout
+   * so the two requests overlap instead of stacking. */
   const showLetter = widgets.has("agent");
-  const letter = useLatestLetter(dashboardReady && showLetter);
+  const letter = useLatestLetter(layoutReady && showLetter);
   function discussLetter() {
     if (letter.state.status !== "ready") return;
     const threadId = startNewThread(LETTER_AGENT_ID);
@@ -1251,6 +1282,13 @@ function Overview() {
     price?.status === "problem" ||
     !!priceProblem ||
     vault === "locked";
+  /* One `buildIndexedSeries` walk for the header and the Key figures widget,
+   * and none at all on a render that did not change the payload. */
+  const dashboardData = state.status === "ready" ? state.data : null;
+  const figures = useMemo(
+    () => (dashboardData ? portfolioFigures(dashboardData) : null),
+    [dashboardData],
+  );
   const statusItems =
     state.status === "ready" && gate.kind === "ready"
       ? overviewStatusItems({
@@ -1263,7 +1301,9 @@ function Overview() {
   return (
     <div className="space-y-6">
       <h2 className="sr-only">Overview</h2>
-      {state.status === "ready" && gate.kind === "ready" && <PortfolioKpiRow data={state.data} />}
+      {state.status === "ready" && gate.kind === "ready" && figures && (
+        <PortfolioKpiRow data={state.data} figures={figures} />
+      )}
       {state.status === "ready" && gate.kind === "ready" && (
         <DeGiroHoldingsNote degiro={state.data.degiro} />
       )}
@@ -1325,7 +1365,9 @@ function Overview() {
               )}
             </div>
             <aside aria-label="Portfolio overview" className="min-w-0 space-y-5">
-              {widgets.has("kpis") && <PortfolioKpis data={state.data} />}
+              {widgets.has("kpis") && figures && (
+                <PortfolioKpis data={state.data} figures={figures} />
+              )}
               {showRisk && (
                 <PortfolioSummaryCard
                   /* De kaart is presentational; of er nog iets binnenkomt weet
@@ -1386,11 +1428,39 @@ function Positions() {
 function Reports() {
   const state = useDashboard();
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [disposalLabels, setDisposalLabels] = useState<DisposalLabelEntry[] | null>(null);
+  const [disposalLabels, setDisposalLabels] = useState<readonly DisposalLabelEntry[] | null>(null);
+  /* The newest label list and wrapper map, kept one step ahead of React state.
+   * An edit made while the previous PUT is still on the wire must build on the
+   * edit before it, not on the list this render closed over: the endpoints
+   * replace the whole document, so a base that lost an edit erases it. */
+  const labelsRef = useRef<readonly DisposalLabelEntry[] | null>(null);
+  const wrappersRef = useRef<readonly AccountWrapperEntry[] | null>(null);
+  /* Both saves are whole-document PUTs, so they go through one single-flight
+   * writer each: rapid consecutive edits coalesce into the newest document and
+   * never race each other on the server. */
+  const labelsWriter = useMemo(() => createLatestWriter(saveDisposalLabels), []);
+  const wrappersWriter = useMemo(() => createLatestWriter(saveAccountWrappers), []);
+  /* The dashboard version the wrapper base was last taken from, so a new
+   * dashboard (a fresh server answer) can reset the base without an unrelated
+   * re-render throwing away an edit that is still on the wire. */
+  const wrappersVersionRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (state.status !== "ready" || wrappersWriter.pending()) return;
+    const report = state.data.realized;
+    if (!report || wrappersVersionRef.current === state.data.dataVersion) return;
+    wrappersVersionRef.current = state.data.dataVersion;
+    wrappersRef.current = report.accounts.map((account) => ({
+      broker: account.broker,
+      account: account.account,
+      wrapper: account.wrapper,
+    }));
+  }, [state, wrappersWriter]);
   useEffect(() => {
     let active = true;
     void fetchDisposalLabels().then((entries) => {
       if (!active) return;
+      labelsRef.current = entries;
+      if (entries !== null) labelsWriter.seed(entries);
       /* null: the GET failed, so the stored list is unknown. Keep it null and
        * block every edit below — a PUT built from [] would erase the saved
        * labels with a 200. */
@@ -1400,7 +1470,7 @@ function Reports() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [labelsWriter]);
   if (state.status === "loading") return <DashboardLoading />;
   if (state.status === "error") return <DashboardError message={state.message} />;
   const report = state.data.realized;
@@ -1421,53 +1491,62 @@ function Reports() {
     account: string;
     wrapper: Parameters<typeof withWrapper>[3];
   }) => {
-    const saved = await saveAccountWrappers(
-      withWrapper(entries, entry.broker, entry.account, entry.wrapper),
-    );
-    if (!saved) {
-      setSaveError("Could not save the account type. Try again.");
+    /* Read the base inside the handler: an edit made before React re-rendered
+     * still has to build on the previous edit, not on this render's report. */
+    const base = wrappersRef.current ?? entries;
+    const next = withWrapper(base, entry.broker, entry.account, entry.wrapper);
+    wrappersRef.current = next;
+    if (await wrappersWriter.write(next)) {
+      setSaveError(null);
+      readDashboard();
       return;
     }
-    setSaveError(null);
-    readDashboard();
+    wrappersRef.current = wrappersWriter.confirmed() ?? base;
+    setSaveError("Could not save the account type. Try again.");
   };
   const saveLabel = async (input: {
     disposalId: string;
     category: DisposalLabelCategory;
     note?: string;
   }) => {
-    if (disposalLabels === null) {
+    const base = labelsRef.current;
+    if (base === null) {
       setSaveError(DISPOSAL_LABELS_UNAVAILABLE_MESSAGE);
       return;
     }
     const next = withDisposalLabel(
-      disposalLabels,
+      base,
       input.disposalId,
       input.category,
       input.note,
       new Date().toISOString(),
     );
-    const saved = await saveDisposalLabels(next);
-    if (!saved) {
-      setSaveError("Could not save the disposal label. Try again.");
+    labelsRef.current = next;
+    if (await labelsWriter.write(next)) {
+      setSaveError(null);
+      setDisposalLabels(labelsRef.current);
       return;
     }
-    setSaveError(null);
-    setDisposalLabels(next);
+    labelsRef.current = labelsWriter.confirmed();
+    setDisposalLabels(labelsRef.current);
+    setSaveError("Could not save the disposal label. Try again.");
   };
   const clearLabel = async (disposalId: string) => {
-    if (disposalLabels === null) {
+    const base = labelsRef.current;
+    if (base === null) {
       setSaveError(DISPOSAL_LABELS_UNAVAILABLE_MESSAGE);
       return;
     }
-    const next = withoutDisposalLabel(disposalLabels, disposalId);
-    const saved = await saveDisposalLabels(next);
-    if (!saved) {
-      setSaveError("Could not clear the disposal label. Try again.");
+    const next = withoutDisposalLabel(base, disposalId);
+    labelsRef.current = next;
+    if (await labelsWriter.write(next)) {
+      setSaveError(null);
+      setDisposalLabels(labelsRef.current);
       return;
     }
-    setSaveError(null);
-    setDisposalLabels(next);
+    labelsRef.current = labelsWriter.confirmed();
+    setDisposalLabels(labelsRef.current);
+    setSaveError("Could not clear the disposal label. Try again.");
   };
   return (
     <div className="space-y-6">
@@ -1733,7 +1812,17 @@ function PositionDetailSummary({ position }: { position: InvestingPositionDetail
 }
 
 function PositionActivityTable({ position }: { position: InvestingPositionDetail }) {
-  const dates = [...new Set(position.activity.map((item) => item.date))];
+  /* One pass over the activity, not one filter per date: the old per-day
+   *  filter made rendering O(days × activity). */
+  const grouped = useMemo(() => {
+    const byDate = new Map<string, InvestingPositionDetail["activity"]>();
+    for (const item of position.activity) {
+      const bucket = byDate.get(item.date);
+      if (bucket) bucket.push(item);
+      else byDate.set(item.date, [item]);
+    }
+    return [...byDate.entries()];
+  }, [position.activity]);
   const number = (value: number | null | undefined) =>
     value == null ? "—" : value.toLocaleString("en-GB", { maximumFractionDigits: 4 });
   return (
@@ -1744,7 +1833,7 @@ function PositionActivityTable({ position }: { position: InvestingPositionDetail
       <h3 id="activity-title" className="font-display text-3xl">
         Activity
       </h3>
-      {dates.length === 0 ? (
+      {grouped.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
           No transaction or dividend history available.
         </p>
@@ -1763,32 +1852,30 @@ function PositionActivityTable({ position }: { position: InvestingPositionDetail
               <span className="text-right">Commission</span>
               <span className="text-right">Currency</span>
             </div>
-            {dates.map((date) => (
+            {grouped.map(([date, items]) => (
               <div
                 key={date}
                 id={`activity-${date}`}
                 tabIndex={-1}
                 className="scroll-mt-4 border-b border-border/70 py-2 outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {position.activity
-                  .filter((item) => item.date === date)
-                  .map((item) => (
-                    <div
-                      role="row"
-                      key={`${item.kind}-${item.sourceOrder}`}
-                      className="grid grid-cols-[150px_100px_90px_120px_120px_110px_70px] py-1.5 tabular-nums"
-                    >
-                      <span>{detailDate(date)}</span>
-                      <span className="font-semibold">
-                        {item.kind === "buy" ? "Buy" : item.kind === "sell" ? "Sell" : "Dividend"}
-                      </span>
-                      <span className="text-right">{number(item.quantity)}</span>
-                      <span className="text-right">{number(item.executionPrice)}</span>
-                      <span className="text-right">{number(item.amount)}</span>
-                      <span className="text-right">{number(item.commission)}</span>
-                      <span className="text-right">{item.currency}</span>
-                    </div>
-                  ))}
+                {items.map((item) => (
+                  <div
+                    role="row"
+                    key={`${item.kind}-${item.sourceOrder}`}
+                    className="grid grid-cols-[150px_100px_90px_120px_120px_110px_70px] py-1.5 tabular-nums"
+                  >
+                    <span>{detailDate(date)}</span>
+                    <span className="font-semibold">
+                      {item.kind === "buy" ? "Buy" : item.kind === "sell" ? "Sell" : "Dividend"}
+                    </span>
+                    <span className="text-right">{number(item.quantity)}</span>
+                    <span className="text-right">{number(item.executionPrice)}</span>
+                    <span className="text-right">{number(item.amount)}</span>
+                    <span className="text-right">{number(item.commission)}</span>
+                    <span className="text-right">{item.currency}</span>
+                  </div>
+                ))}
               </div>
             ))}
           </div>

@@ -196,14 +196,15 @@ export function applyCashFlowKindRules(input: {
   if (input.rules.length === 0) {
     return { flows: [...input.flows], problems: [...input.problems] };
   }
-  const unknown = unknownCashFlowTypes(input.problems, input.broker);
-  if (unknown.length === 0) {
-    return { flows: [...input.flows], problems: [...input.problems] };
-  }
+  /* Every problem, not one per vocabulary word: two flows of the same unknown
+   * type carry two references, and resolving only the first would leave the
+   * second row `other` with its problem intact. */
   const byReference = new Map<string, UnknownCashFlowType>();
-  for (const type of unknown) {
-    const kind = confirmedKindFor(type.broker, type.rawType, input.rules);
-    if (kind !== null) byReference.set(type.reference, type);
+  for (const problem of input.problems) {
+    const parsed = unknownCashFlowTypeFromProblem(problem, input.broker);
+    if (!parsed) continue;
+    if (confirmedKindFor(parsed.broker, parsed.rawType, input.rules) === null) continue;
+    byReference.set(parsed.reference, parsed);
   }
   if (byReference.size === 0) {
     return { flows: [...input.flows], problems: [...input.problems] };

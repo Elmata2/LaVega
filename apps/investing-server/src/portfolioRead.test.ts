@@ -8,7 +8,8 @@ import {
   type PriceKey,
   type SharedPriceStore,
 } from "@lavega/adapters";
-import { emptyInvestingDashboard, type InvestingDashboardData } from "@lavega/core";
+import { emptyInvestingDashboard, priceInstrumentKey } from "@lavega/core";
+import type { AccountWrapperEntry, InvestingDashboardData } from "@lavega/core";
 import {
   PortfolioRead,
   PortfolioReadError,
@@ -609,6 +610,121 @@ test("a cached dashboard gets the stale problem on the day it becomes stale, not
     "DeGiro-gegevens zijn 29 dagen oud. Importeer een nieuw rekeningoverzicht.",
   );
   const stale = await runReadAt(sources, "2026-11-01T12:00:00Z");
+  expect(stale.problems).toContain(
+    "DeGiro-gegevens zijn 31 dagen oud. Importeer een nieuw rekeningoverzicht.",
+  );
+});
+
+test("one bulk price read serves the positions and the benchmarks", async () => {
+  const priceStore = createInMemorySharedPriceStore();
+  const getRanges = vi.spyOn(priceStore, "getRanges");
+
+  const result = await runRead(
+    makeSources({ data: snapshot(), priceStore, benchmarks: ["^GSPC"] }),
+  );
+
+  expect(result.benchmarks.map((series) => series.symbol)).toContain("^GSPC");
+  expect(getRanges).toHaveBeenCalledTimes(1);
+  expect(getRanges.mock.calls[0]?.[0]?.map((key) => key.key)).toEqual(
+    expect.arrayContaining([
+      priceInstrumentKey({ symbol: "AAPL", currency: "EUR" }),
+      priceInstrumentKey({ symbol: "^GSPC", currency: "EUR" }),
+    ]),
+  );
+});
+
+/* Regression: a freshness query that threw used to read as "nothing changed",
+ * so a database error served a stored build that may have been stale. */
+test("a failed freshness query rebuilds instead of trusting a stored build", async () => {
+  const stored = { ...emptyInvestingDashboard(), dataVersion: 7 };
+  const loadBrokerData = vi.fn(async () => undefined);
+  const priceStore = createInMemorySharedPriceStore();
+  vi.spyOn(priceStore, "latestChange").mockRejectedValue(new Error("database unavailable"));
+  const snapshots: Snapshots = {
+    get: async () => ({
+      version: 1,
+      dashboard: stored,
+      priceKeys: ["sym:AAPL:EUR"],
+      updatedAt: "2030-01-01T00:00:00.000Z",
+    }),
+    put: vi.fn(async () => undefined),
+  };
+
+  const result = await runRead(
+    makeSources({ data: snapshot(), loadBrokerData, snapshots, priceStore }),
+  );
+
+  expect(result).not.toBe(stored);
+  expect(loadBrokerData).toHaveBeenCalledTimes(1);
+});
+
+test("a stored build that is current enters the cache so the next read skips Neon", async () => {
+  const stored = { ...emptyInvestingDashboard(), dataVersion: 7 };
+  const loadBrokerData = vi.fn(async () => undefined);
+  const get = vi.fn(async () => ({
+    version: 1,
+    dashboard: stored,
+    priceKeys: [],
+    updatedAt: null,
+  }));
+  const sources = makeSources({
+    data: snapshot(),
+    loadBrokerData,
+    snapshots: { get, put: vi.fn(async () => undefined) },
+  });
+
+  expect(await runRead(sources)).toBe(stored);
+  expect(await runRead(sources)).toBe(stored);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(loadBrokerData).not.toHaveBeenCalled();
+});
+
+/* The wrapper map is part of the read model: a warm build for one grouping must
+ * never answer for another. */
+test("an account-label change is not served from the cached build", async () => {
+  const loadBrokerData = vi.fn(async () => undefined);
+  const snapshots: Snapshots = {
+    get: async () => ({ version: 1, dashboard: null, priceKeys: [], updatedAt: null }),
+    put: async () => undefined,
+  };
+  let wrappers: readonly AccountWrapperEntry[] = [];
+  const sources = makeSources({ data: snapshot(), loadBrokerData, snapshots });
+  sources.accountWrappers = async () => wrappers;
+
+  await runRead(sources);
+  expect(loadBrokerData).toHaveBeenCalledTimes(1);
+  await runRead(sources);
+  expect(loadBrokerData).toHaveBeenCalledTimes(1);
+
+  wrappers = [{ broker: "trading212", account: "ISA", wrapper: "isa" }];
+  await runRead(sources);
+  expect(loadBrokerData).toHaveBeenCalledTimes(2);
+});
+
+/* Regression: the stored hit passed `null` instead of the build's own DeGiro
+ * dates, so a dashboard stored with them could lose its stale warning. */
+test("a stored build's own DeGiro dates drive its stale problem", async () => {
+  const day = "2026-10-01";
+  const stored = {
+    ...emptyInvestingDashboard(),
+    dataVersion: 7,
+    degiro: {
+      importedAt: `${day}T09:00:00.000Z`,
+      coversFrom: "2026-09-01",
+      coversTo: day,
+      positionsAsOf: day,
+    },
+  };
+  const sources = makeSources({
+    snapshots: {
+      get: async () => ({ version: 1, dashboard: stored, priceKeys: [], updatedAt: null }),
+      put: async () => undefined,
+    },
+  });
+
+  const stale = await runReadAt(sources, "2026-11-01T12:00:00Z");
+
+  expect(stale.degiro).toEqual(stored.degiro);
   expect(stale.problems).toContain(
     "DeGiro-gegevens zijn 31 dagen oud. Importeer een nieuw rekeningoverzicht.",
   );

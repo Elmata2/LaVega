@@ -4,6 +4,7 @@ import { getSession, type SessionState } from "../lib/auth-client";
 import { setAlertsOwner } from "../lib/alertsResource";
 import { setDashboardOwner } from "../lib/dashboardResource";
 import { setLayoutOwner } from "../lib/layoutResource";
+import { scopeUserScopedCaches } from "../lib/userScope";
 
 /* Gates the routes nested under it behind a signed-in session.
  *
@@ -26,6 +27,11 @@ export function RequireAuth() {
           : next.status === "unconfigured"
             ? "local"
             : null;
+      /* A different account means every user-scoped cache in module scope is
+       * holding the previous one's portfolio, chats and sync snapshot. This
+       * covers a switch from A to B without a sign-out in between, which the
+       * sign-out hook alone cannot see. */
+      scopeUserScopedCaches(owner);
       setDashboardOwner(owner);
       setLayoutOwner(owner);
       setAlertsOwner(owner);

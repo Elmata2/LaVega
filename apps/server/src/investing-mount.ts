@@ -149,14 +149,45 @@ export async function investingOwnsApiPath(path: string): Promise<boolean> {
   return cachedApiNamespaces.has(path.split("/")[2] ?? "");
 }
 
-async function getInvestingFetch(): Promise<{
+type InvestingFetch = {
   fetch: (request: Request) => Promise<Response>;
   apiNamespaces: Set<string>;
-}> {
+};
+
+/** The built runtime, held against the exact database it was built on.
+ *
+ * Building it costs the Hono app, fifteen stores and the static handler, and
+ * until now every request paid that twice — once for `investingOwnsApiPath` and
+ * once for `forwardInvesting`. It is safe to reuse because everything on it is
+ * either stateless or keyed by tenant, and the tenant itself travels in the
+ * request's async-local scope, not on the runtime (`withInvestingTenant`).
+ *
+ * The database check is identity, not equality, on purpose: `withRuntimeDatabase`
+ * hands each invocation its own pool, so hosted requests never share a runtime
+ * whose Neon socket a frozen invocation could have killed (docs/investing/STACK.md,
+ * "Neon request lifecycle"). Within one invocation — including a cron pass that
+ * drives several tenants — the same pool is reused and so is the runtime. */
+let cachedRuntime: { database: unknown; runtime: Promise<InvestingFetch> } | null = null;
+
+async function getInvestingFetch(): Promise<InvestingFetch> {
+  const database = runtimeDatabase();
+  if (cachedRuntime && cachedRuntime.database === database) return cachedRuntime.runtime;
+  const runtime = buildInvestingFetch(database);
+  const entry = { database, runtime };
+  cachedRuntime = entry;
+  /* A build that fails must not be kept as this database's runtime forever. */
+  void runtime.catch(() => {
+    if (cachedRuntime === entry) cachedRuntime = null;
+  });
+  return runtime;
+}
+
+async function buildInvestingFetch(
+  database: ReturnType<typeof runtimeDatabase>,
+): Promise<InvestingFetch> {
   /* With a database these stores are per user and survive the invocation.
    * Without one they are files, which is what local and self-hosted runs want
    * and what Vercel's /tmp cannot actually keep. */
-  const database = runtimeDatabase();
   /* Prices are public reference data, stored once per instrument for every
    * user (issue #307): the database store is shared, and the file fallback
    * converts an old per-tenant file once. */
@@ -202,7 +233,7 @@ async function getInvestingFetch(): Promise<{
       : createFileSectorInferenceSettingStore(runtimeSectorInferenceSettingFile()),
     dashboardCache,
     cashFlowStore: database
-      ? createNeonCashFlowStore(database, currentInvestingTenant())
+      ? createNeonCashFlowStore(database, currentInvestingTenant)
       : createFileCashFlowStore(runtimeCashFlowStoreFile()),
     ...(database
       ? { partnerBudget: createNeonPartnerBudget(database) }

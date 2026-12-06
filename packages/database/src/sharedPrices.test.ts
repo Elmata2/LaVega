@@ -139,3 +139,85 @@ test("putCoverage enforces mutual exclusion across lifecycle dates and adoptAlia
   expect(merged?.delistedSince).toBeUndefined();
   expect(merged?.listingMissingSince).toBeUndefined();
 });
+
+/** A database that records the SQL it is asked to run, so a test can pin how
+ *  many round trips a read costs. */
+function countingDatabase(inner: Database): { db: Database; statements: string[] } {
+  const statements: string[] = [];
+  const record = (sql: unknown) => statements.push(String(sql));
+  const http = {
+    query: (text: string, params?: unknown[]) => {
+      record(text);
+      return inner.http.query(text, params);
+    },
+    transaction: (list: ReadonlyArray<{ text: string }>) => {
+      for (const statement of list) record(statement.text);
+      return inner.http.transaction(list as never);
+    },
+  };
+  return { db: { ...inner, http } as unknown as Database, statements };
+}
+
+const seedBar = async (instrumentKey: string, date: string, close: number) =>
+  createSharedPriceRepository(db).upsert(instrumentKey, [
+    { instrumentKey, date, close, currency: "EUR" },
+  ]);
+
+test("getRanges costs one SQL query for many keys when no key has an alias", async () => {
+  await seedBar("sym:AAA:EUR", "2026-01-02", 10);
+  await seedBar("sym:BBB:EUR", "2026-01-02", 20);
+  const { db: counted, statements } = countingDatabase(db);
+  const repo = createSharedPriceRepository(counted);
+
+  const ranges = await repo.getRanges([
+    ...Array.from({ length: 23 }, (_, index) => ({ key: `sym:KEY${index}:EUR` })),
+    { key: "sym:AAA:EUR" },
+    { key: "sym:BBB:EUR" },
+  ]);
+
+  expect(statements).toHaveLength(1);
+  expect(ranges.get("sym:AAA:EUR")).toEqual([
+    { instrumentKey: "sym:AAA:EUR", date: "2026-01-02", close: 10, currency: "EUR" },
+  ]);
+  expect(ranges.get("sym:BBB:EUR")).toHaveLength(1);
+  expect(ranges.get("sym:KEY22:EUR")).toEqual([]);
+});
+
+test("getRanges costs two SQL queries for any number of aliased keys and keeps the fallback", async () => {
+  const keyWithRows = "isin:US0378331005:USD";
+  const keyFallingBack = "isin:NL0010273215:EUR";
+  const aliasFallingBack = "sym:ASML:EUR";
+  await seedBar(keyWithRows, "2026-01-02", 100);
+  await seedBar(aliasFallingBack, "2026-01-03", 55);
+  // A coverage row alone also proves the key exists: the fallback is not just bars.
+  const coverageOnlyAlias = "sym:NOBARS:EUR";
+  await createSharedPriceRepository(db).putCoverage(
+    coverageOnlyAlias,
+    coverage(coverageOnlyAlias, { listing: "NOBARS" }),
+  );
+  const { db: counted, statements } = countingDatabase(db);
+  const repo = createSharedPriceRepository(counted);
+
+  const keys = [
+    { key: keyWithRows, alias: "sym:AAPL_US_EQ:USD" },
+    { key: keyFallingBack, alias: aliasFallingBack },
+    { key: "isin:MISSING:X:EUR", alias: "sym:MISSING:X:EUR" },
+    { key: "isin:COVERAGE-ONLY:X:EUR", alias: coverageOnlyAlias },
+    ...Array.from({ length: 20 }, (_, index) => ({ key: `isin:PLAIN${index}:EUR` })),
+  ];
+  const ranges = await repo.getRanges(keys);
+
+  expect(statements).toHaveLength(2);
+  expect(ranges.get(keyWithRows)?.map((row) => row.close)).toEqual([100]);
+  expect(ranges.get(keyFallingBack)?.map((row) => row.close)).toEqual([55]);
+  expect(ranges.get("isin:MISSING:X:EUR")).toEqual([]);
+  expect(ranges.get("isin:COVERAGE-ONLY:X:EUR")).toEqual([]);
+  expect(ranges.get("isin:PLAIN7:EUR")).toEqual([]);
+});
+
+test("getRanges with no keys asks the database nothing", async () => {
+  const { db: counted, statements } = countingDatabase(db);
+
+  expect(await createSharedPriceRepository(counted).getRanges([])).toEqual(new Map());
+  expect(statements).toEqual([]);
+});

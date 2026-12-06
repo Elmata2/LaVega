@@ -250,8 +250,14 @@ type PriceDependencies = {
   alertEvaluator?: (dashboard: InvestingDashboardData) => Promise<PortfolioAlert[]>;
   onPriceDataChanged: () => void;
   /** Raised when an account label changes: the report's grouping is part of
-   *  the read model, so the cached dashboard must be rebuilt. */
-  onAccountWrappersChanged?: () => void;
+   *  the read model, so the cached dashboard must be rebuilt. Tenant-scoped:
+   *  one account's relabelling must not evict another account's build. */
+  onAccountWrappersChanged?: (tenantId: string) => void;
+  /** Raised by a write that changes what the dashboard reports but is not a
+   *  price write (labels, benchmarks, cash-flow rules, symbol resolution).
+   *  Tenant-scoped for the same reason as `onAccountWrappersChanged`: a
+   *  tenant's own write may only evict that tenant's cached build. */
+  invalidateDashboard?: (tenantId: string) => void;
   marketDataConsentStore: MarketDataConsentStore;
   personalNetWorthStore: PersonalNetWorthStore;
   sectorProfile: (
@@ -879,6 +885,7 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
       return c.json({ message: "enabled must be boolean" }, 400);
     const tenantId = await resolveTenantId();
     await identifierSelectionSettingStore.set(tenantId, body.enabled);
+    dependencies.invalidateDashboard?.(tenantId);
     return c.json({ enabled: body.enabled });
   });
   investingApp.get("/api/investing/identifier-overrides", async (c) =>
@@ -891,6 +898,9 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
     const overrides = validateIdentifierOverrides(body.overrides);
     const tenantId = await resolveTenantId();
     await identifierOverrideStore.set(tenantId, overrides);
+    /* An owner override decides which series a symbol reads, so the cached
+     * build is priced from a resolution that may no longer apply. */
+    dependencies.invalidateDashboard?.(tenantId);
     return c.json({ overrides });
   });
   investingApp.post("/api/investing/sectors/infer", async (c) => {
@@ -1028,7 +1038,7 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
     const tenantId = await resolveTenantId();
     const selection = { tenantId, entries: validateAccountWrapperMap(body.entries) };
     await accountWrapperStore.set(selection);
-    dependencies.onAccountWrappersChanged?.();
+    dependencies.onAccountWrappersChanged?.(tenantId);
     return c.json(selection);
   });
   investingApp.get("/api/investing/disposal-labels", async (c) => {
@@ -1042,6 +1052,9 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
     const tenantId = await resolveTenantId();
     const selection = { tenantId, entries: validateDisposalLabels(body.entries) };
     await disposalLabelStore.set(selection);
+    /* The realised report groups its disposals by this label, so the cached
+     * dashboard of this tenant alone is no longer the current one. */
+    dependencies.invalidateDashboard?.(tenantId);
     return c.json(selection);
   });
   /* Jev-04 (#137): cash-flow vocabulary suggestions and owner-confirmed rules.
@@ -1125,6 +1138,9 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
       await cashFlowStore.saveRules(nextRules);
       await cashFlowStore.saveSuggestions(nextSuggestions);
     }
+    /* A confirmed rule reclassifies cash flows, which changes the figures the
+     * cached dashboard was built from. */
+    dependencies.invalidateDashboard?.(await resolveTenantId());
     return c.json({ rule: decision.rule, rules: nextRules });
   });
 
@@ -1150,6 +1166,7 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
           : suggestion,
       ),
     );
+    dependencies.invalidateDashboard?.(await resolveTenantId());
     return c.json({ ok: true });
   });
 
@@ -1185,6 +1202,8 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
       await cashFlowStore.saveRules(nextRules);
       await cashFlowStore.saveSuggestions(nextSuggestions);
     }
+    /* Removing a rule gives its transactions their observed kind back. */
+    dependencies.invalidateDashboard?.(await resolveTenantId());
     return c.json({ rules: nextRules });
   });
 
@@ -1216,6 +1235,9 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
       const tenantId = await resolveTenantId();
       const selection = { tenantId, symbols: validateBenchmarkSymbols(symbols as string[]) };
       await benchmarkSelectionStore.set(selection);
+      /* Benchmarks are part of the read model (their bars, names and risk
+       * reports), so a selection change invalidates this tenant's build. */
+      dependencies.invalidateDashboard?.(tenantId);
       return c.json(selection);
     } catch (error) {
       return c.json(
@@ -1439,6 +1461,8 @@ export function createApp(dependencies: Partial<PriceDependencies> = {}) {
         secret: body.secret?.trim(),
         passphrase: body.passphrase?.trim(),
       });
+      /* New credentials can unlock data the cached build was missing. */
+      dependencies.invalidateDashboard?.(await resolveTenantId());
       return new Response(null, { status: 204 });
     } catch {
       return c.json({ problems: ["Broker credentials could not be stored"] }, 500);

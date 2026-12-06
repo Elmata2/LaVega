@@ -52,10 +52,22 @@ export type PortfolioRange = "1M" | "6M" | "1Y" | "YTD" | "All";
 export type FxRates = FxRate | FxRate[] | undefined;
 const FX_CARRY_DAYS = 10;
 const sortedFxRates = new WeakMap<FxRate[], FxRate[]>();
+/** Epoch milliseconds for a `YYYY-MM-DD` day. The same handful of dates is
+ *  asked for on every holding of every day of the series, and `Date.parse` is
+ *  not free, so each distinct string is parsed once. */
+const isoEpochMs = new Map<string, number>();
+
+function epochMs(date: string): number {
+  const cached = isoEpochMs.get(date);
+  if (cached !== undefined) return cached;
+  const parsed = Date.parse(`${date}T00:00:00Z`);
+  isoEpochMs.set(date, parsed);
+  return parsed;
+}
 
 function daysSince(observation: string, date: string): number | null {
-  const observedAt = Date.parse(`${observation}T00:00:00Z`);
-  const requestedAt = Date.parse(`${date}T00:00:00Z`);
+  const observedAt = epochMs(observation);
+  const requestedAt = epochMs(date);
   if (!Number.isFinite(observedAt) || !Number.isFinite(requestedAt)) return null;
   return (requestedAt - observedAt) / 86_400_000;
 }
@@ -79,17 +91,18 @@ export class MissingFxRateError extends Error {
 }
 
 function rateFor(rates: FxRates, from: string, to: string, date: string): FxRate {
+  const rate = rateForOrNull(rates, from, to, date);
+  if (rate === null) throw new MissingFxRateError(from, to, date);
+  return rate;
+}
+
+/** The same lookup as `rateFor`, without throwing: a series that prices a
+ *  hundred symbols on a thousand dates asks for rates a million times, and a
+ *  rate the provider did not publish is a normal answer, not an exception. */
+function rateForOrNull(rates: FxRates, from: string, to: string, date: string): FxRate | null {
   const candidates = rates === undefined ? [] : Array.isArray(rates) ? rates : [rates];
-  if (candidates.length === 0) throw new MissingFxRateError(from, to, date);
-  let sorted: FxRate[];
-  if (Array.isArray(rates)) {
-    sorted =
-      sortedFxRates.get(rates) ??
-      [...rates].sort((left, right) => left.date.localeCompare(right.date));
-    sortedFxRates.set(rates, sorted);
-  } else {
-    sorted = candidates;
-  }
+  if (candidates.length === 0) return null;
+  const sorted = Array.isArray(rates) ? sortedRows(rates) : candidates;
   let low = 0;
   let high = sorted.length;
   while (low < high) {
@@ -99,8 +112,26 @@ function rateFor(rates: FxRates, from: string, to: string, date: string): FxRate
   }
   const rate = sorted[low - 1];
   const age = rate ? daysSince(rate.date, date) : null;
-  if (age === null || age < 0 || age > FX_CARRY_DAYS) throw new MissingFxRateError(from, to, date);
+  if (age === null || age < 0 || age > FX_CARRY_DAYS) return null;
   return rate;
+}
+
+/** Ascending rate rows, sorted once per supplied array. */
+function sortedRows(rates: FxRate[]): FxRate[] {
+  const cached = sortedFxRates.get(rates);
+  if (cached) return cached;
+  const sorted = [...rates].sort((left, right) =>
+    left.date < right.date ? -1 : left.date > right.date ? 1 : 0,
+  );
+  sortedFxRates.set(rates, sorted);
+  return sorted;
+}
+
+/** Whether a rate row is close enough to `date` to convert at. */
+function rateIsCurrent(rate: FxRate | undefined, date: string): rate is FxRate {
+  if (!rate) return false;
+  const age = daysSince(rate.date, date);
+  return age !== null && age >= 0 && age <= FX_CARRY_DAYS;
 }
 
 export function isFxConversionError(
@@ -127,8 +158,11 @@ export function tryConvertCurrency(
   date: string,
   fxRates: FxRates,
 ): number | null {
+  if (from === to) return value;
+  const rate = rateForOrNull(fxRates, from, to, date);
+  if (rate === null) return null;
   try {
-    return convertCurrency(value, from, to, date, fxRates);
+    return value * crossRate(from, to, rate);
   } catch (error) {
     if (isFxConversionError(error)) return null;
     throw error;
@@ -139,10 +173,30 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Earliest date in a list, without copying and sorting it to read one field. */
+function earliestDate(rows: readonly { date: string }[]): string | undefined {
+  let earliest: string | undefined;
+  for (const row of rows) if (earliest === undefined || row.date < earliest) earliest = row.date;
+  return earliest;
+}
+
+/** Oldest statement. Its date is the line the walk back from an empty wallet
+ *  leans on, so it is read once per wallet rather than sorted for per date. */
+function earliestAnchor(anchors: readonly Anchor[]): Anchor | undefined {
+  let earliest: Anchor | undefined;
+  for (const anchor of anchors)
+    if (earliest === undefined || anchor.asOf < earliest.asOf) earliest = anchor;
+  return earliest;
+}
+
 function businessCalendar(from: string, to: string, priceBars: readonly PriceBar[]): string[] {
-  const dates = new Set(
-    priceBars.filter((bar) => bar.date >= from && bar.date <= to).map((bar) => bar.date),
-  );
+  /* The bars are read once, in place: filtering and mapping them built two
+   * full copies of the history to collect the ~1,200 days it names. */
+  const dates = new Set<string>();
+  for (let i = 0; i < priceBars.length; i++) {
+    const bar = priceBars[i]!;
+    if (bar.date >= from && bar.date <= to) dates.add(bar.date);
+  }
   for (const date of businessDateRange(from, to)) dates.add(date);
   return [...dates].sort();
 }
@@ -171,26 +225,104 @@ function uniqueByIdentity<T extends { id: string }>(
 type CashEvent = { date: string; amount: number };
 type Anchor = { asOf: string; amount: number };
 
-function sumBetween(events: readonly CashEvent[], after: string, through: string): number {
-  return events
-    .filter((event) => event.date > after && event.date <= through)
-    .reduce((sum, event) => sum + event.amount, 0);
+/* ------------------------------------------------------------------ indexes
+ *
+ * The daily loop asks every holding and wallet the same question on every
+ * date: what did the broker state on or before this day, and what moved
+ * between then and now. Answered straight from the raw arrays, each question
+ * copied and sorted the whole history again. These indexes sort each array
+ * once, then answer from a binary search over prefix sums. */
+
+type EventIndex = {
+  /** Event dates, ascending. */
+  eventDates: string[];
+  /** `eventPrefix[i]` sums the amounts before index `i`, leaving a non-finite
+   *  one out; `eventNaN` counts them, so an unknown amount still makes exactly
+   *  the ranges it covers unknown. */
+  eventPrefix: number[];
+  eventNaN: number[];
+};
+
+/** Number of `dates` (ascending) that are <= `value`. */
+function countAtMost(dates: readonly string[], value: string): number {
+  let low = 0;
+  let high = dates.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (dates[middle]! <= value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
-/** Walk events out from the nearest broker anchor: forwards from the last anchor
- *  on or before the date, otherwise backwards from the first anchor after it.
- *  Null when no anchor reaches the date at all. */
-function anchoredAmountOnDate(
+/** First index of `dates` (ascending) that is >= `value`. */
+function firstAtLeast(dates: readonly string[], value: string): number {
+  let low = 0;
+  let high = dates.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (dates[middle]! < value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function indexEvents(events: readonly CashEvent[]): EventIndex & { events: CashEvent[] } {
+  const sorted = [...events].sort((left, right) =>
+    left.date < right.date ? -1 : left.date > right.date ? 1 : 0,
+  );
+  const eventDates: string[] = [];
+  const eventPrefix: number[] = [0];
+  const eventNaN: number[] = [0];
+  for (const event of sorted) {
+    const unknown = Number.isFinite(event.amount) ? 0 : 1;
+    eventDates.push(event.date);
+    eventPrefix.push(eventPrefix[eventPrefix.length - 1]! + (unknown === 0 ? event.amount : 0));
+    eventNaN.push(eventNaN[eventNaN.length - 1]! + unknown);
+  }
+  return { events: sorted, eventDates, eventPrefix, eventNaN };
+}
+
+/** Signed movements in `(from, to]` of an ascending index, NaN when one of
+ *  them is unknown. */
+function betweenIndexes(index: EventIndex, from: number, to: number): number {
+  if (to <= from) return 0;
+  if (index.eventNaN[to]! !== index.eventNaN[from]!) return Number.NaN;
+  return index.eventPrefix[to]! - index.eventPrefix[from]!;
+}
+
+/** Signed movements in `(after, through]`, NaN when one of them is unknown. */
+function sumBetweenIndexed(index: EventIndex, after: string, through: string): number {
+  return betweenIndexes(
+    index,
+    countAtMost(index.eventDates, after),
+    countAtMost(index.eventDates, through),
+  );
+}
+
+/** `anchoredAmountOnDate` over `anchors[from..to)`, which are ascending. */
+function anchoredAmountBetween(
   date: string,
   anchors: readonly Anchor[],
-  events: readonly CashEvent[],
+  anchorDates: readonly string[],
+  events: EventIndex,
+  from: number,
+  to: number,
 ): number | null {
-  const sortedAnchors = [...anchors].sort((a, b) => a.asOf.localeCompare(b.asOf));
-  const before = sortedAnchors.filter((anchor) => anchor.asOf <= date).at(-1);
-  if (before) return before.amount + sumBetween(events, before.asOf, date);
-  const after = sortedAnchors.find((anchor) => anchor.asOf > date);
-  if (!after) return null;
-  return after.amount - sumBetween(events, date, after.asOf);
+  let low = from;
+  let high = to;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (anchorDates[middle]! <= date) low = middle + 1;
+    else high = middle;
+  }
+  if (low > from) {
+    const before = anchors[low - 1]!;
+    return before.amount + sumBetweenIndexed(events, before.asOf, date);
+  }
+  if (from >= to) return null;
+  const after = anchors[from]!;
+  return after.amount - sumBetweenIndexed(events, date, after.asOf);
 }
 
 /** A balance a broker's own statements disagree with is not a balance.
@@ -218,12 +350,12 @@ function reconciliationTolerance(movements: number): number {
   return Math.max(RECONCILIATION_TOLERANCE, movements * RECONCILIATION_TOLERANCE);
 }
 
-function bracketsReconcile(leg: CashLeg, date: string): boolean {
-  const sorted = [...leg.anchors].sort((left, right) => left.asOf.localeCompare(right.asOf));
-  const before = sorted.filter((anchor) => anchor.asOf <= date).at(-1);
-  const after = sorted.find((anchor) => anchor.asOf > date);
+function bracketsReconcile(prepared: PreparedLeg, date: string): boolean {
+  const reached = countAtMost(prepared.anchorDates, date);
+  const before = prepared.anchors[reached - 1];
+  const after = prepared.anchors[reached];
   if (!before || !after) return true;
-  const implied = before.amount + sumBetween(leg.events, before.asOf, after.asOf);
+  const implied = before.amount + sumBetweenIndexed(prepared, before.asOf, after.asOf);
   return Number.isFinite(implied) && Math.abs(implied - after.amount) <= RECONCILIATION_TOLERANCE;
 }
 
@@ -246,7 +378,7 @@ function bracketsReconcile(leg: CashLeg, date: string): boolean {
  *  set of them was incomplete, and only totalling them says so.
  */
 function historyResidual(leg: CashLeg): number | null {
-  const earliest = [...leg.anchors].sort((left, right) => left.asOf.localeCompare(right.asOf))[0];
+  const earliest = earliestAnchor(leg.anchors);
   if (!earliest) return null;
   const movements = leg.events.filter((event) => event.date <= earliest.asOf);
   if (movements.length === 0) return 0;
@@ -257,7 +389,7 @@ function historyResidual(leg: CashLeg): number | null {
 function historyCloses(leg: CashLeg): boolean {
   const residual = historyResidual(leg);
   if (residual === null) return false;
-  const earliest = [...leg.anchors].sort((left, right) => left.asOf.localeCompare(right.asOf))[0];
+  const earliest = earliestAnchor(leg.anchors);
   const counted = leg.events.filter((event) => event.date <= (earliest?.asOf ?? "")).length;
   return Math.abs(residual) <= reconciliationTolerance(counted);
 }
@@ -276,24 +408,22 @@ function historyCloses(leg: CashLeg): boolean {
 function walkBackUntilOverdrawn(
   date: string,
   anchor: Anchor,
-  events: readonly CashEvent[],
+  prepared: PreparedLeg,
 ): number | null {
-  const perDay = new Map<string, number>();
-  const counts = new Map<string, number>();
-  for (const event of events) {
-    if (event.date <= date || event.date > anchor.asOf) continue;
-    perDay.set(event.date, (perDay.get(event.date) ?? 0) + event.amount);
-    counts.set(event.date, (counts.get(event.date) ?? 0) + 1);
-  }
+  const days = prepared.daysDesc;
+  let index = 0;
+  while (index < days.length && days[index]! > anchor.asOf) index += 1;
   /* Only an end-of-day balance can overdraw: a statement lists a day's lines in
    * order, and undoing them one by one backwards dips below nothing on a day
    * whose closing balance never did. */
   let balance = anchor.amount;
   let seen = 0;
-  for (const day of [...perDay.keys()].sort((left, right) => right.localeCompare(left))) {
-    balance -= perDay.get(day) ?? 0;
-    seen += counts.get(day) ?? 0;
+  while (index < days.length && days[index]! > date) {
+    const day = prepared.perDay.get(days[index]!)!;
+    balance -= day.sum;
+    seen += day.count;
     if (!Number.isFinite(balance) || balance < -reconciliationTolerance(seen)) return null;
+    index += 1;
   }
   return balance;
 }
@@ -318,23 +448,23 @@ function walkBackUntilOverdrawn(
  *  agree with the movements reported between them. */
 function cashAmountOnDate(
   date: string,
-  leg: CashLeg,
+  prepared: PreparedLeg,
 ): { amount: number | null; estimated: boolean } {
-  const result = cashAmountFromHistory(date, leg);
-  const { proven } = leg;
+  const result = cashAmountFromHistory(date, prepared);
+  const { proven } = prepared.leg;
   if (result.amount !== null || !proven || date >= proven.from) return result;
   /* Before the proven window the broker has stated nothing. When it also moved
    * nothing before it (no cash events, no trades), the opening balance is the
    * balance all along, so it stands in, marked estimated. Any earlier movement
    * would make that a fabricated flat line, so the walk's null stands. */
-  const movedBefore = [...leg.events.map((event) => event.date), ...leg.tradeDates].some(
-    (day) => day <= proven.from,
-  );
-  if (movedBefore) return result;
-  const opening = anchoredAmountOnDate(
+  if (prepared.movedBeforeProven) return result;
+  const opening = anchoredAmountBetween(
     proven.from,
-    leg.anchors.filter((anchor) => anchor.asOf >= proven.from && anchor.asOf <= proven.to),
-    leg.events,
+    prepared.anchors,
+    prepared.anchorDates,
+    prepared,
+    prepared.from,
+    prepared.to,
   );
   return opening === null || !Number.isFinite(opening)
     ? result
@@ -343,48 +473,51 @@ function cashAmountOnDate(
 
 function cashAmountFromHistory(
   date: string,
-  leg: CashLeg,
+  prepared: PreparedLeg,
 ): { amount: number | null; estimated: boolean } {
   const known = (amount: number | null) => ({ amount, estimated: false });
+  const { leg } = prepared;
   const { proven } = leg;
   const walk = (day: string) =>
     proven
-      ? anchoredAmountOnDate(
+      ? anchoredAmountBetween(
           day,
-          leg.anchors.filter((anchor) => anchor.asOf >= proven.from && anchor.asOf <= proven.to),
-          leg.events,
+          prepared.anchors,
+          prepared.anchorDates,
+          prepared,
+          prepared.from,
+          prepared.to,
         )
       : null;
   if (proven && date >= proven.from && date <= proven.to) return known(walk(date));
-  const statement = leg.anchors.find((anchor) => anchor.asOf === date);
-  if (statement) return known(statement.amount);
-  const latest = leg.anchors.reduce<CashBalance | undefined>(
-    (last, anchor) => (last && last.asOf >= anchor.asOf ? last : anchor),
-    undefined,
-  );
+  const reached = countAtMost(prepared.anchorDates, date);
+  const statement = prepared.anchors[reached - 1];
+  if (statement && statement.asOf === date) return known(statement.amount);
+  const latest = prepared.latest;
   const carried =
     proven && proven.to >= (latest?.asOf ?? "")
       ? { asOf: proven.to, amount: walk(proven.to) }
       : latest;
   if (carried && date > carried.asOf) {
-    const moved = [...leg.events.map((event) => event.date), ...leg.tradeDates].some(
-      (day) => day > carried.asOf && day <= date,
-    );
+    const moved =
+      countAtMost(prepared.movedDates, date) > countAtMost(prepared.movedDates, carried.asOf);
     if (!moved) return known(carried.amount);
   }
-  if (!bracketsReconcile(leg, date)) return known(null);
-  if (!leg.tradeCashResolved || !historyCloses(leg)) {
-    const next = leg.anchors
-      .filter((anchor) => anchor.asOf > date)
-      .reduce<CashBalance | undefined>(
-        (first, anchor) => (first && first.asOf <= anchor.asOf ? first : anchor),
-        undefined,
-      );
+  if (!bracketsReconcile(prepared, date)) return known(null);
+  if (!leg.tradeCashResolved || !prepared.closes) {
+    const next = prepared.anchors[reached];
     const walked =
-      next && leg.tradeCashResolved ? walkBackUntilOverdrawn(date, next, leg.events) : null;
+      next && leg.tradeCashResolved ? walkBackUntilOverdrawn(date, next, prepared) : null;
     return walked === null ? known(null) : { amount: walked, estimated: true };
   }
-  const estimate = anchoredAmountOnDate(date, leg.anchors, leg.events);
+  const estimate = anchoredAmountBetween(
+    date,
+    prepared.anchors,
+    prepared.anchorDates,
+    prepared,
+    0,
+    prepared.anchors.length,
+  );
   return estimate === null || !Number.isFinite(estimate)
     ? known(null)
     : { amount: estimate, estimated: true };
@@ -407,16 +540,240 @@ type CashLeg = {
   tradeDates: string[];
 };
 
-/** Signed cash a trade moved: the broker's own wallet figure when reported,
- *  otherwise amount plus commission in the trade currency. NaN when neither
- *  is known, which leaves every date the walk crosses it unknown. */
-function tradeSettlement(trade: Trade): { currency: string; amount: number } {
-  if (trade.settlement) return trade.settlement;
+/** One wallet, indexed for the daily walk: sorted statements and movements,
+ *  prefix sums over those movements, and the date-independent answers the walk
+ *  would otherwise recompute on every date. */
+type PreparedLeg = EventIndex & {
+  leg: CashLeg;
+  /** `broker:currency`, the label a point reports for this wallet. */
+  key: string;
+  anchors: CashBalance[];
+  anchorDates: string[];
+  /** Every date some movement falls on, ascending (events and trades). */
+  movedDates: string[];
+  /** The latest statement, or undefined when the broker stated no balance. */
+  latest: CashBalance | undefined;
+  /** `anchors[from..to)` are the statements inside the proven window: the only
+   *  ones a walk may cross. */
+  from: number;
+  to: number;
+  /** What the movements come to against an empty wallet, and whether they come
+   *  to nothing. Date-independent, so asked once instead of once per date. */
+  residual: number | null;
+  closes: boolean;
+  movedBeforeProven: boolean;
+  /** Movements per day, and the same days descending, for the walk back. */
+  perDay: Map<string, { sum: number; count: number }>;
+  daysDesc: string[];
+};
+
+/** One symbol held by one owner, indexed for the daily quantity walk. */
+type PreparedHolding = EventIndex & {
+  owner: Ownership;
+  anchors: Anchor[];
+  anchorDates: string[];
+  /** The oldest statement's date, absent when the broker stated nothing. */
+  firstAnchor: string | undefined;
+  /** What the holding must have opened with for its movements to reach that
+   *  oldest statement. */
+  inferredOpening: number;
+};
+
+/** One symbol's date loop state: its closes, its cursor into them, and the last
+ *  value it was priced at. */
+type PreparedSymbol = {
+  symbol: string;
+  /** One cursor per statement: the day's quantity advances them, never re-searches. */
+  cursors: readonly HoldingCursor[];
+  /** Statements that need the ownership walk back from their first anchor. */
+  walks: readonly HoldingWalk[];
+  bars: PriceBar[];
+  index: number;
+  latest: PriceBar | null;
+  /** Absent until the symbol has been priced once: an unpriced day is bounded
+   *  by it, never invented from it. */
+  lastKnownValue?: number;
+  /** The usable rate row and quote currency this symbol was last converted at,
+   *  and its factor: a new date re-resolves whenever the usable row or quote
+   *  currency changed, and stale FX (null usable row) never reuses a prior rate. */
+  rateRow?: FxRate | null;
+  rateCurrency?: string;
+  multiplier?: number | null;
+  /** Total quantity as a step function of the date. A holding's quantity only
+   *  moves on a statement or a movement, so the day loop advances this list
+   *  instead of re-walking every statement on every date. */
+  quantity: QuantityTimeline;
+  /** Whether `bars` arrived ascending, so an already ordered history is not
+   *  sorted again. */
+  barsAscending: boolean;
+};
+
+type QuantityTimeline = {
+  /** Dates on which the total changes, ascending. */
+  dates: string[];
+  index: number;
+  /** The total as of the current change point. */
+  value: number;
+  /** The change point `value` was computed at. */
+  computed: number;
+};
+
+/** A statement older than its own movements can prove, with the trade window
+ *  that proves it resolved once instead of once per date. */
+type HoldingWalk = {
+  cursor: HoldingCursor;
+  firstAnchor: string;
+  window: { from: string; to: string } | undefined;
+};
+
+function prepareLeg(leg: CashLeg): PreparedLeg {
+  const anchors = [...leg.anchors].sort((left, right) =>
+    left.asOf < right.asOf ? -1 : left.asOf > right.asOf ? 1 : 0,
+  );
+  const anchorDates = anchors.map((anchor) => anchor.asOf);
+  const index = indexEvents(leg.events);
+  const movedDates = [...new Set([...index.eventDates, ...leg.tradeDates])].sort((left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  const perDay = new Map<string, { sum: number; count: number }>();
+  for (const event of index.events) {
+    const day = perDay.get(event.date);
+    if (day) {
+      day.sum += event.amount;
+      day.count += 1;
+    } else perDay.set(event.date, { sum: event.amount, count: 1 });
+  }
+  const proven = leg.proven;
+  const from = proven ? Math.min(firstAtLeast(anchorDates, proven.from), anchors.length) : 0;
+  const to = proven ? countAtMost(anchorDates, proven.to) : anchors.length;
+  return {
+    leg,
+    key: displayCashKey(leg),
+    anchors,
+    anchorDates,
+    movedDates,
+    latest: anchors.at(-1),
+    from: Math.min(from, to),
+    to,
+    residual: historyResidual(leg),
+    closes: historyCloses(leg),
+    movedBeforeProven:
+      proven !== undefined && movedDates.length > 0 && movedDates[0]! <= proven.from,
+    perDay,
+    daysDesc: [...perDay.keys()].sort((left, right) => (left > right ? -1 : left < right ? 1 : 0)),
+    ...index,
+  };
+}
+
+function prepareHolding(holding: Holding): PreparedHolding {
+  const anchors: Anchor[] = [];
+  for (const [asOf, amount] of holding.anchors) anchors.push({ asOf, amount });
+  anchors.sort((left, right) => (left.asOf < right.asOf ? -1 : left.asOf > right.asOf ? 1 : 0));
+  const index = indexEvents(holding.events);
+  const firstAnchor = anchors[0]?.asOf;
+  return {
+    owner: holding.owner,
+    anchors,
+    anchorDates: anchors.map((anchor) => anchor.asOf),
+    firstAnchor,
+    inferredOpening:
+      firstAnchor === undefined
+        ? 0
+        : anchors[0]!.amount - sumBetweenIndexed(index, "", firstAnchor),
+    ...index,
+  };
+}
+
+/** A statement walk that remembers where it was. The series' dates only move
+ *  forward, so the day's index among the movements and the statement that
+ *  covers it advance instead of being re-searched on every one of them. */
+type HoldingCursor = {
+  holding: PreparedHolding;
+  /** Movements at or before the date. */
+  through: number;
+  anchorsThrough: number;
+  /** Movements at or before the newest statement that covers the date. */
+  afterAnchor: number;
+  /** Movements at or before the oldest statement, for dates that precede it. */
+  beforeFirst: number;
+  /** Movements at or before the empty string, which is every movement dated "". */
+  fromStart: number;
+};
+
+function holdingCursor(holding: PreparedHolding): HoldingCursor {
+  return {
+    holding,
+    through: 0,
+    anchorsThrough: 0,
+    afterAnchor: 0,
+    beforeFirst: countAtMost(holding.eventDates, holding.anchors[0]?.asOf ?? ""),
+    fromStart: countAtMost(holding.eventDates, ""),
+  };
+}
+
+/** The same answer `anchoredAmountBetween` walks to, in O(1) per date. */
+function cursorQuantity(cursor: HoldingCursor, date: string): number {
+  const holding = cursor.holding;
+  const eventDates = holding.eventDates;
+  while (cursor.through < eventDates.length && eventDates[cursor.through]! <= date)
+    cursor.through += 1;
+  const total = holding.anchors.length;
+  while (cursor.anchorsThrough < total && holding.anchorDates[cursor.anchorsThrough]! <= date) {
+    cursor.anchorsThrough += 1;
+    cursor.afterAnchor = countAtMost(eventDates, holding.anchors[cursor.anchorsThrough - 1]!.asOf);
+  }
+  if (cursor.anchorsThrough > 0) {
+    const before = holding.anchors[cursor.anchorsThrough - 1]!;
+    return before.amount + betweenIndexes(holding, cursor.afterAnchor, cursor.through);
+  }
+  if (total === 0) return betweenIndexes(holding, cursor.fromStart, cursor.through);
+  const after = holding.anchors[0]!;
+  return after.amount - betweenIndexes(holding, cursor.through, cursor.beforeFirst);
+}
+
+function preparedQuantityOnDate(date: string, cursors: readonly HoldingCursor[]): number {
+  let total = 0;
+  for (let i = 0; i < cursors.length; i++) total += cursorQuantity(cursors[i]!, date);
+  return total;
+}
+
+/** Every date on which one of these statements can change the total, ascending
+ *  and deduplicated: a statement date moves the anchor, a movement date moves
+ *  the sum after it. */
+function quantityChangeDates(cursors: readonly HoldingCursor[]): string[] {
+  const all: string[] = [];
+  for (const cursor of cursors) {
+    for (const date of cursor.holding.anchorDates) all.push(date);
+    for (const date of cursor.holding.eventDates) all.push(date);
+  }
+  all.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  const dates: string[] = [];
+  for (const date of all) if (dates[dates.length - 1] !== date) dates.push(date);
+  return dates;
+}
+
+/** Signed cash events a trade moved: the broker's own wallet figure when
+ *  reported, otherwise the execution amount in `trade.currency` plus the
+ *  commission in `trade.commissionCurrency ?? trade.currency`. Keeping a
+ *  foreign fee in its own currency prevents mixing e.g. EUR fees into a USD
+ *  trade leg (while single-wallet brokers still fold unanchored legs at the
+ *  day's FX rate). NaN when neither amount is known, leaving every date the
+ *  walk crosses it unknown. */
+function tradeSettlementEvents(trade: Trade): Array<{ currency: string; amount: number }> {
+  if (trade.settlement) return [trade.settlement];
   const gross = Math.abs(trade.amount ?? Number.NaN);
   const commission = Math.abs(trade.commission ?? 0);
-  const amount =
-    trade.side === "buy" ? -gross - commission : trade.side === "sell" ? gross - commission : 0;
-  return { currency: trade.currency, amount };
+  const feeCurrency = trade.commissionCurrency ?? trade.currency;
+  if (commission === 0 || feeCurrency === trade.currency) {
+    const amount =
+      trade.side === "buy" ? -gross - commission : trade.side === "sell" ? gross - commission : 0;
+    return [{ currency: trade.currency, amount }];
+  }
+  const executionAmount = trade.side === "buy" ? -gross : trade.side === "sell" ? gross : 0;
+  return [
+    { currency: trade.currency, amount: executionAmount },
+    { currency: feeCurrency, amount: -commission },
+  ];
 }
 
 /** Every cash wallet with its broker anchors and the events that move it.
@@ -470,18 +827,22 @@ function cashLegs(
     if (countTrades)
       for (const trade of trades) {
         if (!trade.broker) continue;
-        const settlement = tradeSettlement(trade);
-        leg({
-          entity: trade.entity,
-          broker: trade.broker,
-          currency: settlement.currency,
-        }).events.push({ date: trade.date, amount: settlement.amount });
+        for (const settlement of tradeSettlementEvents(trade)) {
+          leg({
+            entity: trade.entity,
+            broker: trade.broker,
+            currency: settlement.currency,
+          }).events.push({ date: trade.date, amount: settlement.amount });
+        }
       }
 
     const wallets = new Map<string, CashLeg[]>();
     for (const candidate of legs.values()) {
       if (candidate.anchors.length === 0) continue;
-      wallets.set(ownerKey(candidate), [...(wallets.get(ownerKey(candidate)) ?? []), candidate]);
+      const owner = ownerKey(candidate);
+      const wallet = wallets.get(owner);
+      if (wallet) wallet.push(candidate);
+      else wallets.set(owner, [candidate]);
     }
     for (const [key, candidate] of legs) {
       if (candidate.anchors.length > 0) continue;
@@ -592,17 +953,6 @@ function holdingsBySymbol(
   return bySymbol;
 }
 
-/** Quantity held on a date, anchored on the broker's reported position. Order
- *  history is routinely short, and pie trades never appear in it at all, so
- *  accumulating trades forward from the start silently undercounts a holding. */
-function quantityOnDate(date: string, holdings: readonly Holding[]): number {
-  return holdings.reduce((sum, holding) => {
-    const anchors = [...holding.anchors].map(([asOf, amount]) => ({ asOf, amount }));
-    const anchored = anchoredAmountOnDate(date, anchors, holding.events);
-    return sum + (anchored ?? sumBetween(holding.events, "", date));
-  }, 0);
-}
-
 /** Build cash-aware daily portfolio values from trade history and broker anchors. */
 export function computePortfolioValueSeries(
   positions: readonly Position[],
@@ -618,7 +968,7 @@ export function computePortfolioValueSeries(
     today?: string;
   } = {},
 ): PortfolioValuePoint[] {
-  const firstTrade = [...trades].sort((a, b) => a.date.localeCompare(b.date))[0]?.date;
+  const firstTrade = earliestDate(trades);
   // Market history is not evidence that the account owned a position then.
   const start = [
     firstTrade,
@@ -637,19 +987,12 @@ export function computePortfolioValueSeries(
       ...positions.map((position) => position.symbol),
     ]),
   ].sort();
-  const holdings = holdingsBySymbol(positions, trades);
-  const barsBySymbol = new Map(
-    symbols.map((symbol) => [
-      symbol,
-      {
-        bars: priceBars
-          .filter((bar) => bar.symbol === symbol)
-          .sort((left, right) => left.date.localeCompare(right.date)),
-        index: 0,
-        latest: null as PriceBar | null,
-      },
-    ]),
-  );
+  // Indexed once each: the same questions are asked on every date of the
+  // series, so the statements and movements are sorted and prefix-summed here
+  // rather than per symbol per day.
+  const holdings = new Map<string, PreparedHolding[]>();
+  for (const [symbol, held] of holdingsBySymbol(positions, trades))
+    holdings.set(symbol, held.map(prepareHolding));
   const cashFlows = uniqueByIdentity(
     options.cashFlows ?? [],
     (flow) => `${cashKey(flow)}\u0000${flow.brokerFlowId ?? flow.id}`,
@@ -666,6 +1009,7 @@ export function computePortfolioValueSeries(
     options.cashCoverage ?? [],
     fxRates,
   );
+  const preparedLegs = legs.map(prepareLeg);
   const tradeWindows = new Map(
     (options.cashCoverage ?? []).flatMap((value) =>
       value.status === "complete" && value.quantityProvenFrom
@@ -673,84 +1017,189 @@ export function computePortfolioValueSeries(
         : [],
     ),
   );
-  const lastKnownValue = new Map<string, number>();
-  let previousHoldings: Map<string, { quantity: number; value: number }> | null = null;
+  /* One flat row per symbol, in symbol order, holding everything the day loop
+   * asks about it: its statements, the ownership walks those statements need,
+   * its own ascending close cursor, and its last known value. The day loop then
+   * never re-enters a map or re-derives an owner key. */
+  const prepared: PreparedSymbol[] = symbols.map((symbol) => {
+    const cursors = (holdings.get(symbol) ?? []).map(holdingCursor);
+    const walks: HoldingWalk[] = [];
+    for (const cursor of cursors) {
+      const { holding } = cursor;
+      const firstAnchor = holding.firstAnchor;
+      if (!firstAnchor || Math.abs(holding.inferredOpening) < 1e-8) continue;
+      const window = holding.owner.broker
+        ? tradeWindows.get(ownerKey({ entity: holding.owner.entity, broker: holding.owner.broker }))
+        : undefined;
+      walks.push({ cursor, firstAnchor, window });
+    }
+    return {
+      symbol,
+      cursors,
+      walks,
+      bars: [],
+      index: 0,
+      latest: null,
+      barsAscending: true,
+      quantity: { dates: quantityChangeDates(cursors), index: 0, value: 0, computed: -1 },
+    };
+  });
+  const preparedBySymbol = new Map(prepared.map((row) => [row.symbol, row]));
+  /* A history grouped by symbol, which is how a price store hands it over,
+   * resolves its row once per run of bars instead of once per bar. */
+  let groupedSymbol: string | undefined;
+  let groupedRow: PreparedSymbol | undefined;
+  for (const bar of priceBars) {
+    if (bar.symbol !== groupedSymbol) {
+      groupedSymbol = bar.symbol;
+      groupedRow = preparedBySymbol.get(bar.symbol);
+    }
+    const row = groupedRow;
+    if (!row) continue;
+    const last = row.bars[row.bars.length - 1];
+    if (last && last.date > bar.date) row.barsAscending = false;
+    row.bars.push(bar);
+  }
+  for (const row of prepared)
+    if (!row.barsAscending)
+      row.bars.sort((left, right) =>
+        left.date < right.date ? -1 : left.date > right.date ? 1 : 0,
+      );
+  /* Per-day FX resolution: a cursor over the ascending rate rows (they only
+   * move forward with the dates) and one conversion factor per currency, so a
+   * hundred symbols across three currencies share three `crossRate` calls. */
+  const fxRows: FxRate[] =
+    fxRates === undefined ? [] : Array.isArray(fxRates) ? sortedRows(fxRates) : [fxRates];
+  let fxIndex = -1;
+  const fxMultipliers = new Map<string, number | null>();
+
+  /* Day-scoped holdings as flat arrays indexed like `prepared`: a holdings
+   * return needs only the previous date's priced symbols, which was a Map
+   * holding a fresh `{ quantity, value }` for every symbol of every date. */
+  const count = prepared.length;
+  let prevQuantity = new Float64Array(count);
+  let prevValue = new Float64Array(count);
+  let prevPriced = new Uint8Array(count);
+  let currQuantity = new Float64Array(count);
+  let currValue = new Float64Array(count);
+  let currPriced = new Uint8Array(count);
+  let hasPrevious = false;
 
   return dates.map((date) => {
-    const currentHoldings = new Map<string, { quantity: number; value: number }>();
+    /* Pushed in symbol order, which is the order they are reported in, so no
+     * set has to be built and sorted again per date. */
+    const unpriced: string[] = [];
+    const forwardFilled: string[] = [];
+    const holdingsUnknown: string[] = [];
     let positionsValue = 0;
     let held = 0;
     let priced = 0;
-    const unpriced = new Set<string>();
-    const forwardFilled = new Set<string>();
-    const holdingsUnknown = new Set<string>();
     let unaccountedValue = 0;
     let unaccountedUnknown = false;
 
-    for (const symbol of symbols) {
-      const quantity = quantityOnDate(date, holdings.get(symbol) ?? []);
+    while (fxIndex + 1 < fxRows.length && fxRows[fxIndex + 1]!.date <= date) fxIndex += 1;
+    const dayRate = fxRows[fxIndex];
+    const usableRate = rateIsCurrent(dayRate, date) ? dayRate : null;
+    fxMultipliers.clear();
+    const multiplierFor = (currency: string): number | null => {
+      const cached = fxMultipliers.get(currency);
+      if (cached !== undefined) return cached;
+      let multiplier: number | null = null;
+      if (usableRate) {
+        try {
+          multiplier = crossRate(currency, presentationCurrency, usableRate);
+        } catch (error) {
+          if (!isFxConversionError(error)) throw error;
+        }
+      }
+      fxMultipliers.set(currency, multiplier);
+      return multiplier;
+    };
+    /** The same answer `tryConvertCurrency` gives for this date, without the
+     *  per-symbol rate lookup and sort. */
+    const convert = (value: number, currency: string): number | null => {
+      if (currency === presentationCurrency) return value;
+      const multiplier = multiplierFor(currency);
+      return multiplier === null ? null : value * multiplier;
+    };
+    /** An unpriced symbol is bounded by its own last known value, never
+     *  invented from it. */
+    const bound = (symbol: PreparedSymbol): void => {
+      unpriced.push(symbol.symbol);
+      const known = symbol.lastKnownValue;
+      if (known === undefined) unaccountedUnknown = true;
+      else unaccountedValue += Math.abs(known);
+    };
+
+    currPriced.fill(0);
+    for (let i = 0; i < count; i++) {
+      const symbol = prepared[i]!;
+      const timeline = symbol.quantity;
+      while (timeline.index < timeline.dates.length && timeline.dates[timeline.index]! <= date)
+        timeline.index += 1;
+      if (timeline.index !== timeline.computed) {
+        timeline.value = preparedQuantityOnDate(date, symbol.cursors);
+        timeline.computed = timeline.index;
+      }
+      const quantity = timeline.value;
       if (Math.abs(quantity) < 1e-12) continue;
       let symbolHoldingUnknown = false;
-      for (const holding of holdings.get(symbol) ?? []) {
-        const firstAnchor = [...holding.anchors.keys()].sort()[0];
-        if (!firstAnchor || date >= firstAnchor) continue;
-        const inferredOpening =
-          holding.anchors.get(firstAnchor)! - sumBetween(holding.events, "", firstAnchor);
-        if (Math.abs(inferredOpening) < 1e-8) continue;
+      for (const walk of symbol.walks) {
+        if (date >= walk.firstAnchor) continue;
         /* A complete trade list from `from` through the anchor leaves no room
          * for an unseen execution after `from`, so the walk back from the
          * anchor is exact there. A negative result contradicts that proof and
          * stays unknown rather than becoming a short position. */
-        const window = holding.owner.broker
-          ? tradeWindows.get(
-              ownerKey({ entity: holding.owner.entity, broker: holding.owner.broker }),
-            )
-          : undefined;
-        const walked = window && date >= window.from && firstAnchor <= window.to;
-        if (!walked || quantityOnDate(date, [holding]) < 0) {
-          holdingsUnknown.add(symbol);
+        const window = walk.window;
+        const walked = window !== undefined && date >= window.from && walk.firstAnchor <= window.to;
+        if (!walked || cursorQuantity(walk.cursor, date) < 0) {
+          if (!symbolHoldingUnknown) holdingsUnknown.push(symbol.symbol);
           symbolHoldingUnknown = true;
         }
       }
       held += 1;
-      const prices = barsBySymbol.get(symbol);
-      while (prices && prices.index < prices.bars.length && prices.bars[prices.index]!.date <= date)
-        prices.latest = prices.bars[prices.index++]!;
-      const latest = prices?.latest;
+      const bars = symbol.bars;
+      while (symbol.index < bars.length && bars[symbol.index]!.date <= date)
+        symbol.latest = bars[symbol.index++]!;
+      const latest = symbol.latest;
       const exact = latest?.date === date ? latest : undefined;
-      const bound = (): void => {
-        unpriced.add(symbol);
-        const known = lastKnownValue.get(symbol);
-        if (known === undefined) unaccountedUnknown = true;
-        else unaccountedValue += Math.abs(known);
-      };
-      if (!latest) {
-        bound();
+      if (!latest || (!exact && !isPriceFresh(latest.date, date))) {
+        bound(symbol);
         continue;
       }
-      if (!exact && !isPriceFresh(latest.date, date)) {
-        bound();
-        continue;
+      /* Inlined conversion against the symbol's own cached factor: the day's
+       * rate row rarely changes, and a hundred symbols asking the map again is
+       * the bulk of what this loop does. */
+      const currency = latest.currency;
+      const gross = quantity * latest.close;
+      let symbolValue: number | null;
+      if (currency === presentationCurrency) {
+        symbolValue = gross;
+      } else if (!usableRate) {
+        symbolValue = null;
+      } else {
+        if (symbol.rateRow !== usableRate || symbol.rateCurrency !== currency) {
+          symbol.rateRow = usableRate;
+          symbol.rateCurrency = currency;
+          symbol.multiplier = multiplierFor(currency);
+        }
+        const multiplier = symbol.multiplier;
+        symbolValue = multiplier === null || multiplier === undefined ? null : gross * multiplier;
       }
-      const symbolValue = tryConvertCurrency(
-        quantity * latest.close,
-        latest.currency,
-        presentationCurrency,
-        date,
-        fxRates,
-      );
       if (symbolValue === null) {
-        bound();
+        bound(symbol);
       } else {
         positionsValue += symbolValue;
         priced += 1;
-        lastKnownValue.set(symbol, symbolValue);
-        currentHoldings.set(symbol, { quantity, value: symbolValue });
+        symbol.lastKnownValue = symbolValue;
+        currQuantity[i] = quantity;
+        currValue[i] = symbolValue;
+        currPriced[i] = 1;
         // A later bar means the market traded again after this date, so the
         // gap was a closed session and the last close is the true value.
-        const tradedLater = prices !== undefined && prices.index < prices.bars.length;
+        const tradedLater = symbol.index < bars.length;
         const symbolForwardFilled = !exact && !tradedLater;
-        if (symbolForwardFilled) forwardFilled.add(symbol);
+        if (symbolForwardFilled) forwardFilled.push(symbol.symbol);
         if (symbolHoldingUnknown || symbolForwardFilled) unaccountedValue += Math.abs(symbolValue);
       }
     }
@@ -760,77 +1209,66 @@ export function computePortfolioValueSeries(
     const cashUnknown = new Set<string>();
     const cashEstimated = new Set<string>();
     const cashShortfall: Record<string, number> = {};
-    for (const leg of legs) {
-      const { amount, estimated } = cashAmountOnDate(date, leg);
+    for (const wallet of preparedLegs) {
+      const { amount, estimated } = cashAmountOnDate(date, wallet);
       const unknown = amount === null || !Number.isFinite(amount);
       if (unknown || estimated) {
         /* What the movements come to when they do not come to nothing. This
          * is the size of the history that is missing, and its sign says which
          * side: below zero the spending is recorded without the funding,
          * above it the funding without the spending. */
-        const residual = historyResidual(leg);
-        if (residual !== null && !historyCloses(leg)) cashShortfall[displayCashKey(leg)] = residual;
+        const residual = wallet.residual;
+        if (residual !== null && !wallet.closes) cashShortfall[wallet.key] = residual;
       }
       if (unknown) {
-        cashUnknown.add(displayCashKey(leg));
+        cashUnknown.add(wallet.key);
         continue;
       }
-      const convertedCash = tryConvertCurrency(
-        amount,
-        leg.currency,
-        presentationCurrency,
-        date,
-        fxRates,
-      );
+      const convertedCash = convert(amount, wallet.leg.currency);
       if (convertedCash === null) {
-        cashUnknown.add(displayCashKey(leg));
+        cashUnknown.add(wallet.key);
       } else {
         cashValue += convertedCash;
         reachableCashLegs += 1;
-        if (estimated) cashEstimated.add(displayCashKey(leg));
+        if (estimated) cashEstimated.add(wallet.key);
       }
     }
 
     let holdingsReturn: number | null | undefined;
-    if (previousHoldings) {
+    if (hasPrevious) {
       let before = 0;
       let after = 0;
-      for (const [symbol, previous] of previousHoldings) {
-        const now = currentHoldings.get(symbol);
-        if (now) {
-          before += previous.value;
-          after += (now.value * previous.quantity) / now.quantity;
+      for (let i = 0; i < count; i++) {
+        if (!prevPriced[i]) continue;
+        const previousQuantity = prevQuantity[i];
+        const previousValue = prevValue[i];
+        if (currPriced[i]) {
+          before += previousValue;
+          after += (currValue[i] * previousQuantity) / currQuantity[i];
           continue;
         }
-        if (Math.abs(quantityOnDate(date, holdings.get(symbol) ?? [])) >= 1e-12) continue;
-        const prices = barsBySymbol.get(symbol);
-        while (
-          prices &&
-          prices.index < prices.bars.length &&
-          prices.bars[prices.index]!.date <= date
-        )
-          prices.latest = prices.bars[prices.index++]!;
-        const latest = prices?.latest;
+        const symbol = prepared[i]!;
+        if (Math.abs(preparedQuantityOnDate(date, symbol.cursors)) >= 1e-12) continue;
+        const bars = symbol.bars;
+        while (symbol.index < bars.length && bars[symbol.index]!.date <= date)
+          symbol.latest = bars[symbol.index++]!;
+        const latest = symbol.latest;
         let repriced: number | null = null;
-        if (latest && (latest.date === date || isPriceFresh(latest.date, date))) {
-          repriced = tryConvertCurrency(
-            previous.quantity * latest.close,
-            latest.currency,
-            presentationCurrency,
-            date,
-            fxRates,
-          );
-        }
+        if (latest && (latest.date === date || isPriceFresh(latest.date, date)))
+          repriced = convert(previousQuantity * latest.close, latest.currency);
         if (repriced === null) {
           before = Number.NaN;
           break;
         }
-        before += previous.value;
+        before += previousValue;
         after += repriced;
       }
       holdingsReturn = Number.isFinite(before) && before > 0 ? after / before - 1 : null;
     }
-    previousHoldings = currentHoldings;
+    [prevQuantity, currQuantity] = [currQuantity, prevQuantity];
+    [prevValue, currValue] = [currValue, prevValue];
+    [prevPriced, currPriced] = [currPriced, prevPriced];
+    hasPrevious = true;
 
     const knownPositionsValue = held > 0 && priced === 0 ? null : positionsValue;
     const knownCashValue = legs.length === 0 || reachableCashLegs === 0 ? null : cashValue;
@@ -845,13 +1283,13 @@ export function computePortfolioValueSeries(
         reachableValues.length === 0
           ? null
           : reachableValues.reduce((sum, value) => sum + value, 0),
-      unpriced: [...unpriced].sort(),
-      forwardFilled: [...forwardFilled].sort(),
+      unpriced,
+      forwardFilled,
       cashUnknown: [...cashUnknown].sort(),
       ...(cashEstimated.size ? { cashEstimated: [...cashEstimated].sort() } : {}),
       ...(Object.keys(cashShortfall).length ? { cashShortfall } : {}),
-      ...(holdingsUnknown.size ? { holdingsUnknown: [...holdingsUnknown].sort() } : {}),
-      ...(unpriced.size || holdingsUnknown.size || forwardFilled.size
+      ...(holdingsUnknown.length ? { holdingsUnknown } : {}),
+      ...(unpriced.length || holdingsUnknown.length || forwardFilled.length
         ? { unaccountedValue: unaccountedUnknown ? null : unaccountedValue }
         : {}),
       ...(holdingsReturn !== undefined ? { holdingsReturn } : {}),

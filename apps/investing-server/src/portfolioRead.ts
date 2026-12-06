@@ -16,7 +16,7 @@ import {
 import type { FrankfurterFxProvider } from "@lavega/adapters";
 import type { DashboardSnapshotRepository } from "@lavega/database";
 import type { DashboardCache } from "./dashboardCache.js";
-import { readPriceBars } from "./priceReader.js";
+import { readPriceBarsByGroup } from "./priceReader.js";
 import { priceReadKeys } from "./priceOrchestrator.js";
 import { untimed, type ServerTiming } from "./serverTiming.js";
 import type { createBrokerSnapshotReader } from "./brokerSnapshotReader.js";
@@ -202,7 +202,17 @@ export class PortfolioRead extends Context.Service<
           updatedAt: string | null;
         }): Promise<boolean> => {
           if (stored.priceKeys.length === 0) return true;
-          const latest = await priceStore.latestChange(stored.priceKeys).catch(() => null);
+          let latest: string | null;
+          try {
+            latest = await priceStore.latestChange(stored.priceKeys);
+          } catch {
+            /* A freshness query that failed proved nothing. Serving the stored
+             * build here would hide a database error behind a maybe-stale
+             * snapshot, so the read falls through and rebuilds instead. */
+            return false;
+          }
+          /* No rows for those keys is a real answer: nothing was ever written
+           * for them, so nothing can have changed since the build. */
           if (latest === null || stored.updatedAt === null) return true;
           return Date.parse(latest) <= Date.parse(stored.updatedAt);
         };
@@ -212,6 +222,20 @@ export class PortfolioRead extends Context.Service<
           today: string,
         ): Promise<InvestingDashboardData> => {
           const storedKey = symbol?.trim().toUpperCase() ?? "";
+          /* The cache identity needs only the selected benchmarks and the
+           * account labels — both cheap store reads — so the in-process cache
+           * is checked before the dashboard snapshot row: a warm read must not
+           * pay for the vault load, the snapshot row, or the price read. A
+           * sync, a DeGiro import, a shared price write, and an account-label
+           * write all invalidate the entry, and the DeGiro stale problem is
+           * recomputed per day below, so a cached build cannot go stale. */
+          const [selectedBenchmarks, wrappers] = await Promise.all([
+            benchmarks(tenantId),
+            accountWrappers(tenantId),
+          ]);
+          const cacheKey = `${storedKey}\u0000${selectedBenchmarks.join("\u0000")}\u0000${JSON.stringify(wrappers)}`;
+          const cached = dashboardCache.get({ tenantId, key: cacheKey });
+          if (cached) return withDeGiroFreshness(cached, cached.degiro ?? null, today);
           const stored = await timing.measure("stored", () =>
             dashboardSnapshots?.get(storedKey).catch(() => null),
           );
@@ -219,12 +243,14 @@ export class PortfolioRead extends Context.Service<
             stored?.dashboard &&
             hasRiskBasis(stored.dashboard as InvestingDashboardData) &&
             (await storedPriceDataIsCurrent(stored))
-          )
-            return withDeGiroFreshness(
-              withComposition(stored.dashboard as InvestingDashboardData),
-              null,
-              today,
-            );
+          ) {
+            const storedDashboard = withComposition(stored.dashboard as InvestingDashboardData);
+            /* A stored build that is current is exactly what a build would
+             * produce, so it enters the same cache a build does: the next
+             * reads in this process skip Neon too. */
+            dashboardCache.set({ tenantId, key: cacheKey }, storedDashboard);
+            return withDeGiroFreshness(storedDashboard, storedDashboard.degiro ?? null, today);
+          }
           const refreshProblems: string[] = [];
           const brokerRead = timing.measure("broker", async () => {
             try {
@@ -251,10 +277,8 @@ export class PortfolioRead extends Context.Service<
           // later invocation that did not run that sync. The sync's own durable
           // progress record does survive, so a stored "problem" status is read back
           // here the same way `/api/brokers/sync/status` already reads it.
-          const [storedBrokerProgress, selectedBenchmarks, wrappers] = await Promise.all([
+          const [storedBrokerProgress] = await Promise.all([
             Promise.all(SCHEDULED_BROKERS.map((broker) => syncState.progress(broker))),
-            benchmarks(tenantId),
-            accountWrappers(tenantId),
             brokerRead,
           ]);
           const {
@@ -285,17 +309,6 @@ export class PortfolioRead extends Context.Service<
             entry?.status === "problem" && entry.message ? [entry.message] : [],
           );
           const version = dataVersion + priceDataVersion();
-          /* The wrapper map is part of the cache identity: relabelling an
-           * account must regroup the report, not serve the old grouping. */
-          const cacheKey = `${symbol?.trim().toUpperCase() ?? ""}\u0000${selectedBenchmarks.join("\u0000")}\u0000${JSON.stringify(wrappers)}`;
-          const cached = dashboardCache.get({ tenantId, key: cacheKey });
-          if (cached) {
-            const served =
-              refreshProblems.length > 0
-                ? { ...cached, problems: [...cached.problems, ...refreshProblems] }
-                : cached;
-            return withDeGiroFreshness(served, deGiro, today);
-          }
           const buildDashboard = async () => {
             /* One key per instrument for this read (issue #307): the shared
              * store answers by key, and a key shared by two broker codes keeps
@@ -332,12 +345,19 @@ export class PortfolioRead extends Context.Service<
               .getLatestRate()
               .catch(() => ({ rate: undefined, problems: ["FX rate could not be loaded"] }));
             const trading212SyncPromise = syncState.get("trading212");
-            const [prices, benches] = await timing.measure("prices", () =>
-              Promise.all([
-                readPriceBars(priceStore, positionKeys, (key) => symbolsForKey.get(key) ?? []),
-                readPriceBars(priceStore, benchmarkKeys, (key) => symbolsForKey.get(key) ?? []),
-              ]),
-            );
+            /* One bulk read for the positions and the benchmarks together:
+             * they share a store, and two reads would take two pool slots for
+             * one answer. `allKeys` is the deduplicated union, so a key that is
+             * both a holding and a benchmark is still read once. */
+            const [prices, benches] = await timing.measure("prices", async () => {
+              const reads = await readPriceBarsByGroup(
+                priceStore,
+                allKeys,
+                [positionKeys, benchmarkKeys],
+                (key) => symbolsForKey.get(key) ?? [],
+              );
+              return [reads[0] ?? { bars: [], failed: 0 }, reads[1] ?? { bars: [], failed: 0 }];
+            });
             const keysRead = [...new Set(allKeys.map((key) => key.key))];
             const priceProblems =
               prices.failed + benches.failed > 0 ? ["Price data could not be fully loaded"] : [];

@@ -142,8 +142,84 @@ function lanesThatCompleted(previous: SyncRunStateView | null, next: SyncRunStat
   ].filter(Boolean).length;
 }
 
+function sameList(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/** The history roll-up is the only nested map in the snapshot; a lane that
+ *  re-reads the same counts must not look like a change. */
+function sameHistory(
+  a: HistoryProgress | null | undefined,
+  b: HistoryProgress | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((broker) => {
+    const left = a[broker];
+    const right = b[broker];
+    if (!right) return false;
+    return (
+      left.lastSyncedAt === right.lastSyncedAt &&
+      left.ordersComplete === right.ordersComplete &&
+      left.transactionsComplete === right.transactionsComplete &&
+      left.dividendsComplete === right.dividendsComplete
+    );
+  });
+}
+
+function sameBroker(a: BrokerProgress | null, b: BrokerProgress | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.status === b.status &&
+    a.pages === b.pages &&
+    a.ordersRead === b.ordersRead &&
+    a.positionsRead === b.positionsRead &&
+    a.waitUntil === b.waitUntil &&
+    a.remaining === b.remaining &&
+    a.updatedAt === b.updatedAt &&
+    a.message === b.message &&
+    sameHistory(a.history, b.history)
+  );
+}
+
+function samePrice(a: PriceSyncProgress | null, b: PriceSyncProgress | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.status === b.status &&
+    a.total === b.total &&
+    a.completed === b.completed &&
+    a.currentSymbol === b.currentSymbol &&
+    a.waitUntil === b.waitUntil &&
+    a.updatedAt === b.updatedAt &&
+    a.message === b.message &&
+    sameList(a.remainingSymbols, b.remainingSymbols) &&
+    sameList(a.problems, b.problems)
+  );
+}
+
+/** Every field the UI reads, compared by value. Identical consecutive polls are
+ *  the norm, and they must not churn the snapshot reference: `useSyncSession`
+ *  re-renders the whole Overview (and its figures) on every new reference. */
+export function sameSnapshot(a: SyncSnapshot, b: SyncSnapshot): boolean {
+  return (
+    a.vault === b.vault &&
+    a.connection === b.connection &&
+    a.priceProblem === b.priceProblem &&
+    sameBroker(a.broker, b.broker) &&
+    samePrice(a.price, b.price)
+  );
+}
+
 function publish(next: Partial<SyncSnapshot>): void {
-  snapshot = { ...snapshot, ...next };
+  const merged = { ...snapshot, ...next };
+  /* A poll that changed nothing structurally keeps the old reference and
+   *  notifies nobody, so a 2 s poll costs no render at all. */
+  if (sameSnapshot(snapshot, merged)) return;
+  snapshot = merged;
   listeners.forEach((listener) => listener());
 }
 
@@ -276,7 +352,12 @@ function startRefresh(force: boolean): Promise<{ problems: string[] } | null> {
       }
       const state = decodeSyncRefreshState(body);
       failedReads = 0;
-      acceptState(state, "online");
+      /* The refresh answer carries the state the run is now in, so a lane it
+       * already finished must refresh the dashboard exactly like a poll would.
+       * Dropping this count left a forced sync that completed inside the POST
+       * with no dashboard refetch at all. */
+      const completed = acceptState(state, "online");
+      if (completed > 0) dispatchDashboardRefresh();
       wakeSyncSession();
       return { problems: [...state.problems] };
     } catch {

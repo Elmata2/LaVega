@@ -31,7 +31,7 @@ import {
   type PositionReturn,
   type PositionReturnStatus,
 } from "./positions.js";
-import { valuePosition } from "./valuation.js";
+import { indexRecentBars, valuePosition } from "./valuation.js";
 import { anchoredSnapshotQuantity, latestOwnershipAnchors } from "./ownership.js";
 import { orderTrades, tradeDelta } from "./quantity.js";
 import { buildRiskProjection } from "./risk.js";
@@ -516,6 +516,24 @@ export function emptyInvestingDashboard(presentationCurrency = "EUR"): Investing
   };
 }
 
+/** Bars of one symbol, matched the way the report labels them. A price store
+ *  hands the history over grouped by symbol, so the upper-cased comparison is
+ *  made once per run of bars rather than once per bar. */
+function barsOfSymbol(bars: readonly PriceBar[], selected: string): PriceBar[] {
+  const matched: PriceBar[] = [];
+  let lastSymbol: string | undefined;
+  let keep = false;
+  for (let index = 0; index < bars.length; index += 1) {
+    const bar = bars[index]!;
+    if (bar.symbol !== lastSymbol) {
+      lastSymbol = bar.symbol;
+      keep = bar.symbol.toUpperCase() === selected;
+    }
+    if (keep) matched.push(bar);
+  }
+  return matched;
+}
+
 /** The newest cash anchor per account, because a snapshot can carry one row
  *  per statement date and summing them would double count. */
 function latestCashBalances(balances: readonly CashBalance[]): CashBalance[] {
@@ -538,7 +556,7 @@ export function buildInvestingDashboard(reported: InvestingDashboardInput): Inve
   const portfolioValues = computePortfolioValueSeries(
     [...input.positions],
     [...input.trades],
-    [...input.priceBars],
+    input.priceBars,
     input.presentationCurrency,
     input.fxRates,
     {
@@ -552,6 +570,9 @@ export function buildInvestingDashboard(reported: InvestingDashboardInput): Inve
   const portfolio = Object.fromEntries(
     PORTFOLIO_RANGES.map((range) => [range, filterPortfolioValueRange(portfolioValues, range)]),
   ) as Record<PortfolioRange, PortfolioValuePoint[]>;
+  /* Both reports below value today's holdings off the same two closes per
+   * symbol, so the history is indexed once for the whole build. */
+  const recentBars = indexRecentBars(reported.priceBars, today);
   const positions = buildCurrentPositions({
     positions: input.positions,
     trades: input.trades,
@@ -560,6 +581,7 @@ export function buildInvestingDashboard(reported: InvestingDashboardInput): Inve
     presentationCurrency: input.presentationCurrency,
     fxRates: input.fxRates,
     today,
+    recentBars,
   });
   const positionProblems: string[] = [];
   for (const position of positions) {
@@ -580,9 +602,7 @@ export function buildInvestingDashboard(reported: InvestingDashboardInput): Inve
   const selectedPositions = selected
     ? input.positions.filter((position) => position.symbol.toUpperCase() === selected)
     : [];
-  const selectedBars = selected
-    ? input.priceBars.filter((bar) => bar.symbol.toUpperCase() === selected)
-    : [];
+  const selectedBars = selected ? barsOfSymbol(input.priceBars, selected) : [];
   const selectedTrades = selected
     ? input.trades.filter((trade) => trade.symbol.toUpperCase() === selected)
     : [];
@@ -618,6 +638,7 @@ export function buildInvestingDashboard(reported: InvestingDashboardInput): Inve
     fxRates: reported.fxRates,
     ...(reported.accountWrappers ? { accountWrappers: reported.accountWrappers } : {}),
     today,
+    recentBars,
   });
   const selectedDisposals = selected
     ? realized.disposals.filter((row) => row.symbol.toUpperCase() === selected)
@@ -804,14 +825,18 @@ function buildPositionDetail(input: {
     input.fxRates,
     { valuationDate, brokerCost: brokerCostCoverage(latestOwnershipAnchors(input.positions)) },
   );
-  const detailProvider = brokerCostCoverage(latestOwnershipAnchors(input.positions));
+  /* The anchors that still speak for their owner, exactly the set
+   * `buildCurrentPositions` values: summing every snapshot row would count a
+   * superseded manual figure once per sync. */
+  const anchors = latestOwnershipAnchors(input.positions);
+  const detailProvider = brokerCostCoverage(anchors);
   const basis = selectCostBasis({
     presentationCurrency: input.presentationCurrency,
     fxRates: input.fxRates,
     manual:
-      input.positions.length > 0 && input.positions.every((position) => position.manualCostBasis)
+      anchors.length > 0 && anchors.every((position) => position.manualCostBasis)
         ? {
-            legs: input.positions.map((position) => ({
+            legs: anchors.map((position) => ({
               amountCents: position.manualCostBasis!.amountCents,
               currency: position.manualCostBasis!.currency,
               date: position.asOf,

@@ -33,6 +33,49 @@ function unusable(quality: QuoteQuality, bar: PriceBar | undefined): PositionVal
   };
 }
 
+/** The two newest closes a valuation can read, tracked without keeping the
+ *  history: a per-symbol index of these answers every `valuePosition` call.
+ *  Ties keep the order of `Array.prototype.sort` (stable, so a later array
+ *  index is the newer observation). */
+export type RecentSample = { latest: PriceBar; previous?: PriceBar };
+
+const EMPTY_BARS: readonly PriceBar[] = [];
+
+/** Index `bars` down to those two closes per upper-cased symbol, in one pass. */
+export function indexRecentBars(
+  bars: readonly PriceBar[],
+  through: string,
+): Map<string, RecentSample> {
+  const bySymbol = new Map<string, RecentSample>();
+  /* A history grouped by symbol, which is how a price store hands it over,
+   * upper-cases and looks up once per run of bars instead of once per bar. */
+  let groupedSymbol: string | undefined;
+  let groupedKey: string | undefined;
+  let grouped: RecentSample | undefined;
+  for (const bar of bars) {
+    if (bar.symbol !== groupedSymbol) {
+      groupedSymbol = bar.symbol;
+      groupedKey = bar.symbol.toUpperCase();
+      grouped = bySymbol.get(groupedKey);
+    }
+    if (!(bar.date <= through)) continue;
+    if (!grouped) {
+      grouped = { latest: bar };
+      bySymbol.set(groupedKey!, grouped);
+    } else if (bar.date >= grouped.latest.date) {
+      grouped.previous = grouped.latest;
+      grouped.latest = bar;
+    } else if (!grouped.previous || bar.date >= grouped.previous.date) grouped.previous = bar;
+  }
+  return bySymbol;
+}
+
+/** The bars a `RecentSample` stands for, ascending, as `valuePosition` expects. */
+export function recentBars(sample: RecentSample | undefined): readonly PriceBar[] {
+  if (!sample) return EMPTY_BARS;
+  return sample.previous ? [sample.previous, sample.latest] : [sample.latest];
+}
+
 /** Value `quantity` units from `bars` under the single freshness policy: only
  *  closes at or before `valuationDate` count, and the newest of those backs a
  *  value while it is at most `MAX_MISSED_BUSINESS_DAYS` business days old.
@@ -46,10 +89,19 @@ export function valuePosition(input: {
   presentationCurrency: string;
   fxRates: FxRates;
 }): PositionValuation {
-  const supported = input.bars
-    .filter((bar) => bar.date <= input.valuationDate)
-    .sort((left, right) => left.date.localeCompare(right.date));
-  const latest = supported.at(-1);
+  /* Only the two newest closes at or before the valuation date are read, so
+   * they are found in one walk. Copying the history to sort it spent the whole
+   * array — and the `localeCompare` sort — to reach its last two entries. A
+   * later array index wins a tie, matching the stable sort this replaced. */
+  let latest: PriceBar | undefined;
+  let previous: PriceBar | undefined;
+  for (const bar of input.bars) {
+    if (!(bar.date <= input.valuationDate)) continue;
+    if (!latest || bar.date >= latest.date) {
+      previous = latest;
+      latest = bar;
+    } else if (!previous || bar.date >= previous.date) previous = bar;
+  }
   if (!latest) return unusable("unpriced", undefined);
   if (!isPriceFresh(latest.date, input.valuationDate)) return unusable("unpriced", latest);
 
@@ -70,7 +122,6 @@ export function valuePosition(input: {
 
   // A prior close only measures a daily change when it is itself a supported
   // observation of the recent past. A multiweek gap is not one day of movement.
-  const previous = supported.at(-2);
   let dailyChange: number | null = null;
   let dailyChangePercentage: number | null = null;
   if (previous && isPriceFresh(previous.date, latest.date)) {

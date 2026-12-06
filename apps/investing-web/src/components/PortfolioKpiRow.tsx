@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { InvestingDashboardData } from "@lavega/core";
 import { shortDate } from "../lib/dates.js";
 import {
@@ -99,9 +99,18 @@ function Cell({
 /** The Overview's answer-first header: what the portfolio is worth, what changed
  *  since the previous valuation, and how it has done. Fixed above the widget
  *  grid, not a widget, so a saved layout can never hide the answer. An unknown
- *  figure says "Unknown" and why; it is never rendered as zero. */
-export function PortfolioKpiRow({ data }: { data: InvestingDashboardData }) {
-  const figures = portfolioFigures(data);
+ *  figure says "Unknown" and why; it is never rendered as zero. The caller that
+ *  already computed the figures passes them in, so the header and the Key
+ *  figures widget share one computation and neither rebuilds the indexed
+ *  series on an unrelated render. */
+export function PortfolioKpiRow({
+  data,
+  figures: provided,
+}: {
+  data: InvestingDashboardData;
+  figures?: PortfolioFigures;
+}) {
+  const figures = useMemo(() => provided ?? portfolioFigures(data), [provided, data]);
   const currency = data.presentationCurrency;
   const { portfolioValue, dailyChange, dailyChangePercentage, totalReturn, previous, since } =
     figures;

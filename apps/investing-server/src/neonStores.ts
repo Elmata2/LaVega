@@ -325,25 +325,36 @@ export function createNeonPartnerBudget(db: Database): Layer.Layer<PartnerBudget
 
 /** Cash-flow rules and suggestions live in the tenant's preferences row
  *  (issue #137). Rules are owner data and export as the array itself;
- *  suggestions never affect a computed figure. */
-export function createNeonCashFlowStore(db: Database, tenantId: string): CashFlowStore {
-  const repo = () => createPreferencesRepository(db, tenantId);
+ *  suggestions never affect a computed figure.
+ *
+ *  `resolveTenantId` is resolved per call, not captured, so one store can be
+ *  built once for a runtime that serves several tenants (a cron pass drives
+ *  every tenant through the same app). Resolved per call, the tenant is
+ *  whoever the request's async-local scope names, exactly like every other
+ *  Neon store. */
+export function createNeonCashFlowStore(
+  db: Database,
+  resolveTenantId: string | (() => string | Promise<string>),
+): CashFlowStore {
+  const tenantId = async () =>
+    typeof resolveTenantId === "function" ? await resolveTenantId() : resolveTenantId;
+  const repo = async () => createPreferencesRepository(db, await tenantId());
   const asArray = <T>(raw: unknown): T[] => (Array.isArray(raw) ? (raw as T[]) : []);
   return {
     async listSuggestions() {
-      return asArray<CashFlowSuggestion>(await repo().getCashFlowSuggestions());
+      return asArray<CashFlowSuggestion>(await (await repo()).getCashFlowSuggestions());
     },
     async saveSuggestions(suggestions) {
-      await repo().setCashFlowSuggestions([...suggestions]);
+      await (await repo()).setCashFlowSuggestions([...suggestions]);
     },
     async listRules() {
-      return asArray<CashFlowRule>(await repo().getCashFlowRules());
+      return asArray<CashFlowRule>(await (await repo()).getCashFlowRules());
     },
     async saveRules(rules) {
-      await repo().setCashFlowRules([...rules]);
+      await (await repo()).setCashFlowRules([...rules]);
     },
     async saveRulesAndSuggestions(rules, suggestions) {
-      await withTenantStatement(db, tenantId, async (client) => {
+      await withTenantStatement(db, await tenantId(), async (client) => {
         await client.query(
           `INSERT INTO investing.preferences (user_id, cash_flow_rules, cash_flow_suggestions)
            VALUES (current_setting('app.user_id'), $1::jsonb, $2::jsonb)
@@ -356,10 +367,10 @@ export function createNeonCashFlowStore(db: Database, tenantId: string): CashFlo
       });
     },
     async suggestionsEnabled() {
-      return repo().getCashFlowSuggestionsEnabled();
+      return (await repo()).getCashFlowSuggestionsEnabled();
     },
     async setSuggestionsEnabled(enabled) {
-      await repo().setCashFlowSuggestionsEnabled(enabled);
+      await (await repo()).setCashFlowSuggestionsEnabled(enabled);
     },
   };
 }

@@ -73,6 +73,24 @@ test("position return uses trade-date FX, average cost, sell fees, and dividends
   });
 });
 
+test("a fee in another currency converts from its own, not the trade's", () => {
+  // The USD fill pays a 2 EUR fee: 100 USD at 2 USD/EUR = 50 EUR, plus 2 EUR,
+  // not plus 1 EUR as a USD reading of the same fee would give.
+  const result = calculatePositionReturn(
+    10,
+    60,
+    [trade({ amount: 100, price: 10, commission: 2, commissionCurrency: "EUR" })],
+    [],
+    "EUR",
+    rates,
+  );
+  expect(result).toMatchObject({
+    status: "available",
+    remainingCostBasis: 52,
+    unrealizedGain: 8,
+  });
+});
+
 test("position return stays unavailable for incomplete history and a zero denominator", () => {
   expect(calculatePositionReturn(2, 20, [trade({ quantity: 1 })], [], "EUR", rates).status).toBe(
     "missing-cost",

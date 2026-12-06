@@ -182,6 +182,22 @@ test("a trade-date without an FX rate makes the basis unknown, never converted 1
   expect(replay).toMatchObject({ status: "unknown", reason: "missing-fx" });
 });
 
+test("a fee booked in another currency converts from its own currency", () => {
+  /* DeGiro fees a USD fill in the account's EUR. Reading the fee as USD would
+   * divide it again, understating the basis that the fee really adds. */
+  const rates = [{ base: "EUR", date: "2026-01-02", rates: { USD: 2 } }];
+  const replay = replayCostBasis({
+    trades: [
+      trade({ amount: 100, price: 10, currency: "USD", commission: 2, commissionCurrency: "EUR" }),
+    ],
+    presentationCurrency: "EUR",
+    fxRates: rates,
+    expectedQuantity: 10,
+  });
+  // 100 USD at 2 USD/EUR = 50 EUR, plus the 2 EUR fee as booked (not 1 EUR).
+  expect(replay).toMatchObject({ status: "known", totalCost: 52, averageCost: 5.2 });
+});
+
 test("missing history, price or fee each carry their own typed reason", () => {
   const replay = (trades: Trade[]) =>
     replayCostBasis({ trades, presentationCurrency: "EUR", fxRates: undefined });

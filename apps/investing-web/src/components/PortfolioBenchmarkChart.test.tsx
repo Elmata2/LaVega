@@ -7,6 +7,7 @@ import {
   PortfolioBenchmarkChart,
   pointsForWindow,
 } from "./PortfolioBenchmarkChart";
+import { syncStateBody } from "../test/fetchFixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -770,3 +771,60 @@ test.each(["pointercancel", "lostpointercapture"])(
     await act(async () => root.unmount());
   },
 );
+
+/* Regression: two removals dispatched before React re-renders must build on each
+ * other. They used to each filter the render's `selected`, so the second PUT
+ * re-added the benchmark the first removed (and the slower answer decided the
+ * legend) — the selection and the legend desynced from the server. */
+test("two removals dispatched before a re-render both reach the server and the legend", async () => {
+  type Put = { body: { symbols: string[] }; settle: (response: Response) => void };
+  const puts: Put[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        let settle: (response: Response) => void = () => {};
+        const parked = new Promise<Response>((resolve) => {
+          settle = resolve;
+        });
+        puts.push({ body: JSON.parse(String(init.body)) as { symbols: string[] }, settle });
+        return parked;
+      }
+      if (String(input) === "/api/sync/refresh")
+        return Promise.resolve(new Response(JSON.stringify({ ...syncStateBody(), claimed: true })));
+      return Promise.resolve(new Response(JSON.stringify({ symbols: ["^AEX", "^GDAXI"] })));
+    }),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(<PortfolioBenchmarkChart data={{ "1M": points }} benchmarks={benchmarks} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(container.querySelectorAll('button[aria-label$=" remove"]')).toHaveLength(2);
+
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('button[aria-label="^AEX remove"]')?.click();
+    container.querySelector<HTMLButtonElement>('button[aria-label="^GDAXI remove"]')?.click();
+    await Promise.resolve();
+  });
+  expect(puts.map((put) => put.body.symbols)).toEqual([["^GDAXI"], []]);
+
+  /* The newest save answers first; the older one lands afterwards and must not
+   * resurrect the selection it was built on. */
+  await act(async () => {
+    puts[1]!.settle(new Response(JSON.stringify({ symbols: [] })));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    puts[0]!.settle(new Response(JSON.stringify({ symbols: ["^GDAXI"] })));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(container.querySelectorAll('button[aria-label$=" remove"]')).toHaveLength(0);
+  expect(container.textContent).toContain("Your portfolio");
+  await act(async () => root.unmount());
+});

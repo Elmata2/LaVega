@@ -62,6 +62,7 @@ const csv = (...rows: string[]): string => [ACCOUNT_HEADER, ...rows].join("\n");
 const ORDER_003 = "00000000-0000-4000-8000-000000000003";
 const ORDER_002 = "00000000-0000-4000-8000-000000000002";
 const ORDER_001 = "00000000-0000-4000-8000-000000000001";
+const ORDER_SAME_MINUTE = "00000000-0000-4000-8000-000000000004";
 
 test("the fixture yields its four executions in file order", () => {
   const { trades, problems } = readAccountTrades(fixture());
@@ -290,6 +291,85 @@ test("partial fills keep their own commission, so one Order Id is not billed twi
   // report 1.42 on both.
   expect(partialFills.map((trade) => trade.commission)).toEqual([0.71, 0.71]);
   expect(trades.every((trade) => trade.commission !== 1.42)).toBe(true);
+});
+
+test("same-minute partial fills split one commission row instead of billing it twice", () => {
+  /* DeGiro books a fill and its fee in the same minute when the order fills at
+   * once. Both executions then share Order Id + Datum + Tijd, so one fee row
+   * belongs to the group: stamping it on every fill would charge 0.71 twice. */
+  const text = csv(
+    row({
+      description: "DEGIRO Transactiekosten en/of kosten van derden",
+      amount: "0.71",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+    row({
+      description: "Koop 1 @ 50,00 USD",
+      currency: "USD",
+      amount: "-50.00",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+    row({
+      description: "Koop 3 @ 50,00 USD",
+      currency: "USD",
+      amount: "-150.00",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+  );
+  const { trades } = readAccountTrades(text);
+
+  expect(trades.map((trade) => trade.quantity)).toEqual([1, 3]);
+  // Pro-rata by execution amount: 0.71 × 50/200 and 0.71 × 150/200.
+  expect(trades[0]!.commission).toBeCloseTo(0.1775, 10);
+  expect(trades[1]!.commission).toBeCloseTo(0.5325, 10);
+  // The group still pays exactly what the statement charged, not 0.71 per row.
+  expect(trades.reduce((sum, trade) => sum + (trade.commission ?? 0), 0)).toBeCloseTo(0.71, 10);
+  // The fee row is EUR, the executions USD, so the fee keeps its own currency.
+  expect(trades.map((trade) => trade.commissionCurrency)).toEqual(["EUR", "EUR"]);
+});
+
+test("the split's remainder lands on the last fill so the group total stays exact", () => {
+  const text = csv(
+    row({
+      description: "DEGIRO Transactiekosten en/of kosten van derden",
+      amount: "0.72",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+    row({
+      description: "Koop 1 @ 33,33 EUR",
+      amount: "-33.33",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+    row({
+      description: "Koop 1 @ 33,33 EUR",
+      amount: "-33.33",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+    row({
+      description: "Koop 1 @ 33,34 EUR",
+      amount: "-33.34",
+      orderId: ORDER_SAME_MINUTE,
+    }),
+  );
+  const { trades } = readAccountTrades(text);
+
+  expect(trades).toHaveLength(3);
+  for (const trade of trades) expect(trade.commission).toBeGreaterThan(0);
+  expect(trades.reduce((sum, trade) => sum + (trade.commission ?? 0), 0)).toBeCloseTo(0.72, 12);
+  expect(trades.at(-1)!.commission).toBeGreaterThan(0.24);
+});
+
+test("a fee booked in the account's currency keeps that currency", () => {
+  const { trades } = readAccountTrades(fixture());
+  const usd = trades.find((trade) => trade.currency === "USD")!;
+  // The USD fill's 0.71 fee row is EUR; without `commissionCurrency` every
+  // reader would convert it as if it were USD.
+  expect(usd.commission).toBe(0.71);
+  expect(usd.commissionCurrency).toBe("EUR");
+
+  for (const trade of trades) {
+    if (trade.currency === "EUR") expect("commissionCurrency" in trade).toBe(false);
+  }
 });
 
 test("an unknown trade-bucket text still moves cash and reports the row", () => {

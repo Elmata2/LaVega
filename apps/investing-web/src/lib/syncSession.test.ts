@@ -309,14 +309,43 @@ test("one subscriber leaving keeps polling for the others", async () => {
 
   first();
   const before = server.count("/api/sync/state");
+  const notifications = second.mock.calls.length;
   await vi.advanceTimersByTimeAsync(6_000);
   expect(server.count("/api/sync/state")).toBe(before + 3);
-  expect(second).toHaveBeenCalled();
+  /* The state body repeated unchanged, so the remaining subscriber is not
+   * woken again: polling continues, rendering does not. */
+  expect(second).toHaveBeenCalledTimes(notifications);
 
   unsubscribeSecond();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(server.count("/api/sync/state")).toBe(before + 3);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("an unchanged poll publishes no new snapshot and notifies nobody", async () => {
+  const server = stateServer({ state: [running(), running(), done()] });
+  const listener = vi.fn();
+  const unsubscribe = session.subscribeSyncSession(listener);
+  await vi.advanceTimersByTimeAsync(0);
+
+  const first = session.readSyncSnapshot();
+  expect(first.broker?.status).toBe("running");
+  const notifications = listener.mock.calls.length;
+
+  /* The second read repeats the same body field for field: same reference,
+   * no listener call, even though the objects were rebuilt from JSON. */
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(server.count("/api/sync/state")).toBe(2);
+  expect(session.readSyncSnapshot()).toBe(first);
+  expect(listener).toHaveBeenCalledTimes(notifications);
+
+  /* A real change still publishes once. */
+  await vi.advanceTimersByTimeAsync(2_000);
+  const completed = session.readSyncSnapshot();
+  expect(completed).not.toBe(first);
+  expect(completed.broker?.status).toBe("completed");
+  expect(listener.mock.calls.length).toBeGreaterThan(notifications);
+  unsubscribe();
 });
 
 test("the snapshot keeps the old shape from the one state body", async () => {
@@ -417,4 +446,31 @@ test("unsubscribing the last listener aborts an in-flight state read", async () 
   expect(seenSignal?.aborted).toBe(false);
   unsubscribe();
   expect(seenSignal?.aborted).toBe(true);
+});
+
+/* Regression: the refresh POST answers with the state the run is now in. When a
+ * lane already finished inside that POST, the page must refetch the dashboard
+ * just as a poll would — the answer's own completion count used to be dropped,
+ * so a forced refresh that completed before the first poll left the dashboard
+ * showing the pre-sync portfolio. */
+test("a refresh answer that completed a lane fires the dashboard refresh", async () => {
+  const firstRead = running();
+  const holdingsDone = running({
+    holdings: { ...lane("completed", "2026-09-17T10:00:01Z"), positionsRead: 2 },
+  });
+  stateServer({
+    state: [firstRead],
+    refresh: [{ ...holdingsDone, claimed: true }],
+  });
+  const refreshes = vi.fn();
+  window.addEventListener("lavega:dashboard-refresh", refreshes);
+  const unsubscribe = session.subscribeSyncSession(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(refreshes).not.toHaveBeenCalled();
+
+  await session.requestRefresh(true);
+  expect(refreshes).toHaveBeenCalledTimes(1);
+
+  window.removeEventListener("lavega:dashboard-refresh", refreshes);
+  unsubscribe();
 });
