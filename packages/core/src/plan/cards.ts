@@ -343,8 +343,9 @@ export function computeCards(
   const stated = dedupe(i.heldCards, isStatedCard);
   const candidates = [...held, ...stated].sort(byLabel);
 
-  const history = (keys?: ReadonlySet<string>) =>
+  const history = (keys?: ReadonlySet<string>, lateAccounts = false) =>
     cardableHistory({
+      lateAccounts,
       txs: i.txs,
       accounts: i.accounts,
       entityProfiles: i.entityProfiles,
@@ -554,7 +555,7 @@ export function computeCards(
   // Advice looks at everything a card could pay on every personal account, not
   // only at the cards the user holds: the user may have stated a card that no
   // bank data shows.
-  const adviceSpend = history();
+  const adviceSpend = history(undefined, true);
   const creditKeys = new Set(
     view.accounts.filter((a) => accountType(a) === "Creditcard").map((a) => a.key),
   );
@@ -595,6 +596,7 @@ export function computeCards(
     spend: {
       windowCents: totalOf(adviceSpend),
       months: adviceSpend.months.length,
+      leftOutCount: adviceSpend.leftOut.length,
       foreignCents: adviceSpend.foreignCents,
       excludedForeignCount: adviceSpend.excludedForeignCount,
     },

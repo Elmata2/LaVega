@@ -47,12 +47,16 @@ export default function FromAnswers({
   store,
   hasAccounts,
   month,
+  cardLeftOut = 0,
   onNavigate,
 }: {
   store: AdvisorProfileStore | null;
   /** Personal accounts exist: tells "no accounts yet" from "too little history". */
   hasAccounts: boolean;
   month: SectionResult<MonthFigures>;
+  /** Accounts the card advice left out of its measured figure: above 0 means a
+   *  longer history exists on the others, so "too little history" would be wrong. */
+  cardLeftOut?: number;
   onNavigate: (view: View) => void;
 }) {
   const [locale] = useAppLocale();
@@ -145,7 +149,11 @@ export default function FromAnswers({
             <dd className="m-0 text-right" data-testid={`plan-from-answers-${r.key}-measured`}>
               {measured === null || r.measured === null ? (
                 hasAccounts ? (
-                  copy.shortHistory
+                  cardLeftOut > 0 ? (
+                    copy.shortHistoryLateAccount(cardLeftOut, fmt.count(cardLeftOut))
+                  ) : (
+                    copy.shortHistory
+                  )
                 ) : (
                   <>
                     {copy.noBankData}{" "}

@@ -21,6 +21,8 @@ export function cardOfferOf(plan: PlanResult | null, today: string): AgentMirror
   // carried the card comparison leaves interest out, so paying off comes first.
   if (advice.verdict.kind !== "switch") return null;
   if (advice.ignoresInterest || advice.basis !== "history") return null;
+  // An account left out of the measured spend makes it a lower bound: not firm either.
+  if ((advice.spend?.leftOutCount ?? 0) > 0) return null;
   // The message text compares with the user's current card ("ten opzichte van je
   // huidige kaart"). A user with no credit card has none to compare with, and a
   // first-card pitch is not sent unasked.

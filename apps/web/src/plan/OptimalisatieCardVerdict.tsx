@@ -44,10 +44,23 @@ export default function OptimalisatieCardVerdict({
           b.accountKey === undefined ? [] : [{ accountKey: b.accountKey, label: b.name ?? "" }],
         );
 
+  const leftOut = advice.spend.leftOutCount ?? 0;
   const statedLine = hasOptions && advice.basis === "stated" && (
     <p className="cell-sub" data-testid="plan-card-basis-stated">
       {c.basisStated}
     </p>
+  );
+  // A measured figure with accounts left out is a lower bound: the plan page says so,
+  // so this verdict does too.
+  const lowerBoundLine = hasOptions && advice.basis !== "stated" && leftOut > 0 && (
+    <>
+      <p className="cell-sub" data-testid="plan-card-basis-measured">
+        {c.basisMeasured(advice.spend.months, leftOut)}
+      </p>
+      <p className="cell-sub" data-testid="plan-card-basis-left-out">
+        {c.basisLeftOut(leftOut)}
+      </p>
+    </>
   );
   const showsRanking = hasOptions && v.kind === "unknown-baseline";
   let body: ReactNode;
@@ -67,6 +80,7 @@ export default function OptimalisatieCardVerdict({
           {c.verdict(advice, fmt)}
         </p>
         {statedLine}
+        {lowerBoundLine}
         <CardVerdictLines verdict={v} locale={locale} />
       </>
     );
@@ -77,6 +91,7 @@ export default function OptimalisatieCardVerdict({
           {o.stated.firstCard.notWorthIt(formatEuroIn(locale, CARD_ADVICE_MIN_GAIN_CENTS / 100))}
         </p>
         {statedLine}
+        {lowerBoundLine}
       </>
     );
   } else if (v.kind === "unknown-baseline") {
@@ -87,6 +102,7 @@ export default function OptimalisatieCardVerdict({
           {c.verdict(advice, fmt)}
         </p>
         {statedLine}
+        {lowerBoundLine}
         <Ranked advice={advice} />
       </>
     );
@@ -97,6 +113,7 @@ export default function OptimalisatieCardVerdict({
           {c.verdict(advice, fmt)}
         </p>
         {statedLine}
+        {lowerBoundLine}
       </>
     );
   }

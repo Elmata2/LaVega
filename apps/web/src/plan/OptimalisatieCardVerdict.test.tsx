@@ -107,3 +107,23 @@ test("no ranking rows: the lead sentence does not appear", () => {
   const c = mount(advice);
   expect(c.textContent).not.toContain(LEAD_NL);
 });
+
+test("a lower-bound spend (account left out) is labelled next to the verdict", () => {
+  const spend = { ...base.spend, months: 11, windowCents: 1_100_000 };
+  const full = computeCardAdvice({ ...base, spend, heldIds: ["pricey-card"] });
+  expect(full.verdict.kind).toBe("switch");
+  const noLine = mount(full);
+  expect(byTestId(noLine, "plan-card-basis-measured")).toBeNull();
+  act(() => root!.unmount());
+  el?.remove();
+  const low = computeCardAdvice({
+    ...base,
+    spend: { ...spend, leftOutCount: 1 },
+    heldIds: ["pricey-card"],
+  });
+  const c = mount(low);
+  expect(byTestId(c, "plan-card-basis-measured")?.textContent).toContain("Ten minste gemeten");
+  expect(byTestId(c, "plan-card-basis-left-out")?.textContent).toBe(
+    "1 rekening niet in dit bedrag.",
+  );
+});

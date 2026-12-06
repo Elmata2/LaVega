@@ -7,7 +7,7 @@ import {
 } from "../budget.js";
 import { personalView } from "../advisor/scopePersonal.js";
 import { scopedOwn } from "../advisor/room.js";
-import { accountTypeKind } from "../balance.js";
+import { accountTypeKind, type AccountTypeKind } from "../balance.js";
 import { hash } from "../hash.js";
 import { isEurCurrency, type Account, type Rule, type Tx } from "../model.js";
 import type { EntityProfile } from "../entities.js";
@@ -22,6 +22,7 @@ import {
 import { categorize, type OwnAccounts } from "../views.js";
 import { fig } from "./internal.js";
 import { PLAN_THRESHOLDS } from "./thresholds.js";
+import { CARD_ADVICE_MIN_MONTHS } from "./cardAdvice.js";
 import type {
   CalcStep,
   FigureValue,
@@ -95,6 +96,17 @@ export type SpendingFigures = {
   budgetAdviceLink: "nibud-persoonlijk-budgetadvies";
 };
 
+/** Account kinds money cannot be paid by card from (the rest, "other" included,
+ *  may carry card spend). Savings is already out of the spans above. */
+const NO_CARD_SPEND_KINDS: ReadonlySet<AccountTypeKind> = new Set([
+  "investment",
+  "loan",
+  "property",
+  "vehicle",
+  "otherAsset",
+  "otherLiability",
+]);
+
 export type SpendHistoryInput = {
   txs: readonly Tx[];
   accounts: readonly Account[];
@@ -107,6 +119,10 @@ export type SpendHistoryInput = {
   movedCategories: ReadonlySet<string>;
   /** Only these accounts (the cards section asks for the cards the user holds). */
   accountKeys?: ReadonlySet<string>;
+  /** Let an account linked late (or stopped) stop vetoing a long history on the
+   *  others: see `leftOut`. Off by default: only the card advice asks for it,
+   *  and labels its figure a lower bound when `leftOut` is not empty. */
+  lateAccounts?: boolean;
   /** At most this many full months, newest ones kept. Default MAX_HISTORY_PERIODS. */
   windowMonths?: number;
   /** A row that is real outgoing money but does not belong in `byCategory`
@@ -134,6 +150,11 @@ export type SpendHistory = {
   /** Keys of in-scope non-savings accounts whose data ends before the last day
    *  of the month before asOf. */
   staleAccounts: string[];
+  /** Keys of in-scope non-savings accounts that did not have to cover the months
+   *  (linked or stopped after the window began, or stale). Their rows inside the
+   *  window are still summed, but their missing months are unknown: any total
+   *  is then a lower bound. Empty when every account covered the months. */
+  leftOut: string[];
 };
 
 /** Per-category outgoing spend for each full calendar month before asOf's month.
@@ -168,27 +189,63 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
     const bd = a.balanceDate?.slice(0, 10);
     if (s && bd && bd > s.last) s.last = bd;
   }
-  const spanList = [...spans.values()];
   const prevMonth = previousMonths(i.asOf, 2)[1]!;
-  const staleAccounts = [...spans]
-    .filter(([, s]) => s.last < lastDayOfMonth(prevMonth))
+  const prevEnd = lastDayOfMonth(prevMonth);
+  const entries = [...spans];
+  const staleAccounts = entries
+    .filter(([, s]) => s.last < prevEnd)
     .map(([key]) => key)
     .sort();
-  const covered = (m: string): boolean =>
-    spanList.length > 0 &&
-    spanList.every((s) => s.first <= `${m}-03` && s.last >= lastDayOfMonth(m));
-
-  // Newest first; skip uncovered months until the first covered one, then
-  // stop at the next gap.
   const limit = Math.max(0, Math.min(i.windowMonths ?? MAX_HISTORY_PERIODS, MAX_HISTORY_PERIODS));
-  const picked: string[] = [];
-  let started = false;
-  for (const m of previousMonths(i.asOf, MAX_HISTORY_PERIODS + 12).slice(1)) {
-    if (picked.length >= limit) break;
-    if (covered(m)) {
-      started = true;
-      picked.push(m);
-    } else if (started) break;
+  // Newest first; skip uncovered months until the first covered one, then
+  // stop at the next gap. `req` are the accounts that must cover each month.
+  const runOf = (req: readonly { first: string; last: string }[]): string[] => {
+    const covered = (m: string): boolean =>
+      req.length > 0 && req.every((s) => s.first <= `${m}-03` && s.last >= lastDayOfMonth(m));
+    const run: string[] = [];
+    let started = false;
+    for (const m of previousMonths(i.asOf, MAX_HISTORY_PERIODS + 12).slice(1)) {
+      if (run.length >= limit) break;
+      if (covered(m)) {
+        started = true;
+        run.push(m);
+      } else if (started) break;
+    }
+    return run;
+  };
+
+  // Every account must cover a month, unless an account linked late would
+  // veto a long history on the others. Then the required accounts are the
+  // live ones that existed (had data) at the window start: the largest such
+  // set whose run reaches the minimum, and the others are `leftOut`. Only
+  // when the oldest account is itself live (a stale main account must not
+  // hand the figure to a small one) and a run of the minimum is found.
+  // In that mode an account that cannot carry card spend (a broker, a loan, a
+  // property...) is no part of the coverage or of `leftOut`.
+  const noCardKeys = new Set(
+    accounts.filter((a) => NO_CARD_SPEND_KINDS.has(accountTypeKind(a))).map((a) => a.key),
+  );
+  const scoped =
+    i.lateAccounts === true ? entries.filter(([key]) => !noCardKeys.has(key)) : entries;
+  let picked = runOf(scoped.map(([, s]) => s));
+  let leftOut: string[] = [];
+  const oldestFirst = scoped.reduce((m, [, s]) => (s.first < m ? s.first : m), "9999-99-99");
+  const live = scoped.filter(([, s]) => s.last >= prevEnd);
+  if (i.lateAccounts === true && live.some(([, s]) => s.first === oldestFirst)) {
+    const firsts = [...new Set(live.map(([, s]) => s.first))].sort().reverse();
+    for (const t of firsts) {
+      const req = live.filter(([, s]) => s.first <= t);
+      const run = runOf(req.map(([, s]) => s));
+      if (run.length >= CARD_ADVICE_MIN_MONTHS) {
+        picked = run;
+        const keys = new Set(req.map(([key]) => key));
+        leftOut = scoped
+          .map(([key]) => key)
+          .filter((key) => !keys.has(key))
+          .sort();
+        break;
+      }
+    }
   }
   const months = picked.reverse();
   if (i.includeCurrentMonth) months.push(isoMonth(i.asOf));
@@ -222,7 +279,15 @@ export function spendHistory(i: SpendHistoryInput): SpendHistory {
     byCategory.set(cat, per);
     if (!isEurCurrency(t.currency)) foreignCents += cents;
   }
-  return { months, byCategory, excludedForeignCount, foreignCents, skippedCents, staleAccounts };
+  return {
+    months,
+    byCategory,
+    excludedForeignCount,
+    foreignCents,
+    skippedCents,
+    staleAccounts,
+    leftOut,
+  };
 }
 
 /** The envelope state the plan shows: `asOf`'s own month when it has an

@@ -396,6 +396,39 @@ test("English labels say what the measured figure is; alone has no household cau
 const shortHistoryTxs = (txs: Tx[]) => txs.filter((t) => t.date >= "2026-10-01");
 const oneMonthTxs = (txs: Tx[]) => txs.filter((t) => t.date.startsWith("2026-09"));
 
+test("short history while the card advice left an account out says which kind of short", () => {
+  const store = withProfile(answers);
+  const result = computePlan(richPlanInput(store, { mapTxs: shortHistoryTxs }));
+  const mountWith = (cardLeftOut?: number) =>
+    mount(
+      <FromAnswers
+        store={store}
+        hasAccounts={true}
+        month={result.sections.month}
+        {...(cardLeftOut === undefined ? {} : { cardLeftOut })}
+        onNavigate={vi.fn()}
+      />,
+    );
+  const text = (c: ParentNode) => q(c, "plan-from-answers-income-measured")!.textContent!;
+  expect(text(mountWith(1))).toContain("Niet over al je rekeningen te meten");
+  expect(text(mountWith(1))).not.toContain("nog geen drie volle maanden");
+  expect(text(mountWith(1))).toContain("een rekening telt niet mee");
+  unmountAll();
+  expect(text(mountWith(2))).toContain("2 rekeningen tellen niet mee");
+  expect(text(mountWith(1200))).toContain("1.200 rekeningen tellen niet mee");
+  unmountAll();
+  setLocale("en");
+  expect(text(mountWith(1))).toContain("one account is not counted");
+  unmountAll();
+  expect(text(mountWith(3))).toContain("3 accounts are not counted");
+  setLocale("nl");
+  unmountAll();
+  // Controls: nothing left out, or no prop at all, keeps the old line byte for byte.
+  expect(text(mountWith(0))).toBe("Te weinig historie: nog geen drie volle maanden");
+  unmountAll();
+  expect(text(mountWith())).toBe("Te weinig historie: nog geen drie volle maanden");
+});
+
 test("short history with accounts says so, not 'no accounts'", () => {
   const store = withProfile(answers);
   const result = computePlan(richPlanInput(store, { mapTxs: shortHistoryTxs }));

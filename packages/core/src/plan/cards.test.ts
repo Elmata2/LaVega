@@ -7,6 +7,7 @@ import { makeRewardsBalance } from "../rewards.js";
 import catalogueFile from "../../../../docs/catalog/catalog.json";
 import type { CatalogueEntryLike } from "../catalogRates.js";
 import cardCases from "./__fixtures__/cardCases.json";
+import { cardSpendBasis } from "./cardAdvice.js";
 import { CARDS_CALC_IDS, computeCards, netForCard } from "./cards.js";
 import { buildFactSheet } from "./factsheet.js";
 import { emptyPlanPreferences } from "./preferences.js";
@@ -1232,5 +1233,120 @@ describe("the section status follows the card verdict (#356 step B, D1)", () => 
     );
     expect(r.figures.advice.verdict.kind).not.toBe("unknown-baseline");
     expect(r.status).toBe("on-track");
+  });
+});
+
+describe("card spend basis: one account linked late", () => {
+  const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const STATED = { lowCents: 200_000, highCents: 200_000 };
+  const base = (accounts: Account[], txs: Tx[]) =>
+    planInput({
+      catalogue: REAL,
+      accounts,
+      txs,
+      profile: {
+        statedCardIds: ["ics-mastercard-classic"],
+        spendStatedRange: STATED,
+        housingMonthlyCents: 0,
+      },
+    });
+  const late = (key: string): Tx[] => [
+    mkTx("Shop", "2026-09-20", -50, { accountKey: key, category: "Boodschappen" }),
+  ];
+  const credit = (key: string) => acct(key, { type: "Creditcard", name: "Card B" });
+  const basisOf = (i: PlanInput) => cardSpendBasis(computeCards(i).figures.advice);
+
+  test("case 1: twelve months on A plus a card with three weeks is measured, at least, one left out", () => {
+    const r = computeCards(
+      base([acct("A"), credit("B")], [...spendOn("A", 100_000), ...late("B")]),
+    );
+    const a = r.figures.advice;
+    expect(a.state).toBe("ok");
+    expect(a.basis).toBe("history");
+    expect(a.spend.months).toBe(12);
+    expect(a.spend.leftOutCount).toBe(1);
+    // B's own rows inside the window are summed, then the window is a year.
+    expect(a.spend.annualCents).toBe(12 * 100_000 + 5_000);
+    expect(cardSpendBasis(a)).toMatchObject({ kind: "measured", months: 12, leftOut: 1 });
+  });
+
+  test("a young broker account next to a long payment account: measured, nothing left out", () => {
+    const b = basisOf(
+      base(
+        [acct("A"), acct("B", { type: "Beleggingsrekening", name: "Broker B" })],
+        [...spendOn("A", 100_000), ...late("B")],
+      ),
+    );
+    expect(b).toMatchObject({ kind: "measured", months: 12, leftOut: 0 });
+  });
+
+  test("a young payment account next to a long payment account is left out", () => {
+    const b = basisOf(base([acct("A"), acct("B")], [...spendOn("A", 100_000), ...late("B")]));
+    expect(b).toMatchObject({ kind: "measured", months: 12, leftOut: 1 });
+  });
+
+  test("case 3 control: one account, same figures as before, nothing left out", () => {
+    const b = basisOf(base([acct("A")], spendOn("A", 100_000)));
+    expect(b).toEqual({ kind: "measured", annualCents: 1_200_000, months: 12, leftOut: 0 });
+  });
+
+  test("case 2: a second account with four full months keeps the four-month window", () => {
+    const four = MONTHS.slice(-4).flatMap((m) => [
+      mkTx("Start", `${m}-01`, 1, { accountKey: "B", category: "Salaris" }),
+      mkTx("Shop", `${m}-15`, -300, { accountKey: "B", category: "Boodschappen" }),
+    ]);
+    const b = basisOf(base([acct("A"), credit("B")], [...spendOn("A", 100_000), ...four]));
+    expect(b).toMatchObject({ kind: "measured", months: 4, leftOut: 0 });
+  });
+
+  test("case 4 control: two accounts with two months each stay on the stated basis", () => {
+    const two = (key: string) =>
+      MONTHS.slice(-2).flatMap((m) => [
+        mkTx("Start", `${m}-01`, 1, { accountKey: key, category: "Salaris" }),
+        mkTx("Shop", `${m}-15`, -100, { accountKey: key, category: "Boodschappen" }),
+      ]);
+    const b = basisOf(base([acct("A"), credit("B")], [...two("A"), ...two("B")]));
+    expect(b).toMatchObject({ kind: "stated", annualCents: 2_400_000, months: 2, leftOut: 0 });
+  });
+
+  test("case 5: a stopped account is left out, the recent months are used", () => {
+    const stopped = MONTHS.slice(0, 3).flatMap((m) => [
+      mkTx("Start", `${m}-01`, 1, { accountKey: "B", category: "Salaris" }),
+      mkTx("Shop", `${m}-15`, -300, { accountKey: "B", category: "Boodschappen" }),
+    ]);
+    const b = basisOf(
+      base(
+        [acct("A"), credit("B")].map((a) =>
+          a.key === "B" ? { ...a, balanceDate: "2025-12-31" } : a,
+        ),
+        [...spendOn("A", 100_000), ...stopped],
+      ),
+    );
+    expect(b).toMatchObject({ kind: "measured", months: 12, leftOut: 1 });
+  });
+
+  test("the held-cards table stays on the default rule: a late held card still resets its months", () => {
+    const r = computeCards(
+      planInput({
+        catalogue: REAL,
+        accounts: [credit("A"), credit("B")],
+        txs: [...spendOn("A", 100_000), ...late("B")],
+        heldCards: [card("A", { catalogueId: null }), card("B", { catalogueId: null })],
+        profile: { statedCardIds: ["ics-mastercard-classic"], spendStatedRange: STATED },
+      }),
+    );
+    expect(r.figures.months).toBe(0);
+    expect(r.figures.cardableSpendCents).toBe(0);
+    // The advice, on the late-accounts rule, still measures the long history.
+    expect(r.figures.advice.spend.months).toBe(12);
+  });
+
+  test("case 6 control: no transactions, stated answers only", () => {
+    expect(basisOf(base([], []))).toEqual({
+      kind: "stated",
+      annualCents: 2_400_000,
+      months: 0,
+      leftOut: 0,
+    });
   });
 });
