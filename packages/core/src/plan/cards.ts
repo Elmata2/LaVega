@@ -701,6 +701,28 @@ export function computeCards(
     advice.spend.excludedForeignCount === 0;
   const sameMonths = (h: { months: readonly string[] }) =>
     h.months.length === all.months.length && h.months.every((m, n) => m === all.months[n]);
+  // No main card from every held card's history (one was linked too recently): name it
+  // among the held cards with enough measured months, and say so. Rates only then.
+  let lateMainKey: string | null = null;
+  if (cardInUseKey === null && held.length > 0) {
+    const lateAll = history(new Set(held.map((c) => c.accountKey)), true);
+    // Nothing left out means no newer card is being passed over: nothing to say.
+    if (lateAll.months.length >= CARD_ADVICE_MIN_MONTHS && lateAll.leftOut.length > 0) {
+      const out = new Set(lateAll.leftOut);
+      const lateMonths = new Set(lateAll.months);
+      let bestKey: string | null = null;
+      let best = 0;
+      for (const c of [...held].sort((a, b) => a.accountKey.localeCompare(b.accountKey))) {
+        if (out.has(c.accountKey)) continue;
+        const s = totalOf(history(new Set([c.accountKey])), lateMonths);
+        if (s > best) {
+          best = s;
+          bestKey = c.accountKey;
+        }
+      }
+      lateMainKey = bestKey;
+    }
+  }
   const heldForeign = heldForeignAdvice({
     cards: criteria.map((row) => {
       const c = candidates.find((h) => h.accountKey === row.cardKey)!;
@@ -727,8 +749,9 @@ export function computeCards(
               : null,
       };
     }),
-    mainKey: cardInUseKey,
+    mainKey: cardInUseKey ?? lateMainKey,
     measured: foreignMeasured ? { months } : null,
+    ...(cardInUseKey === null && lateMainKey !== null ? { amongMeasured: true } : {}),
   });
 
   const figures: CardsFigures = {

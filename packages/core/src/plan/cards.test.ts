@@ -1621,6 +1621,7 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       statedCount: 0,
       saving: { annualCents: 2700 },
       spendOnDearer: false,
+      mainAmongMeasured: false,
     });
   });
 
@@ -1796,5 +1797,114 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
     }).figures;
     expect("heldForeign" in f.advice).toBe(false);
     expect(JSON.stringify(f.advice)).not.toContain("heldForeign");
+  });
+  describe("a held card linked late: the main card among the cards with enough history", () => {
+    const newCard = (key: string) => acct(key, { type: "Creditcard", name: "Nieuwe kaart" });
+    const lateSpend = (key: string, amount: number): Tx[] => [
+      mkTx("Shop", "2026-09-20", -amount, { accountKey: key, category: "Boodschappen" }),
+    ];
+    const lateRun = (cards: HeldCardInput[], txs: Tx[], over: Partial<PlanInput> = {}) =>
+      run({
+        cards,
+        accounts: [acct("OLD"), newCard("NEW")],
+        txs,
+        mode: "convert",
+        fxHistory: FX_HISTORY,
+        ...over,
+      });
+
+    test("the normal rule has no main card, the long-history card is named, rates only", () => {
+      const r = lateRun(
+        [
+          fxCard("OLD", 1.4, { label: "Bank betaalpas" }),
+          fxCard("NEW", 0.5, { label: "Nieuwe creditcard" }),
+        ],
+        [...spendOn("OLD", 900_00), ...lateSpend("NEW", 50)],
+      ).figures;
+      expect(r.cardInUseKey).toBeNull();
+      expect(r.months).toBe(0);
+      expect(r.heldForeign).toEqual({
+        cheapest: { name: "Nieuwe creditcard", pct: 0.5, conditional: false },
+        main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
+        unknownCount: 0,
+        statedCount: 0,
+        saving: null,
+        spendOnDearer: false,
+        mainAmongMeasured: true,
+      });
+    });
+
+    /** Full months of data on one account: a salary line and one spend line each. */
+    const inMonths = (key: string, months: string[], euros: number): Tx[] =>
+      months.flatMap((m) => [
+        mkTx("Start", `${m}-01`, 1, { accountKey: key, category: "Salaris" }),
+        mkTx("Shop", `${m}-15`, -euros, { accountKey: key, category: "Boodschappen" }),
+      ]);
+    const lastTwo = MONTHS.slice(-2);
+
+    test("a card left out is never named main, even with the larger spend", () => {
+      // NEW has one late, large spend line and is left out. (A left-out card with covered
+      // months would be the card in use under the normal rule, so this path cannot give it
+      // spend of its own; the test pins the outcome, the filter is a guard.)
+      const r = lateRun(
+        [fxCard("OLD", 1.4), fxCard("NEW", 0.5)],
+        [...spendOn("OLD", 10_00), ...lateSpend("NEW", 5000)],
+      ).figures;
+      expect(r.cardInUseKey).toBeNull();
+      expect(r.heldForeign).toMatchObject({ main: { pct: 1.4 }, mainAmongMeasured: true });
+    });
+
+    test("spend outside the measured months does not decide the main card", () => {
+      // OLD1 spent a lot, but only before the four months that A2 (linked later) also covers.
+      const earlier = MONTHS.slice(0, 8);
+      const recent = MONTHS.slice(-4);
+      const r = run({
+        cards: [fxCard("OLD1", 2), fxCard("OLD2", 1.4), fxCard("NEW", 0.5)],
+        accounts: [acct("OLD1"), acct("OLD2"), newCard("NEW")],
+        txs: [
+          ...inMonths("OLD1", earlier, 5000),
+          ...inMonths("OLD1", recent, 10),
+          ...inMonths("OLD2", recent, 300),
+          ...lateSpend("NEW", 50),
+        ],
+      }).figures;
+      expect(r.cardInUseKey).toBeNull();
+      expect(r.heldForeign).toMatchObject({ main: { pct: 1.4 }, mainAmongMeasured: true });
+    });
+
+    test("equal spend: the lower key is the main card", () => {
+      const r = run({
+        cards: [fxCard("B1", 2), fxCard("A1", 1.4), fxCard("NEW", 0.5)],
+        accounts: [acct("B1"), acct("A1"), newCard("NEW")],
+        txs: [...spendOn("B1", 100_00), ...spendOn("A1", 100_00), ...lateSpend("NEW", 50)],
+      }).figures;
+      expect(r.heldForeign).toMatchObject({ main: { pct: 1.4 }, mainAmongMeasured: true });
+    });
+
+    test("a window of only two months is too short: no main card, no line", () => {
+      const r = run({
+        cards: [fxCard("OLD", 1.4), fxCard("BROKER", 0.5)],
+        accounts: [acct("OLD"), acct("BROKER", { type: "Beleggingsrekening", name: "Broker" })],
+        txs: [...inMonths("OLD", lastTwo, 900), ...lateSpend("BROKER", 50)],
+      }).figures;
+      expect(r.heldForeign).toBeNull();
+    });
+
+    test("no card with enough history has spend: no main card, no line", () => {
+      const r = lateRun(
+        [fxCard("OLD", 1.4), fxCard("NEW", 0.5)],
+        [...spendOn("OLD", 0), ...lateSpend("NEW", 50)],
+      ).figures;
+      expect(r.heldForeign).toBeNull();
+    });
+
+    test("where the normal rule names a main card nothing changes", () => {
+      const r = go([fxCard("MAIN", 1.4), fxCard("B", 0.5)], { MAIN: 3000 });
+      expect(r).toMatchObject({
+        main: { pct: 1.4 },
+        saving: { annualCents: 2700 },
+        mainAmongMeasured: false,
+      });
+    });
   });
 });

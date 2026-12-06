@@ -31,6 +31,7 @@ describe("heldForeignAdvice", () => {
       statedCount: 0,
       saving: { annualCents: 2700 },
       spendOnDearer: false,
+      mainAmongMeasured: false,
     });
   });
 
@@ -185,6 +186,7 @@ describe("heldForeignAdvice", () => {
       statedCount: 1,
       saving: null,
       spendOnDearer: false,
+      mainAmongMeasured: false,
     });
     // A fact equal to the cheapest known rate cannot make the named card wrong.
     expect(
@@ -237,6 +239,7 @@ describe("heldForeignAdvice", () => {
         main: { name: "Debit" },
         saving: { annualCents: 1800 },
         spendOnDearer: true,
+        mainAmongMeasured: false,
       });
     });
 
@@ -284,6 +287,36 @@ describe("heldForeignAdvice", () => {
       expect(run([{ ...cheap, conditional: true }, dear])).toBeNull();
       expect(run([cheap, { ...dear, disputed: true }])).toBeNull();
       expect(run([cheap, { ...dear, foreignCents: null }])).toBeNull();
+    });
+  });
+});
+
+describe("heldForeignAdvice: main card among the cards with enough history", () => {
+  const card = (cardKey: string, pct: number): ForeignCard => ({
+    cardKey,
+    name: cardKey,
+    pct,
+    conditional: false,
+    disputed: false,
+    foreignCents: 0,
+  });
+  test("amongMeasured is carried to the result", () => {
+    const r = heldForeignAdvice({
+      cards: [card("A", 1.4), card("B", 0.5)],
+      mainKey: "A",
+      measured: null,
+      amongMeasured: true,
+    });
+    expect(r).toMatchObject({ mainAmongMeasured: true, saving: null });
+  });
+
+  test("a measured window with foreign spend gives no saving when the main card is among the measured", () => {
+    const cards: ForeignCard[] = [{ ...card("A", 1.4), foreignCents: 300_000 }, card("B", 0.5)];
+    const input = { cards, mainKey: "A", measured: { months: 12 } };
+    expect(heldForeignAdvice(input)).toMatchObject({ saving: { annualCents: 2700 } });
+    expect(heldForeignAdvice({ ...input, amongMeasured: true })).toMatchObject({
+      saving: null,
+      mainAmongMeasured: true,
     });
   });
 });

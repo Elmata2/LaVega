@@ -1523,6 +1523,7 @@ describe("held cards abroad line", () => {
     statedCount: 0,
     saving: null,
     spendOnDearer: false,
+    mainAmongMeasured: false,
   };
   const show = (h: HeldForeign | null) => {
     const { ctx, result } = withForeign(h);
@@ -1538,6 +1539,12 @@ describe("held cards abroad line", () => {
     );
     expect(q(c, "plan-held-foreign-conditions")).toBeNull();
     expect(q(c, "plan-held-foreign-unknown")).toBeNull();
+    unmount();
+  });
+
+  test("a main card named among the cards with enough history says so on screen", () => {
+    const c = show({ ...base, mainAmongMeasured: true });
+    expect(q(c, "plan-held-foreign")!.textContent).toContain("enough history");
     unmount();
   });
 
@@ -1597,7 +1604,9 @@ describe("held cards abroad line", () => {
 
   test("a card with a stated surcharge is flagged as such, not as unknown", () => {
     const c = show({ ...base, statedCount: 1 });
-    expect(q(c, "plan-held-foreign-stated")!.textContent).toContain("1 card with a stored surcharge");
+    expect(q(c, "plan-held-foreign-stated")!.textContent).toContain(
+      "1 card with a stored surcharge",
+    );
     expect(q(c, "plan-held-foreign-unknown")).toBeNull();
     unmount();
   });

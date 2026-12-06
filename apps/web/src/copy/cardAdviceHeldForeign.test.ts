@@ -10,6 +10,7 @@ const base: HeldForeign = {
   statedCount: 0,
   saving: null,
   spendOnDearer: false,
+  mainAmongMeasured: false,
 };
 const line = (locale: "nl" | "en", h: HeldForeign = base) =>
   cardAdviceCopy[locale].heldForeign.line(h, planFmt(locale));
@@ -80,6 +81,7 @@ test("main card already cheapest: the line says spend sits on a dearer card, nam
     statedCount: 0,
     saving: { annualCents: 1800 },
     spendOnDearer: true,
+    mainAmongMeasured: false,
   };
   for (const l of ["nl", "en"] as const) {
     const t = line(l, h);
@@ -90,4 +92,18 @@ test("main card already cheapest: the line says spend sits on a dearer card, nam
   expect(line("nl", h)).toContain("Buitenlandse uitgaven stonden op een duurdere kaart.");
   expect(line("en", h)).toContain("Foreign spending went on a dearer card.");
   for (const l of ["nl", "en"] as const) expect(line(l, h)).not.toMatch(/\b(nu|now)\b/i);
+});
+
+test("a main card named among the cards with enough history says so, in both languages", () => {
+  const h = { ...base, mainAmongMeasured: true };
+  expect(line("nl", h)).toContain(
+    "Je hoofdkaart is gekozen onder de kaarten met genoeg historie; een kaart die je kort hebt, telt hier nog niet mee.",
+  );
+  expect(line("en", h)).toContain(
+    "Your main card was chosen among the cards with enough history; a card you have had only a short while does not count here yet.",
+  );
+  expect(line("nl", h)).not.toContain("€");
+  for (const l of ["nl", "en"] as const) {
+    expect(line(l)).not.toMatch(/genoeg historie|enough history/);
+  }
 });

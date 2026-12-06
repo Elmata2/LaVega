@@ -37,6 +37,10 @@ export type HeldForeign = {
   /** The main card is already the cheapest: the line is about measured foreign spend that
    *  sits on a dearer held card. Always has a saving. */
   spendOnDearer: boolean;
+  /** No main card could be named from every held card's history (one was linked too
+   *  recently), so the main card was named among the held cards with enough measured
+   *  months. Then there is never a saving: the figure would not cover every card. */
+  mainAmongMeasured: boolean;
 };
 
 export function heldForeignAdvice(i: {
@@ -45,6 +49,10 @@ export function heldForeignAdvice(i: {
   /** The measured window length; null when foreign spend is not a measure (stated, short
    *  history, or foreign lines left out of the figure). */
   measured: { months: number } | null;
+  /** `mainKey` was named among the cards with enough history, a newer held card was left
+   *  out of that choice. Then `measured` is ignored: no saving. Default: named from every
+   *  held card. */
+  amongMeasured?: boolean;
 }): HeldForeign | null {
   const known = i.cards.filter((c): c is ForeignCard & { pct: number } => c.pct !== null);
   const lowestKnown = Math.min(...known.map((c) => c.pct));
@@ -70,6 +78,7 @@ export function heldForeignAdvice(i: {
   let saving: HeldForeign["saving"] = null;
   const spenders = i.cards.filter((c) => c.foreignCents !== 0);
   if (
+    i.amongMeasured !== true &&
     i.measured !== null &&
     i.measured.months > 0 &&
     !cheapest.conditional &&
@@ -97,5 +106,6 @@ export function heldForeignAdvice(i: {
     statedCount: i.cards.filter((c) => c.pct === null && c.factPct !== undefined).length,
     saving,
     spendOnDearer: mainIsCheapest,
+    mainAmongMeasured: i.amongMeasured === true,
   };
 }
