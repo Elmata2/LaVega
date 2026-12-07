@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import Landing from "./Landing";
 import { signIn, useAuthState } from "../authClient.js";
 
@@ -14,6 +14,10 @@ vi.mock("../authClient.js", async (importOriginal) => {
 
 let container: HTMLElement | null = null;
 let root: Root | null = null;
+
+beforeAll(async () => {
+  await import("../components/SignInForm.js");
+});
 
 beforeEach(() => {
   vi.mocked(signIn).mockReset();
@@ -50,14 +54,23 @@ function setNativeValue(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
 function submit(form: HTMLFormElement) {
   form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 }
 
-test("clicking Inloggen signed-out reveals the sign-in form", () => {
+test("clicking Inloggen signed-out reveals the sign-in form", async () => {
   vi.mocked(useAuthState).mockReturnValue({ state: { kind: "signed-out" }, refresh: vi.fn() });
   const el = render();
   act(() => click(loginButton(el)));
+  await settle();
   expect(el.querySelector("#account-email")).not.toBeNull();
 });
 
@@ -75,6 +88,7 @@ test("submitting valid credentials navigates to the app", async () => {
   const onEnter = vi.fn();
   const el = render(onEnter);
   act(() => click(loginButton(el)));
+  await settle();
   act(() => setNativeValue(el.querySelector("#account-email") as HTMLInputElement, "x@y.nl"));
   act(() => setNativeValue(el.querySelector("#account-password") as HTMLInputElement, "secret"));
   await act(async () => submit(el.querySelector("form") as HTMLFormElement));

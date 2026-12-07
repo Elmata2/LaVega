@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import Landing from "./Landing";
 import { signIn, useAuthState } from "../authClient.js";
 
@@ -14,6 +14,13 @@ vi.mock("../authClient.js", async (importOriginal) => {
 
 let container: HTMLElement | null = null;
 let root: Root | null = null;
+
+beforeAll(async () => {
+  await Promise.all([
+    import("../components/SignInForm.js"),
+    import("../components/PasswordResetForms.js"),
+  ]);
+});
 
 beforeEach(() => {
   vi.mocked(signIn).mockReset();
@@ -54,6 +61,14 @@ function setNativeValue(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
 function submit(form: HTMLFormElement) {
   form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 }
@@ -66,10 +81,11 @@ test("the dialog is closed before the trigger is clicked, and open after", () =>
   expect(dialog(el).open).toBe(true);
 });
 
-test("clicking the trigger moves focus into #account-email", () => {
+test("clicking the trigger moves focus into #account-email", async () => {
   vi.mocked(useAuthState).mockReturnValue({ state: { kind: "signed-out" }, refresh: vi.fn() });
   const el = render();
   act(() => click(loginButton(el)));
+  await settle();
   expect(document.activeElement).toBe(el.querySelector("#account-email"));
 });
 
@@ -135,6 +151,7 @@ test("a failed sign-in keeps the dialog open and keeps the typed email", async (
   vi.mocked(signIn).mockResolvedValue({ ok: false, kind: "wrong-credentials" });
   const el = render();
   act(() => click(loginButton(el)));
+  await settle();
   const emailInput = el.querySelector("#account-email") as HTMLInputElement;
   act(() => setNativeValue(emailInput, "x@y.nl"));
   act(() => setNativeValue(el.querySelector("#account-password") as HTMLInputElement, "wrong"));
@@ -161,6 +178,7 @@ test("submitting valid credentials navigates to the app, not a pushState", async
   const onEnter = vi.fn();
   const el = render(onEnter);
   act(() => click(loginButton(el)));
+  await settle();
   act(() => setNativeValue(el.querySelector("#account-email") as HTMLInputElement, "x@y.nl"));
   act(() => setNativeValue(el.querySelector("#account-password") as HTMLInputElement, "secret"));
   await act(async () => submit(el.querySelector("form") as HTMLFormElement));
@@ -168,15 +186,17 @@ test("submitting valid credentials navigates to the app, not a pushState", async
   expect(onEnter).not.toHaveBeenCalled();
 });
 
-test("closing the modal resets forgot-password sub-flow back to sign-in on reopen", () => {
+test("closing the modal resets forgot-password sub-flow back to sign-in on reopen", async () => {
   vi.mocked(useAuthState).mockReturnValue({ state: { kind: "signed-out" }, refresh: vi.fn() });
   const el = render();
   act(() => click(loginButton(el)));
+  await settle();
   act(() => setNativeValue(el.querySelector("#account-email") as HTMLInputElement, "user@a.nl"));
   const forgotBtn = [...el.querySelectorAll("button")].find((b) =>
     b.textContent?.includes("Wachtwoord vergeten"),
   ) as HTMLButtonElement;
   act(() => click(forgotBtn));
+  await settle();
   expect(el.querySelector("#reset-email")).not.toBeNull();
 
   const closeButton = el.querySelector('[aria-label="Sluiten"]') as HTMLButtonElement;
@@ -185,6 +205,7 @@ test("closing the modal resets forgot-password sub-flow back to sign-in on reope
 
   // Reopen via Login button: must be back on sign-in with clean email state.
   act(() => click(loginButton(el)));
+  await settle();
   expect(el.querySelector("#reset-email")).toBeNull();
   expect(el.querySelector("#account-email")).not.toBeNull();
 });

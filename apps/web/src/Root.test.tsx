@@ -51,6 +51,17 @@ function render() {
   return container;
 }
 
+/* The vault is code-split behind `React.lazy`, so mounting it settles on a
+ * later microtask. Tests that assert the shell exists await this instead of
+ * the synchronous render above; the assertions themselves are unchanged. */
+async function renderSettled() {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<Root />));
+  return container;
+}
+
 test("loading on /app renders neither the landing page nor the vault", () => {
   window.history.replaceState({}, "", "/app");
   vi.mocked(useAuthState).mockReturnValue({ state: { kind: "loading" }, refresh: vi.fn() });
@@ -59,21 +70,21 @@ test("loading on /app renders neither the landing page nor the vault", () => {
   expect(el.querySelector('[data-testid="landing"]')).toBeNull();
 });
 
-test("signed-in on /app mounts the vault", () => {
+test("signed-in on /app mounts the vault", async () => {
   window.history.replaceState({}, "", "/app");
   vi.mocked(useAuthState).mockReturnValue({
     state: { kind: "signed-in", id: "u1", email: "x@y.nl" },
     refresh: vi.fn(),
   });
-  const el = render();
+  const el = await renderSettled();
   expect(el.querySelector('[data-testid="app-shell"]')).not.toBeNull();
   expect(el.querySelector('[data-testid="landing"]')).toBeNull();
 });
 
-test("unconfigured (self-hosted, no accounts at all) on /app still mounts the vault", () => {
+test("unconfigured (self-hosted, no accounts at all) on /app still mounts the vault", async () => {
   window.history.replaceState({}, "", "/app");
   vi.mocked(useAuthState).mockReturnValue({ state: { kind: "unconfigured" }, refresh: vi.fn() });
-  const el = render();
+  const el = await renderSettled();
   expect(el.querySelector('[data-testid="app-shell"]')).not.toBeNull();
   expect(el.querySelector('[data-testid="landing"]')).toBeNull();
 });
@@ -94,13 +105,13 @@ test("legacy #app entry path with no session renders the landing page, not the v
   expect(el.querySelector('[data-testid="landing"]')).not.toBeNull();
 });
 
-test("legacy #app entry path with a session mounts the vault", () => {
+test("legacy #app entry path with a session mounts the vault", async () => {
   window.history.replaceState({}, "", "/#app");
   vi.mocked(useAuthState).mockReturnValue({
     state: { kind: "signed-in", id: "u1", email: "x@y.nl" },
     refresh: vi.fn(),
   });
-  const el = render();
+  const el = await renderSettled();
   expect(el.querySelector('[data-testid="app-shell"]')).not.toBeNull();
 });
 

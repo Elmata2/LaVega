@@ -1,4 +1,4 @@
-import posthog, { type CaptureResult, type PostHogConfig } from "posthog-js";
+import type { CaptureResult, PostHogConfig } from "posthog-js";
 import { isRecord, normalisePath } from "@lavega/core";
 
 const apiKey = import.meta.env.VITE_POSTHOG_KEY;
@@ -262,8 +262,55 @@ if (!runningTests && (!apiKey || !apiHost)) {
       `${missingVariable} variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ${missingVariable} is configured`,
     );
   }
-} else if (!runningTests && apiKey && apiHost) {
-  posthog.init(apiKey, postHogOptions(apiHost, import.meta.env.MODE));
 }
+
+type PostHogSdk = typeof import("posthog-js").default;
+type PostHogProperties = Record<string, unknown>;
+type PostHogLogProperties = Parameters<PostHogSdk["logger"]["info"]>[1];
+
+/* `posthog-js` is a large SDK that only matters once a session exists. Loading
+ * it through a dynamic import keeps it out of the entry chunk a landing-page
+ * visitor downloads; the first call kicks the import off, initialises the SDK
+ * and then forwards the call, so no event is dropped. */
+let sdkPromise: Promise<PostHogSdk | null> | null = null;
+
+function loadSdk(): Promise<PostHogSdk | null> {
+  if (sdkPromise !== null) return sdkPromise;
+  if (runningTests || !posthogConfigured || !apiKey || !apiHost) {
+    sdkPromise = Promise.resolve(null);
+    return sdkPromise;
+  }
+  sdkPromise = import("posthog-js")
+    .then((mod) => {
+      const sdk = mod.default;
+      sdk.init(apiKey, postHogOptions(apiHost, import.meta.env.MODE));
+      return sdk;
+    })
+    .catch(() => null);
+  return sdkPromise;
+}
+
+const posthog = {
+  capture(event: string, properties?: PostHogProperties): void {
+    void loadSdk().then((sdk) => sdk?.capture(event, properties));
+  },
+  identify(distinctId: string): void {
+    void loadSdk().then((sdk) => sdk?.identify(distinctId));
+  },
+  reset(): void {
+    void loadSdk().then((sdk) => sdk?.reset());
+  },
+  logger: {
+    info(message: string, properties?: PostHogLogProperties): void {
+      void loadSdk().then((sdk) => sdk?.logger.info(message, properties));
+    },
+    warn(message: string, properties?: PostHogLogProperties): void {
+      void loadSdk().then((sdk) => sdk?.logger.warn(message, properties));
+    },
+    error(message: string, properties?: PostHogLogProperties): void {
+      void loadSdk().then((sdk) => sdk?.logger.error(message, properties));
+    },
+  },
+};
 
 export default posthog;

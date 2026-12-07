@@ -1,5 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import App from "./App";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Landing from "./views/Landing";
 import { APP_BASE, authLinkFailed, isAppPathname, normalizeAppLocation } from "./appRoutes";
 import { localeForPath, type Locale } from "./locale";
@@ -7,6 +14,12 @@ import { useAuthState } from "./authClient";
 import posthog from "./posthog";
 import { registerServiceWorker } from "./swRegistration";
 import { applyTheme, currentTheme } from "./lib/theme";
+
+/* The authenticated vault is the heaviest graph in the app (every view, the
+ * xlsx/globe helpers, the workspace tooling). Keep it out of the module graph
+ * that a visitor on the public landing page has to download: it is imported
+ * only when a session actually mounts it. */
+const App = lazy(() => import("./App"));
 
 /** The landing page is midnight in every theme (its CSS has its own palette).
  *  Forces it while mounted and puts the stored theme back on unmount. A layout
@@ -91,9 +104,18 @@ export default function Root() {
     // Self-hosted Docker/Railway with no DATABASE_URL/BETTER_AUTH_SECRET has
     // no accounts at all — LaVega is local-first, so this MUST still mount
     // the app or every self-hoster is locked out of their own vault.
-    if (authState.kind === "unconfigured") return <App owner={{ kind: "device" }} />;
+    if (authState.kind === "unconfigured")
+      return (
+        <Suspense fallback={null}>
+          <App owner={{ kind: "device" }} />
+        </Suspense>
+      );
     if (authState.kind === "signed-in")
-      return <App key={authState.id} owner={{ kind: "account", id: authState.id }} />;
+      return (
+        <Suspense fallback={null}>
+          <App key={authState.id} owner={{ kind: "account", id: authState.id }} />
+        </Suspense>
+      );
     // Signed out: fall through to the landing page below. Any `?eb=` params
     // normalizeAppLocation already captured stay in appRoutes' module-level
     // handoff untouched — not consumed here — so a sign-in on the landing

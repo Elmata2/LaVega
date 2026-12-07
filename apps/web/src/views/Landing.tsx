@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import type { CSSProperties, MouseEvent, RefObject } from "react";
 import { landingCopy } from "../landingCopy.js";
 import {
   alternatePath,
@@ -11,14 +11,23 @@ import {
 } from "../locale.js";
 import { APP_BASE } from "../appRoutes.js";
 import { RESET_PASSWORD_PATH, useAuthState } from "../authClient.js";
-import { NewPasswordForm, RequestResetForm } from "../components/PasswordResetForms.js";
 import { shellCopy } from "../copy/shell.js";
-import SignInForm from "../components/SignInForm.js";
-import SignUpForm from "../components/SignUpForm.js";
 import Conversation from "./landing/Conversation.js";
 import RevealWords from "./landing/RevealWords.js";
 import ThreeBoxes from "./landing/ThreeBoxes.js";
 import { useAnimated, useReducedMotion } from "./landing/motion.js";
+
+/* The sign-in / sign-up / password-reset forms live behind a click, so their
+ * code (and the UI primitives + `tailwind-merge` they pull in) does not belong
+ * in the entry a landing-page visitor downloads. Each opens as its own chunk. */
+const RequestResetForm = lazy(() =>
+  import("../components/PasswordResetForms.js").then((m) => ({ default: m.RequestResetForm })),
+);
+const NewPasswordForm = lazy(() =>
+  import("../components/PasswordResetForms.js").then((m) => ({ default: m.NewPasswordForm })),
+);
+const SignInForm = lazy(() => import("../components/SignInForm.js"));
+const SignUpForm = lazy(() => import("../components/SignUpForm.js"));
 
 type AuthModalState =
   | { kind: "closed" }
@@ -40,6 +49,23 @@ function readResetLink(): { token: string | null } | null {
     return null;
   const params = new URLSearchParams(window.location.search);
   return { token: params.has("error") ? null : params.get("token") };
+}
+
+/** Focuses the dialog's first input once a lazy-loaded auth form commits. */
+function DialogFormMount({
+  dialogRef,
+  children,
+}: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog?.open && !dialog.contains(document.activeElement)) {
+      dialog.querySelector<HTMLInputElement>("input")?.focus();
+    }
+  }, [dialogRef]);
+  return children;
 }
 
 /** Heading with its last words in italics. */
@@ -430,43 +456,53 @@ export default function Landing({
                 : c.nav.login}
         </h2>
         {linkError && authModal.kind === "sign-in" && <p role="alert">{c.login.linkInvalid}</p>}
-        {authModal.kind === "forgot" ? (
-          <RequestResetForm
-            locale={locale}
-            initialEmail={authModal.initialEmail}
-            onBack={() => setAuthModal({ kind: "sign-in", initialEmail: authModal.initialEmail })}
-          />
-        ) : authModal.kind === "new-password" ? (
-          <NewPasswordForm
-            locale={locale}
-            token={authModal.token}
-            onDone={() =>
-              setAuthModal({ kind: "sign-in", initialEmail: "", notice: account.reset.done })
-            }
-            onRequestNew={() => setAuthModal({ kind: "forgot", initialEmail: "" })}
-          />
-        ) : authModal.kind === "sign-up" ? (
-          <SignUpForm locale={locale} intro={c.login.signUpIntro} />
-        ) : (
-          <SignInForm
-            locale={locale}
-            intro={c.login.intro}
-            notice={authModal.kind === "sign-in" ? authModal.notice : undefined}
-            initialEmail={authModal.kind === "sign-in" ? authModal.initialEmail : ""}
-            onForgotPassword={(email) => setAuthModal({ kind: "forgot", initialEmail: email })}
-            onSuccess={() => {
-              closeAuthModal();
-              /* A full navigation, not onEnter()'s pushState. Root holds its own
-               * useAuthState, fetched once at page load, and a client-side
-               * transition leaves it reading "signed-out" — so Root's gate sent
-               * the freshly signed-in user straight back to this landing page
-               * while the URL said /app, and signing in looked like it did
-               * nothing. Loading /app for real re-reads the session, and the
-               * server gate sees the cookie that now exists. */
-              window.location.assign(APP_BASE);
-            }}
-          />
-        )}
+        <Suspense fallback={null}>
+          {authModal.kind === "closed" ? null : (
+            <DialogFormMount dialogRef={dialogRef}>
+              {authModal.kind === "forgot" ? (
+                <RequestResetForm
+                  locale={locale}
+                  initialEmail={authModal.initialEmail}
+                  onBack={() =>
+                    setAuthModal({ kind: "sign-in", initialEmail: authModal.initialEmail })
+                  }
+                />
+              ) : authModal.kind === "new-password" ? (
+                <NewPasswordForm
+                  locale={locale}
+                  token={authModal.token}
+                  onDone={() =>
+                    setAuthModal({ kind: "sign-in", initialEmail: "", notice: account.reset.done })
+                  }
+                  onRequestNew={() => setAuthModal({ kind: "forgot", initialEmail: "" })}
+                />
+              ) : authModal.kind === "sign-up" ? (
+                <SignUpForm locale={locale} intro={c.login.signUpIntro} />
+              ) : (
+                <SignInForm
+                  locale={locale}
+                  intro={c.login.intro}
+                  notice={authModal.notice}
+                  initialEmail={authModal.initialEmail}
+                  onForgotPassword={(email) =>
+                    setAuthModal({ kind: "forgot", initialEmail: email })
+                  }
+                  onSuccess={() => {
+                    closeAuthModal();
+                    /* A full navigation, not onEnter()'s pushState. Root holds its own
+                     * useAuthState, fetched once at page load, and a client-side
+                     * transition leaves it reading "signed-out" — so Root's gate sent
+                     * the freshly signed-in user straight back to this landing page
+                     * while the URL said /app, and signing in looked like it did
+                     * nothing. Loading /app for real re-reads the session, and the
+                     * server gate sees the cookie that now exists. */
+                    window.location.assign(APP_BASE);
+                  }}
+                />
+              )}
+            </DialogFormMount>
+          )}
+        </Suspense>
         {(authModal.kind === "sign-in" || authModal.kind === "sign-up") && (
           <button
             type="button"
