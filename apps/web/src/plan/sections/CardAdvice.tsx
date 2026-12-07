@@ -21,6 +21,9 @@ import { OTHER_CARD } from "../../intake/wizard/cardOptions.js";
 import PackagePicker, { packageChoices } from "./PackagePicker.js";
 import { useSectionCopy } from "./common.js";
 
+/** The id of the form with the user's own redemption examples; the verdict's action scrolls to it. */
+export const REDEMPTION_ID = "plan-redemption-form";
+
 /** How many ranked cards are listed; the user's own cards are always listed too. */
 const SHOWN = 5;
 
@@ -168,19 +171,26 @@ function VerdictFlags({ advice }: { advice: CardAdvice }) {
 /** A business or corporate card the user holds: it is compared with personal spending. */
 const isBusinessCard = (o: CardOption): boolean => o.held && isBusinessCardId(o.cardId);
 
+/** The cards the ranked list shows: the best few, and every card the user holds. */
+const rankedRows = (advice: CardAdvice): CardOption[] => [
+  ...advice.options.slice(0, SHOWN),
+  ...advice.options.slice(SHOWN).filter((o) => o.held),
+];
+
 export function Ranked({
   advice,
   packages,
+  children,
 }: {
   advice: CardAdvice;
   /** The stored package answers and how to store them. Absent (a read-only screen): no flag. */
   packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> };
+  /** Lines that belong under the heading, before the list. */
+  children?: React.ReactNode;
 }) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
-  const top = advice.options.slice(0, SHOWN);
-  const heldExtra = advice.options.slice(SHOWN).filter((o) => o.held);
-  const rows: CardOption[] = [...top, ...heldExtra];
+  const rows = rankedRows(advice);
   return (
     <>
       {advice.heldUnvalued !== undefined && (
@@ -189,6 +199,7 @@ export function Ranked({
         </p>
       )}
       <h5 className="m-0 mt-2 mb-1 text-[0.85rem] font-semibold">{c.rankedTitle}</h5>
+      {children}
       {packages !== undefined && (
         <PackagePicker
           choices={packageChoices(rows, c.packagePicker.plans)}
@@ -359,6 +370,164 @@ export function HeldForeignLine({ heldForeign: h }: { heldForeign: HeldForeign |
   );
 }
 
+/** What the section lets the user do about the verdict. One action at most. */
+export type VerdictAction = "identify-card" | "enter-point-value" | "pick-package";
+
+type VerdictContext = {
+  /** Stores the card the user names on a connected account. Absent: no question. */
+  onIdentify?: (accountKey: string, cardId: string) => Promise<void> | void;
+  /** The stored package answers and how to store them; see `Ranked`. */
+  packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> };
+  /** The points programmes whose own-value form the section shows (it needs a balance). */
+  redemptionPrograms?: readonly string[];
+};
+
+/** The programmes a verdict leans on at the issuer's reference value: the best card's when the
+ *  gain is only a reference, or the points of a switch; the held card's when a scan follows. */
+const referenceProgrammes = (a: CardAdvice): string[] => {
+  const v = a.verdict;
+  const ids: (string | null)[] = [];
+  if (v.kind === "keep" && v.referenceOnly === true) ids.push(a.options[0]?.programId ?? null);
+  if (v.kind === "switch" && v.parts.pointsBasis === "reference") ids.push(v.best.programId);
+  if (a.pointsScan !== undefined)
+    for (const o of a.options) if (o.held && o.pointsBasis === "reference") ids.push(o.programId);
+  return ids.filter((x): x is string => x !== null);
+};
+
+/** The most useful action for this verdict, or none. Every action has a place in the section
+ *  already: the question about an unidentified card, the form with the user's own redemption
+ *  examples (shown once a points balance exists), the package question. */
+export function verdictAction(
+  a: CardAdvice,
+  ctx: VerdictContext,
+  locale: "nl" | "en",
+): VerdictAction | null {
+  if (
+    ctx.onIdentify !== undefined &&
+    a.baseline.kind === "unknown" &&
+    a.baseline.blockers.some((b) => b.accountKey !== undefined)
+  )
+    return "identify-card";
+  const forms = ctx.redemptionPrograms ?? [];
+  if (referenceProgrammes(a).some((id) => forms.includes(id))) return "enter-point-value";
+  if (
+    ctx.packages !== undefined &&
+    packageChoices(rankedRows(a), cardAdviceCopy[locale].packagePicker.plans).length > 0
+  )
+    return "pick-package";
+  return null;
+}
+
+/** The first thing in "Kaarten en punten": one sentence a person can act on, the basis of the
+ *  figure in one small line, and the one action. The facts about the cards follow below. */
+export function CardVerdictBlock({
+  advice,
+  onIdentify,
+  packages,
+  redemptionPrograms,
+}: { advice: CardAdvice } & VerdictContext) {
+  const { locale, fmt } = useSectionCopy();
+  const c = cardAdviceCopy[locale];
+  const hasOptions = advice.state === "ok" && advice.options.length > 0;
+  const v = advice.verdict;
+  const ctx: VerdictContext = {
+    ...(onIdentify === undefined ? {} : { onIdentify }),
+    ...(packages === undefined ? {} : { packages }),
+    ...(redemptionPrograms === undefined ? {} : { redemptionPrograms }),
+  };
+  const action = verdictAction(advice, ctx, locale);
+  const toIdentify =
+    action !== "identify-card" || advice.baseline.kind !== "unknown"
+      ? []
+      : advice.baseline.blockers.flatMap((b) =>
+          b.accountKey === undefined ? [] : [{ accountKey: b.accountKey, label: b.name ?? "" }],
+        );
+  // A short sentence for the two kinds that are a clear yes or no. A scan (the answer changes
+  // with the value of a point) or any other kind keeps the engine's own wording.
+  // Not when the engine says it could not check the basis: an unvalued held card's points, or
+  // card interest left out of the comparison.
+  const fine =
+    v.kind === "keep" &&
+    v.pointsNotValued !== true &&
+    advice.pointsScan === undefined &&
+    advice.heldUnvalued === undefined &&
+    !advice.ignoresInterest;
+  const sentence = !hasOptions
+    ? c.noAdvice(advice, fmt)
+    : v.kind === "switch" && advice.pointsScan === undefined
+      ? c.verdictBlock.switch(advice, fmt)
+      : fine
+        ? c.verdictBlock.fine
+        : c.verdict(advice, fmt);
+  const option = hasOptions && fine ? c.verdictBlock.fineOption(advice, fmt) : null;
+  const basis = cardSpendBasis(advice);
+  const measured = basis.kind === "measured" ? basis : null;
+  const restsOnReference =
+    hasOptions &&
+    v.kind === "switch" &&
+    v.parts.pointsCents > 0 &&
+    v.parts.centsPerPoint !== null &&
+    v.parts.pointsBasis === "reference";
+  return (
+    <div data-testid="plan-card-verdictblock" className="mb-3">
+      {advice.ignoresInterest && <CardInterest advice={advice} />}
+      <p
+        className={`m-0 ${hasOptions ? "text-[0.95rem] font-semibold" : "text-[0.9rem]"}`}
+        data-testid="plan-card-verdict"
+      >
+        {sentence}
+      </p>
+      {option !== null && (
+        <p className="m-0 mt-1 text-[0.9rem]" data-testid="plan-card-verdict-option">
+          {option}
+        </p>
+      )}
+      {hasOptions && advice.basis === "stated" && (
+        <p className="m-0 mt-1 text-muted text-[0.85rem]" data-testid="plan-card-basis-stated">
+          {c.basisStated}
+        </p>
+      )}
+      {hasOptions && measured && (
+        <p className="m-0 mt-1 text-muted text-[0.85rem]" data-testid="plan-card-basis-measured">
+          {c.basisMeasured(measured.months, measured.leftOut)}
+          {measured.leftOut > 0 && ` ${c.basisLeftOut(measured.leftOut)}`}
+        </p>
+      )}
+      {hasOptions && advice.ignoresInterest && (
+        <p className="m-0 mt-1 text-[0.85rem]" data-testid="plan-card-interest-ignored">
+          {c.interestIgnored}
+        </p>
+      )}
+      {(restsOnReference || action === "enter-point-value" || action === "pick-package") && (
+        <p className="m-0 mt-1 flex flex-wrap gap-1" data-testid="plan-card-verdict-action">
+          {restsOnReference && action !== "enter-point-value" && (
+            <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
+          )}
+          {action === "enter-point-value" && (
+            <IssueFlag
+              {...c.verdictBlock.pointValue}
+              onFix={() =>
+                document.getElementById(REDEMPTION_ID)?.scrollIntoView?.({ block: "center" })
+              }
+              data-testid="plan-card-flag-point-value"
+            />
+          )}
+        </p>
+      )}
+      {action === "pick-package" && packages !== undefined && (
+        <PackagePicker
+          choices={packageChoices(rankedRows(advice), c.packagePicker.plans)}
+          picked={packages.picked}
+          onSave={packages.onSave}
+        />
+      )}
+      {toIdentify.map((u) => (
+        <Identify key={u.accountKey} {...u} onIdentify={onIdentify!} />
+      ))}
+    </div>
+  );
+}
+
 /** The recommendations of "Kaarten en punten": which card nets most at the
  *  user's own spending, what a revolving balance costs, what the points are
  *  worth. Everything comes from `advice`; nothing is computed here. */
@@ -366,74 +535,34 @@ export default function CardAdviceBlock({
   advice,
   onIdentify,
   packages,
-}: {
-  advice: CardAdvice;
-  /** The stored package answers and how to store them; see `Ranked`. */
-  packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> };
-  /** Stores the card the user names on the connected account. Absent: no question. */
-  onIdentify?: (accountKey: string, cardId: string) => Promise<void> | void;
-}) {
+  redemptionPrograms,
+}: { advice: CardAdvice } & VerdictContext) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
   const hasOptions = advice.state === "ok" && advice.options.length > 0;
-  const toIdentify =
-    onIdentify === undefined || advice.baseline.kind !== "unknown"
-      ? []
-      : advice.baseline.blockers.flatMap((b) =>
-          b.accountKey === undefined ? [] : [{ accountKey: b.accountKey, label: b.name ?? "" }],
-        );
-  const basis = cardSpendBasis(advice);
-  const measured = basis.kind === "measured" ? basis : null;
+  const ctx: VerdictContext = {
+    ...(onIdentify === undefined ? {} : { onIdentify }),
+    ...(packages === undefined ? {} : { packages }),
+    ...(redemptionPrograms === undefined ? {} : { redemptionPrograms }),
+  };
+  // The package question is the verdict's action when nothing else is; then it is not asked twice.
+  const rankedPackages =
+    packages !== undefined && verdictAction(advice, ctx, locale) !== "pick-package"
+      ? { packages }
+      : {};
   return (
     <div data-testid="plan-card-advice" className="mb-3">
-      <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{c.title}</h4>
-      {advice.ignoresInterest && <CardInterest advice={advice} />}
-      {hasOptions ? (
-        <>
-          <p className="m-0 text-[0.95rem] font-semibold" data-testid="plan-card-verdict">
-            {c.verdict(advice, fmt)}
-          </p>
-          {advice.basis === "stated" && (
-            <p className="m-0 mt-1 text-muted text-[0.85rem]" data-testid="plan-card-basis-stated">
-              {c.basisStated}
-            </p>
-          )}
-          {measured && (
-            <p
-              className="m-0 mt-1 text-muted text-[0.85rem]"
-              data-testid="plan-card-basis-measured"
-            >
-              {c.basisMeasured(measured.months, measured.leftOut)}
-            </p>
-          )}
-          {measured && measured.leftOut > 0 && (
-            <p
-              className="m-0 mt-1 text-muted text-[0.85rem]"
-              data-testid="plan-card-basis-left-out"
-            >
-              {c.basisLeftOut(measured.leftOut)}
-            </p>
-          )}
+      {/* The verdict block above the section is the recommendation; the comparison list has its own heading. */}
+      {!hasOptions && <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{c.title}</h4>}
+      {hasOptions && (
+        <Ranked advice={advice} {...rankedPackages}>
           {advice.verdict.kind === "switch" && (
             <CardVerdictLines verdict={advice.verdict} locale={locale} />
           )}
           <PointsScanLine advice={advice} locale={locale} />
           <VerdictFlags advice={advice} />
-          {advice.ignoresInterest && (
-            <p className="m-0 mt-1 text-[0.85rem]" data-testid="plan-card-interest-ignored">
-              {c.interestIgnored}
-            </p>
-          )}
-          <Ranked advice={advice} {...(packages === undefined ? {} : { packages })} />
-        </>
-      ) : (
-        <p className="m-0 text-[0.9rem]" data-testid="plan-card-verdict">
-          {c.noAdvice(advice, fmt)}
-        </p>
+        </Ranked>
       )}
-      {toIdentify.map((u) => (
-        <Identify key={u.accountKey} {...u} onIdentify={onIdentify!} />
-      ))}
       {!advice.ignoresInterest && <CardInterest advice={advice} />}
       {advice.points.length > 0 && (
         <div className="mt-3" data-testid="plan-card-points">

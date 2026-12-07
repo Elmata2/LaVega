@@ -73,12 +73,11 @@ test("without points there is no marker", () => {
   expect(tile.marker).toBeUndefined();
 });
 
-test("a gain that rests only on points is not labelled Aanbevolen", () => {
+test("a switch that holds on cash alone is Aanbevolen, with the points marked as an estimate", () => {
   const a = computeCardAdvice(base);
-  const tiles = tilesFromAdvice(withPoints(a, 20_000, 20_000), t, f);
-  expect(tiles.some((x) => x.tone === "recommended")).toBe(false);
+  const tiles = tilesFromAdvice(withPoints(a, 20_000, 5_000), t, f);
   const tile = tiles.find((x) => x.id.endsWith(":best"))!;
-  expect(tile.tag).toBe("Alleen winst uit punten");
+  expect(tile.tone).toBe("recommended");
   expect(tile.marker).toBe("incl. punten (geschat)");
 });
 
@@ -108,4 +107,16 @@ test("a held card whose points are not valued shows its net with a visible 'with
   // a held card without unvalued points carries no marker
   const plain = tilesFromAdvice(computeCardAdvice(base), t, f).find((x) => x.tone === "held")!;
   expect(plain.marker).toBeUndefined();
+});
+
+test("a better card that wins on reference points alone gets no tile as a recommendation", () => {
+  const points = {
+    ...card("american-express-test-card", 0),
+    fields: { ...card("x", 0).fields, pointsPerEuro: cv(2) },
+  } as CatalogueEntryLike;
+  const advice = computeCardAdvice({ ...base, catalogue: [card("held", 0), points] });
+  expect(advice.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
+  const tiles = tilesFromAdvice(advice, t, f);
+  expect(tiles.some((x) => x.tone === "recommended")).toBe(false);
+  expect(tiles.some((x) => x.id.endsWith(":american-express-test-card"))).toBe(false);
 });

@@ -160,13 +160,9 @@ export function tilesFromAdvice(advice: CardAdvice, t: Lean, f: TileFormat): Car
   }
   const v = advice.verdict;
   if (v.kind === "switch" && !held.has(v.best.cardId)) {
-    // Points are an estimate. A gain that rests only on points is not a
-    // recommendation to label as such.
-    const pointsOnly = v.parts.pointsCents > 0 && v.gainCents - v.parts.pointsCents <= 0;
-    const tile = optionTile(v.best, pointsOnly ? "held" : "recommended", t, f);
+    const tile = optionTile(v.best, "recommended", t, f);
     tiles.push({
       ...tile,
-      ...(pointsOnly ? { tag: t.pointsOnly } : {}),
       ...(v.parts.pointsCents > 0 ? { marker: t.inclPoints } : {}),
     });
   }

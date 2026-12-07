@@ -22,6 +22,7 @@ describe("the card verdict and the Instinct offer come from one plan", () => {
     expect(v.kind === "points-break-even" ? v.costDiffCents : undefined).toBe(
       c.expect.costDiffCents,
     );
+    expect(v.kind === "keep" ? v.referenceOnly : undefined).toBe(c.expect.referenceOnly);
     expect(advice.basis).toBe(c.expect.basis);
     expect(
       [...advice.options, ...advice.notComparable]

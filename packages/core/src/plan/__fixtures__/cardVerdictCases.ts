@@ -5,6 +5,8 @@ import catalogueFile from "../../../../../docs/catalog/catalog.json";
 import { planInput } from "../testkit.js";
 import type { HeldCardInput, PlanInput } from "../types.js";
 import type { PlanProfile } from "../profileView.js";
+import { emptyPlanPreferences } from "../preferences.js";
+import { norm } from "../../hash.js";
 
 /* Whole-verdict cases for the one card engine. Each case is a full plan input
  * built on the committed catalogue (docs/catalog/catalog.json), plus what the
@@ -33,6 +35,8 @@ export type CardVerdictCase = {
     gainCents: number | null;
     /** Only for a points-break-even verdict: the yearly cost advantage, without points. */
     costDiffCents?: number;
+    /** Only for a keep: the best card by total is ahead by the threshold, on reference points alone. */
+    referenceOnly?: true;
     basis: "history" | "stated";
     heldIds: string[];
     offer: { name: string; yearlyGainCents: number } | null;
@@ -100,14 +104,14 @@ const STEP_B_CASES: CardVerdictCase[] = [
       ],
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 5695,
+      referenceOnly: true,
       basis: "history",
       heldIds: ["american-express-business-gold-card", "ics-mastercard-classic"],
-      // The held Business Gold earns Membership Rewards points at the 0,3 cent reference, so the
-      // scan runs: Blue is the answer up to 1,3 cent a point and Green above it (the Green Card
-      // earns twice Blue's points), which is why there is no unprompted offer.
+      // Blue is ahead on Membership Rewards points at the 0,3 cent reference only; its costs
+      // alone are under EUR 50 ahead: a keep, and no unprompted offer.
       offer: null,
     },
   },
@@ -157,12 +161,13 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       heldCards: [held("ICS", "ICS Mastercard Classic", "ics-mastercard-classic")],
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 5695,
+      referenceOnly: true,
       basis: "history",
       heldIds: ["ics-mastercard-classic"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 5695 },
+      offer: null,
     },
   },
   {
@@ -173,12 +178,12 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       heldCards: [held("ING", "ING creditcard", "ing-creditcard")],
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 4200,
       basis: "history",
       heldIds: ["ing-creditcard"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 4200 },
+      offer: null,
     },
   },
   {
@@ -265,12 +270,13 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       heldCards: [held("FILE", "Kaart import", "ics-visa-world-card")],
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 6095,
+      referenceOnly: true,
       basis: "history",
       heldIds: ["ics-visa-world-card"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 6095 },
+      offer: null,
     },
   },
   {
@@ -286,12 +292,13 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       profile: { statedCardIds: ["other"] },
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 6095,
+      referenceOnly: true,
       basis: "history",
       heldIds: ["ics-visa-world-card"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 6095 },
+      offer: null,
     },
   },
   {
@@ -375,12 +382,12 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       profile: { statedCardIds: ["ing-creditcard", "other"] },
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 4200,
       basis: "history",
       heldIds: ["ics-visa-world-card", "ing-creditcard"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 4200 },
+      offer: null,
     },
   },
   {
@@ -500,9 +507,10 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
       },
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
+      verdictKind: "keep",
+      bestCardId: null,
       gainCents: 5695,
+      referenceOnly: true,
       basis: "stated",
       heldIds: ["ics-mastercard-classic"],
       offer: null,
@@ -525,15 +533,42 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     },
   },
   {
-    name: "no card, domestic spend: a first-card switch, no unprompted offer",
+    name: "no card, domestic spend: the best card wins on reference points only, not worth it",
     input: build({
       accounts: [account("CUR")],
       txs: spendOn("CUR", 500_000, FULL_YEAR),
     }),
     expect: {
+      verdictKind: "no-card-worth-it",
+      bestCardId: null,
+      gainCents: null,
+      basis: "history",
+      heldIds: [],
+      offer: null,
+    },
+  },
+  {
+    name: "no card, domestic spend, his own point value: a first-card switch, no unprompted offer",
+    input: build({
+      accounts: [account("CUR")],
+      txs: spendOn("CUR", 500_000, FULL_YEAR),
+      preferences: {
+        ...emptyPlanPreferences(),
+        redemptionExamples: [
+          {
+            id: "e1",
+            programId: norm("American Express Membership Rewards"),
+            pointsSpent: 10_000,
+            cashPriceSavedCents: 10_000,
+            at: "2026-10-01",
+          },
+        ],
+      },
+    }),
+    expect: {
       verdictKind: "switch",
       bestCardId: "american-express-green-card",
-      gainCents: 10_200,
+      gainCents: 52_200,
       basis: "history",
       heldIds: [],
       offer: null,

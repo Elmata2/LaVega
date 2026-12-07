@@ -24,8 +24,10 @@ import { PLAN_THRESHOLDS } from "./thresholds.js";
 
 /** Fewer full months than this and a yearly figure would be a guess. */
 export const CARD_ADVICE_MIN_MONTHS = 3;
-/** A better card is only worth recommending above this yearly gain (cents)... */
-export const CARD_ADVICE_MIN_GAIN_CENTS = 2_000;
+/** A better card is only worth recommending above this yearly gain (cents), EUR 50 (owner rule,
+ *  7 Dec 2026). The plan section, Optimalisatie and the daily-message offer all read the engine's
+ *  verdict, so this is the one place the threshold lives... */
+export const CARD_ADVICE_MIN_GAIN_CENTS = 5_000;
 /** ...or this share of the current card's net, whichever is larger. */
 export const CARD_ADVICE_MIN_GAIN_SHARE = PLAN_THRESHOLDS.cards.betterCardMargin;
 const FULL_YEAR_MONTHS = 12;
@@ -476,8 +478,10 @@ export type GainParts = {
 export type Verdict =
   | { kind: "switch"; best: CardOption; gainCents: number; parts: GainParts }
   /** `pointsNotValued`: the card he keeps earns points nobody has valued, so its net is
-   *  costs only and must not be printed as a firm figure. */
-  | { kind: "keep"; gainCents: number; pointsNotValued?: true }
+   *  costs only and must not be printed as a firm figure. `referenceOnly`: the best card by
+   *  total (`options[0]`) is `gainCents` ahead, at least the threshold, but without the points
+   *  valued at the issuer's reference it is not; what a point is worth to him decides. */
+  | { kind: "keep"; gainCents: number; pointsNotValued?: true; referenceOnly?: true }
   /** The best held card earns points nobody has valued, so there is no firm gain. `best`
    *  is the cheapest alternative on costs; switching pays only if one point is worth
    *  less than `breakEvenCentsPerPoint`. */
@@ -611,7 +615,8 @@ export type CardAdviceInput = {
 
 /** Re-prices the points that are valued at the issuer's reference to `v` cents a point. This is
  *  what the engine computes when the user's own redemption value is `v`, so the decision it
- *  yields is the engine's own. */
+ *  yields is the engine's own: the points are then his own value (`own-examples`), which count
+ *  in full, where at the reference they do not make a switch. */
 function repriced(options: readonly CardOption[], v: number): CardOption[] {
   return options
     .map((o) => {
@@ -620,6 +625,7 @@ function repriced(options: readonly CardOption[], v: number): CardOption[] {
       return {
         ...o,
         centsPerPoint: v,
+        pointsBasis: "own-examples" as const,
         pointsValueCents: pv,
         netCents: o.netCents! - (o.pointsValueCents ?? 0) + pv,
       };
@@ -655,6 +661,11 @@ function scanPointValue(
   const steps = Math.ceil((POINTS_SCAN_MAX_CENTS_PER_POINT - r) / POINTS_SCAN_STEP - 1e-9);
   let prevV = r;
   let prev = keyAt(r);
+  // The verdict counts the reference points as an estimate, a value of his own counts in full.
+  // When the two answers differ, what he would find after entering a value is not what the
+  // verdict says; the verdict then says so itself (`referenceOnly`, or a card that wins on
+  // costs) and no stretch is promised.
+  if (!same(prev, decisionKey(decide([...options])))) return undefined;
   const out: PointsScanSegment[] = [
     {
       ...prev,
@@ -1154,10 +1165,31 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
         Math.round(CARD_ADVICE_MIN_GAIN_SHARE * Math.abs(baseline.netCents)),
       );
       const base = baseline.kind === "best-held" ? heldOptions[0]! : null;
+      // The gain over the baseline that holds without points valued at the issuer's reference:
+      // the user's own point value and every cost or cashback figure count in full. Only a
+      // reference surplus over the held card's reference points is taken off, never added.
+      const referencePoints = (o: CardOption) =>
+        o.pointsBasis === "reference" ? (o.pointsValueCents ?? 0) : 0;
+      const firmGain = (o: CardOption) =>
+        o.netCents! -
+        baseline.netCents -
+        Math.max(0, referencePoints(o) - (base === null ? 0 : referencePoints(base)));
+      // The cards that are ahead by the threshold without those points (a card he holds never is:
+      // the baseline is his best): the best card by total when it is one of them, else the one
+      // with the largest firm gain.
+      const ahead = options.filter((o) => firmGain(o) >= need);
+      const candidate = ahead.includes(best)
+        ? best
+        : ahead.sort((a, b) => firmGain(b) - firmGain(a) || byName(a, b))[0];
       if (baseline.kind === "no-card")
         verdict =
-          gainCents >= need
-            ? { kind: "switch", best, gainCents, parts: partsOf(best, null) }
+          candidate !== undefined
+            ? {
+                kind: "switch",
+                best: candidate,
+                gainCents: candidate.netCents! - baseline.netCents,
+                parts: partsOf(candidate, null),
+              }
             : { kind: "no-card-worth-it" };
       else if (base !== null && base.pointsUnvalued) {
         // His card's points have no value we can name: a gain that counts them as zero
@@ -1182,9 +1214,18 @@ export function computeCardAdvice(i: CardAdviceInput): CardAdvice {
             gainCents: Math.max(0, rival?.costDiff ?? 0),
             pointsNotValued: true,
           };
-      } else if (!best.held && gainCents >= need)
-        verdict = { kind: "switch", best, gainCents, parts: partsOf(best, heldOptions[0]!) };
-      else verdict = { kind: "keep", gainCents };
+      } else if (candidate !== undefined)
+        verdict = {
+          kind: "switch",
+          best: candidate,
+          gainCents: candidate.netCents! - baseline.netCents,
+          parts: partsOf(candidate, heldOptions[0]!),
+        };
+      else
+        verdict =
+          !best.held && gainCents >= need
+            ? { kind: "keep", gainCents, referenceOnly: true }
+            : { kind: "keep", gainCents };
     }
     return { baseline, verdict, heldOptions };
   };

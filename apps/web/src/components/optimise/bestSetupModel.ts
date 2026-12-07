@@ -506,15 +506,6 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     sentences.push(s.pointsDependOpen);
     paid = true;
   }
-  if (!scanned && advice !== null && v !== undefined && v.kind === "switch") {
-    const pointsOnly = v.parts.pointsCents > 0 && v.gainCents - v.parts.pointsCents <= 0;
-    if (pointsOnly) {
-      // The plan's own rule: a gain made of points only is not a recommendation, so
-      // this screen must not turn it into the reverse advice either.
-      sentences.push(s.pointsOnlyWins(v.best.name || t.unknownCard));
-      paid = true;
-    }
-  }
   if (!scanned && recCard !== undefined && advice !== null && advice.verdict.kind === "switch") {
     const b = advice.verdict.best;
     columns.push(cardColumn(recCard));
