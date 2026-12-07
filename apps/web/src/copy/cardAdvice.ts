@@ -273,7 +273,7 @@ const nl: CardAdviceCopy = {
   basisStated: "Op basis van je antwoorden, niet van je transacties.",
   basisMeasured: (months, leftOut = 0) =>
     `${leftOut > 0 ? "Ten minste gemeten" : "Gemeten"} over ${months} volle maanden aan kaartuitgaven.`,
-  basisLeftOut: (n) => `${n} ${n === 1 ? "rekening" : "rekeningen"} niet in dit bedrag.`,
+  basisLeftOut: (n) => `${n} ${n === 1 ? "rekening" : "rekeningen"} niet volledig in dit bedrag.`,
   heldForeign: {
     line: (h, f) =>
       `Buitenland: ${h.cheapest.name} rekent ${pct(h.cheapest.pct, f)} opslag${h.spendOnDearer ? ". Buitenlandse uitgaven stonden op een duurdere kaart" : `, je hoofdkaart ${h.main.name} ${pct(h.main.pct, f)}`}.${
@@ -595,7 +595,7 @@ const en: CardAdviceCopy = {
   basisStated: "Based on your answers, not on your transactions.",
   basisMeasured: (months, leftOut = 0) =>
     `${leftOut > 0 ? "Measured at least" : "Measured"} over ${months} full months of card spending.`,
-  basisLeftOut: (n) => `${n} ${n === 1 ? "account" : "accounts"} not in this figure.`,
+  basisLeftOut: (n) => `${n} ${n === 1 ? "account" : "accounts"} not fully in this amount.`,
   heldForeign: {
     line: (h, f) =>
       `Abroad: ${h.cheapest.name} charges ${pct(h.cheapest.pct, f)}${h.spendOnDearer ? ". Foreign spending went on a dearer card" : ` against ${pct(h.main.pct, f)} on your main card, ${h.main.name}`}.${
