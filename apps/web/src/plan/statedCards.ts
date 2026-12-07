@@ -158,6 +158,11 @@ export function heldStatedNames(
   return names;
 }
 
+/** Whether the plan's header fee total already counts this stated card: a credit card the
+ *  catalogue knows. Debit, "other" and unknown-id cards are not in the engine input. */
+export const inHeaderFeeTotal = (r: StatedCardRow): boolean =>
+  r.kind === "credit" && r.id !== OTHER_CARD && byId.has(r.id);
+
 /** Yearly fees of the known cards together; `unknownCount` cards are left out. */
 export function yearlyFeeTotal(rows: readonly StatedCardRow[]): {
   totalCents: number;

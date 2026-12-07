@@ -25,6 +25,7 @@ import {
   heldStatedNames,
   statedCardRows,
   statedPackageSet,
+  inHeaderFeeTotal,
   yearlyFeeTotal,
   type CardFact,
   type StatedCardRow,
@@ -238,6 +239,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
                 rows={statedRows}
                 note={showStated && !f.nets.some((n) => n.cardKey.startsWith(STATED_CARD_PREFIX))}
                 heldNames={heldNames}
+                headerHasTotal={f.heldFeeYearCents !== null}
               />
             ) : null}
             <CardAdviceBlock
@@ -511,15 +513,20 @@ function StatedCards({
   rows,
   note,
   heldNames,
+  headerHasTotal,
 }: {
   rows: StatedCardRow[];
   note: boolean;
   heldNames: string[];
+  /** True when the section header states a fee total: the block then adds only the cards
+   *  that total leaves out, worded as coming on top of it. */
+  headerHasTotal: boolean;
 }) {
   const { locale, fmt } = useSectionCopy();
   const copy = cardsCopy[locale];
   const t = copy.stated;
-  const total = yearlyFeeTotal(rows);
+  const counted = headerHasTotal ? rows.filter((r) => !inHeaderFeeTotal(r)) : rows;
+  const total = yearlyFeeTotal(counted);
   const fact = (f: CardFact, show: (v: CardFact & object) => string) =>
     f === null ? (
       t.unknown
@@ -588,7 +595,9 @@ function StatedCards({
     );
   };
   const totalParts = [
-    total.unknownCount < rows.length ? t.total(fmt.eurExact(total.totalCents)) : null,
+    total.unknownCount < counted.length
+      ? (headerHasTotal ? t.onTop : t.total)(fmt.eurExact(total.totalCents))
+      : null,
     total.unknownCount > 0 ? t.left(total.unknownCount) : null,
   ].filter((x) => x !== null);
   return (

@@ -46,6 +46,8 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
     conditions: string;
     billed: (amount: string, period: "maand" | "jaar") => string;
     total: (amount: string) => string;
+    /** Fees of stated cards the section header's total leaves out. */
+    onTop: (amount: string) => string;
     left: (n: number) => string;
     /** Stated cards the bank data holds: shown with the accounts instead. */
     alsoHeld: (names: string) => string;
@@ -163,6 +165,8 @@ const nl: CardsCopy = {
     conditions: "voorwaarden",
     billed: (amount, period) => `${amount} per ${period}`,
     total: (amount) => `Totaal ${amount} per jaar aan kaartkosten`,
+    onTop: (amount) =>
+      `Daarbovenop ${amount} per jaar aan kaartkosten voor andere opgegeven kaarten`,
     left: (n) =>
       n === 1
         ? "1 kaart zonder bekende kosten telt niet mee"
@@ -341,6 +345,7 @@ const en: CardsCopy = {
     conditions: "conditions (in Dutch)",
     billed: (amount, period) => `${amount} per ${period === "maand" ? "month" : "year"}`,
     total: (amount) => `In total ${amount} a year in card costs`,
+    onTop: (amount) => `On top of that, ${amount} a year in card costs for other stated cards`,
     left: (n) =>
       n === 1
         ? "1 card without a known cost is not counted"
