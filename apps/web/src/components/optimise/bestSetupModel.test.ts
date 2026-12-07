@@ -160,6 +160,21 @@ test("pay role from the plan's card advice, with cashback, no fee and no FX name
   ]);
 });
 
+test("a better card that wins on reference points alone is a keep: no pay-with sentence, no recommended column", () => {
+  const points = {
+    ...card("american-express-test-card", 0),
+    fields: { ...card("x", 0).fields, pointsPerEuro: cv(2) },
+  } as CatalogueEntryLike;
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    catalogue: [card("held", 0), points],
+  });
+  expect(advice.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
+  const setup = buildBestSetup(input({ advice }));
+  expect(setup.sentences.join(" ")).not.toContain("Betaal met");
+  expect(setup.columns.some((c) => c.tone === "recommended")).toBe(false);
+});
+
 test("pay role from the cashback ranking when the plan has no switch", () => {
   const net = netBenefit({
     benefit: { kind: "recurring", cents: 6_000, period: "jaar" },
@@ -396,46 +411,34 @@ test("the interest base is the balance the rates apply to, and absent without in
 
 /* ── review fixes ───────────────────────────────────────────────────────── */
 
-const pointsOnlyAdvice = () => {
-  const a = computeCardAdvice(adviceInput);
-  if (a.verdict.kind !== "switch") throw new Error("expected switch");
-  return {
-    ...a,
-    verdict: {
-      ...a.verdict,
-      gainCents: 20_000,
-      parts: { ...a.verdict.parts, pointsCents: 20_000 },
+// A gain made of points the user valued himself is a real gain: the plan says switch, so this
+// screen must say pay with the card (reference-only gains are keep and never reach here).
+test("an own-value, points-only gain is a switch: the screen says pay with the card", () => {
+  const points = (id: string, ppe: number): CatalogueEntryLike => {
+    const e = card(id, 0);
+    return { ...e, fields: { ...e.fields, pointsPerEuro: cv(ppe) } } as CatalogueEntryLike;
+  };
+  const advice = computeCardAdvice({
+    ...adviceInput,
+    spend: { windowCents: 1_200_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+    catalogue: [card("held", 0), points("american-express-test-card", 2)],
+    preferences: {
+      ...emptyPlanPreferences(),
+      redemptionExamples: [
+        {
+          id: "e1",
+          programId: "american express membership rewards",
+          pointsSpent: 10_000,
+          cashPriceSavedCents: 10_000,
+          at: "2026-10-01",
+        },
+      ],
     },
-  };
-};
-
-test("a points-only switch never turns into the reverse advice", () => {
-  const advice = pointsOnlyAdvice();
+  });
   expect(advice.verdict.kind).toBe("switch");
-  const offer = {
-    product: "Card",
-    bank: "Bunq",
-    pct: 2,
-    conditions: null,
-    conditional: false,
-    spendMonths: 11,
-    sourceUrl: null,
-    asOf: null,
-    ownCashbackCents: 0,
-    extraPerYearCents: 6_000,
-    net: netBenefit({
-      benefit: { kind: "recurring", cents: 6_000, period: "jaar" },
-      cost: {
-        kind: "known",
-        amount: { cents: 0, period: "jaar", perYearCents: 0, perYearDerived: false },
-      },
-    } as never),
-  };
-  const setup = buildBestSetup(
-    input({ advice, offer, routing: { toKey: "ing", toBank: "ING", toPct: 1 } }),
-  );
-  expect(setup.sentences).toEqual(["BEST wint alleen op geschatte punten (zie Jouw plan)."]);
-  expect(setup.sentences.join(" ")).not.toMatch(/Betaal met|Blijf betalen/);
+  const setup = buildBestSetup(input({ advice }));
+  expect(setup.sentences.join(" ")).not.toMatch(/alleen op geschatte punten/);
+  expect(setup.sentences.join(" ")).toMatch(/Betaal met/);
 });
 
 test("a rate is not a fact: the Rente cell names its source and the net says 'ca.'", () => {

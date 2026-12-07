@@ -216,6 +216,57 @@ describe("cardOfferOf", () => {
     expect(offerFor("american-express-blue-card")).toEqual({ kind: "keep", offer: null });
   });
 
+  it("real catalogue, EUR 50 rule: a gain on reference points or under EUR 50 in costs is no offer; a cash gain of EUR 50 or more is (mutation: threshold back to EUR 20)", () => {
+    const entries = (catalog as unknown as { entries: CatalogueEntryLike[] }).entries;
+    const at = (held: string, euro: number, foreign = 0) => {
+      const advice = computeCardAdvice({
+        spend: {
+          windowCents: euro * 100,
+          months: 12,
+          foreignCents: Math.round(euro * 100 * foreign),
+          excludedForeignCount: 0,
+        },
+        catalogue: entries,
+        heldIds: [held],
+        hasOtherCard: false,
+        cardBalances: [],
+        cardRepayment: null,
+        rewards: [],
+        preferences: emptyPlanPreferences(),
+        rates: [],
+        buffer: null,
+        asOf: "2026-12-07",
+      });
+      return {
+        kind: advice.verdict.kind,
+        offer: cardOfferOf(
+          { sections: { cards: { figures: { advice } } } } as unknown as PlanResult,
+          "2026-12-07",
+        ),
+      };
+    };
+    // Amex Blue is ahead by EUR 54,95, of which EUR 36,95 in costs: the plan calls it fine.
+    expect(at("ics-visa-world-card", 12_000, 0.1)).toEqual({ kind: "keep", offer: null });
+    expect(at("ics-visa-world-card", 30_000)).toEqual({ kind: "keep", offer: null });
+    expect(at("bunq-creditcard", 12_000, 0.1)).toEqual({ kind: "keep", offer: null });
+    expect(at("ing-creditcard", 12_000, 0.1)).toEqual({ kind: "keep", offer: null });
+    // EUR 215 in costs: offered, at the full gain.
+    expect(at("ics-mastercard-black", 20_000, 0.1)).toMatchObject({
+      kind: "switch",
+      offer: { name: "American Express Blue Card", yearlyGainCents: 24_500 },
+    });
+    // The Green Card is ahead on points alone, but a plain card saves EUR 85,07 in cash.
+    expect(at("ics-visa-world-card", 60_000, 0.1)).toMatchObject({
+      kind: "switch",
+      offer: { yearlyGainCents: 8_507 },
+    });
+  });
+
+  it("a keep that says a better card exists on reference points gives no offer", () => {
+    const verdict = { kind: "keep", gainCents: 5495, referenceOnly: true } as Verdict;
+    expect(cardOfferOf(plan({ verdict }), "2026-11-10")).toBeNull();
+  });
+
   it("no offer while card debt is carried", () => {
     const p = plan({ verdict: switchTo("Kaart B", 8000), ignoresInterest: true });
     expect(cardOfferOf(p, "2026-11-10")).toBeNull();

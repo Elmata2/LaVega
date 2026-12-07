@@ -1277,11 +1277,11 @@ describe("switch: what the gain is made of", () => {
     expect(p.pointsCents + p.cashbackCents + p.feeCents + p.fxCents).toBe(a.verdict.gainCents);
   });
 
-  test("switch on Amex points alone: pointsBasis is reference and centsPerPoint is 0.3", () => {
+  test("switch on EUR 60 of fee plus Amex points: pointsBasis is reference and centsPerPoint is 0.3", () => {
     const a = computeCardAdvice(
       input({
         catalogue: [
-          entry("free-card", { fee: [0, "jaar"], fx: 0, ppe: 0 }),
+          entry("free-card", { fee: [60, "jaar"], fx: 0, ppe: 0 }),
           entry("american-express-test-card", { fee: [0, "jaar"], fx: 0, ppe: 1 }),
         ],
         heldIds: ["free-card"],
@@ -1292,12 +1292,12 @@ describe("switch: what the gain is made of", () => {
     expect(a.verdict.parts).toMatchObject({
       pointsCents: 3_600,
       cashbackCents: 0,
-      feeCents: 0,
+      feeCents: 6_000,
       fxCents: 0,
       pointsBasis: "reference",
       centsPerPoint: 0.3,
     });
-    expect(a.verdict.gainCents).toBe(3_600);
+    expect(a.verdict.gainCents).toBe(9_600);
   });
 });
 
@@ -1656,5 +1656,188 @@ describe("held packages: one set, read by the engine (real catalogue, synthetic 
     expect(fee(none, "ing-creditcard-more")).toBe(
       yearlyOf("ing-creditcard-more") + yearlyOf("ing-go"),
     );
+  });
+});
+
+describe("verdict: a switch needs EUR 50 that holds without reference-valued points", () => {
+  const ownValue = (centsPerPoint: number) => ({
+    ...emptyPlanPreferences(),
+    redemptionExamples: [
+      {
+        id: "e1",
+        programId: "american express membership rewards",
+        pointsSpent: 10_000,
+        cashPriceSavedCents: Math.round(10_000 * centsPerPoint),
+        at: "2026-10-01",
+      },
+    ],
+  });
+  const verdict = (
+    catalogue: CatalogueEntryLike[],
+    heldIds: string[],
+    preferences = emptyPlanPreferences(),
+  ) => computeCardAdvice(input({ catalogue, heldIds, preferences })).verdict;
+  // EUR 12.000 a year: 24.000 points on a card with 2 points per euro, 7.200 cents at the
+  // reference of 0,3 cent a point.
+  const HELD = entry("held", { fee: [0, "jaar"], fx: 2, ppe: 0 }); // net -2.400
+  const REF_ONLY = entry("american-express-test-card", { fee: [0, "jaar"], fx: 2, ppe: 2 }); // net +4.800
+
+  test("the threshold is EUR 50 and every reader takes it from the one constant", () => {
+    expect(CARD_ADVICE_MIN_GAIN_CENTS).toBe(5_000);
+  });
+
+  test("cash gain 49,99 keeps, 50,00 switches", () => {
+    const held = entry("held", { fee: [100, "jaar"], fx: 0, ppe: 0 });
+    const cand = (fee: number) => entry("cand", { fee: [fee, "jaar"], fx: 0, ppe: 0 });
+    expect(verdict([held, cand(50.01)], ["held"])).toEqual({ kind: "keep", gainCents: 4_999 });
+    expect(verdict([held, cand(50)], ["held"])).toMatchObject({ kind: "switch", gainCents: 5_000 });
+  });
+
+  test("the 10 percent share of a large baseline still applies on top of EUR 50", () => {
+    const held = entry("held", { fee: [800, "jaar"], fx: 0, ppe: 0 }); // net -80.000: need 8.000
+    const cand = (fee: number) => entry("cand", { fee: [fee, "jaar"], fx: 0, ppe: 0 });
+    expect(verdict([held, cand(720.01)], ["held"]).kind).toBe("keep");
+    expect(verdict([held, cand(720)], ["held"])).toMatchObject({
+      kind: "switch",
+      gainCents: 8_000,
+    });
+  });
+
+  test("a gain that exists only at the reference point value is a keep that says so", () => {
+    const v = verdict([HELD, REF_ONLY], ["held"]);
+    expect(v).toEqual({ kind: "keep", gainCents: 7_200, referenceOnly: true });
+  });
+
+  test("a gain below the threshold even with the points is a plain keep", () => {
+    const small = entry("american-express-test-card", { fee: [0, "jaar"], fx: 2, ppe: 0.5 }); // 1.800
+    expect(verdict([HELD, small], ["held"])).toEqual({ kind: "keep", gainCents: 1_800 });
+  });
+
+  test("cash gain of EUR 50 plus reference points is a switch", () => {
+    const held = entry("held", { fee: [30, "jaar"], fx: 2, ppe: 0 }); // net -5.400
+    const cand = entry("american-express-test-card", { fee: [0, "jaar"], fx: 0, ppe: 2 });
+    const v = verdict([held, cand], ["held"]);
+    expect(v).toMatchObject({ kind: "switch", gainCents: 12_600 });
+    expect(v.kind === "switch" && v.parts).toMatchObject({
+      pointsCents: 7_200,
+      pointsBasis: "reference",
+    });
+  });
+
+  test("the user's own point value counts as a real gain", () => {
+    // 24.000 points at 1,0 cent = 24.000 cents, own examples
+    const v = verdict([HELD, REF_ONLY], ["held"], ownValue(1));
+    expect(v).toMatchObject({ kind: "switch", gainCents: 24_000 });
+    expect(v.kind === "switch" && v.parts.pointsBasis).toBe("own-examples");
+  });
+
+  test("an own point value that is low: below EUR 50 in total is a plain keep, not a reference option", () => {
+    // 24.000 points at 0,1 cent = 2.400, plus 2.400 less FX cost: gain 4.800
+    const v = verdict([HELD, REF_ONLY], ["held"], ownValue(0.1));
+    expect(v.kind).toBe("keep");
+    expect(v).not.toHaveProperty("referenceOnly");
+  });
+
+  test("own value: cash 36,95 plus own points to 48,95 keeps; to 96,95 switches", () => {
+    const held = entry("held", { fee: [36.95, "jaar"], fx: 0, ppe: 0 });
+    const cand = entry("american-express-test-card", { fee: [0, "jaar"], fx: 0, ppe: 2 });
+    expect(verdict([held, cand], ["held"], ownValue(0.05)).kind).toBe("keep"); // 1.200 + 3.695
+    expect(verdict([held, cand], ["held"], ownValue(0.25)).kind).toBe("switch"); // 6.000 + 3.695
+  });
+
+  test("the reference points of the card he holds are not subtracted from the gain twice", () => {
+    // He holds a card that earns reference points (net 4.800). The cashback card is EUR 48
+    // ahead in total. Without the reference part of the held card the gap would look like
+    // EUR 120: a keep must stay a keep.
+    const heldRef = entry("american-express-held-card", { fee: [0, "jaar"], fx: 2, ppe: 2 });
+    const cash = entry("cash", { fee: [0, "jaar"], fx: 0, ppe: 0, cb: 0.8 }); // net +9.600
+    expect(verdict([heldRef, cash], ["american-express-held-card"])).toEqual({
+      kind: "keep",
+      gainCents: 4_800,
+    });
+  });
+
+  test("when the best card by total wins only on points, a card that wins on cash is still the answer", () => {
+    const held = entry("held", { fee: [30, "jaar"], fx: 2, ppe: 0 }); // net -5.400
+    const points = entry("american-express-test-card", { fee: [100, "jaar"], fx: 0, ppe: 5 }); // +18.000 -10.000
+    const cash = entry("cash-card", { fee: [0, "jaar"], fx: 0, ppe: 0 }); // net 0
+    const a = computeCardAdvice(input({ catalogue: [held, points, cash], heldIds: ["held"] }));
+    expect(a.options[0]!.cardId).toBe("american-express-test-card");
+    expect(a.verdict).toMatchObject({ kind: "switch", gainCents: 5_400 });
+    expect(a.verdict.kind === "switch" && a.verdict.best.cardId).toBe("cash-card");
+  });
+
+  test("no card held: a first card that wins only on reference points is not worth it; on the user's value it is", () => {
+    expect(verdict([REF_ONLY], [])).toEqual({ kind: "no-card-worth-it" });
+    expect(verdict([REF_ONLY], [], ownValue(1)).kind).toBe("switch");
+    expect(
+      verdict([entry("cash-card", { fee: [0, "jaar"], fx: 0, ppe: 0, cb: 1 })], []),
+    ).toMatchObject({
+      kind: "switch",
+      gainCents: 12_000,
+    });
+  });
+
+  test("a held card whose points are unvalued: the cost difference needs the same EUR 50", () => {
+    const heldFb = entry("flying-blue-american-express-gold-card", {
+      fee: [100, "jaar"],
+      fx: 0,
+      ppe: 1,
+    });
+    const rival = (fee: number) => entry("rival", { fee: [fee, "jaar"], fx: 0, ppe: 0 });
+    expect(verdict([heldFb, rival(50.01)], [heldFb.id]).kind).toBe("keep");
+    expect(verdict([heldFb, rival(50)], [heldFb.id]).kind).toBe("points-break-even");
+  });
+});
+
+describe("verdict on the committed catalogue", () => {
+  const entries = (catalog as unknown as { entries: CatalogueEntryLike[] }).entries;
+  const at = (held: string, euro: number, foreign = 0) => {
+    const w = euro * 100;
+    return computeCardAdvice({
+      spend: {
+        windowCents: w,
+        months: 12,
+        foreignCents: Math.round(w * foreign),
+        excludedForeignCount: 0,
+      },
+      catalogue: entries,
+      heldIds: [held],
+      hasOtherCard: false,
+      cardBalances: [],
+      cardRepayment: null,
+      rewards: [],
+      preferences: emptyPlanPreferences(),
+      rates: [],
+      buffer: null,
+      asOf: "2026-12-07",
+    });
+  };
+
+  test("ICS Visa World, EUR 12.000, 10% foreign: Amex Blue wins on points only, EUR 36,95 in costs: a keep", () => {
+    const v = at("ics-visa-world-card", 12_000, 0.1).verdict;
+    expect(v).toEqual({ kind: "keep", gainCents: 5_495, referenceOnly: true });
+  });
+
+  test("ICS Visa World at EUR 30.000 and bunq or ING at EUR 12.000: costs alone stay under EUR 50: keep", () => {
+    expect(at("ics-visa-world-card", 30_000).verdict.kind).toBe("keep");
+    expect(at("bunq-creditcard", 12_000, 0.1).verdict.kind).toBe("keep");
+    expect(at("ing-creditcard", 12_000, 0.1).verdict.kind).toBe("keep");
+  });
+
+  test("EUR 60.000: the Green Card wins only on points, but a plain card saves cash: switch to that card", () => {
+    const a = at("ics-visa-world-card", 60_000, 0.1);
+    expect(a.verdict).toMatchObject({ kind: "switch" });
+    expect(a.verdict.kind === "switch" && a.verdict.best.cardId).toBe("bunq-creditcard");
+    expect(a.verdict.kind === "switch" && a.verdict.gainCents).toBe(8_507);
+    const b = at("ing-creditcard", 60_000, 0.1);
+    expect(b.verdict.kind === "switch" && b.verdict.best.cardId).toBe("bunq-creditcard");
+    expect(b.verdict.kind === "switch" && b.verdict.gainCents).toBe(6_612);
+  });
+
+  test("a cost gain over EUR 50 is a switch (ICS Mastercard Black)", () => {
+    const v = at("ics-mastercard-black", 20_000, 0.1).verdict;
+    expect(v).toMatchObject({ kind: "switch", gainCents: 24_500 });
+    expect(v.kind === "switch" && v.parts.pointsCents).toBe(3_000);
   });
 });

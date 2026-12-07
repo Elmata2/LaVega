@@ -23,6 +23,7 @@ const CATALOGUE = (catalog as unknown as { entries: CatalogueEntryLike[] }).entr
 
 const FB_GOLD = "flying-blue-american-express-gold-card";
 const FB_ENTRY = "flying-blue-american-express-entry-card";
+const FB_SILVER = "flying-blue-american-express-silver-card";
 const BIZ_GOLD = "american-express-business-gold-card";
 
 const advise = (
@@ -246,8 +247,11 @@ describe("D3 (ii): ING points have no cash value and never block", () => {
   });
 
   test("an ING holder keeps a firm verdict: switch with a gain figure, no 'points not valued' state", () => {
+    // The only better cards win on Amex points at the reference value: keep, said so, and no
+    // "points not valued" state.
     const a = advise(["ing-creditcard"], 18_000);
-    expect(a.verdict.kind).toBe("switch");
+    expect(a.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
+    expect(a.verdict).not.toHaveProperty("pointsNotValued");
     expect(a.heldUnvalued).toBeUndefined();
   });
 });
@@ -272,8 +276,7 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
 
   test.each([
     ["flying-blue-american-express-platinum-card", 1.5],
-    ["flying-blue-american-express-silver-card", 0.8],
-    [FB_ENTRY, 0.5],
+    [FB_SILVER, 0.8],
   ])(
     "%s: points a year = spend x rate and break-even = cost difference / points (mutation: divide by euros)",
     (id, rate) => {
@@ -298,10 +301,15 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
   });
 
   test("the verdict also holds while the Flying Blue card is the held card among several", () => {
-    const a = advise([FB_ENTRY, "ics-mastercard-black"], 18_000);
-    expect(a.baseline).toMatchObject({ cardId: FB_ENTRY });
+    const a = advise([FB_SILVER, "ics-mastercard-black"], 18_000);
+    expect(a.baseline).toMatchObject({ cardId: FB_SILVER });
     expect(a.verdict.kind).toBe("points-break-even");
-    expect(a.heldUnvalued).toEqual([FB_ENTRY]);
+    expect(a.heldUnvalued).toEqual([FB_SILVER]);
+  });
+
+  test("a cost difference under EUR 50 is no break-even: the entry card keeps", () => {
+    const a = advise([FB_ENTRY], 18_000);
+    expect(a.verdict).toMatchObject({ kind: "keep", pointsNotValued: true, gainCents: 3_600 });
   });
 
   test("baseline not in class iii, another held card is: the normal verdict stands and the result says so", () => {
@@ -400,9 +408,19 @@ describe("D4: the scan says where the engine's own decision changes with the val
     const where = `${held.join("+")} ${eur} ${fx}`;
     const r = POINT_REFERENCE_VALUES[MR]!.centsPerPoint;
     if (segs === undefined) {
-      // One answer all the way: the same at the reference, at 1,5 and at the cap.
-      for (const v of [r, 1.5, POINTS_SCAN_MAX_CENTS_PER_POINT])
-        expect([where, v, at(held, eur, fx, v)]).toEqual([where, v, decisionOf(a)]);
+      // No stretch is promised: either one answer holds all the way (a value of his own gives the
+      // same answer at the reference, at 1,5 and at the cap, and it is the verdict's), or his own
+      // value at the reference already says something other than the verdict. The verdict then
+      // rests on costs (a switch) or leaves a better card on reference points alone (a keep that
+      // says so), and the scan is withheld.
+      const own = [r, 1.5, POINTS_SCAN_MAX_CENTS_PER_POINT].map((v) => at(held, eur, fx, v));
+      if (own[0] === decisionOf(a)) expect([where, own]).toEqual([where, [own[0], own[0], own[0]]]);
+      else
+        expect([
+          where,
+          a.verdict.kind === "switch" ||
+            (a.verdict.kind === "keep" && a.verdict.referenceOnly === true),
+        ]).toEqual([where, true]);
       return 0;
     }
     expect(segs.length).toBeGreaterThan(1);
@@ -440,26 +458,26 @@ describe("D4: the scan says where the engine's own decision changes with the val
 
   // The four failures the reviewers reported, by name. Each one is one run of the check above
   // plus the segments pinned by hand.
-  test("blue, 12.000 euro, half of it foreign: bunq, then keep Blue above 0,87, then Green above 1,63", () => {
+  test("blue, 12.000 euro, half of it foreign: bunq, then keep Blue above 0,37, then Green above 2,13", () => {
     const a = advise([A + "blue-card"], 12_000, { foreignShare: 0.5 });
     expect(a.pointsScan?.map(segKey)).toEqual([
       "switch:bunq-creditcard",
       `keep:${A}blue-card`,
       `switch:${A}green-card`,
     ]);
-    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.86875, 3);
-    expect(a.pointsScan![2]!.fromCentsPerPoint).toBeCloseTo(1.6333, 3);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.36875, 3);
+    expect(a.pointsScan![2]!.fromCentsPerPoint).toBeCloseTo(2.1333, 3);
     expect(checkCell([A + "blue-card"], 12_000, 0.5)).toBe(1);
   });
 
-  test("blue and green held, 30.000 euro, half foreign: a switch at the reference that turns into keep Green above 1,11", () => {
+  test("blue and green held, 30.000 euro, half foreign: a switch at the reference that turns into keep Green above 1,01", () => {
     const held = [A + "blue-card", A + "green-card"];
     const a = advise(held, 30_000, { foreignShare: 0.5 });
     expect(a.pointsScan?.map(segKey)).toEqual([
       "switch:ing-creditcard-extra",
       `keep:${A}green-card`,
     ]);
-    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(1.1093, 3);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(1.0093, 3);
     expect(checkCell(held, 30_000, 0.5)).toBe(1);
   });
 

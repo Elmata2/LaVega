@@ -30,6 +30,19 @@ export type CardAdviceCopy = {
   /** `pointsAt`: the value per point (formatted) the headline holds at, when a scan follows;
    *  each locale writes its own framing so the sentence stays one sentence. */
   verdict: (a: CardAdvice, fmt: PlanFmt, pointsAt?: string) => string;
+  /** The sentence at the top of the section, before the card facts: one thing a person can act
+   *  on. Only the kinds the engine can say as one short sentence; every other kind keeps
+   *  `verdict`. The engine gives the kind and the numbers, the words are here. */
+  verdictBlock: {
+    /** A switch worth making: the card and the yearly gain over the best own card. */
+    switch: (a: CardAdvice, fmt: PlanFmt) => string;
+    /** The own cards are good enough. */
+    fine: string;
+    /** After `fine`: the better card, when there is one, in one line; null when none. */
+    fineOption: (a: CardAdvice, fmt: PlanFmt) => string | null;
+    /** The one action for a figure that rests on the value of a point. */
+    pointValue: { label: string; detail: string };
+  };
   /** The part of a switch gain that is points, with the value per point used. */
   gainOfWhichPoints: (amount: string, centsPerPoint: string) => string;
   /** After the verdict, when the engine's answer changes with the value of a Membership Rewards
@@ -258,12 +271,38 @@ const nl: CardAdviceCopy = {
     if (v.kind === "keep" && best !== undefined)
       return best.held
         ? `${at === undefined ? "Je kaart" : `${tegen}is je kaart`} ${best.name} ${at === undefined ? "is " : ""}bij jouw uitgaven de beste van de kaarten die we kunnen vergelijken (${cents(best.netCents!, f)} per jaar).`
-        : `${at === undefined ? "Je huidige kaart is" : `${tegen}is je huidige kaart`} al dichtbij de beste: ${best.name} zou ${cents(v.gainCents, f)} per jaar meer opleveren. Dat is te weinig om over te stappen.`;
+        : v.referenceOnly
+          ? `${at === undefined ? "Je huidige kaart is" : `${tegen}is je huidige kaart`} goed genoeg: ${best.name} zou ongeveer ${cents(v.gainCents, f)} per jaar meer opleveren; dat hangt af van wat een punt je waard is.`
+          : `${at === undefined ? "Je huidige kaart is" : `${tegen}is je huidige kaart`} al dichtbij de beste: ${best.name} zou ${cents(v.gainCents, f)} per jaar meer opleveren. Dat is te weinig om over te stappen.`;
     if (v.kind === "no-card-worth-it")
       return "Zonder creditcard betaal je niets. Geen kaart in de catalogus levert bij jouw uitgaven genoeg op om dat te veranderen.";
     if (v.kind === "unknown-baseline")
       return `Je huidige ${a.baseline.kind === "unknown" && a.baseline.blockers.length === 1 ? "kaart is" : "kaarten zijn"} niet te vergelijken: ${blockerText(a, nl)}. Er is dus geen aanbeveling om over te stappen. Dit zijn de kaarten met de hoogste nettowaarde bij jouw uitgaven.`;
     return "";
+  },
+  verdictBlock: {
+    switch: (a, f) => {
+      const v = a.verdict;
+      if (v.kind !== "switch") return "";
+      return a.baseline.kind === "best-held"
+        ? `Stap over op ${v.best.name}: ongeveer ${cents(v.gainCents, f)} per jaar meer dan ${a.baseline.name}.`
+        : `Neem ${v.best.name}: ongeveer ${cents(v.gainCents, f)} per jaar meer dan zonder creditcard.`;
+    },
+    fine: "Je kaarten zijn goed genoeg.",
+    fineOption: (a, f) => {
+      const v = a.verdict;
+      const best = a.options[0];
+      if (v.kind !== "keep" || v.pointsNotValued || best === undefined || best.held) return null;
+      if (v.gainCents <= 0) return null;
+      return v.referenceOnly
+        ? `${best.name} zou ongeveer ${cents(v.gainCents, f)} per jaar meer opleveren; dat hangt af van wat een punt je waard is.`
+        : `${best.name} zou ${cents(v.gainCents, f)} per jaar meer opleveren. Dat is te weinig om over te stappen.`;
+    },
+    pointValue: {
+      label: "Vul in wat een punt je waard is",
+      detail:
+        "Met je eigen inwisselvoorbeelden rekent LaVega met wat een punt voor jou waard is. Het formulier staat verderop in deze sectie.",
+    },
   },
   gainOfWhichPoints: (amount, cpp) =>
     `waarvan ${amount} aan punten, gerekend tegen ${cpp} cent per punt`,
@@ -581,12 +620,38 @@ const en: CardAdviceCopy = {
     if (v.kind === "keep" && best !== undefined)
       return best.held
         ? `${at === undefined ? "Your card" : `${atWords}your card`} ${best.name} is the best of the cards we can compare at your spending (${cents(best.netCents!, f)} a year).`
-        : `${at === undefined ? "Your current card is" : `${atWords}your current card is`} already close to the best: ${best.name} would earn ${cents(v.gainCents, f)} a year more. That is too little to switch for.`;
+        : v.referenceOnly
+          ? `${at === undefined ? "Your current card is" : `${atWords}your current card is`} good enough: ${best.name} would earn about ${cents(v.gainCents, f)} a year more; that depends on what a point is worth to you.`
+          : `${at === undefined ? "Your current card is" : `${atWords}your current card is`} already close to the best: ${best.name} would earn ${cents(v.gainCents, f)} a year more. That is too little to switch for.`;
     if (v.kind === "no-card-worth-it")
       return "Without a credit card you pay nothing. No card in the catalogue earns enough at your spending to change that.";
     if (v.kind === "unknown-baseline")
       return `Your current ${a.baseline.kind === "unknown" && a.baseline.blockers.length === 1 ? "card" : "cards"} cannot be compared: ${blockerText(a, en)}. So there is no recommendation to switch. These are the cards with the highest net value at your spending.`;
     return "";
+  },
+  verdictBlock: {
+    switch: (a, f) => {
+      const v = a.verdict;
+      if (v.kind !== "switch") return "";
+      return a.baseline.kind === "best-held"
+        ? `Switch to ${v.best.name}: about ${cents(v.gainCents, f)} a year more than ${a.baseline.name}.`
+        : `Get ${v.best.name}: about ${cents(v.gainCents, f)} a year more than no credit card.`;
+    },
+    fine: "Your cards are good enough.",
+    fineOption: (a, f) => {
+      const v = a.verdict;
+      const best = a.options[0];
+      if (v.kind !== "keep" || v.pointsNotValued || best === undefined || best.held) return null;
+      if (v.gainCents <= 0) return null;
+      return v.referenceOnly
+        ? `${best.name} would earn about ${cents(v.gainCents, f)} a year more; that depends on what a point is worth to you.`
+        : `${best.name} would earn ${cents(v.gainCents, f)} a year more. That is too little to switch for.`;
+    },
+    pointValue: {
+      label: "Enter what a point is worth to you",
+      detail:
+        "LaVega counts a point at the value from your own redemption examples. The form is further down in this section.",
+    },
   },
   gainOfWhichPoints: (amount, cpp) => `of which ${amount} in points, at ${cpp} cent per point`,
   pointsScan: (scan, f, at) => scanText(enScan, scan, f, at),

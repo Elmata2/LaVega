@@ -31,7 +31,7 @@ import {
   type StatedCardRow,
 } from "../statedCards.js";
 import SectionCard from "../SectionCard.js";
-import CardAdviceBlock, { HeldForeignLine } from "./CardAdvice.js";
+import CardAdviceBlock, { CardVerdictBlock, HeldForeignLine, REDEMPTION_ID } from "./CardAdvice.js";
 import CardBalancesEditor from "./CardBalancesEditor.js";
 import {
   CalcList,
@@ -226,6 +226,15 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
       {{
         figures: (
           <div>
+            <CardVerdictBlock
+              advice={f.advice}
+              {...(ctx.saveStatedCard === undefined ? {} : { onIdentify: ctx.saveStatedCard })}
+              packages={{
+                picked: store?.statedPackages?.value ?? [],
+                onSave: (ids) => saveProfile(ctx, (p) => applyStatedPackages(p, ids, ctx.asOf)),
+              }}
+              redemptionPrograms={programs}
+            />
             {f.interest !== undefined && (
               <Lines
                 lines={[
@@ -249,6 +258,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
                 picked: store?.statedPackages?.value ?? [],
                 onSave: (ids) => saveProfile(ctx, (p) => applyStatedPackages(p, ids, ctx.asOf)),
               }}
+              redemptionPrograms={programs}
             />
             <HeldForeignLine heldForeign={f.heldForeign} />
             <StatusBody
@@ -432,7 +442,7 @@ function Redemption({
       .catch(() => setError(a.saveFailed));
 
   return (
-    <div className="mb-3" data-testid="plan-redemption">
+    <div className="mb-3" id={REDEMPTION_ID} data-testid="plan-redemption">
       <h5 className="m-0 mb-1 text-[0.85rem] font-semibold">{a.cards.redemption.title}</h5>
       <p className="m-0 mb-2 text-muted text-[0.85rem]">{a.cards.redemption.hint}</p>
       {examples.length === 0 ? (

@@ -14,7 +14,7 @@ import {
   type CatalogueEntryLike,
   type Tx,
 } from "@lavega/core";
-import CardAdviceBlock from "./plan/sections/CardAdvice";
+import { CardVerdictBlock } from "./plan/sections/CardAdvice";
 import { formatEuroIn } from "./format";
 import Optimalisatie from "./views/Optimalisatie";
 import type { StatedAnswers } from "./plan/optimalisatieStated";
@@ -175,7 +175,7 @@ const planText = (advice: CardAdvice): string => {
   const host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
-  act(() => r.render(<CardAdviceBlock advice={advice} />));
+  act(() => r.render(<CardVerdictBlock advice={advice} />));
   const text = q(host, "plan-card-verdict")!.textContent!;
   act(() => r.unmount());
   host.remove();
@@ -207,7 +207,7 @@ test("credit-card block shows the same card and euro figure as the plan advice",
   // The sentence with the card and "€240 meer" (the Gold card has no points here) stays on Jouw plan.
   const plan = planText(advice);
   expect(plan).toContain("CHEAP-CARD");
-  expect(plan).toContain("€240 meer");
+  expect(plan).toContain("€240 per jaar meer dan");
 });
 
 test("a switch verdict shows the plan's caveats, and the page's disclaimer once", () => {
@@ -372,7 +372,7 @@ test("stated basis shows the stated line", () => {
   const host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
-  act(() => r.render(<CardAdviceBlock advice={advice} />));
+  act(() => r.render(<CardVerdictBlock advice={advice} />));
   expect(q(host, "plan-card-basis-stated")!.textContent).toContain("Op basis van je antwoorden");
   act(() => r.unmount());
   host.remove();

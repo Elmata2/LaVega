@@ -545,7 +545,9 @@ test("business-entity accounts present: displayed figures equal those without th
  *  footer are left out, since the owner allowed recommendations there (27 Oct 2026). */
 const scanText = (c: HTMLElement, locale: "nl" | "en"): string => {
   const clone = c.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll("[data-testid='plan-card-advice']").forEach((n) => n.remove());
+  clone
+    .querySelectorAll("[data-testid='plan-card-advice'], [data-testid='plan-card-verdictblock']")
+    .forEach((n) => n.remove());
   let text = clone.textContent ?? "";
   for (const l of [locale]) text = text.replace(planShellCopy[l].footer.notice, "");
   return text;
@@ -1672,6 +1674,68 @@ describe("held cards abroad line", () => {
   test("nothing when there is nothing true to say", () => {
     const c = show(null);
     expect(q(c, "plan-held-foreign")).toBeNull();
+    unmount();
+  });
+});
+
+describe("the verdict block opens the cards section", () => {
+  const cv = (value: number, extra: Record<string, unknown> = {}) => ({
+    value,
+    route: "provider-page",
+    sourceUrl: "https://example.test/bron",
+    checkedAt: "2026-08-20",
+    conditions: null,
+    conditionsKnown: true,
+    ...extra,
+  });
+  const card = (id: string, fee: number, ppe = 0) => ({
+    id,
+    product: id,
+    kind: "creditcard",
+    fields: {
+      accountFee: cv(fee, { period: "jaar" }),
+      fxFeePct: cv(0),
+      pointsPerEuro: cv(ppe),
+      cashbackPct: cv(0),
+    },
+  });
+  // The price ING Creditcard is sold with is read from its own catalogue row.
+  const PACKAGE = { ...card("ing-oranjepakket", 48), kind: "betaalpakket" };
+  const open = (catalogue: unknown[]) => {
+    const { ctx, result } = cardsFor([], statedPatch, { catalogue });
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    return c;
+  };
+
+  test("it is the first element of the figures part, above the stated cards, with one basis line", () => {
+    const c = open([card("ing-creditcard", 100), card("cheap-card", 0), PACKAGE]);
+    const figures = q(c, "plan-part-figures")!;
+    const first = figures.querySelector(":scope > div")!.firstElementChild!;
+    expect(first.getAttribute("data-testid")).toBe("plan-card-verdictblock");
+    const stated = q(c, "plan-cards-stated")!;
+    expect(first.compareDocumentPosition(stated) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(q(first as HTMLElement, "plan-card-verdict")!.textContent).toContain(
+      "Switch to cheap-card",
+    );
+    // The basis shows once in the whole section.
+    expect(qa(c, "plan-card-basis-stated").length + qa(c, "plan-card-basis-measured").length).toBe(
+      1,
+    );
+    // Under the comparison heading, not above the card facts.
+    expect(qa(c, "plan-card-verdict")).toHaveLength(1);
+    unmount();
+  });
+
+  test("a gain on reference points alone reads as good enough, with the better card as one line", () => {
+    const c = open([card("ing-creditcard", 0), card("american-express-blue-card", 0, 2), PACKAGE]);
+    const block = q(c, "plan-card-verdictblock")!;
+    expect(q(block, "plan-card-verdict")!.textContent).toBe("Your cards are good enough.");
+    expect(q(block, "plan-card-verdict-option")!.textContent).toMatch(
+      /american-express-blue-card would earn about .* a year more; that depends on what a point is worth to you\./,
+    );
+    // The collapsed header does not change with the verdict.
+    expect(q(c, "plan-headline-cards")).not.toBeNull();
     unmount();
   });
 });

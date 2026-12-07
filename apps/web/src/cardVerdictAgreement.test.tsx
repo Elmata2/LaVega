@@ -188,7 +188,7 @@ type Case = {
   name: string;
   input: UsePlanInput;
   /** What both screens must show. */
-  kind: "switch" | "keep" | "unknown-baseline" | "points-break-even";
+  kind: "switch" | "keep" | "unknown-baseline" | "points-break-even" | "no-card-worth-it";
   /** The card name the verdict must contain, or null. */
   card: string | null;
   euro: string | null;
@@ -288,15 +288,15 @@ const CASES: Case[] = [
     offer: false,
   },
   {
-    name: "a first card: no card held, a switch, no unprompted offer",
+    name: "a first card: no card held, the best card wins on reference points only: not worth it",
     input: inputOf(
       [account("CUR", { name: "Betaalrekening" })],
       spendOn("CUR", FULL_YEAR, 5000),
       storeWith({}),
     ),
-    kind: "switch",
-    card: "American Express Green Card",
-    euro: "102",
+    kind: "no-card-worth-it",
+    card: null,
+    euro: null,
     basis: "history",
     debt: false,
     identify: false,
@@ -313,7 +313,8 @@ const CASES: Case[] = [
         foreignSpend: stated("never"),
       }),
     ),
-    kind: "switch",
+    // Blue is ahead by EUR 57, EUR 39 of it in costs: good enough, Blue as the one option line.
+    kind: "keep",
     card: "American Express Blue Card",
     euro: "57",
     basis: "stated",
@@ -328,14 +329,13 @@ const CASES: Case[] = [
       [...spendOn("BIZ", FULL_YEAR, 500), ...spendOn("ICS", FULL_YEAR, 500)],
       storeWith({}),
     ),
-    kind: "switch",
+    // Blue is ahead by EUR 57, EUR 39 of it in costs: good enough, Blue as the one option line.
+    kind: "keep",
     card: "American Express Blue Card",
     euro: "57",
     basis: "history",
     debt: false,
     identify: false,
-    // The held Business Gold earns Membership Rewards points at the 0,3 cent reference, so the
-    // scan runs (Blue up to 1,3 cent, Green above): no unprompted offer.
     offer: false,
   },
   {
@@ -425,7 +425,11 @@ const setupOn = (c: HTMLElement): SetupShown => {
 };
 
 const shownOn = (c: HTMLElement): Shown => ({
-  verdict: q(c, "plan-card-verdict")?.textContent ?? "(missing)",
+  // The sentence and, under it, the one line about a better card: what the top block says.
+  verdict:
+    q(c, "plan-card-verdict") === null
+      ? "(missing)"
+      : `${q(c, "plan-card-verdict")!.textContent} ${q(c, "plan-card-verdict-option")?.textContent ?? ""}`.trim(),
   lines: q(c, "plan-card-verdict-lines")?.textContent ?? "",
   scan: q(c, "plan-card-points-scan")?.textContent ?? "",
   stated: q(c, "plan-card-basis-stated") !== null,
@@ -563,17 +567,11 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
     if (advice.verdict.kind === "switch" && !dependsOnPoints) {
       const best = advice.verdict.best;
       expect(best.netCents).not.toBeNull();
-      const v = advice.verdict;
-      // A gain that rests only on points is not offered as the pay card (it is a
-      // 'points only' column); then the sentence may name another card.
-      const pointsOnly = v.parts.pointsCents > 0 && v.gainCents - v.parts.pointsCents <= 0;
       const col = setup.all.find((r) => r.name.includes(best.name));
       expect(col).toBeDefined();
       expect(col!.net.startsWith(money(best.netCents!))).toBe(true);
-      if (!pointsOnly) {
-        expect(setup.sentence).toContain(`Betaal met ${best.name}`);
-        expect(setup.recommended.some((r) => r.name.includes(best.name))).toBe(true);
-      }
+      expect(setup.sentence).toContain(`Betaal met ${best.name}`);
+      expect(setup.recommended.some((r) => r.name.includes(best.name))).toBe(true);
     }
   });
 });
@@ -716,8 +714,10 @@ describe("one spend basis on Jouw plan and Optimalisatie", () => {
     expect(advice.spend.annualCents).toBe(1_200_000);
     expect(s.planBasisLine).toBe("Gemeten over 11 volle maanden aan kaartuitgaven.");
     expect(s.planStatedLine).toBe(false);
-    // The plan answers "switch": the tip repeats that answer and offers nothing else.
-    expect(advice.verdict.kind).toBe("switch");
+    // The plan answers "keep" (Amex Blue is ahead on reference points only): the tip repeats that
+    // answer, names no pay card and offers nothing else.
+    expect(advice.verdict.kind).toBe("keep");
+    expect(s.setup.sentence).not.toContain("Betaal met");
     expect(s.setup.sentence).not.toMatch(NO_OFFER);
     expect(s.offerColumn).toBeNull();
   });
@@ -749,7 +749,8 @@ describe("one spend basis on Jouw plan and Optimalisatie", () => {
     const advice = s.plan.sections.cards.figures.advice;
     expect(advice.basis).toBe("stated");
     expect(advice.spend.annualCents).toBe(1_800_000);
-    expect(advice.verdict.kind).toBe("switch");
+    expect(advice.verdict.kind).toBe("keep");
+    expect(s.setup.sentence).not.toContain("Betaal met");
     expect(s.planStatedLine).toBe(true);
     expect(s.offerColumn).toBeNull();
     expect(s.setup.sentence).not.toMatch(NO_OFFER);

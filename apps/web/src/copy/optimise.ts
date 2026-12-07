@@ -101,7 +101,6 @@ export type OptimalisatieCopy = {
       inclPoints: string;
       /** A held card whose points are not valued: its net is without them. */
       pointsNotCounted: string;
-      pointsOnly: string;
     };
     interest: {
       noSaldo: string;
@@ -148,7 +147,6 @@ export type OptimalisatieCopy = {
     rateEdit: string;
     rateEditLabel: (name: string) => string;
     estimate: (amount: string) => string;
-    pointsOnlyWins: (name: string) => string;
     /** A held card with unvalued points: no "keep" and no "switch", only what decides it. */
     pointsDepend: (name: string, centsPerPoint: string) => string;
     /** The plan's scan finds the answer changing with the value of a point: no figure here. */
@@ -388,7 +386,6 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
       unknownCard: "Onbekende kaart",
       inclPoints: "incl. punten (geschat)",
       pointsNotCounted: "zonder punten (niet gewaardeerd)",
-      pointsOnly: "Alleen winst uit punten",
     },
     interest: {
       noSaldo: "Saldo ontbreekt",
@@ -447,7 +444,6 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     rateEdit: "Rente aanpassen",
     rateEditLabel: (name) => `Rente van ${name} in procenten`,
     estimate: (amount) => `ca. ${amount}`,
-    pointsOnlyWins: (name) => `${name} wint alleen op geschatte punten (zie Jouw plan).`,
     pointsDepend: (name, cent) =>
       `Of overstappen van ${name} loont, hangt af van wat je punten waard zijn: onder ${cent} cent per punt loont het (zie Jouw plan).`,
     pointsDependOpen:
@@ -704,7 +700,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
       unknownCard: "Unknown card",
       inclPoints: "incl. points (estimated)",
       pointsNotCounted: "without points (not valued)",
-      pointsOnly: "Gain from points only",
     },
     interest: {
       noSaldo: "Balance missing",
@@ -763,7 +758,6 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     rateEdit: "Change rate",
     rateEditLabel: (name) => `Interest rate of ${name} in percent`,
     estimate: (amount) => `approx. ${amount}`,
-    pointsOnlyWins: (name) => `${name} only wins on estimated points (see Your plan).`,
     pointsDepend: (name, cent) =>
       `Whether switching from ${name} pays depends on what your points are worth: below ${cent} cent a point it does (see Your plan).`,
     pointsDependOpen:

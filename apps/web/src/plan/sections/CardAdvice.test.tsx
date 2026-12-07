@@ -12,7 +12,7 @@ import {
 } from "@lavega/core";
 import { cardAdviceCopy } from "../../copy/cardAdvice";
 import catalogueFile from "../../../../../docs/catalog/catalog.json";
-import CardAdviceBlock from "./CardAdvice";
+import CardAdviceBlock, { CardVerdictBlock } from "./CardAdvice";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -38,11 +38,18 @@ const mount = (
   root = createRoot(el);
   act(() =>
     root!.render(
-      <CardAdviceBlock
-        advice={advice}
-        {...(onIdentify === undefined ? {} : { onIdentify })}
-        {...(packages === undefined ? {} : { packages })}
-      />,
+      <>
+        <CardVerdictBlock
+          advice={advice}
+          {...(onIdentify === undefined ? {} : { onIdentify })}
+          {...(packages === undefined ? {} : { packages })}
+        />
+        <CardAdviceBlock
+          advice={advice}
+          {...(onIdentify === undefined ? {} : { onIdentify })}
+          {...(packages === undefined ? {} : { packages })}
+        />
+      </>,
     ),
   );
   return el;
@@ -482,8 +489,8 @@ const realAdvice = (held: string[], euro: number, foreignShare: number): CardAdv
     rewards: [],
   });
 
-test("with a scan the headline holds at the reference value: blue, 8.000 euro, half foreign (NL)", () => {
-  const a = realAdvice(["american-express-blue-card"], 8_000, 0.5);
+test("with a scan the headline holds at the reference value: blue, 12.000 euro, half foreign (NL)", () => {
+  const a = realAdvice(["american-express-blue-card"], 12_000, 0.5);
   expect(a.pointsScan).toBeDefined();
   expect(a.verdict.kind).toBe("switch");
   const v = q(mount(a), "plan-card-verdict")!.textContent!;
@@ -493,7 +500,7 @@ test("with a scan the headline holds at the reference value: blue, 8.000 euro, h
 
 test("with a scan the headline holds at the reference value (EN)", () => {
   document.cookie = "lavega_locale=en";
-  const a = realAdvice(["american-express-blue-card"], 8_000, 0.5);
+  const a = realAdvice(["american-express-blue-card"], 12_000, 0.5);
   expect(q(mount(a), "plan-card-verdict")!.textContent!).toMatch(
     /^At 0\.3 cent per point the recommendation is: /,
   );
@@ -517,16 +524,14 @@ test("a keep verdict with a scan reads as one sentence (EN); without a scan it i
   expect(v).not.toMatch(/: .*: /);
   document.body.innerHTML = "";
   const plain = realAdvice(["american-express-gold-card"], 3_000, 0);
-  expect(q(mount(plain), "plan-card-verdict")!.textContent!.startsWith("Recommendation: ")).toBe(
-    true,
-  );
+  expect(q(mount(plain), "plan-card-verdict")!.textContent!.startsWith("Switch to ")).toBe(true);
 });
 
 test("without a scan the headline keeps today's wording", () => {
   const a = realAdvice(["american-express-gold-card"], 3_000, 0);
   expect(a.pointsScan).toBeUndefined();
   const v = q(mount(a), "plan-card-verdict")!.textContent!;
-  expect(v.startsWith("Aanbeveling: ")).toBe(true);
+  expect(v.startsWith("Stap over op ")).toBe(true);
   expect(v).not.toContain("cent per punt");
 });
 
@@ -738,12 +743,11 @@ test("accounts left out: the figure says at least, a short line counts them, no 
       spend: { ...base.spend, months: 11, windowCents: 1_100_000, leftOutCount: 2 },
     }),
   );
+  // One line: the at-least figure and the count of accounts, not two lines under the verdict.
   expect(q(c, "plan-card-basis-measured")!.textContent).toBe(
-    "Ten minste gemeten over 11 volle maanden aan kaartuitgaven.",
+    "Ten minste gemeten over 11 volle maanden aan kaartuitgaven. 2 rekeningen niet volledig in dit bedrag.",
   );
-  expect(q(c, "plan-card-basis-left-out")!.textContent).toBe(
-    "2 rekeningen niet volledig in dit bedrag.",
-  );
+  expect(q(c, "plan-card-basis-left-out")).toBeNull();
   expect(spendCalcOf(c)).toContain("dat is ten minste");
   expect(cardAdviceCopy.nl.basisLeftOut(1)).toBe("1 rekening niet volledig in dit bedrag.");
   expect(cardAdviceCopy.nl.basisMeasured(11, 1)).toBe(
@@ -782,7 +786,7 @@ test("history basis shows no stated line and keeps the months wording", () => {
 const switchTo = (id: string, extra: Partial<CardAdviceInput> = {}): CardAdvice =>
   computeCardAdvice({
     ...base,
-    catalogue: [card("cheap-card", 0), card(id, 0, { ppe: 1 })],
+    catalogue: [card("cheap-card", 60), card(id, 0, { ppe: 1 })],
     heldIds: ["cheap-card"],
     cardBalances: [],
     rewards: [],
@@ -804,7 +808,7 @@ test("a switch to an American Express card shows the acceptance sentence", () =>
   // Flying Blue has no point value, so this switch rests on the fee alone.
   const fb = mount(
     switchTo("flying-blue-american-express-test-card", {
-      catalogue: [card("pricey-card", 30), card("flying-blue-american-express-test-card", 0)],
+      catalogue: [card("pricey-card", 80), card("flying-blue-american-express-test-card", 0)],
       heldIds: ["pricey-card"],
     }),
   );
