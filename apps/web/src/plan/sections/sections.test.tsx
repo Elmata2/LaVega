@@ -1208,6 +1208,8 @@ test("Amex Gold shows its yearly fee, 2,5% and 1 point with dates and sources", 
   expect(row.textContent).toContain("2.5%");
   expect(row.textContent).toContain("checked on");
   expect(row.querySelectorAll("a[href^='https://www.americanexpress.com']").length).toBe(3);
+  // no header total here (the stated card is not in the engine input), so the block keeps its own
+  expect(q(c, "plan-headline-cards")!.textContent).not.toContain("a year");
   expect(q(c, "plan-cards-stated-total")!.textContent).toContain("€240.00");
   unmount();
 });
@@ -1502,6 +1504,62 @@ test("C2: the own-cards table agrees with the upper block, the header shows the 
   const calc = qa(c, "plan-part-howCalculated")[0]!;
   const li = [...calc.querySelectorAll("li")].map((l) => l.textContent);
   expect(new Set(li).size).toBe(li.length);
+  unmount();
+});
+
+/** Header total shown: a connected credit card with a known fee plus stated credit cards. */
+function headerShownCase(patch: Record<string, unknown>, statedCredit: string[]) {
+  const amex: Account = {
+    ...currentAccount,
+    key: "a-amex",
+    bank: "American Express",
+    name: "Business Gold Card",
+    type: "Creditcard",
+    statedCardId: "american-express-business-gold-card",
+  };
+  const made = cardsFor(
+    [amex],
+    { statedCards: { value: statedCredit, source: "stated", at: AS_OF }, ...patch },
+    {},
+    { statedCreditIds: statedCredit },
+  );
+  expect(made.result.figures.heldFeeYearCents).not.toBeNull();
+  return made;
+}
+const debitPatch = (ids: string[]) => ({
+  statedDebitCards: { value: ids, source: "stated", at: AS_OF },
+});
+
+test("header total shown, credit cards only: the stated block adds no total line", () => {
+  const { ctx, result } = headerShownCase({}, ["ing-creditcard"]);
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  expect(q(c, "plan-headline-cards")!.textContent).toContain("a year in card fees");
+  expect(q(c, "plan-cards-stated")).not.toBeNull();
+  expect(q(c, "plan-cards-stated-total")).toBeNull();
+  unmount();
+});
+
+test("header total shown + stated debit card with a known fee: the block adds it on top", () => {
+  const { ctx, result } = headerShownCase(debitPatch(["abn-amro-betaalpas"]), ["ing-creditcard"]);
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const t = q(c, "plan-cards-stated-total")!.textContent!;
+  expect(t).toBe("On top of that, €18.00 a year in card costs for other stated cards.");
+  // the header amount appears once and the block never repeats it as a total
+  const header = q(c, "plan-headline-cards")!.textContent!;
+  expect(header).toContain("a year in card fees");
+  expect(c.textContent!.match(/a year in card fees/g)).toHaveLength(1);
+  unmount();
+});
+
+test("header total shown + stated 'other' card: the block says 1 card is not counted", () => {
+  const { ctx, result } = headerShownCase(debitPatch(["other"]), ["ing-creditcard"]);
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  expect(q(c, "plan-cards-stated-total")!.textContent).toBe(
+    "1 card without a known cost is not counted.",
+  );
   unmount();
 });
 
