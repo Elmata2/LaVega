@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { dismissAlert, setAlertsOwner, useDismissedAlerts } from "./alertsResource";
 import { forgetDashboards, setDashboardOwner, useDashboard } from "./dashboardResource";
 import { forgetLayout } from "./layoutResource";
-import { forgetPortfolioChats, portfolioChat } from "./portfolioAgents";
+import { forgetPortfolioChats, portfolioChat } from "./portfolioChat";
 import { readSyncSnapshot, subscribeSyncSession } from "./syncSession";
 import { resetUserScopedCaches, scopeUserScopedCaches } from "./userScope";
 import { syncStateBody, dashboard } from "../test/fetchFixtures";

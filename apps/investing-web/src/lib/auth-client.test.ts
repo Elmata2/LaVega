@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
 import { dismissAlert, setAlertsOwner } from "./alertsResource";
-import { portfolioChat } from "./portfolioAgents";
+import { portfolioChat } from "./portfolioChat";
 import {
   getSession,
   passwordResetCallbackUrl,

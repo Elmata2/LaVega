@@ -1,5 +1,3 @@
-import { Chat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useState } from "react";
 export type PortfolioAgentDefinition = {
   id: string;
@@ -191,10 +189,9 @@ export function useAgentRequests(): {
   return { requestFor, start, settle };
 }
 
-/* One Chat per thread for the page's lifetime, so a reply keeps streaming
- * into the right conversation while the reader looks at another one. The
- * chat id is the thread id the server stores the conversation under. */
-const portfolioChats = new Map<string, Chat<UIMessage>>();
+/* The thread each persona's page shows. The Chat objects and the AI SDK live
+ * in `portfolioChat`, which only the lazily loaded agent view imports, so the
+ * entry chunk never pays for the SDK. */
 const currentThreads = new Map<string, string>();
 
 /** The thread a persona's page shows: the one last opened, or a new one. */
@@ -217,32 +214,9 @@ export function startNewThread(agentId: string): string {
   return threadId;
 }
 
-export function forgetThread(threadId: string) {
-  portfolioChats.delete(threadId);
-}
-
-export function portfolioChat(
-  agentId: string,
-  threadId: string,
-  messages?: UIMessage[],
-): Chat<UIMessage> {
-  let chat = portfolioChats.get(threadId);
-  if (!chat) {
-    chat = new Chat({
-      id: threadId,
-      messages,
-      transport: new DefaultChatTransport({
-        api: "/api/agents/portfolio/conversation",
-        body: { agentId },
-      }),
-    });
-    portfolioChats.set(threadId, chat);
-  }
-  return chat;
-}
-
-export function forgetPortfolioChats() {
-  portfolioChats.clear();
+/** Drops every remembered thread id. Called by `forgetPortfolioChats` so a
+ *  reset clears the chats and the ids together. */
+export function forgetThreads() {
   currentThreads.clear();
 }
 

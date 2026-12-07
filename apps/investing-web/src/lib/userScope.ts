@@ -1,7 +1,7 @@
 import { setAlertsOwner } from "./alertsResource";
 import { forgetDashboards } from "./dashboardResource";
 import { forgetLayout } from "./layoutResource";
-import { forgetPortfolioChats } from "./portfolioAgents";
+import { forgetPortfolioChats } from "./portfolioChat";
 import { resetSyncSession } from "./syncSession";
 
 /* Everything this app keeps in module scope belongs to exactly one signed-in

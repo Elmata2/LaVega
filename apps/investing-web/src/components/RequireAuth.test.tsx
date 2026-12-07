@@ -7,7 +7,7 @@ import { RequireAuth } from "./RequireAuth";
 import { setAlertsOwner } from "../lib/alertsResource";
 import { forgetDashboards } from "../lib/dashboardResource";
 import { forgetLayout } from "../lib/layoutResource";
-import { forgetPortfolioChats, portfolioChat } from "../lib/portfolioAgents";
+import { forgetPortfolioChats, portfolioChat } from "../lib/portfolioChat";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
