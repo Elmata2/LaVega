@@ -24,7 +24,6 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
     insurance: string;
     netValue: string;
   };
-  sortNote: string;
   tier: Record<CardTier, string>;
   /** A criteria value the catalogue has no figure for. */
   unknownValue: string;
@@ -35,22 +34,18 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
     title: string;
     otherDebitCard: string;
     unknownCard: string;
+    /** The kind label on a card row. */
     credit: string;
     debit: string;
+    /** The flag on a card that cannot be compared, and what it says. */
+    cannotCompare: { label: string; detail: string };
     fee: string;
     fx: string;
     points: string;
-    unknown: string;
     checkedOn: (date: string) => string;
     source: string;
     conditions: string;
     billed: (amount: string, period: "maand" | "jaar") => string;
-    total: (amount: string) => string;
-    /** Fees of stated cards the section header's total leaves out. */
-    onTop: (amount: string) => string;
-    left: (n: number) => string;
-    /** Stated cards the bank data holds: shown with the accounts instead. */
-    alsoHeld: (names: string) => string;
   };
   /** Under the stated credit cards when the bank data holds no credit card. */
   statedCardsNote: string;
@@ -120,11 +115,11 @@ const nl: CardsCopy = {
     "other-card-nets-more": NET_PER_CARD_NL,
     "no-card-data": "Er zijn geen kaartgegevens.",
     "no-cardable-spend": "Er zijn geen uitgaven gevonden die met een kaart kunnen.",
-    "card-advice": "De kaartvergelijking hieronder rekent met je uitgaven op al je rekeningen.",
+    "card-advice": "De kaartvergelijking rekent met je uitgaven op al je rekeningen.",
     "card-baseline-unknown":
-      "Een of meer van je kaarten zijn niet te vergelijken. Details staan hieronder.",
+      "Een of meer van je kaarten zijn niet te vergelijken. Details staan bij de kaartvergelijking.",
     "card-points-depend":
-      "De uitkomst van de kaartvergelijking hangt af van wat je punten of miles waard zijn. Details staan hieronder.",
+      "De uitkomst van de kaartvergelijking hangt af van wat je punten of miles waard zijn. Details staan bij de kaartvergelijking.",
   },
   labels: {
     card: "Kaart",
@@ -137,8 +132,6 @@ const nl: CardsCopy = {
     insurance: "Verzekering",
     netValue: "Nettowaarde",
   },
-  sortNote:
-    "Deze tabel toont alleen je eigen kaarten, op naam. Elke kolom is te sorteren. De kaartvergelijking staat hierboven.",
   tier: {
     measured: "uit een bron met datum",
     assumed: "aangenomen: een gewone kaart zonder cashback",
@@ -154,27 +147,23 @@ const nl: CardsCopy = {
     title: "Jouw kaarten",
     otherDebitCard: "Een andere pas",
     unknownCard: "Onbekende kaart",
-    credit: "Creditcards",
-    debit: "Betaalpassen",
+    credit: "Creditcard",
+    debit: "Betaalpas",
+    cannotCompare: {
+      label: "niet te vergelijken",
+      detail:
+        "Deze kaart staat niet in de catalogus, dus er zijn geen kosten en voorwaarden bekend en er is niets geschat.",
+    },
     fee: "Jaarlijkse kosten",
     fx: "Opslag buitenlandse valuta",
     points: "Punten per euro",
-    unknown: "niet bekend",
     checkedOn: (date) => `gecontroleerd op ${date}`,
     source: "bron",
     conditions: "voorwaarden",
     billed: (amount, period) => `${amount} per ${period}`,
-    total: (amount) => `Totaal ${amount} per jaar aan kaartkosten`,
-    onTop: (amount) =>
-      `Daarbovenop ${amount} per jaar aan kaartkosten voor andere opgegeven kaarten`,
-    left: (n) =>
-      n === 1
-        ? "1 kaart zonder bekende kosten telt niet mee"
-        : `${n} kaarten zonder bekende kosten tellen niet mee`,
-    alsoHeld: (names) => `Ook opgegeven, staat hieronder bij je rekeningen: ${names}`,
   },
   statedCardsNote:
-    "Deze kaarten staan niet in je bankgegevens. Zonder uitgaven op de kaart is er geen nettowaarde te berekenen. Er is niets geschat. De kaartvergelijking hieronder rekent met je uitgaven op al je rekeningen.",
+    "Deze kaarten staan niet in je bankgegevens. Zonder uitgaven op de kaart is er geen nettowaarde te berekenen. Er is niets geschat.",
   statedEstimate: "geschat op basis van je antwoorden",
   otherCard: "Een andere kaart",
   interest: {
@@ -216,7 +205,7 @@ const nl: CardsCopy = {
   noNetLine: (names) =>
     `Geen nettowaarde berekend, want de cashback of de jaarkosten is onbekend: ${names.join(", ")}.`,
   noMarketValue:
-    "LaVega neemt geen marktwaarde per punt aan. Een waarde komt uit een gepubliceerde koers van de aanbieder, met bron en datum bij de punten hierboven, of uit voorbeelden die jij invult.",
+    "LaVega neemt geen marktwaarde per punt aan. Een waarde komt uit een gepubliceerde koers van de aanbieder, met bron en datum bij de punten per euro, of uit voorbeelden die jij invult.",
   facts: { cardTerms: (value, source) => `${value} (${source})` },
   headline: (f, fmt) =>
     f.heldFeeYearCents === null
@@ -263,7 +252,7 @@ const nl: CardsCopy = {
   },
   empty: {
     cards:
-      "Er is geen kaart ingevuld, of de kaart die je gebruikt is niet aangegeven. Zonder kaart is er geen nettowaarde te berekenen. De tabel met kenmerken staat hieronder zonder jouw uitgaven. Er is niets geschat.",
+      "Er is geen kaart ingevuld, of de kaart die je gebruikt is niet aangegeven. Zonder kaart is er geen nettowaarde te berekenen. Er is niets geschat.",
     "cardable-spend":
       "Er zijn geen uitgaven gevonden die met een kaart te betalen zijn. Zonder die uitgaven is geen opbrengst te berekenen. Er is niets geschat.",
   },
@@ -301,10 +290,11 @@ const en: CardsCopy = {
     "other-card-nets-more": NET_PER_CARD_EN,
     "no-card-data": "There is no card data.",
     "no-cardable-spend": "No spending was found that fits on a card.",
-    "card-advice": "The card comparison below uses your spending on all your accounts.",
-    "card-baseline-unknown": "One or more of your cards cannot be compared. Details are below.",
+    "card-advice": "The card comparison uses your spending on all your accounts.",
+    "card-baseline-unknown":
+      "One or more of your cards cannot be compared. Details are in the card comparison.",
     "card-points-depend":
-      "The result of the card comparison depends on what your points or miles are worth. Details are below.",
+      "The result of the card comparison depends on what your points or miles are worth. Details are in the card comparison.",
   },
   labels: {
     card: "Card",
@@ -317,8 +307,6 @@ const en: CardsCopy = {
     insurance: "Insurance",
     netValue: "Net value",
   },
-  sortNote:
-    "This table shows only your own cards, by name. Every column can be sorted. The card comparison is above.",
   tier: {
     measured: "from a dated source",
     assumed: "assumed: an ordinary card with no cashback",
@@ -334,26 +322,23 @@ const en: CardsCopy = {
     title: "Your cards",
     otherDebitCard: "Another debit card",
     unknownCard: "Unknown card",
-    credit: "Credit cards",
-    debit: "Debit cards",
+    credit: "Credit card",
+    debit: "Debit card",
+    cannotCompare: {
+      label: "cannot be compared",
+      detail:
+        "This card is not in the catalogue, so no costs or conditions are known and nothing has been estimated.",
+    },
     fee: "Yearly cost",
     fx: "Foreign currency surcharge",
     points: "Points per euro",
-    unknown: "not known",
     checkedOn: (date) => `checked on ${date}`,
     source: "source",
     conditions: "conditions (in Dutch)",
     billed: (amount, period) => `${amount} per ${period === "maand" ? "month" : "year"}`,
-    total: (amount) => `In total ${amount} a year in card costs`,
-    onTop: (amount) => `On top of that, ${amount} a year in card costs for other stated cards`,
-    left: (n) =>
-      n === 1
-        ? "1 card without a known cost is not counted"
-        : `${n} cards without a known cost are not counted`,
-    alsoHeld: (names) => `Also stated, shown below with your accounts: ${names}`,
   },
   statedCardsNote:
-    "These cards are not in your bank data. Without spending on the card, no net value can be calculated. Nothing has been estimated. The card comparison below uses your spending on all your accounts.",
+    "These cards are not in your bank data. Without spending on the card, no net value can be calculated. Nothing has been estimated.",
   statedEstimate: "estimated from your answers",
   otherCard: "Another card",
   interest: {
@@ -395,7 +380,7 @@ const en: CardsCopy = {
   noNetLine: (names) =>
     `No net value calculated, because the cashback or the yearly fee is unknown: ${names.join(", ")}.`,
   noMarketValue:
-    "LaVega assumes no market value per point. A value comes from a rate the provider publishes, with its source and date next to the points above, or from examples you enter.",
+    "LaVega assumes no market value per point. A value comes from a rate the provider publishes, with its source and date next to the points per euro, or from examples you enter.",
   facts: { cardTerms: (value, source) => `${value} (${source})` },
   headline: (f, fmt) =>
     f.heldFeeYearCents === null
@@ -442,7 +427,7 @@ const en: CardsCopy = {
   },
   empty: {
     cards:
-      "No card has been entered, or the card you use has not been marked. Without a card, no net value can be calculated. The table of features is below, without your spending. Nothing has been estimated.",
+      "No card has been entered, or the card you use has not been marked. Without a card, no net value can be calculated. Nothing has been estimated.",
     "cardable-spend":
       "No spending was found that fits on a card. Without it, no earnings can be calculated. Nothing has been estimated.",
   },

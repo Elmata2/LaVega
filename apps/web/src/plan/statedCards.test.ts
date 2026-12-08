@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { heldStatedNames, statedCardRows, statedPackageSet, yearlyFeeTotal } from "./statedCards";
+import { statedCardRows, statedPackageSet } from "./statedCards";
 
 const labels = { credit: "Een andere kaart", debit: "Een andere pas" };
 const none = new Set<string>();
@@ -41,18 +41,6 @@ test("held catalogue ids are dropped", () => {
   expect(rows.map((r) => r.id)).toEqual(["other"]);
 });
 
-test("heldStatedNames names the stated cards the bank data already holds, once each", () => {
-  const held = new Set(["ing-betaalpas", "american-express-gold-card"]);
-  expect(
-    heldStatedNames(
-      ["american-express-gold-card", "other"],
-      ["ing-betaalpas", "ing-betaalpas", "sns-betaalpas"],
-      held,
-      labels,
-    ),
-  ).toEqual(["American Express Gold Card", "ING betaalpas"]);
-});
-
 test("repeated ids in a list are one row, so the fee is not counted twice", () => {
   const rows = statedCardRows(
     ["american-express-gold-card", "american-express-gold-card"],
@@ -62,7 +50,6 @@ test("repeated ids in a list are one row, so the fee is not counted twice", () =
     "x",
   );
   expect(rows.map((r) => r.id)).toEqual(["american-express-gold-card", "other"]);
-  expect(yearlyFeeTotal(rows).totalCents).toBe(24000);
 });
 
 test("a fee billed per year is kept as it is", () => {
@@ -74,17 +61,6 @@ test("a field the coverage check rejects is null, not a number", () => {
   // ING Platinumcard: the ING Punten earn table does not name it, so the field stays empty.
   const [row] = statedCardRows(["ing-platinumcard"], [], none, labels, "x");
   expect(row!.pointsPerEuro).toBeNull();
-});
-
-test("fee total counts known fees and says how many were left out", () => {
-  const rows = statedCardRows(
-    ["american-express-gold-card", "other", "gone"],
-    [],
-    none,
-    labels,
-    "x",
-  );
-  expect(yearlyFeeTotal(rows)).toEqual({ totalCents: 24000, unknownCount: 2 });
 });
 
 test("a stated card whose fee the comparison changes is unknown here, not its base fee, until the plan is held", () => {

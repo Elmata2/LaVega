@@ -52,9 +52,6 @@ export type AssumptionsCopy = {
     otherFunction: string;
   };
   cards: {
-    tableLabel: string;
-    sortBy: (column: string) => string;
-    held: string;
     asOf: (date: string) => string;
     noCards: string;
     redemption: {
@@ -169,9 +166,6 @@ const nl: AssumptionsCopy = {
     otherFunction: "overige diensten",
   },
   cards: {
-    tableLabel: "Kenmerken van kaarten uit de catalogus",
-    sortBy: (column) => `Sorteer op ${column}`,
-    held: "jouw kaart",
     asOf: (date) => `per ${date}`,
     noCards: "Er zijn geen kaarten om te tonen.",
     redemption: {
@@ -260,9 +254,6 @@ const en: AssumptionsCopy = {
     otherFunction: "other services",
   },
   cards: {
-    tableLabel: "Features of cards in the catalogue",
-    sortBy: (column) => `Sort by ${column}`,
-    held: "your card",
     asOf: (date) => `as of ${date}`,
     noCards: "There are no cards to show.",
     redemption: {

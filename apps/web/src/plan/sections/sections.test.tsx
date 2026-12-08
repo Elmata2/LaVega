@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   SECTION_IDS,
   accountFees,
-  isCovered,
   computePlan,
   emptyPlanPreferences,
   findAdviceLanguage,
@@ -37,6 +36,7 @@ import Plan from "../../views/Plan";
 import { planShellCopy } from "../../copy/plan";
 import { cardsCopy, planFmt } from "../../copy/plan/index.js";
 import { CATALOGUE_ENTRIES } from "../../catalogue-rates";
+import { yearlyFee } from "../statedCards";
 import { buildHeldCards } from "../heldCards";
 import ChangeLog from "../ChangeLog";
 import { richAccounts, richPlanInput, richStore } from "../richInput";
@@ -288,38 +288,36 @@ function cardsCtx(): { ctx: PlanCtx; result: SectionResult<CardsFigures> } {
 }
 
 const rowNames = (c: HTMLElement) =>
-  qa(c, "plan-cards-row").map((r) => r.querySelector("th,td")!.textContent!.trim());
+  qa(c, "plan-cards-own-row").map((r) => r.querySelector("span")!.textContent!.trim());
 
-test("a section body is one shrinkable column: a wide table cannot stretch the picker tiles past the card", () => {
+test("a section body is one shrinkable column: a wide row cannot stretch the picker tiles past the card", () => {
   const { ctx, result } = cardsCtx();
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
   const body = q(c, "plan-card-body")!;
   // minmax(0,1fr), not the implicit auto track: an auto track grows to the widest
-  // min-content inside it (the cards table), and every width:100% tile follows.
+  // min-content inside it, and every width:100% tile follows.
   expect(body.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   unmount();
 });
 
-test("cards table: default sorted by name, clicking a column sorts, no element has a highlight/selected/best class; Keep/Review/Cancel start unselected", () => {
+test("own cards list: each card once, no ranking, no table; Keep/Review/Cancel start unselected", () => {
   const { ctx, result } = cardsCtx();
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(rowNames(c).map((n) => n.replace(/\(.*\)/, "").trim())).toEqual(["Alpha", "Mid", "Zeta"]);
-  const feeHeader = q(c, "plan-cards-sort-annualFee")!;
-  act(() => feeHeader.click());
-  expect(rowNames(c).map((n) => n.replace(/\(.*\)/, "").trim())).toEqual(["Zeta", "Alpha", "Mid"]);
-  act(() => feeHeader.click());
-  expect(rowNames(c).map((n) => n.replace(/\(.*\)/, "").trim())).toEqual(["Alpha", "Zeta", "Mid"]);
-  // The criteria table stays neutral. Ranked recommendations live in their own
-  // block (CardAdvice), since the owner allowed them on 27 Oct 2026.
+  expect(rowNames(c).sort()).toEqual(["Alpha", "Mid", "Zeta"]);
+  // the old sortable table and its sort note are gone
+  expect(q(c, "plan-cards-table")).toBeNull();
+  expect(q(c, "plan-cards-row")).toBeNull();
+  expect(q(c, "plan-cards-sort-annualFee")).toBeNull();
+  // The list stays neutral. Ranked recommendations live in their own block (CardAdvice).
   const bad = /highlight|selected|best|beste|winner|recommend|top-pick|bg-accent/i;
-  const table = q(c, "plan-cards-table")!;
-  for (const el of [table, ...table.querySelectorAll("*")]) {
+  const list = q(c, "plan-cards-own")!;
+  for (const el of [list, ...list.querySelectorAll("*")]) {
     expect(el.getAttribute("class") ?? "").not.toMatch(bad);
     expect(el.getAttribute("aria-selected")).toBeNull();
   }
-  expect(table.textContent!.toLowerCase()).not.toMatch(/\bbest\b|\bbeste\b/);
+  expect(list.textContent!.toLowerCase()).not.toMatch(/\bbest\b|\bbeste\b/);
 
   // Keep / Review / Cancel start unselected.
   const spy = newSpy();
@@ -819,9 +817,10 @@ test("B12: points per euro is shown as a plain number, cashback keeps its percen
   const withPoints = { ...result, figures: { ...result.figures, criteria: [row] } };
   const c = mount(<CardsSection result={withPoints} ctx={ctx} />);
   openAll(c);
-  const cells = [...c.querySelectorAll("tbody td")].map((t) => t.textContent!);
-  expect(cells.some((t) => t.startsWith("1.5") && !t.startsWith("1.5%"))).toBe(true);
-  expect(cells.some((t) => t.startsWith("1%"))).toBe(true);
+  const text = q(c, "plan-cards-own-row")!.textContent!;
+  expect(text).toContain("Points per euro: 1.5");
+  expect(text).not.toContain("1.5%");
+  expect(text).toContain("Cashback: 1%");
 });
 
 test("B8: the month card has no habits list", () => {
@@ -984,7 +983,7 @@ test("CardsSection lists stated cards when no card account", () => {
   });
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const t = q(c, "plan-cards-stated")!.textContent!;
+  const t = q(c, "plan-cards-own")!.textContent!;
   expect(t).toContain("ING creditcard");
   expect(t).toContain("Another card");
   unmount();
@@ -1097,7 +1096,7 @@ test("M2: a real betaalrekening (no creditcard account) still shows the stated c
   expect(result.figures.criteria.some((r) => r.held)).toBe(true);
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated")!.textContent).toContain("ING creditcard");
+  expect(q(c, "plan-cards-own")!.textContent).toContain("ING creditcard");
   expect(c.textContent).not.toContain("No card has been entered");
   expect(c.textContent).not.toContain("is not known, so there is nothing to compare");
   expect(c.textContent).not.toContain("There is no card data");
@@ -1109,20 +1108,20 @@ test("S3: with no bank data at all, the stated list is not followed by 'no card 
   const { ctx, result } = cardsFor([], statedPatch);
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated")).not.toBeNull();
+  expect(q(c, "plan-cards-own")).not.toBeNull();
   expect(c.textContent).not.toContain("No card has been entered");
   expect(c.textContent).not.toContain("There is no card data");
   expect(c.textContent).not.toContain("There are no cards to show");
   unmount();
 });
 
-test("M2: a real creditcard account hides the stated rows (the bank data is the source); the card is named, not lost", () => {
+test("M2: a connected credit card account and the same stated card are one row", () => {
   const cc: Account = { ...currentAccount, key: "abn-cc", name: "Creditcard", type: "Creditcard" };
   const { ctx, result } = cardsFor([cc], statedPatch);
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(qa(c, "plan-cards-stated-row")).toHaveLength(0);
-  expect(q(c, "plan-cards-stated-held")!.textContent).toContain("ING creditcard");
+  expect(rowNames(c)).toEqual(["ING creditcard"]);
+  expect(q(c, "plan-cards-stated-held")).toBeNull();
   unmount();
 });
 
@@ -1204,44 +1203,116 @@ test("Amex Gold shows its yearly fee, 2,5% and 1 point with dates and sources", 
   const { ctx, result } = cardsFor([], unknownCardsPatch(["american-express-gold-card"]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const row = q(c, "plan-cards-stated-row")!;
+  const row = q(c, "plan-cards-own-row")!;
   expect(row.textContent).toContain("€240.00");
   expect(row.textContent).toContain("€20.00 per month");
   expect(row.textContent).toContain("2.5%");
   expect(row.textContent).toContain("checked on");
   expect(row.querySelectorAll("a[href^='https://www.americanexpress.com']").length).toBe(3);
-  // no header total here (the stated card is not in the engine input), so the block keeps its own
-  expect(q(c, "plan-headline-cards")!.textContent).not.toContain("a year");
-  expect(q(c, "plan-cards-stated-total")!.textContent).toContain("€240.00");
+  // the one total is the header's; the list carries no total of its own
+  expect(q(c, "plan-headline-cards")!.textContent).toContain("€240.00 a year in card fees");
+  expect(q(c, "plan-cards-stated-total")).toBeNull();
   unmount();
 });
 
-test("debit card without points shows no points row", () => {
+test("a field no card has a value for is not shown (debit card without points)", () => {
   const { ctx, result } = cardsFor([], unknownCardsPatch([], ["ing-betaalpas"]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const row = q(c, "plan-cards-stated-row")!;
+  const row = q(c, "plan-cards-own-row")!;
   expect(row).not.toBeNull();
   expect(row.textContent).not.toContain("Points per euro");
+  expect(row.textContent).not.toContain("Points expire");
   unmount();
 });
 
-test("no stated cards renders nothing new", () => {
+test("a single unknown value shows as unknown while the field is shown for another card", () => {
+  const { ctx, result } = cardsFor(
+    [],
+    unknownCardsPatch(["american-express-gold-card"], ["ing-betaalpas"]),
+  );
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const [, debit] = qa(c, "plan-cards-own-row");
+  expect(debit!.textContent).toContain("Points per euro: unknown");
+  unmount();
+});
+
+test("a field unknown for every listed card is not rendered: fee, surcharge, cashback, points", () => {
+  // wise-betaalpas has no fee, surcharge or points in the catalogue; a stated card has no cashback
+  const wise = CATALOGUE_ENTRIES.find((e) => e.id === "wise-betaalpas")!;
+  expect(yearlyFee(wise)).toBeNull();
+  const { ctx, result } = cardsFor([], unknownCardsPatch([], ["wise-betaalpas"]));
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const row = q(c, "plan-cards-own-row")!;
+  expect(row.textContent).toContain("Wise");
+  const t = cardsCopy.en;
+  for (const label of [t.stated.fee, t.stated.fx, t.stated.points, t.labels.cashback])
+    expect(row.textContent).not.toContain(label);
+  unmount();
+});
+
+test("an assumed cashback of a connected card says so", () => {
+  const cc: Account = { ...currentAccount, key: "ing-cc", name: "Creditcard", type: "Creditcard" };
+  const { ctx, result } = cardsFor([cc], unknownCardsPatch([]), {}, { assumptionOn: true });
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const row = q(c, "plan-cards-own-row")!;
+  expect(row.textContent).toContain(cardsCopy.en.labels.cashback);
+  expect(row.textContent).toContain(cardsCopy.en.tier.assumed);
+  unmount();
+});
+
+test("no stated cards renders no list", () => {
   const { ctx, result } = cardsFor([], unknownCardsPatch([]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated")).toBeNull();
+  expect(q(c, "plan-cards-own")).toBeNull();
   unmount();
 });
 
-test("held card is not repeated under stated cards", () => {
+test("a stated card the bank data holds is listed once, with another stated card beside it", () => {
   const cc: Account = { ...currentAccount, key: "ing-cc", name: "Creditcard", type: "Creditcard" };
   const { ctx, result } = cardsFor([cc], unknownCardsPatch(["ing-creditcard", "other"]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const rows = qa(c, "plan-cards-stated-row").map((r) => r.textContent);
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toContain("Another card");
+  expect(rowNames(c)).toEqual(["ING creditcard", "Another card"]);
+  unmount();
+});
+
+test("the id stated for an account is the row the list and the advice both read", () => {
+  const cc: Account = {
+    ...currentAccount,
+    key: "ing-cc",
+    name: "Creditcard",
+    type: "Creditcard",
+    statedCardId: "ing-creditcard-more",
+  };
+  const { ctx, result } = cardsFor([cc], unknownCardsPatch([]));
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const more = CATALOGUE_ENTRIES.find((e) => e.id === "ing-creditcard-more")!;
+  expect(rowNames(c)).toEqual([more.product]);
+  // one engine row for it, and the list reads that row's figures
+  expect(result.figures.criteria).toHaveLength(1);
+  const fee = accountFees([more])[0]?.amount.perYearCents;
+  if (fee !== undefined)
+    expect(q(c, "plan-cards-own-row")!.textContent).toContain(planFmt("en").eurExact(fee));
+  unmount();
+});
+
+test("a stated 'other' card is one row with a flag, never a bare heading", () => {
+  const { ctx, result } = cardsFor([], unknownCardsPatch(["other"], ["other"]));
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  const rows = qa(c, "plan-cards-own-row");
+  expect(rows).toHaveLength(2);
+  for (const r of rows) {
+    expect(r.querySelector("[data-testid='plan-cards-other-flag']")).not.toBeNull();
+    expect(r.querySelector("dl")).toBeNull();
+  }
+  expect(rows[0]!.textContent).toContain("cannot be compared");
   unmount();
 });
 
@@ -1253,12 +1324,24 @@ test("S1: a stated debit card never gets the credit-card 'not in your bank data'
   );
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated")!.textContent).toContain("Revolut Standard");
+  expect(q(c, "plan-cards-own")!.textContent).toContain("Revolut Standard");
+  // the account has no catalogue row and is the only Revolut account: one row, with the
+  // stated card's 1% surcharge instead of "unknown" next to a second row
+  expect(rowNames(c)).toEqual(["Revolut Standard betaalpas"]);
+  const revolutFx = (
+    CATALOGUE_ENTRIES.find((e) => e.id === "revolut-standard-betaalpas")!.fields as Record<
+      string,
+      { value: number }
+    >
+  ).fxFeePct!.value;
+  expect(q(c, "plan-cards-own-row")!.textContent).toContain(
+    `Foreign currency surcharge: ${planFmt("en").points(revolutFx)}`,
+  );
   expect(c.textContent).not.toContain("not in your bank data");
   unmount();
 });
 
-test("S1: the note sits under the credit cards only", () => {
+test("S1: the note shows once", () => {
   const { ctx, result } = cardsFor([], unknownCardsPatch(["ing-creditcard"], ["ing-betaalpas"]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
@@ -1266,68 +1349,67 @@ test("S1: the note sits under the credit cards only", () => {
   unmount();
 });
 
-test("S2: a stated card the bank data holds is named in a line, not lost", () => {
+test("S2: a stated debit card the bank data holds is one row, not two", () => {
   const { ctx, result } = cardsFor(
     [currentAccount],
     unknownCardsPatch([], ["ing-betaalpas", "other"]),
   );
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated-held")!.textContent).toBe(
-    "Also stated, shown below with your accounts: ING betaalpas",
-  );
-  expect(qa(c, "plan-cards-stated-row")).toHaveLength(1);
+  expect(rowNames(c)).toEqual(["ING betaalpas", "Another debit card"]);
   unmount();
 });
 
-test("S2: with every stated card held, the line still shows", () => {
-  const { ctx, result } = cardsFor([currentAccount], unknownCardsPatch([], ["ing-betaalpas"]));
-  const c = mount(<CardsSection result={result} ctx={ctx} />);
-  openAll(c);
-  expect(q(c, "plan-cards-stated-held")!.textContent).toContain("ING betaalpas");
-  unmount();
-});
-
-test("the fee-total sentence ends with a period, in EN", () => {
+test("the header total is the listed known fees and 'not counted' the listed unknowns", () => {
   const { ctx, result } = cardsFor(
     [],
     unknownCardsPatch(["american-express-gold-card", "other", "gone"]),
   );
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated-total")!.textContent).toBe(
-    "In total €240.00 a year in card costs. 2 cards without a known cost are not counted.",
+  expect(q(c, "plan-headline-cards")!.textContent).toBe(
+    "€240.00 a year in card fees · 2 not counted",
   );
+  expect(qa(c, "plan-cards-own-row")).toHaveLength(3);
   unmount();
 });
 
-test("unknown stated id renders a fallback", () => {
+test("unknown stated id renders a flagged fallback", () => {
   const { ctx, result } = cardsFor([], unknownCardsPatch(["no-longer-in-catalogue"]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated")!.textContent).toContain("Unknown card");
+  expect(q(c, "plan-cards-own")!.textContent).toContain("Unknown card");
+  expect(q(c, "plan-cards-other-flag")).not.toBeNull();
   expect(c.textContent).not.toContain("no-longer-in-catalogue");
   unmount();
 });
 
-test("fee total excludes unknown fees and says how many", () => {
+test("the cards section has no table, no 'above/below' pointer to a comparison that is not there, no second total", () => {
   const { ctx, result } = cardsFor(
     [],
-    unknownCardsPatch(["american-express-gold-card", "other", "gone"]),
+    unknownCardsPatch(["american-express-gold-card", "other"], ["abn-amro-betaalpas"]),
   );
-  const c = mount(<CardsSection result={result} ctx={ctx} />);
-  openAll(c);
-  const t = q(c, "plan-cards-stated-total")!.textContent!;
-  expect(t).toContain("€240.00");
-  expect(t).toContain("2 cards without a known cost are not counted");
-  unmount();
+  for (const l of ["en", "nl"] as const) {
+    setLocale(l);
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    const own = q(c, "plan-cards-own")!;
+    const text = c.textContent!;
+    expect(c.querySelector("table")).toBeNull();
+    expect(text).not.toMatch(/hieronder|hierboven|\bbelow\b|\babove\b/i);
+    expect(text).not.toMatch(/Daarbovenop|On top of that|Ook opgegeven|Also stated/);
+    expect(own.querySelector("h4")!.textContent).toBe(l === "en" ? "Your cards" : "Jouw kaarten");
+    expect(q(c, "plan-cards-stated-total")).toBeNull();
+    unmount();
+  }
+  setLocale("en");
 });
 
 test("catalogue conditions sit inside a closed details element, with the Dutch text intact", () => {
   const { ctx, result } = cardsFor([], unknownCardsPatch(["american-express-gold-card"]));
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const row = q(c, "plan-cards-stated-row")!;
+  const row = q(c, "plan-cards-own-row")!;
   const details = [...row.querySelectorAll("details")];
   expect(details.length).toBeGreaterThanOrEqual(2);
   for (const d of details) {
@@ -1462,7 +1544,7 @@ function ownCardsCase1() {
   );
 }
 
-test("C2: the own-cards table agrees with the upper block, the header shows the fee total, and the gap lines print once", () => {
+test("C2: the own-cards list shows the engine's facts, the header shows the fee total, and the gap lines print once", () => {
   const { ctx, result } = ownCardsCase1();
   // The expected figures come from the catalogue rows, so a weekly refresh does not break this test.
   const entry = (id: string) => CATALOGUE_ENTRIES.find((e) => e.id === id)!;
@@ -1481,22 +1563,18 @@ test("C2: the own-cards table agrees with the upper block, the header shows the 
   );
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const rows = qa(c, "plan-cards-row");
+  const rows = qa(c, "plan-cards-own-row");
   const ing = rows.find((r) => r.textContent!.startsWith("ING creditcard"))!;
-  // the upper block states this fee as known; the table must not call it unknown
   expect(ing.textContent).toContain(en.eurExact(ingFee));
-  const ingCb = entry("ing-creditcard").fields?.cashbackPct;
-  expect(ing.textContent).toContain(
-    ingCb !== undefined && isCovered(ingCb) ? "measured" : "assumed",
-  );
-  const feeAndCashback = ing.querySelectorAll("td");
-  expect(feeAndCashback[0]!.textContent).not.toContain("unknown");
-  expect(feeAndCashback[1]!.textContent).not.toContain("unknown");
-  // a gap is a small flag on the cell, a known figure has none
+  expect(ing.textContent).toContain("Cashback: ");
+  // a gap is a small flag on the value, a known figure has none
   expect(ing.querySelector("[data-testid='plan-cards-gap-annualFee']")).toBeNull();
+  expect(ing.querySelector("[data-testid='plan-cards-gap-cashback']")).toBeNull();
   const revolut = rows.find((r) => r.textContent!.startsWith("Revolut"))!;
   expect(revolut.querySelector("[data-testid='plan-cards-gap-annualFee']")).not.toBeNull();
   expect(revolut.querySelector("[data-testid='plan-cards-gap-cashback']")).not.toBeNull();
+  // the header on screen is the engine's own: nothing is listed outside the criteria
+  expect(q(c, "plan-headline-cards")!.textContent).toBe(cardsCopy.en.headline(result.figures, en));
   // one line names every card without a net value; no per-card "cannot be calculated" lines
   const text = c.textContent!;
   expect(text.match(/No net value calculated/g)).toHaveLength(1);
@@ -1532,36 +1610,36 @@ const debitPatch = (ids: string[]) => ({
   statedDebitCards: { value: ids, source: "stated", at: AS_OF },
 });
 
-test("header total shown, credit cards only: the stated block adds no total line", () => {
+test("header total shown, credit cards only: no separate total line anywhere", () => {
   const { ctx, result } = headerShownCase({}, ["ing-creditcard"]);
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
   expect(q(c, "plan-headline-cards")!.textContent).toContain("a year in card fees");
-  expect(q(c, "plan-cards-stated")).not.toBeNull();
+  expect(q(c, "plan-cards-own")).not.toBeNull();
   expect(q(c, "plan-cards-stated-total")).toBeNull();
   unmount();
 });
 
-test("header total shown + stated debit card with a known fee: the block adds it on top", () => {
+test("header total + stated debit card with a known fee: the header counts it, once", () => {
+  const base = headerShownCase({}, ["ing-creditcard"]).result.figures.heldFeeYearCents!;
   const { ctx, result } = headerShownCase(debitPatch(["abn-amro-betaalpas"]), ["ing-creditcard"]);
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  const t = q(c, "plan-cards-stated-total")!.textContent!;
-  expect(t).toBe("On top of that, €18.00 a year in card costs for other stated cards.");
-  // the header amount appears once and the block never repeats it as a total
+  const en = planFmt("en");
   const header = q(c, "plan-headline-cards")!.textContent!;
-  expect(header).toContain("a year in card fees");
+  const abnFee = yearlyFee(CATALOGUE_ENTRIES.find((e) => e.id === "abn-amro-betaalpas")!)!.value;
+  expect(header.startsWith(`${en.eurExact(base + abnFee)} a year in card fees`)).toBe(true);
   expect(c.textContent!.match(/a year in card fees/g)).toHaveLength(1);
+  expect(c.textContent).not.toContain("On top of that");
   unmount();
 });
 
-test("header total shown + stated 'other' card: the block says 1 card is not counted", () => {
+test("header total + stated 'other' card: one more card is not counted", () => {
+  const baseLeft = headerShownCase({}, ["ing-creditcard"]).result.figures.heldFeeNotCounted;
   const { ctx, result } = headerShownCase(debitPatch(["other"]), ["ing-creditcard"]);
   const c = mount(<CardsSection result={result} ctx={ctx} />);
   openAll(c);
-  expect(q(c, "plan-cards-stated-total")!.textContent).toBe(
-    "1 card without a known cost is not counted.",
-  );
+  expect(q(c, "plan-headline-cards")!.textContent).toContain(`${baseLeft + 1} not counted`);
   unmount();
 });
 
@@ -1713,7 +1791,7 @@ describe("the verdict block opens the cards section", () => {
     const figures = q(c, "plan-part-figures")!;
     const first = figures.querySelector(":scope > div")!.firstElementChild!;
     expect(first.getAttribute("data-testid")).toBe("plan-card-verdictblock");
-    const stated = q(c, "plan-cards-stated")!;
+    const stated = q(c, "plan-cards-own")!;
     expect(first.compareDocumentPosition(stated) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(q(first as HTMLElement, "plan-card-verdict")!.textContent).toContain(
       "Switch to cheap-card",
