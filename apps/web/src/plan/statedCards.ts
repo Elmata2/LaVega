@@ -37,7 +37,7 @@ const withConditions = (c: string | null): { conditions?: string } =>
   c === null || c.trim() === "" ? {} : { conditions: c };
 
 /** A covered number with its date and source, else null (niet bekend). */
-function sourced(entry: CatalogueEntryLike, key: "fxFeePct" | "pointsPerEuro"): CardFact {
+export function sourced(entry: CatalogueEntryLike, key: "fxFeePct" | "pointsPerEuro"): CardFact {
   const v = entry.fields?.[key] as CatalogValue | undefined;
   if (v === undefined || !isCovered(v)) return null;
   return {
@@ -50,7 +50,7 @@ function sourced(entry: CatalogueEntryLike, key: "fxFeePct" | "pointsPerEuro"): 
 
 /** The yearly fee in cents. The catalogue bills some fees per month; those are
  *  multiplied by the months in the source's own period, never read as yearly. */
-function yearlyFee(entry: CatalogueEntryLike): CardFact {
+export function yearlyFee(entry: CatalogueEntryLike): CardFact {
   const fee = readAccountFee(entry);
   if (fee === null) return null;
   const billed = Math.round(fee.value * 100);
@@ -135,44 +135,4 @@ export function statedCardRows(
     if (r !== null) out.push(r);
   }
   return out;
-}
-
-/** The names of stated cards left out of the rows because the bank data holds
- *  them, so the page can say where they went. */
-export function heldStatedNames(
-  credit: readonly string[],
-  debit: readonly string[],
-  heldCatalogueIds: ReadonlySet<string>,
-  otherLabels: { credit: string; debit: string },
-): string[] {
-  const names: string[] = [];
-  for (const [ids, kind] of [
-    [credit, "credit"],
-    [debit, "debit"],
-  ] as const)
-    for (const id of new Set(ids)) {
-      if (id === OTHER_CARD || !heldCatalogueIds.has(id)) continue;
-      const picked = cardLabel(id, otherLabels[kind], kind);
-      names.push(picked === id ? (byId.get(id)?.product ?? id) : picked);
-    }
-  return names;
-}
-
-/** Whether the plan's header fee total already counts this stated card: a credit card the
- *  catalogue knows. Debit, "other" and unknown-id cards are not in the engine input. */
-export const inHeaderFeeTotal = (r: StatedCardRow): boolean =>
-  r.kind === "credit" && r.id !== OTHER_CARD && byId.has(r.id);
-
-/** Yearly fees of the known cards together; `unknownCount` cards are left out. */
-export function yearlyFeeTotal(rows: readonly StatedCardRow[]): {
-  totalCents: number;
-  unknownCount: number;
-} {
-  let totalCents = 0;
-  let unknownCount = 0;
-  for (const r of rows) {
-    if (r.yearlyFee === null) unknownCount++;
-    else totalCents += r.yearlyFee.value;
-  }
-  return { totalCents, unknownCount };
 }

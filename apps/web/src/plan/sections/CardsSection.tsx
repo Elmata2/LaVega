@@ -1,15 +1,13 @@
 import { localId } from "../../lib/localId";
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   STATED_CARD_PREFIX,
   accountType,
-  type CardCriteriaRow,
   type CardsFigures,
-  type CriteriaValue,
+  type SectionResult,
 } from "@lavega/core";
 import Button from "../../components/ui/Button.js";
 import CardLink from "../../components/ui/CardLink.js";
-import { Table, TableWrap, Td, Th } from "../../components/ui/Table.js";
 import IssueFlag from "../../components/ui/IssueFlag.js";
 import StatusLine from "../../components/ui/StatusLine.js";
 import { cardsCopy, factLine } from "../../copy/plan/index.js";
@@ -21,15 +19,14 @@ import {
 } from "../../copy/plan/cards.js";
 import { CATALOGUE_ENTRIES } from "../../catalogue-rates.js";
 import { heldCatalogueIds } from "../heldCards.js";
+import { statedPackageSet } from "../statedCards.js";
 import {
-  heldStatedNames,
-  statedCardRows,
-  statedPackageSet,
-  inHeaderFeeTotal,
-  yearlyFeeTotal,
-  type CardFact,
-  type StatedCardRow,
-} from "../statedCards.js";
+  ownCardRows,
+  ownFeeTotals,
+  shownFields,
+  type OwnCardRow,
+  type OwnFact,
+} from "../ownCards.js";
 import SectionCard from "../SectionCard.js";
 import CardAdviceBlock, { CardVerdictBlock, HeldForeignLine, REDEMPTION_ID } from "./CardAdvice.js";
 import CardBalancesEditor from "./CardBalancesEditor.js";
@@ -47,70 +44,15 @@ import { dropKey, saveProfile } from "./profileEdits.js";
 import { applyStatedPackages } from "../../intake/state.js";
 import type { SectionProps } from "./types.js";
 
-const COLUMNS = [
-  "name",
-  "annualFee",
-  "cashback",
-  "fxFee",
-  "pointsPerEuro",
-  "pointsExpiry",
-  "transferRatio",
-  "insurance",
-] as const;
-type Column = (typeof COLUMNS)[number];
-
-/** A sortable value for a column: a number, a string, or null (always last). */
-function sortValue(r: CardCriteriaRow, c: Column): number | string | null {
-  switch (c) {
-    case "name":
-      return r.name;
-    case "annualFee":
-      return r.annualFee.cents;
-    case "cashback":
-      return r.cashbackPct.value;
-    case "fxFee":
-      return r.fxFeePct.value;
-    case "pointsPerEuro":
-      return r.pointsPerEuro.value;
-    case "pointsExpiry":
-      return r.pointsExpiry;
-    case "transferRatio":
-      return null;
-    case "insurance":
-      return null;
-  }
-}
-
-function compare(a: CardCriteriaRow, b: CardCriteriaRow, c: Column, dir: 1 | -1, locale: string) {
-  const x = sortValue(a, c);
-  const y = sortValue(b, c);
-  if (x === null && y === null) return a.name.localeCompare(b.name, locale);
-  if (x === null) return 1;
-  if (y === null) return -1;
-  const d =
-    typeof x === "number" && typeof y === "number"
-      ? x - y
-      : String(x).localeCompare(String(y), locale);
-  return d === 0 ? a.name.localeCompare(b.name, locale) : d * dir;
-}
-
 type Entry = { program: string; points: string; cash: string };
 
-/** Section 6: card features from the catalogue in a table the person sorts.
- *  The default order is the name; no row is ranked, marked or pre-selected. */
+/** Section 6: the person's own cards in one list, then the comparison. No row is ranked,
+ *  marked or pre-selected. */
 export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>) {
   const { locale, fmt, a } = useSectionCopy();
   const copy = cardsCopy[locale];
   const f = result.figures;
   const prefs = ctx.plan.preferences;
-  const [sort, setSort] = useState<{ column: Column; dir: 1 | -1 }>({
-    column: "name",
-    dir: 1,
-  });
-  const rows = useMemo(
-    () => [...f.criteria].sort((x, y) => compare(x, y, sort.column, sort.dir, locale)),
-    [f.criteria, sort, locale],
-  );
   // With an interest ranking the figures already carry the order; else by name.
   const nets =
     f.interest === undefined
@@ -124,79 +66,10 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
       ...f.nets.flatMap((n) => (n.programId === null ? [] : [n.programId])),
     ]),
   ].sort();
-  const header = (c: Column): string => (c === "name" ? copy.labels.card : copy.labels[c]);
-  const click = (c: Column) =>
-    setSort((s) =>
-      s.column === c ? { column: c, dir: s.dir === 1 ? -1 : 1 } : { column: c, dir: 1 },
-    );
-
-  /** A catalogue figure in its own unit: percentages for cashback and the
-   *  foreign-currency markup, a plain number for points per euro. */
-  const gap = (column: "annualFee" | "cashback") => (
-    <IssueFlag
-      label={copy.unknownValue}
-      detail={copy.gap[column]}
-      data-testid={`plan-cards-gap-${column}`}
-    />
-  );
-  const crit = (v: CriteriaValue, show: (n: number) => string, column?: "cashback") =>
-    v.value === null || v.tier === "unknown" ? (
-      column === undefined ? (
-        copy.unknownValue
-      ) : (
-        gap(column)
-      )
-    ) : (
-      <>
-        {show(v.value)}
-        <span className="block text-muted text-[0.75rem]">
-          {v.tier === "assumed"
-            ? copy.tier.assumed
-            : v.asOf === null
-              ? ""
-              : a.cards.asOf(fmt.date(v.asOf))}
-        </span>
-      </>
-    );
-  const cell = (r: CardCriteriaRow, c: Column) => {
-    switch (c) {
-      case "name":
-        return null;
-      case "annualFee":
-        return r.annualFee.known && r.annualFee.cents !== null ? (
-          <>
-            {fmt.eurExact(r.annualFee.cents)}
-            {r.annualFee.asOf !== null && (
-              <span className="block text-muted text-[0.75rem]">
-                {a.cards.asOf(fmt.date(r.annualFee.asOf))}
-              </span>
-            )}
-          </>
-        ) : (
-          gap("annualFee")
-        );
-      case "cashback":
-        return crit(r.cashbackPct, fmt.points, "cashback");
-      case "fxFee":
-        return crit(r.fxFeePct, fmt.points);
-      case "pointsPerEuro":
-        return crit(r.pointsPerEuro, fmt.plain);
-      case "pointsExpiry":
-        return r.pointsExpiry === null ? copy.unknownValue : fmt.date(r.pointsExpiry);
-      case "transferRatio":
-      case "insurance":
-        return copy.unknownValue;
-    }
-  };
-
   const store = ctx.profile.store?.current;
   const statedCredit = store?.statedCards?.value ?? [];
   const statedDebit = store?.statedDebitCards?.value ?? [];
   const heldIds = heldCatalogueIds(ctx.accounts, CATALOGUE_ENTRIES);
-  const otherLabels = {
-    credit: copy.otherCard,
-    debit: copy.stated.otherDebitCard,
-  };
   // The same set the plan's table and advice read, so a card whose fee needs a plan the
   // set does not hold is unknown here too, not its lower base fee.
   const packages = statedPackageSet({
@@ -205,15 +78,26 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
     heldIds,
     statedPackages: store?.statedPackages?.value ?? [],
   });
-  const statedRows = statedCardRows(
+  // One list of the person's own cards. The section header's fee total and its
+  // "not counted" count come from this list, so the two cannot disagree.
+  const ownRows = ownCardRows({
+    criteria: f.criteria,
+    accounts: ctx.accounts,
+    entries: CATALOGUE_ENTRIES,
     statedCredit,
     statedDebit,
-    heldIds,
-    otherLabels,
-    copy.stated.unknownCard,
     packages,
-  );
-  const heldNames = heldStatedNames(statedCredit, statedDebit, heldIds, otherLabels);
+    labels: {
+      otherCredit: copy.otherCard,
+      otherDebit: copy.stated.otherDebitCard,
+      unknown: copy.stated.unknownCard,
+    },
+  });
+  const own = ownFeeTotals(ownRows);
+  const shown: SectionResult<CardsFigures> = {
+    ...result,
+    figures: { ...f, heldFeeYearCents: own.totalCents, heldFeeNotCounted: own.notCounted },
+  };
   // The bank data is the source when it holds a credit card; otherwise the
   // stated cards are shown. A current account is not a credit card.
   const hasCreditcard = ctx.accounts.some((acc) => accountType(acc) === "Creditcard");
@@ -222,7 +106,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
   const terms = factLine("card-nl-terms", copy.facts.cardTerms, ctx.publicFacts);
 
   return (
-    <SectionCard section="cards" result={result}>
+    <SectionCard section="cards" result={shown}>
       {{
         figures: (
           <div>
@@ -243,14 +127,20 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
                 ]}
               />
             )}
-            {statedRows.length + heldNames.length > 0 ? (
-              <StatedCards
-                rows={statedRows}
-                note={showStated && !f.nets.some((n) => n.cardKey.startsWith(STATED_CARD_PREFIX))}
-                heldNames={heldNames}
-                headerHasTotal={f.heldFeeYearCents !== null}
+            {ownRows.length > 0 && (
+              <OwnCards
+                rows={ownRows}
+                note={
+                  showStated &&
+                  !f.nets.some((n) => n.cardKey.startsWith(STATED_CARD_PREFIX)) &&
+                  ownRows.some(
+                    (r) =>
+                      r.kind === "credit" &&
+                      (r.key.startsWith("credit:") || r.key.startsWith(STATED_CARD_PREFIX)),
+                  )
+                }
               />
-            ) : null}
+            )}
             <CardAdviceBlock
               advice={f.advice}
               {...(ctx.saveStatedCard === undefined ? {} : { onIdentify: ctx.saveStatedCard })}
@@ -268,56 +158,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
               skipReasons={showStated ? ["in-use-card-unknown", "no-card-data"] : []}
               skipMissing={showStated ? ["cards"] : []}
             />
-            {rows.length > 0 ? (
-              <>
-                <p className="m-0 mb-1 text-muted text-[0.85rem]">{copy.sortNote}</p>
-                <TableWrap>
-                  <Table data-testid="plan-cards-table" aria-label={a.cards.tableLabel}>
-                    <thead>
-                      <tr>
-                        {COLUMNS.map((c) => (
-                          <Th
-                            key={c}
-                            scope="col"
-                            aria-sort={
-                              sort.column === c
-                                ? sort.dir === 1
-                                  ? "ascending"
-                                  : "descending"
-                                : "none"
-                            }
-                          >
-                            <CardLink
-                              data-testid={`plan-cards-sort-${c}`}
-                              aria-label={a.cards.sortBy(header(c))}
-                              onClick={() => click(c)}
-                              className="whitespace-normal text-left"
-                            >
-                              {header(c)}
-                            </CardLink>
-                          </Th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((r) => (
-                        <tr key={r.cardKey} data-testid="plan-cards-row">
-                          <Th scope="row">
-                            {r.name}
-                            {r.held ? ` (${a.cards.held})` : ""}
-                          </Th>
-                          {COLUMNS.slice(1).map((c) => (
-                            <Td key={c}>{cell(r, c)}</Td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                </TableWrap>
-              </>
-            ) : showStated ? null : (
-              <p className="m-0 text-muted">{a.cards.noCards}</p>
-            )}
+            {ownRows.length === 0 && <p className="m-0 text-muted">{a.cards.noCards}</p>}
             <Lines
               lines={[
                 f.cardableSpendCents > 0 ? copy.feeShareNote(f.months) : null,
@@ -519,112 +360,122 @@ function Redemption({
   );
 }
 
-function StatedCards({
-  rows,
-  note,
-  heldNames,
-  headerHasTotal,
-}: {
-  rows: StatedCardRow[];
-  note: boolean;
-  heldNames: string[];
-  /** True when the section header states a fee total: the block then adds only the cards
-   *  that total leaves out, worded as coming on top of it. */
-  headerHasTotal: boolean;
-}) {
+function OwnCards({ rows, note }: { rows: OwnCardRow[]; note: boolean }) {
   const { locale, fmt } = useSectionCopy();
   const copy = cardsCopy[locale];
   const t = copy.stated;
-  const counted = headerHasTotal ? rows.filter((r) => !inHeaderFeeTotal(r)) : rows;
-  const total = yearlyFeeTotal(counted);
-  const fact = (f: CardFact, show: (v: CardFact & object) => string) =>
-    f === null ? (
-      t.unknown
+  const shownFields_ = shownFields(rows);
+  const stamp = (v: NonNullable<OwnFact>) =>
+    v.assumed ? (
+      <span className="block text-muted text-[0.75rem]">{copy.tier.assumed}</span>
     ) : (
       <>
-        {show(f)}
-        <span className="block text-muted text-[0.75rem]">
-          {t.checkedOn(fmt.date(f.checkedAt))},{" "}
-          <a href={f.sourceUrl} target="_blank" rel="noopener noreferrer">
-            {t.source}
-          </a>
-        </span>
-        {f.conditions !== undefined && (
+        {v.asOf !== null && (
+          <span className="block text-muted text-[0.75rem]">
+            {t.checkedOn(fmt.date(v.asOf))}
+            {v.sourceUrl !== null && (
+              <>
+                ,{" "}
+                <a href={v.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  {t.source}
+                </a>
+              </>
+            )}
+          </span>
+        )}
+        {v.conditions !== undefined && (
           <details className="text-muted text-[0.7rem]">
             <summary>{t.conditions}</summary>
             <span lang="nl" className="block">
-              {f.conditions}
+              {v.conditions}
             </span>
           </details>
         )}
       </>
     );
-  const group = (kind: "credit" | "debit") => {
-    const list = rows.filter((r) => r.kind === kind);
-    if (list.length === 0) return null;
-    return (
-      <div key={kind}>
-        <h5 className="m-0 mb-1 text-[0.85rem] font-semibold">{t[kind]}</h5>
-        <ul className="m-0 mb-2 grid list-none gap-2 p-0 text-[0.9rem]">
-          {list.map((r) => (
-            <li key={`${r.kind}-${r.id}`} data-testid="plan-cards-stated-row">
-              <span className="font-semibold">{r.name}</span>
-              {r.id !== "other" && (
-                <dl className="m-0 grid gap-1">
-                  <div>
-                    <dt className="inline text-muted">{t.fee}: </dt>
-                    <dd className="m-0 inline">
-                      {fact(r.yearlyFee, (f) =>
-                        f.billed !== undefined && f.billed.period === "maand"
-                          ? `${fmt.eurExact(f.value)} (${t.billed(fmt.eurExact(f.billed.cents), "maand")})`
-                          : fmt.eurExact(f.value),
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="inline text-muted">{t.fx}: </dt>
-                    <dd className="m-0 inline">{fact(r.fxFeePct, (f) => fmt.points(f.value))}</dd>
-                  </div>
-                  {(kind === "credit" || r.pointsPerEuro !== null) && (
-                    <div>
-                      <dt className="inline text-muted">{t.points}: </dt>
-                      <dd className="m-0 inline">
-                        {fact(r.pointsPerEuro, (f) => fmt.plain(f.value))}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-            </li>
-          ))}
-        </ul>
-        {kind === "credit" && note && (
-          <p className="m-0 mb-2 text-muted text-[0.85rem]">{copy.statedCardsNote}</p>
-        )}
-      </div>
+  const fact = (
+    v: OwnFact,
+    show: (n: number, v: NonNullable<OwnFact>) => string,
+    gap?: "annualFee" | "cashback",
+  ) =>
+    v === null ? (
+      gap === undefined ? (
+        copy.unknownValue
+      ) : (
+        <IssueFlag
+          label={copy.unknownValue}
+          detail={copy.gap[gap]}
+          data-testid={`plan-cards-gap-${gap}`}
+        />
+      )
+    ) : (
+      <>
+        {show(v.value, v)}
+        {stamp(v)}
+      </>
     );
-  };
-  const totalParts = [
-    total.unknownCount < counted.length
-      ? (headerHasTotal ? t.onTop : t.total)(fmt.eurExact(total.totalCents))
-      : null,
-    total.unknownCount > 0 ? t.left(total.unknownCount) : null,
-  ].filter((x) => x !== null);
+  const field = (label: string, node: ReactNode) => (
+    <div>
+      <dt className="inline text-muted">{label}: </dt>
+      <dd className="m-0 inline">{node}</dd>
+    </div>
+  );
   return (
-    <div data-testid="plan-cards-stated" className="mb-2">
+    <div data-testid="plan-cards-own" className="mb-2">
       <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{t.title}</h4>
-      {group("credit")}
-      {group("debit")}
-      {heldNames.length > 0 && (
-        <p data-testid="plan-cards-stated-held" className="m-0 mb-2 text-muted text-[0.85rem]">
-          {t.alsoHeld(heldNames.join(", "))}
-        </p>
-      )}
-      {totalParts.length > 0 && (
-        <p data-testid="plan-cards-stated-total" className="m-0 text-[0.9rem]">
-          {`${totalParts.join(". ")}.`}
-        </p>
-      )}
+      <ul className="m-0 mb-2 grid list-none gap-2 p-0 text-[0.9rem]">
+        {rows.map((r) => (
+          <li key={r.key} data-testid="plan-cards-own-row">
+            <span className="font-semibold">{r.name}</span>
+            {r.kind !== null && <span className="text-muted"> ({t[r.kind]})</span>}
+            {!r.comparable ? (
+              <div>
+                <IssueFlag
+                  label={t.cannotCompare.label}
+                  detail={t.cannotCompare.detail}
+                  data-testid="plan-cards-other-flag"
+                />
+              </div>
+            ) : (
+              <dl className="m-0 grid gap-1">
+                {shownFields_.fee &&
+                  field(
+                    t.fee,
+                    fact(
+                      r.fee,
+                      (n, v) =>
+                        v.billed !== undefined && v.billed.period === "maand"
+                          ? `${fmt.eurExact(n)} (${t.billed(fmt.eurExact(v.billed.cents), "maand")})`
+                          : fmt.eurExact(n),
+                      "annualFee",
+                    ),
+                  )}
+                {shownFields_.fx &&
+                  field(
+                    t.fx,
+                    fact(r.fx, (n) => fmt.points(n)),
+                  )}
+                {shownFields_.cashback &&
+                  field(
+                    copy.labels.cashback,
+                    fact(r.cashback, (n) => fmt.points(n), "cashback"),
+                  )}
+                {shownFields_.points &&
+                  field(
+                    t.points,
+                    fact(r.points, (n) => fmt.plain(n)),
+                  )}
+                {shownFields_.expiry &&
+                  field(
+                    copy.labels.pointsExpiry,
+                    r.expiry === null ? copy.unknownValue : fmt.date(r.expiry),
+                  )}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      {note && <p className="m-0 mb-2 text-muted text-[0.85rem]">{copy.statedCardsNote}</p>}
     </div>
   );
 }

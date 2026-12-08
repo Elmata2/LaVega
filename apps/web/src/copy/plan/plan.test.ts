@@ -700,8 +700,8 @@ function renderAll(locale: Locale): Rendered[] {
       if (typeof v === "string") out.push({ where: `cards.stated.${k}`, text: v });
     out.push({ where: "cards.stated.checkedOn", text: st.checkedOn(fmt.date("2026-08-20")) });
     out.push({ where: "cards.stated.billed", text: st.billed(fmt.eurExact(n), "maand") });
-    out.push({ where: "cards.stated.total", text: st.total(fmt.eurExact(n)) });
-    out.push({ where: "cards.stated.left", text: st.left(n) });
+    out.push({ where: "cards.stated.cannotCompare.label", text: st.cannotCompare.label });
+    out.push({ where: "cards.stated.cannotCompare.detail", text: st.cannotCompare.detail });
     out.push({ where: "spending.limit", text: s.limitLine("groceries", fmt.eur(n), 2) });
     out.push({ where: "goals.scenario", text: g.scenario.cell("2%", "0,2%", fmt.eur(n)) });
     out.push({
@@ -1026,9 +1026,8 @@ describe("plan copy: wording", () => {
     },
   );
 
-  test("the cards copy never ranks: no 'best', no highlighted row, sorted by name", () => {
+  test("the cards copy never ranks: no 'best', no highlighted row", () => {
     for (const l of LOCALES) {
-      expect(cardsCopy[l].sortNote.length).toBeGreaterThan(10);
       const all = leaves(cardsCopy[l])
         .map((r) => r.text)
         .join(" ");
