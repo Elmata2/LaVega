@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import type {
   BusinessSavingsOffer,
   CardAdvice,
+  CardRoles,
   EntityScope,
   Account,
   Tx,
@@ -14,6 +15,7 @@ import type {
 } from "@lavega/core";
 import {
   activePromo,
+  deriveCardRoles,
   BUSINESS_SAVINGS_OFFERS,
   businessSavingsOffersFor,
   planRateRange,
@@ -67,6 +69,7 @@ import Module, { ModulePeriod } from "../components/Module";
 import ModuleGrid from "../components/ModuleGrid";
 import ToonMeer from "../components/ToonMeer";
 import Badge from "../components/ui/Badge.js";
+import { cardAdviceCopy } from "../copy/cardAdvice.js";
 import { planShellCopy } from "../copy/plan/index.js";
 import { catalogueIdByAccount } from "../plan/heldCards";
 import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated";
@@ -167,6 +170,8 @@ type OptimalisatieProps = {
    *  "Jouw plan" shows. The credit-card block prints it and computes nothing.
    *  Null or absent while the plan loads: the block shows nothing yet. */
   cardAdvice?: CardAdvice | null;
+  /** Who pays and who pays abroad, from the same plan figures as `cardAdvice`. */
+  cardRoles?: CardRoles | null;
   /** Stores the card the user names for a connected card account (the plan's
    *  writer). Absent: the "Welke kaart is dit?" question is not asked. */
   onSaveStatedCard?: (accountKey: string, cardId: string) => Promise<void>;
@@ -430,6 +435,7 @@ export default function Optimalisatie({
   stated,
   onOpenAccounts,
   cardAdvice,
+  cardRoles,
   onSaveStatedCard,
   wizardFirst = false,
   onStartIntake,
@@ -975,6 +981,17 @@ export default function Optimalisatie({
       own,
       cardAccounts,
       advice: showCardAdvice ? cardAdvice : null,
+      // Without the plan's roles (a caller that has only the advice): the same derivation, the
+      // card in use unknown, so no "keep paying" and no abroad answer.
+      roles: showCardAdvice
+        ? (cardRoles ??
+          deriveCardRoles({
+            advice: cardAdvice,
+            foreign: { kind: "unknown", reason: "main-rate" },
+            cardInUseId: null,
+            switchTargetFxConditional: false,
+          }))
+        : null,
       stated: statedRows.map((r) => ({
         id: r.id,
         kind: r.kind,
@@ -997,6 +1014,7 @@ export default function Optimalisatie({
     costRows,
     showCardAdvice,
     cardAdvice,
+    cardRoles,
     statedRows,
     cashbackUpgrade,
     cashbackNet,
@@ -1435,11 +1453,24 @@ export default function Optimalisatie({
                 className="m-0 mb-[var(--sp-4)] font-body text-[1.25rem] text-ink"
                 data-testid="setup-recommendation"
               >
-                {setup.sentences.length > 0
-                  ? setup.sentences.join(" ")
-                  : setup.notEnoughData
-                    ? c.setup.notEnoughData
-                    : c.setup.none}
+                {setup.sentences.length === 0 ? (
+                  setup.notEnoughData ? (
+                    c.setup.notEnoughData
+                  ) : (
+                    c.setup.none
+                  )
+                ) : setup.pointsCaveat ? (
+                  <>
+                    {setup.sentences[0]}{" "}
+                    <IssueFlag
+                      {...cardAdviceCopy[locale].verdictBlock.roles.payCaveatFlag}
+                      data-testid="setup-pay-caveat"
+                    />
+                    {setup.sentences.length > 1 ? ` ${setup.sentences.slice(1).join(" ")}` : ""}
+                  </>
+                ) : (
+                  setup.sentences.join(" ")
+                )}
               </p>
               {setup.gain !== null && (
                 <p className="m-0 mb-[var(--sp-3)] font-semibold text-pos" data-testid="setup-gain">

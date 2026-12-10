@@ -125,6 +125,8 @@ export type OptimalisatieCopy = {
     /** "Betaal met X (1,5% cashback, geen opslag buitenland)". */
     payWith: (name: string, bits: readonly string[]) => string;
     keepPaying: (name: string) => string;
+    /** The cheapest held surcharge abroad; `conditional`: it holds under a limit or plan. */
+    payAbroad: (name: string, pct: string, conditional: boolean, saving: string | null) => string;
     saveAt: (name: string, rate: string) => string;
     cashbackWord: (pct: string) => string;
     /** A cashback rate that holds only under a condition: a ceiling, never "pay with". */
@@ -411,6 +413,8 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     noProducts: "Nog geen rekeningen of kaarten om te vergelijken.",
     payWith: (name, bits) => `Betaal met ${name}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}.`,
     keepPaying: (name) => `Blijf betalen met ${name}.`,
+    payAbroad: (name, pct, conditional, saving) =>
+      `Betaal in het buitenland met ${name} (${pct} opslag${conditional ? ", onder voorwaarden" : ""}${saving === null ? "" : `, ~${saving} per jaar minder`}).`,
     saveAt: (name, rate) => `Spaar op ${name} (${rate} rente).`,
     cashbackWord: (pct) => `${pct} cashback`,
     offerUpTo: (name, pct) => `Tot ${pct} cashback met ${name}.`,
@@ -725,6 +729,8 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     noProducts: "No accounts or cards to compare yet.",
     payWith: (name, bits) => `Pay with ${name}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}.`,
     keepPaying: (name) => `Keep paying with ${name}.`,
+    payAbroad: (name, pct, conditional, saving) =>
+      `Pay abroad with ${name} (${pct} surcharge${conditional ? ", under conditions" : ""}${saving === null ? "" : `, ~${saving} a year less`}).`,
     saveAt: (name, rate) => `Save at ${name} (${rate} interest).`,
     cashbackWord: (pct) => `${pct} cashback`,
     offerUpTo: (name, pct) => `Up to ${pct} cashback with ${name}.`,

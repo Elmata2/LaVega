@@ -43,7 +43,20 @@ export type HeldForeign = {
   mainAmongMeasured: boolean;
 };
 
-export function heldForeignAdvice(i: {
+/** Why `heldForeignAdvice` has nothing to say, or what it says. The roles read this: a main
+ *  card that is already the cheapest is an answer, an unknown or disputed surcharge is not. */
+export type ForeignState =
+  | { kind: "advice"; value: HeldForeign }
+  | {
+      kind: "main-cheapest";
+      main: { name: string; pct: number; conditional: boolean };
+      unknownCount: number;
+      statedCount: number;
+    }
+  /** `no-main`: no main card is named; `main-rate`: the main card's own surcharge is unknown. */
+  | { kind: "unknown"; reason: "disputed" | "main-rate" | "no-main" };
+
+type HeldForeignInput = {
   cards: readonly ForeignCard[];
   mainKey: string | null;
   /** The measured window length; null when foreign spend is not a measure (stated, short
@@ -53,7 +66,14 @@ export function heldForeignAdvice(i: {
    *  out of that choice. Then `measured` is ignored: no saving. Default: named from every
    *  held card. */
   amongMeasured?: boolean;
-}): HeldForeign | null {
+};
+
+export function heldForeignAdvice(i: HeldForeignInput): HeldForeign | null {
+  const s = heldForeignState(i);
+  return s.kind === "advice" ? s.value : null;
+}
+
+export function heldForeignState(i: HeldForeignInput): ForeignState {
   const known = i.cards.filter((c): c is ForeignCard & { pct: number } => c.pct !== null);
   const lowestKnown = Math.min(...known.map((c) => c.pct));
   if (
@@ -61,9 +81,13 @@ export function heldForeignAdvice(i: {
       (c) => c.disputed && (c.pct !== null || c.factPct === undefined || c.factPct < lowestKnown),
     )
   )
-    return null;
+    return { kind: "unknown", reason: "disputed" };
   const main = known.find((c) => c.cardKey === i.mainKey);
-  if (main === undefined) return null;
+  if (main === undefined)
+    return {
+      kind: "unknown",
+      reason: i.cards.some((c) => c.cardKey === i.mainKey) ? "main-rate" : "no-main",
+    };
   // At the lowest rate a card without a condition is named first.
   const cheapest = [...known].sort(
     (a, b) =>
@@ -93,19 +117,25 @@ export function heldForeignAdvice(i: {
     if (annual > 0) saving = { annualCents: annual };
   }
   // The main card is already the cheapest: only measured spend on a dearer card is worth a line.
-  if (mainIsCheapest && saving === null) return null;
   const pick = (c: ForeignCard & { pct: number }) => ({
     name: c.name,
     pct: c.pct,
     conditional: c.conditional,
   });
+  const unknownCount = i.cards.filter((c) => c.pct === null && c.factPct === undefined).length;
+  const statedCount = i.cards.filter((c) => c.pct === null && c.factPct !== undefined).length;
+  if (mainIsCheapest && saving === null)
+    return { kind: "main-cheapest", main: pick(main), unknownCount, statedCount };
   return {
-    cheapest: pick(cheapest),
-    main: pick(main),
-    unknownCount: i.cards.filter((c) => c.pct === null && c.factPct === undefined).length,
-    statedCount: i.cards.filter((c) => c.pct === null && c.factPct !== undefined).length,
-    saving,
-    spendOnDearer: mainIsCheapest,
-    mainAmongMeasured: i.amongMeasured === true,
+    kind: "advice",
+    value: {
+      cheapest: pick(cheapest),
+      main: pick(main),
+      unknownCount,
+      statedCount,
+      saving,
+      spendOnDearer: mainIsCheapest,
+      mainAmongMeasured: i.amongMeasured === true,
+    },
   };
 }

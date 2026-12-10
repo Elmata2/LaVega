@@ -2,10 +2,13 @@ import { describe, expect, test } from "vitest";
 import {
   analyzeInterest,
   computeCardAdvice,
+  deriveCardRoles,
   emptyPlanPreferences,
   netBenefit,
   type Account,
+  type CardAdvice,
   type CardAdviceInput,
+  type CardRoles,
   type CardSpendBasis,
   type CatalogueEntryLike,
   type NetBenefit,
@@ -81,12 +84,23 @@ const own = (over: Partial<OwnProduct> = {}): OwnProduct => ({
   conditions: null,
   ...over,
 });
+/** The roles the plan would carry for this advice; the card in use is the baseline card. */
+const rolesFor = (advice: CardAdvice | null): CardRoles | null =>
+  advice === null
+    ? null
+    : deriveCardRoles({
+        advice,
+        foreign: { kind: "unknown", reason: "main-rate" },
+        cardInUseId: advice.baseline.kind === "best-held" ? advice.baseline.cardId : null,
+        switchTargetFxConditional: false,
+      });
 const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   copy,
   fmt,
   own: [own()],
   cardAccounts: [],
   advice: null,
+  roles: rolesFor(over.advice ?? null),
   stated: [],
   savings: null,
   offer: null,
@@ -1034,5 +1048,150 @@ describe("tipSpendBaseCents: the tip prices the plan's spend, never raw outflow"
     expect(tipSpendBaseCents(measured, [{ perYearCents: null, observedDays: 40 }])).toBeNull();
     // A credit account without any transaction costs nothing.
     expect(tipSpendBaseCents(measured, [{ perYearCents: null, observedDays: 0 }])).toBe(1_200_000);
+  });
+});
+
+/* ── the roles: the same answer as the plan, from the plan's own figures ─── */
+
+describe("setup sentences read the shared roles", () => {
+  const held = (heldFee: number, over: Partial<CardAdviceInput> = {}) =>
+    computeCardAdvice({
+      ...adviceInput,
+      catalogue: [card("held", heldFee), card("best", 0, 0, 1.5)],
+      ...over,
+    });
+  const rolesWith = (
+    advice: CardAdvice,
+    cardInUseId: string | null,
+    abroad?: CardRoles["abroad"],
+  ) => ({
+    ...deriveCardRoles({
+      advice,
+      foreign: { kind: "unknown", reason: "main-rate" },
+      cardInUseId,
+      switchTargetFxConditional: false,
+    }),
+    ...(abroad === undefined ? {} : { abroad }),
+  });
+
+  test("control: the card in use is the baseline, so 'Blijf betalen' keeps its exact sentence", () => {
+    const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
+    expect(buildBestSetup(input({ advice, roles: rolesWith(advice, "held") })).sentences).toEqual([
+      "Blijf betalen met HELD.",
+    ]);
+  });
+
+  test("a keep whose baseline is not the card in use is an instruction, never 'blijf'", () => {
+    const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
+    for (const inUse of ["other", null])
+      expect(buildBestSetup(input({ advice, roles: rolesWith(advice, inUse) })).sentences).toEqual([
+        "Betaal met HELD.",
+      ]);
+  });
+
+  test("a keep resting on a point's value names the card and marks the caveat, also under a scan", () => {
+    const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
+    const scanned = { ...advice, pointsScan: [] as never } as CardAdvice;
+    const setup = buildBestSetup(input({ advice: scanned, roles: rolesWith(scanned, "held") }));
+    expect(setup.sentences).toEqual(["Blijf betalen met HELD."]);
+    expect(setup.pointsCaveat).toBe(true);
+    const other = buildBestSetup(input({ advice: scanned, roles: rolesWith(scanned, "best") }));
+    expect(other.sentences).toEqual(["Betaal met HELD."]);
+    expect(other.pointsCaveat).toBe(true);
+    const plain = buildBestSetup(input({ advice, roles: rolesWith(advice, "held") }));
+    expect(plain.pointsCaveat).toBe(false);
+  });
+
+  test("a keep the engine could not check (card interest ignored) prints no flat line and lets no offer speak", () => {
+    const advice = held(0, {
+      catalogue: [card("held", 0), card("best", 0)],
+      cardRepayment: "rarely",
+    });
+    expect(advice.ignoresInterest).toBe(true);
+    const offer: OfferPick = {
+      product: "Prepaid X",
+      bank: "Bank X",
+      pct: 2,
+      conditions: null,
+      conditional: false,
+      spendMonths: 6,
+      sourceUrl: "https://example.test",
+      asOf: "2026-10-01",
+      ownCashbackCents: 0,
+      extraPerYearCents: 24_000,
+      net: { kind: "net", netCents: 24_000, costCents: 0 } as never,
+    };
+    const s = buildBestSetup(input({ advice, offer, roles: rolesWith(advice, "held") })).sentences;
+    expect(s.join(" ")).not.toContain("Blijf betalen");
+    expect(s.join(" ")).not.toContain("Betaal met");
+    // The offer's own sentence stays silent too.
+    expect(s).toEqual([]);
+    // A routing pick must not speak after a keep that could not be checked either.
+    const routed = buildBestSetup(
+      input({
+        advice,
+        routing: { toKey: "ing", toBank: "ING", toPct: 0.5 },
+        roles: rolesWith(advice, "held"),
+      }),
+    ).sentences;
+    expect(routed).toEqual([]);
+  });
+
+  test("the EUR 50 boundary: 4900 keeps, 5000 switches, on the shared pay role", () => {
+    const plain = (fee: number) => held(fee, { catalogue: [card("held", fee), card("best", 0)] });
+    const keep = plain(49);
+    const sw = plain(50);
+    expect(
+      buildBestSetup(input({ advice: keep, roles: rolesWith(keep, "held") })).sentences[0],
+    ).toBe("Blijf betalen met HELD.");
+    expect(
+      buildBestSetup(input({ advice: sw, roles: rolesWith(sw, "held") })).sentences[0],
+    ).toMatch(/^Betaal met BEST/);
+  });
+
+  test("abroad: a product role adds one sentence, a conditional one says so; a flag adds none", () => {
+    const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
+    const sentenceFor = (abroad: CardRoles["abroad"]) =>
+      buildBestSetup(input({ advice, roles: rolesWith(advice, "held", abroad) })).sentences;
+    expect(
+      sentenceFor({
+        kind: "product",
+        name: "ING",
+        pct: 1.4,
+        conditional: false,
+        savingCents: null,
+      }),
+    ).toContain("Betaal in het buitenland met ING (1,4% opslag).");
+    expect(
+      sentenceFor({ kind: "product", name: "ING", pct: 0, conditional: true, savingCents: null }),
+    ).toContain("Betaal in het buitenland met ING (0% opslag, onder voorwaarden).");
+    expect(
+      sentenceFor({
+        kind: "product",
+        name: "ING",
+        pct: 0.5,
+        conditional: false,
+        savingCents: 3000,
+      }),
+    ).toContain("Betaal in het buitenland met ING (0,5% opslag, ~€ 30,00 per jaar minder).");
+    expect(sentenceFor({ kind: "unknown", reason: "surcharge" })).toEqual([
+      "Blijf betalen met HELD.",
+    ]);
+    expect(sentenceFor({ kind: "none" })).toEqual(["Blijf betalen met HELD."]);
+  });
+
+  test("plan and setup name the same pay card for every verdict kind", () => {
+    for (const [fee, extra] of [
+      [49, {}],
+      [50, {}],
+      [500, {}],
+      [49, { cardRepayment: "rarely" as const }],
+    ] as const) {
+      const advice = held(fee, extra);
+      const roles = rolesWith(advice, "held");
+      const sentence = buildBestSetup(input({ advice, roles })).sentences.join(" ");
+      if (roles.pay.kind === "product") expect(sentence).toContain(roles.pay.name);
+      else expect(sentence).not.toMatch(/Betaal met|Blijf betalen/);
+    }
   });
 });

@@ -863,6 +863,7 @@ describe("computeCards", () => {
           "months",
           "nets",
           "notCardableSpendCents",
+          "roles",
           "sharedCases",
         ].sort(),
       );
@@ -1623,6 +1624,161 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       spendOnDearer: false,
       mainAmongMeasured: false,
     });
+  });
+
+  describe("switch target on the abroad line", () => {
+    const cv = (value: number, conditions: string | null = null) => ({
+      value,
+      route: "provider-page" as const,
+      sourceUrl: "https://example.test/bron",
+      checkedAt: "2026-08-20",
+      conditions,
+      conditionsKnown: true,
+    });
+    const row = (id: string, fee: number, fx: number, conditions: string | null = null) =>
+      ({
+        id,
+        product: id.toUpperCase(),
+        kind: "creditcard",
+        fields: {
+          accountFee: { ...cv(fee), period: "jaar" },
+          fxFeePct: cv(fx, conditions),
+          pointsPerEuro: cv(0),
+          cashbackPct: cv(0),
+        },
+      }) as unknown as CatalogueEntryLike;
+    const plan = {
+      id: "bunq-core",
+      product: "bunq Core",
+      kind: "betaalrekening",
+      fields: { accountFee: { ...cv(0), period: "maand" } },
+    } as unknown as CatalogueEntryLike;
+    const abroadWith = (target: string, catalogue: CatalogueEntryLike[], statedCardIds: string[]) =>
+      run({
+        cards: [
+          fxCard("MAIN", 2, { label: "Main", catalogueId: "held-a" }),
+          fxCard("B", 3, { label: "Other", catalogueId: "held-b" }),
+        ],
+        catalogue,
+        txs: [
+          ...["MAIN", "B"].flatMap((k, n) => spendOn(k, n === 0 ? 900_00 : 10_00)),
+          ...foreign("MAIN", 6000),
+        ],
+        mode: "convert",
+        fxHistory: FX_HISTORY,
+        profile: { statedCardIds },
+      }).figures.roles;
+    const heldRows = [row("held-a", 0, 2), row("held-b", 0, 3)];
+
+    test("a target whose rate needs a bunq plan the user does not hold is conditional", () => {
+      const r = abroadWith(
+        "bunq-creditcard",
+        [...heldRows, row("bunq-creditcard", 0, 0.5), plan],
+        [],
+      );
+      expect(r.pay).toMatchObject({ mode: "switch", cardId: "bunq-creditcard" });
+      expect(r.abroad).toMatchObject({ kind: "product", pct: 0.5, conditional: true });
+    });
+
+    test("the same target with the plan held is not conditional", () => {
+      const r = abroadWith(
+        "bunq-creditcard",
+        [...heldRows, row("bunq-creditcard", 0, 0.5), plan],
+        ["bunq-core"],
+      );
+      expect(r.pay).toMatchObject({ mode: "switch", cardId: "bunq-creditcard" });
+      expect(r.abroad).toMatchObject({ kind: "product", pct: 0.5, conditional: false });
+    });
+
+    test("a target whose catalogue text caps the rate is conditional; a plain one is not", () => {
+      const capped = abroadWith(
+        "plain",
+        [...heldRows, row("plain", 0, 0.5, "Tot € 1.000 per jaar, daarna 1,5%")],
+        [],
+      );
+      expect(capped.abroad).toMatchObject({ kind: "product", pct: 0.5, conditional: true });
+      const plain = abroadWith("plain", [...heldRows, row("plain", 0, 0.5)], []);
+      expect(plain.abroad).toMatchObject({ kind: "product", pct: 0.5, conditional: false });
+    });
+  });
+
+  /** The roles the same figures carry; same accounts and spend as `go`. */
+  const rolesOf = (
+    cards: HeldCardInput[],
+    foreignOn: Record<string, number> = {},
+    over: Omit<Partial<PlanInput>, "profile"> & { profile?: Partial<PlanProfile> } = {},
+  ) =>
+    run({
+      cards,
+      txs: [
+        ...cards.flatMap((c, n) => spendOn(c.accountKey, n === 0 ? 900_00 : 10_00)),
+        ...Object.entries(foreignOn).flatMap(([k, v]) => foreign(k, v)),
+      ],
+      mode: "convert",
+      fxHistory: FX_HISTORY,
+      ...over,
+    }).figures.roles.abroad;
+
+  test("abroad role: no foreign spend is no line, though the rates-only line stays", () => {
+    expect(go([fxCard("MAIN", 1.4), fxCard("B", 0.5)])).not.toBeNull();
+    expect(rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0.5)])).toEqual({ kind: "none" });
+  });
+
+  test("abroad role: foreign spend names the lowest known rate; a main card that is cheapest is named too", () => {
+    expect(
+      rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0.5, { label: "Broker" })], { MAIN: 3000 }),
+    ).toEqual({
+      kind: "product",
+      name: "Broker",
+      pct: 0.5,
+      conditional: false,
+      savingCents: 2700,
+    });
+    // heldForeign is null here (nothing to compare); the main card is still the answer.
+    expect(
+      rolesOf([fxCard("MAIN", 1.4, { label: "Main" }), fxCard("B", 2)], { MAIN: 3000 }),
+    ).toEqual({
+      kind: "product",
+      name: "Main",
+      pct: 1.4,
+      conditional: false,
+      savingCents: null,
+    });
+    expect(rolesOf([fxCard("ING", 2, { label: "Only" })], { ING: 3000 })).toMatchObject({
+      kind: "product",
+      name: "Only",
+    });
+  });
+
+  test("abroad role: an unknown surcharge on the main card or on another held card is a flag, not a name", () => {
+    expect(rolesOf([fxCard("MAIN", null), fxCard("B", 1)], { MAIN: 3000 })).toEqual({
+      kind: "unknown",
+      reason: "surcharge",
+    });
+    expect(rolesOf([fxCard("ING", 2), fxCard("U", null)], { ING: 3000 })).toEqual({
+      kind: "unknown",
+      reason: "surcharge",
+    });
+    expect(
+      rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0.5), fxCard("U", null)], { MAIN: 3000 }),
+    ).toEqual({
+      kind: "unknown",
+      reason: "surcharge",
+    });
+  });
+
+  test("abroad role: a surcharge with a limit is a product that says so", () => {
+    expect(
+      rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0, { fxCaveat: true, label: "Limit" })], {
+        MAIN: 3000,
+      }),
+    ).toMatchObject({ kind: "product", name: "Limit", pct: 0, conditional: true });
+  });
+
+  test("abroad role: foreign lines left out of the figure are spend that is not counted, a flag", () => {
+    expect(
+      rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0.5)], { MAIN: 3000 }, { mode: "separate" }),
+    ).toEqual({ kind: "unknown", reason: "foreign-spend-uncounted" });
   });
 
   test("case 2: no foreign spend seen: the rates only", () => {

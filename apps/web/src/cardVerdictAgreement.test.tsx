@@ -171,6 +171,27 @@ const ICS = account("ICS", {
   type: "Creditcard",
   statedCardId: "ics-mastercard-classic",
 });
+const CURRENT_ING = account("PAS", { name: "Betaalrekening", bank: "ING" });
+const ICS_MAIN = account("MAIN", {
+  name: "ICS Mastercard Classic",
+  bank: "ICS",
+  type: "Creditcard",
+  statedCardId: "ics-mastercard-classic",
+});
+/** USD spend on one account, converted at 1: a foreign line the plan can price. */
+const USD_RATES = { USD: Object.fromEntries(FULL_YEAR.map((m) => [`${m}-16`, 1])) };
+const usdSpend = (key: string, perYearEur: number): Tx[] =>
+  FULL_YEAR.map((m) => ({
+    id: `${key}-usd-${m}`,
+    accountKey: key,
+    date: `${m}-16`,
+    amount: -perYearEur / 12,
+    currency: "USD",
+    counterparty: "Hotel",
+    description: "",
+    category: "Reizen",
+    manual: false,
+  }));
 const ING_PLATINUM = account("ING", {
   name: "ING Platinumcard",
   bank: "ING",
@@ -197,6 +218,8 @@ type Case = {
   identify: boolean;
   /** An Instinct offer exists: a switch from a held card, on history, with no card debt. */
   offer: boolean;
+  /** The abroad role names a card (both screens print it). */
+  abroad?: true;
 };
 
 const CASES: Case[] = [
@@ -361,6 +384,30 @@ const CASES: Case[] = [
     offer: true,
   },
   {
+    name: "ICS Classic is the main card, an ING current account is cheaper abroad: both roles on both screens",
+    input: {
+      ...inputOf(
+        [ICS_MAIN, CURRENT_ING],
+        [
+          ...spendOn("MAIN", FULL_YEAR, 900),
+          ...spendOn("PAS", FULL_YEAR, 10),
+          ...usdSpend("MAIN", 3000),
+        ],
+        storeWith({}),
+      ),
+      mode: "convert",
+      fxHistory: USD_RATES,
+    },
+    kind: "keep",
+    card: null,
+    euro: null,
+    basis: "history",
+    debt: false,
+    identify: false,
+    offer: false,
+    abroad: true,
+  },
+  {
     name: "Flying Blue Gold holder: points not valued, break-even on both screens, no offer",
     input: inputOf([FLYING_BLUE], spendOn("FB", FULL_YEAR), storeWith({})),
     kind: "points-break-even",
@@ -402,6 +449,11 @@ type Shown = {
   interest: number;
   /** The pay-off block comes before the verdict in the DOM. */
   interestFirst: boolean;
+  /** The role lines of the verdict block: pay, pay abroad, and the pay flag. */
+  rolePay: string | null;
+  roleAbroad: string | null;
+  rolePayFlags: number;
+  rolePayCaveats: number;
 };
 const money = (cents: number): string =>
   cents < 0 ? `-${formatEuroIn("nl", -cents / 100)}` : formatEuroIn("nl", cents / 100);
@@ -409,12 +461,18 @@ const money = (cents: number): string =>
 /* What Optimalisatie's "Jouw beste opstelling" shows of the card advice: the
  * recommendation sentence and, per recommended column, its name and net. */
 type SetupCol = { name: string; net: string };
-type SetupShown = { sentence: string; recommended: SetupCol[]; all: SetupCol[] };
+type SetupShown = {
+  sentence: string;
+  caveats: number;
+  recommended: SetupCol[];
+  all: SetupCol[];
+};
 const setupOn = (c: HTMLElement): SetupShown => {
   const heads = [...c.querySelectorAll<HTMLElement>('[data-testid="setup-col"]')];
   const nets = q(c, "setup-row-net")?.querySelectorAll("td") ?? [];
   return {
     sentence: q(c, "setup-recommendation")?.textContent ?? "",
+    caveats: qa(c, "setup-pay-caveat"),
     all: heads.map((h, i) => ({ name: h.textContent ?? "", net: nets[i]?.textContent ?? "" })),
     recommended: heads.flatMap((h, i) =>
       h.dataset.tone === "recommended"
@@ -435,6 +493,10 @@ const shownOn = (c: HTMLElement): Shown => ({
   stated: q(c, "plan-card-basis-stated") !== null,
   identify: qa(c, "plan-card-identify"),
   interest: qa(c, "plan-card-interest"),
+  rolePay: q(c, "plan-card-role-pay")?.textContent ?? null,
+  roleAbroad: q(c, "plan-card-role-abroad")?.textContent ?? null,
+  rolePayFlags: qa(c, "plan-card-role-pay-flag"),
+  rolePayCaveats: qa(c, "plan-card-role-pay-caveat"),
   interestFirst:
     q(c, "plan-card-interest") !== null &&
     q(c, "plan-card-verdict") !== null &&
@@ -540,6 +602,31 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
       expect(setup.sentence).toContain(offer.name);
     }
 
+    // The shared roles reach both screens through the real routes: the plan's lines and
+    // Optimalisatie's sentences name the same cards, from the plan's own figures.
+    const roles = done.sections.cards.figures.roles;
+    if (roles.pay.kind === "product") {
+      expect(onPlan.rolePay).toContain(roles.pay.name);
+      const keepsPaying = roles.pay.mode === "keep" && roles.pay.inUse === true;
+      expect(setup.sentence).toContain(
+        `${keepsPaying ? "Blijf betalen met" : "Betaal met"} ${roles.pay.name}`,
+      );
+      const caveat = roles.pay.mode === "keep" && roles.pay.pointsCaveat ? 1 : 0;
+      expect(onPlan.rolePayCaveats).toBe(caveat);
+      expect(setup.caveats).toBe(caveat);
+    } else {
+      expect(onPlan.rolePay).toBeNull();
+      expect(onPlan.rolePayFlags).toBe(roles.pay.kind === "unknown" ? 1 : 0);
+    }
+    expect(roles.abroad.kind === "product").toBe(c.abroad === true);
+    if (roles.abroad.kind === "product") {
+      expect(onPlan.roleAbroad).toContain(roles.abroad.name);
+      expect(setup.sentence).toContain(`Betaal in het buitenland met ${roles.abroad.name}`);
+    } else {
+      expect(onPlan.roleAbroad).toBeNull();
+      expect(setup.sentence).not.toContain("in het buitenland");
+    }
+
     // A break-even verdict is not "keep paying" on Optimalisatie either: it names what decides it.
     if (c.kind === "points-break-even") {
       expect(setup.sentence).not.toContain("Blijf betalen");
@@ -553,7 +640,7 @@ describe("Jouw plan, Optimalisatie and the Instinct offer give one card verdict"
 
     // The plan's scan finds the answer changing with the value of a point: Optimalisatie states
     // no firm "pay with" and no gain, and the plan prints every card of the scan by name.
-    const dependsOnPoints = advice.pointsScan !== undefined;
+    const dependsOnPoints = advice.pointsScan !== undefined && roles.pay.kind !== "product";
     if (dependsOnPoints) {
       expect(setup.sentence).not.toContain("Betaal met");
       expect(setup.sentence).toContain("hangt af van wat je punten waard zijn");
@@ -715,9 +802,11 @@ describe("one spend basis on Jouw plan and Optimalisatie", () => {
     expect(s.planBasisLine).toBe("Gemeten over 11 volle maanden aan kaartuitgaven.");
     expect(s.planStatedLine).toBe(false);
     // The plan answers "keep" (Amex Blue is ahead on reference points only): the tip repeats that
-    // answer, names no pay card and offers nothing else.
+    // answer, names the held card as an instruction and offers nothing else.
     expect(advice.verdict.kind).toBe("keep");
-    expect(s.setup.sentence).not.toContain("Betaal met");
+    // The card is only stated: nothing says he pays with it, so the line is an instruction,
+    // never "Blijf betalen" (the shared pay role: inUse is not true).
+    expect(s.setup.sentence).toBe("Betaal met ING creditcard.");
     expect(s.setup.sentence).not.toMatch(NO_OFFER);
     expect(s.offerColumn).toBeNull();
   });
@@ -750,7 +839,13 @@ describe("one spend basis on Jouw plan and Optimalisatie", () => {
     expect(advice.basis).toBe("stated");
     expect(advice.spend.annualCents).toBe(1_800_000);
     expect(advice.verdict.kind).toBe("keep");
-    expect(s.setup.sentence).not.toContain("Betaal met");
+    // The keep rests on what a point is worth (referenceOnly): the shared pay role is a flag,
+    // so both screens name the card with the point-value flag, and never "Blijf betalen" for a
+    // stated card.
+    expect(advice.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
+    expect(s.setup.sentence).toContain("Betaal met ING creditcard.");
+    expect(s.setup.sentence).not.toContain("Blijf betalen");
+    expect(s.setup.caveats).toBe(1);
     expect(s.planStatedLine).toBe(true);
     expect(s.offerColumn).toBeNull();
     expect(s.setup.sentence).not.toMatch(NO_OFFER);
