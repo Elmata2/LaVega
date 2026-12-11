@@ -1,6 +1,9 @@
 import {
   STATED_CARD_PREFIX,
   accountType,
+  cardEarnings,
+  type CardEarnings,
+  type CardEarningsInput,
   issuerToBank,
   normalizeComparisonText,
   type Account,
@@ -45,6 +48,18 @@ export type OwnCardRow = {
   points: OwnFact;
   cashback: OwnFact;
   expiry: string | null;
+  /** What the card's own spend earned against its fee; null for a card that is not a
+   *  measured credit card account. */
+  earnings: CardEarnings | null;
+};
+
+/** What `ownCardRows` needs to measure a credit card's earnings. */
+export type OwnCardEarningsInput = Pick<
+  CardEarningsInput,
+  "txs" | "asOf" | "redemptions" | "pointsGoal" | "categoryOf" | "cardKeys"
+> & {
+  /** The points programme of a card, as in the plan's card figures. */
+  programOf: (cardKey: string) => string | null;
 };
 
 const fromStated = (f: CardFact): OwnFact =>
@@ -91,6 +106,8 @@ export function ownCardRows(i: {
   statedDebit: readonly string[];
   packages: ReadonlyMap<string, PackageSource>;
   labels: { otherCredit: string; otherDebit: string; unknown: string };
+  /** Without it no row carries earnings. */
+  earnings?: OwnCardEarningsInput;
 }): OwnCardRow[] {
   const byId = new Map(i.entries.map((e) => [e.id, e]));
   const matcherId = catalogueIdByAccount(i.accounts, i.entries);
@@ -189,19 +206,37 @@ export function ownCardRows(i: {
       points: withCond(fromCriteria(r.pointsPerEuro), ptsCond),
       cashback: fromCriteria(r.cashbackPct),
       expiry: r.pointsExpiry,
+      earnings: null,
     };
     const withFee = (row: OwnCardRow): OwnCardRow =>
       included !== null
         ? { ...row, fee: null, feeIncluded: included }
         : { ...row, fee: row.fee ?? typedFee };
-    if (link === undefined) return withFee(base);
-    return withFee({
-      ...base,
-      name: link.name,
-      fee: base.fee ?? fromStated(link.yearlyFee),
-      fx: base.fx ?? fromStated(link.fxFeePct),
-      points: base.points ?? fromStated(link.pointsPerEuro),
-    });
+    const withEarnings = (row: OwnCardRow): OwnCardRow => {
+      const e = i.earnings;
+      if (e === undefined || account === undefined || row.kind !== "credit") return row;
+      return {
+        ...row,
+        earnings: cardEarnings({
+          ...e,
+          account,
+          pointsPerEuro: row.points === null || row.points.assumed ? null : row.points.value,
+          cashbackPct: row.cashback === null || row.cashback.assumed ? null : row.cashback.value,
+          programId: e.programOf(row.key),
+          feeCents: row.feeIncluded !== null ? 0 : (row.fee?.value ?? null),
+        }),
+      };
+    };
+    if (link === undefined) return withEarnings(withFee(base));
+    return withEarnings(
+      withFee({
+        ...base,
+        name: link.name,
+        fee: base.fee ?? fromStated(link.yearlyFee),
+        fx: base.fx ?? fromStated(link.fxFeePct),
+        points: base.points ?? fromStated(link.pointsPerEuro),
+      }),
+    );
   };
 
   const fromStatedRow = (r: ReturnType<typeof statedById> & object): OwnCardRow => {
@@ -219,6 +254,7 @@ export function ownCardRows(i: {
       points: fromStated(r.pointsPerEuro),
       cashback: null,
       expiry: null,
+      earnings: null,
     };
   };
 

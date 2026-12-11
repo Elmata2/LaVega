@@ -29,6 +29,25 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
   unknownValue: string;
   /** The sentence behind the flag on an unknown fee or cashback cell. */
   gap: { annualFee: string; cashback: string };
+  /** The line under a credit card in "Jouw kaarten": what its own spend earned. */
+  earnings: {
+    /** `euro` is null when the points have no euro value; `note` then says why. */
+    pointsLine: (i: {
+      points: string;
+      euro: string | null;
+      centsPerPoint: string | null;
+      note: string | null;
+      fee: string;
+    }) => string;
+    cashbackLine: (i: { euro: string; fee: string }) => string;
+    unknownLine: (i: { fee: string }) => string;
+    verdictEarnsMore: string;
+    verdictCostsMore: string;
+    valueUnknown: string;
+    feeUnknown: string;
+    tooFewMonths: string;
+    cashbackGoal: string;
+  };
   /** The block over the cards a person named in the intake, with catalogue facts. */
   stated: {
     title: string;
@@ -149,6 +168,21 @@ const nl: CardsCopy = {
     annualFee:
       "De jaarkosten van deze kaart zijn niet vast bekend (geen catalogusprijs, of een voorwaarde), dus er is niets geschat.",
     cashback: "De cashback van deze kaart is niet bekend, dus er is niets geschat.",
+  },
+  earnings: {
+    pointsLine: ({ points, euro, centsPerPoint, note, fee }) =>
+      `Verdiend op deze kaart: ~${points} punten per jaar (${
+        euro !== null ? `≈ ${euro} tegen ${centsPerPoint} cent per punt` : note
+      }) · kosten ${fee}`,
+    cashbackLine: ({ euro, fee }) =>
+      `Verdiend op deze kaart: ≈ ${euro} cashback per jaar · kosten ${fee}`,
+    unknownLine: ({ fee }) => `Verdiend op deze kaart: waarde onbekend · kosten ${fee}`,
+    verdictEarnsMore: "Levert meer op dan hij kost",
+    verdictCostsMore: "Kost meer dan hij oplevert",
+    valueUnknown: "waarde onbekend",
+    feeUnknown: "onbekend",
+    tooFewMonths: "Nog te weinig maanden op deze kaart",
+    cashbackGoal: "je kiest voor cashback",
   },
   stated: {
     title: "Jouw kaarten",
@@ -331,6 +365,21 @@ const en: CardsCopy = {
     annualFee:
       "This card's yearly fee is not known for sure (no catalogue price, or a condition), so nothing has been estimated.",
     cashback: "This card's cashback is not known, so nothing has been estimated.",
+  },
+  earnings: {
+    pointsLine: ({ points, euro, centsPerPoint, note, fee }) =>
+      `Earned on this card: ~${points} points per year (${
+        euro !== null ? `≈ ${euro} at ${centsPerPoint} cent per point` : note
+      }) · cost ${fee}`,
+    cashbackLine: ({ euro, fee }) =>
+      `Earned on this card: ≈ ${euro} cashback per year · cost ${fee}`,
+    unknownLine: ({ fee }) => `Earned on this card: value unknown · cost ${fee}`,
+    verdictEarnsMore: "Earns more than it costs",
+    verdictCostsMore: "Costs more than it earns",
+    valueUnknown: "value unknown",
+    feeUnknown: "unknown",
+    tooFewMonths: "Too few months on this card yet",
+    cashbackGoal: "you chose cashback",
   },
   stated: {
     title: "Your cards",
