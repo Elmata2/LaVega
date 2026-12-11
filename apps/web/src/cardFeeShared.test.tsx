@@ -107,6 +107,7 @@ const mountPlan = (
   a: Account,
   saveCardFee?: PlanCtx["saveCardFee"],
   statedPatch: Record<string, unknown> = {},
+  savePaymentDay?: PlanCtx["savePaymentDay"],
 ) => {
   const rich = richStore();
   const store: typeof rich = {
@@ -160,6 +161,7 @@ const mountPlan = (
     profile: { store, update: vi.fn(async () => true), saveFailed: false },
     onNavigate: vi.fn(),
     ...(saveCardFee ? { saveCardFee } : {}),
+    ...(savePaymentDay ? { savePaymentDay } : {}),
   };
   const c = mountNode(<CardsSection result={result} ctx={ctx} />);
   act(() => {
@@ -333,4 +335,42 @@ test("an invalid amount keeps the editor open with a line saying why; a failed s
   expect(save).toHaveBeenCalledWith("pas", 1000);
   expect(q(plan, "plan-cards-fee-input-error")!.textContent).toContain("Saving did not work");
   expect(q(plan, "plan-cards-fee-input")).not.toBeNull();
+});
+
+test("a credit card with no payment day shows a flag that saves the day under its account", async () => {
+  const saveDay = vi.fn(async () => {});
+  const plan = mountPlan(card(), async () => {}, {}, saveDay);
+  expect(q(plan, "plan-cards-gap-paymentDay")).not.toBeNull();
+  await act(async () => q(plan, "plan-cards-gap-paymentDay")!.click());
+  const input = q(plan, "plan-cards-payment-day-input") as HTMLInputElement;
+  expect(document.activeElement).toBe(input);
+  typeInto(input, "15");
+  await enter(input);
+  expect(saveDay).toHaveBeenCalledWith("pas", 15);
+});
+
+test("a set payment day reads as text and a bad day is refused", async () => {
+  const saveDay = vi.fn(async () => {});
+  const plan = mountPlan(card({ paymentDueDay: 15 }), async () => {}, {}, saveDay);
+  expect(q(plan, "plan-cards-gap-paymentDay")).toBeNull();
+  const edit = q(plan, "plan-cards-payment-day-edit")!;
+  expect(edit.textContent).toBe("Payment day: the 15th");
+  await act(async () => edit.click());
+  const input = q(plan, "plan-cards-payment-day-input") as HTMLInputElement;
+  typeInto(input, "32");
+  await enter(input);
+  expect(q(plan, "plan-cards-payment-day-input-error")).not.toBeNull();
+  expect(saveDay).not.toHaveBeenCalled();
+});
+
+test("a debit card gets no payment day editor", () => {
+  const plan = mountPlan(
+    account(),
+    async () => {},
+    {},
+    async () => {},
+  );
+  expect(q(plan, "plan-cards-own-row")).not.toBeNull();
+  expect(q(plan, "plan-cards-payment-day")).toBeNull();
+  expect(q(plan, "plan-cards-gap-paymentDay")).toBeNull();
 });

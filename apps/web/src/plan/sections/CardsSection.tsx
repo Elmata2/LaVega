@@ -10,6 +10,8 @@ import {
 } from "@lavega/core";
 import Button from "../../components/ui/Button.js";
 import CardFeeEditor from "../../components/ui/CardFeeEditor.js";
+import CardPaymentDayEditor from "../../components/ui/CardPaymentDayEditor.js";
+import { cardPaymentCopy } from "../../copy/plan/cardPayment.js";
 import CardLink from "../../components/ui/CardLink.js";
 import IssueFlag from "../../components/ui/IssueFlag.js";
 import StatusLine from "../../components/ui/StatusLine.js";
@@ -159,6 +161,9 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
               <OwnCards
                 rows={ownRows}
                 {...(ctx.saveCardFee === undefined ? {} : { onSaveFee: ctx.saveCardFee })}
+                {...(ctx.savePaymentDay === undefined
+                  ? {}
+                  : { onSavePaymentDay: ctx.savePaymentDay })}
                 note={
                   showStated &&
                   !f.nets.some((n) => n.cardKey.startsWith(STATED_CARD_PREFIX)) &&
@@ -393,10 +398,12 @@ function OwnCards({
   rows,
   note,
   onSaveFee,
+  onSavePaymentDay,
 }: {
   rows: OwnCardRow[];
   note: boolean;
   onSaveFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
+  onSavePaymentDay?: (accountKey: string, day: number | null) => Promise<void>;
 }) {
   const { locale, fmt } = useSectionCopy();
   const copy = cardsCopy[locale];
@@ -567,6 +574,43 @@ function OwnCards({
       </div>
     );
   };
+  const pay = cardPaymentCopy[locale];
+  // Only a credit card with an account behind it has somewhere to store a payment day.
+  const paymentDayCell = (r: OwnCardRow): ReactNode => {
+    const key = r.feeAccountKey;
+    if (r.kind !== "credit" || key === null || onSavePaymentDay === undefined) return null;
+    return (
+      <div data-testid="plan-cards-payment-day">
+        <CardPaymentDayEditor
+          day={r.paymentDueDay ?? undefined}
+          inputLabel={pay.inputLabel(r.name)}
+          testId="plan-cards-payment-day-input"
+          onCommit={(day) => onSavePaymentDay(key, day)}
+          display={(open) =>
+            r.paymentDueDay === null ? (
+              <IssueFlag
+                label={pay.unknown.label}
+                detail={pay.unknown.detail(r.name)}
+                onFix={open}
+                data-testid="plan-cards-gap-paymentDay"
+              />
+            ) : (
+              <button
+                type="button"
+                data-testid="plan-cards-payment-day-edit"
+                title={pay.editLabel}
+                aria-label={`${pay.editLabel}: ${r.name}`}
+                className="cursor-pointer underline decoration-dotted bg-transparent border-0 p-0 text-inherit font-inherit"
+                onClick={open}
+              >
+                {pay.day(r.paymentDueDay)}
+              </button>
+            )
+          }
+        />
+      </div>
+    );
+  };
   const field = (label: string, node: ReactNode) => (
     <div>
       <dt className="inline text-muted">{label}: </dt>
@@ -615,6 +659,7 @@ function OwnCards({
               </dl>
             )}
             {r.comparable && earningsLine(r)}
+            {paymentDayCell(r)}
           </li>
         ))}
       </ul>

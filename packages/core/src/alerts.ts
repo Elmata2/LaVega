@@ -6,14 +6,16 @@
  * Sure sources: `app/models/insight/generators/*` — AGPL-3.0. No Ruby is
  * copied; the three formulas LaVega lacked are reimplemented over vault arrays.
  */
-import type { Account, ScheduledFlow, Tx } from "./model.js";
+import type { Account, Rule, ScheduledFlow, Tx } from "./model.js";
 import { isEurCurrency } from "./model.js";
-import { accountTypeKind } from "./balance.js";
+import { accountType, accountTypeKind } from "./balance.js";
 import { addDays, daysBetween, daysInMonth, shiftMonth } from "./dates.js";
 import { directionOfTx, magnitudeCents, toCents } from "./money.js";
 import { TRANSFER_CATEGORY } from "./transfers.js";
 import type { EntityForecast } from "./forecast.js";
 import type { TrackedStatus } from "./tracking.js";
+import { cardPaymentStatus } from "./plan/cardPayment.js";
+import type { OwnAccounts } from "./views.js";
 
 /* The "Aandacht" alert-center. Pure + deterministic: derives a ranked list of
  * things worth the owner's attention from the already-computed forecast +
@@ -50,7 +52,15 @@ export type AlertBody =
       updatedAt: string;
       ageDays: number;
     }
-  | { kind: "no-balance"; count: number };
+  | { kind: "no-balance"; count: number }
+  | {
+      kind: "card-payment-due";
+      accountKey: string;
+      cardName: string;
+      /** The cycle, `YYYY-MM`. */
+      month: string;
+      dueOn: string;
+    };
 
 export type Alert = { id: string; severity: AlertSeverity; body: AlertBody };
 
@@ -64,6 +74,12 @@ export type ComputeAlertsInput = {
    *  center is LaVega's notification surface, so this is where item 7's
    *  low-trust ask lands: one row per number, carrying its own question. */
   tracking?: TrackedStatus[];
+  /** The transactions, for the credit-card payment notice: a bank settlement
+   *  paired with the card closes it. Without them the bank is not consulted. */
+  txs?: readonly Tx[];
+  /** Categorise settlement rows the way the rest of the app does. */
+  rules?: Rule[];
+  own?: OwnAccounts;
 };
 
 /** Ranked alerts (critical → warning → info):
@@ -80,6 +96,9 @@ export function computeAlerts({
   bufferCents,
   scheduledFlows,
   tracking,
+  txs,
+  rules,
+  own,
 }: ComputeAlertsInput): Alert[] {
   const alerts: Alert[] = [];
 
@@ -151,6 +170,32 @@ export function computeAlerts({
         unit: t.unit,
         updatedAt: t.updatedAt,
         ageDays: t.ageDays,
+      },
+    });
+  }
+
+  // One notice per credit card: it shows from the card's payment day until the
+  // owner answers or the bank shows the payment, and the next cycle replaces it.
+  const cards = accounts.filter((a) => accountType(a) === "Creditcard");
+  for (const account of cards) {
+    const status = cardPaymentStatus({
+      account,
+      creditCardCount: cards.length,
+      txs: txs ?? [],
+      asOf,
+      ...(rules === undefined ? {} : { rules }),
+      ...(own === undefined ? {} : { own }),
+    });
+    if (status.kind !== "due") continue;
+    alerts.push({
+      id: `card-payment:${account.key}:${status.month}`,
+      severity: "warning",
+      body: {
+        kind: "card-payment-due",
+        accountKey: account.key,
+        cardName: account.name,
+        month: status.month,
+        dueOn: status.dueOn,
       },
     });
   }

@@ -894,6 +894,12 @@ export function mergeImportedAccounts(existing: Account[], imported: Account[]):
       ...(imp.annualFeeCents === undefined && prev.annualFeeCents !== undefined
         ? { annualFeeCents: prev.annualFeeCents }
         : {}),
+      ...(imp.paymentDueDay === undefined && prev.paymentDueDay !== undefined
+        ? { paymentDueDay: prev.paymentDueDay }
+        : {}),
+      ...(imp.paymentAnswers === undefined && prev.paymentAnswers !== undefined
+        ? { paymentAnswers: prev.paymentAnswers }
+        : {}),
       ...(imp.balanceFetchedAt === undefined &&
       imp.source === undefined &&
       prev.source !== undefined

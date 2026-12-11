@@ -4,6 +4,7 @@ import Module from "../Module.js";
 import { useWidgetEnabled } from "../moduleRegistry";
 import WidgetHideButton from "../WidgetHideButton";
 import Badge from "../ui/Badge.js";
+import Button from "../ui/Button.js";
 import CardLink from "../ui/CardLink.js";
 import SaldoInput from "../ui/SaldoInput.js";
 import StatusLine, { StatusIcon } from "../ui/StatusLine.js";
@@ -46,6 +47,8 @@ type AandachtBlockProps = {
   /** Warn below this balance, in integer cents. */
   bufferCents: number;
   onBufferChange: (cents: number) => void;
+  /** Answer to a credit-card payment notice; the caller writes it to the vault. */
+  onCardPaymentAnswer?: (accountKey: string, month: string, answer: "paid" | "not-yet") => void;
 };
 
 type Tier = { severity: AlertSeverity };
@@ -59,7 +62,12 @@ const TIERS: Tier[] = [{ severity: "critical" }, { severity: "warning" }, { seve
  *  takes the same line the two rows would have. */
 const INFO_FOLD_MIN = 3;
 
-export default function AandachtBlock({ alerts, bufferCents, onBufferChange }: AandachtBlockProps) {
+export default function AandachtBlock({
+  alerts,
+  bufferCents,
+  onBufferChange,
+  onCardPaymentAnswer,
+}: AandachtBlockProps) {
   const [locale] = useAppLocale();
   const c = moneyCopy[locale].aandacht;
   const tierLabel: Record<AlertSeverity, string> = {
@@ -182,6 +190,14 @@ export default function AandachtBlock({ alerts, bufferCents, onBufferChange }: A
                           {c.alert.title(a.body)}
                         </div>
                         <div className="cell-sub">{c.alert.detail(a.body)}</div>
+                        {a.body.kind === "card-payment-due" &&
+                          onCardPaymentAnswer !== undefined && (
+                            <CardPaymentAnswers
+                              body={a.body}
+                              labels={c.cardPayment}
+                              onAnswer={onCardPaymentAnswer}
+                            />
+                          )}
                       </div>
                     ))}
                   </div>
@@ -192,6 +208,27 @@ export default function AandachtBlock({ alerts, bufferCents, onBufferChange }: A
         </div>
       )}
     </Module>
+  );
+}
+
+function CardPaymentAnswers({
+  body,
+  labels,
+  onAnswer,
+}: {
+  body: Extract<Alert["body"], { kind: "card-payment-due" }>;
+  labels: { paid: string; notYet: string };
+  onAnswer: NonNullable<AandachtBlockProps["onCardPaymentAnswer"]>;
+}) {
+  return (
+    <div className="flex gap-2 pt-2">
+      <Button variant="primary" onClick={() => onAnswer(body.accountKey, body.month, "paid")}>
+        {labels.paid}
+      </Button>
+      <Button onClick={() => onAnswer(body.accountKey, body.month, "not-yet")}>
+        {labels.notYet}
+      </Button>
+    </div>
   );
 }
 

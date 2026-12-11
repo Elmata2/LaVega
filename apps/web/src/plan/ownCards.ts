@@ -44,6 +44,9 @@ export type OwnCardRow = {
   feeIncluded: FeeIncluded | null;
   /** The account a typed fee is stored on; null when no account stands behind the row. */
   feeAccountKey: string | null;
+  /** The day of the month the card bill is paid, from the account; null when none is set
+   *  or no account stands behind the row. */
+  paymentDueDay: number | null;
   fx: OwnFact;
   points: OwnFact;
   cashback: OwnFact;
@@ -202,6 +205,7 @@ export function ownCardRows(i: {
         : fee,
       feeIncluded: null,
       feeAccountKey: account === undefined ? null : account.key,
+      paymentDueDay: account?.paymentDueDay ?? null,
       fx: withCond(fromCriteria(r.fxFeePct), fxCond),
       points: withCond(fromCriteria(r.pointsPerEuro), ptsCond),
       cashback: fromCriteria(r.cashbackPct),
@@ -250,6 +254,7 @@ export function ownCardRows(i: {
       fee: included === null ? fromStated(r.yearlyFee) : null,
       feeIncluded: included,
       feeAccountKey: null,
+      paymentDueDay: null,
       fx: fromStated(r.fxFeePct),
       points: fromStated(r.pointsPerEuro),
       cashback: null,

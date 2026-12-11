@@ -57,6 +57,8 @@ export type PlanProps = {
   onSaveStatedCard?: (accountKey: string, cardId: string) => Promise<void>;
   /** Stores the yearly fee the user types for a card account (`annualFeeCents`). */
   onSaveCardFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
+  /** Stores the day of the month a credit-card bill is paid (`paymentDueDay`); null clears it. */
+  onSavePaymentDay?: (accountKey: string, day: number | null) => Promise<void>;
   /** UNSCOPED accounts and the entity profiles that scope them; a goal can be
    *  linked only to a personal account. */
   accounts?: readonly Account[];
@@ -110,6 +112,7 @@ export default function Plan({
   onSaveStatedCard,
   onSaveCardFee,
   cardEarnings,
+  onSavePaymentDay,
 }: PlanProps) {
   const [locale] = useAppLocale();
   const shell = planShellCopy[locale];
@@ -187,6 +190,7 @@ export default function Plan({
     ...(onSaveStatedCard === undefined ? {} : { saveStatedCard: onSaveStatedCard }),
     ...(onSaveCardFee === undefined ? {} : { saveCardFee: onSaveCardFee }),
     ...(cardEarnings === undefined ? {} : { cardEarnings }),
+    ...(onSavePaymentDay === undefined ? {} : { savePaymentDay: onSavePaymentDay }),
   };
 
   return (

@@ -23,6 +23,7 @@ import type {
 } from "@lavega/core";
 import type { PlanResult } from "@lavega/core";
 import {
+  addDays,
   capacityFor,
   computeRoom,
   emptyProfile,
@@ -2092,6 +2093,24 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     await accountEditor.edit(key, { annualFeeCents: cents }, { persist: true });
   }
 
+  // The day of the month a credit-card bill is paid; null clears it. One writer for the
+  // plan's card list.
+  async function handleCardPaymentDayCommit(key: string, day: number | null) {
+    await accountEditor.edit(key, { paymentDueDay: day ?? undefined }, { persist: true });
+  }
+
+  // The owner's answer to "heb je je kaart betaald?" on the home screen. Writes the whole
+  // `paymentAnswers` record of that card: "paid" is today, "not yet" asks again in 2 days.
+  async function handleCardPaymentAnswer(key: string, month: string, answer: "paid" | "not-yet") {
+    const account = accountsRef.current.find((a) => a.key === key);
+    if (account == null) return;
+    const paymentAnswers = {
+      ...account.paymentAnswers,
+      [month]: answer === "paid" ? { paidOn: asOf } : { snoozedUntil: addDays(asOf, 2) },
+    };
+    await accountEditor.edit(key, { paymentAnswers }, { persist: true });
+  }
+
   // WS3.1: one half of the opening anchor. A liability owner types the amount
   // OWED as a positive; it is stored as a negative like a credit-card balance.
   async function handleOpeningCommit(
@@ -2842,6 +2861,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               fxHistory={fxHistory}
               mode={fxConversionMode}
               onBufferChange={handleBufferChange}
+              onCardPaymentAnswer={handleCardPaymentAnswer}
               onNavigate={setView}
               {...(profileRead !== "loading" && profileRead !== "error"
                 ? { intake: { store: profileRead.kind === "ok" ? profileRead.store : null } }
@@ -3105,6 +3125,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               onSaveRewards={saveRewards}
               onSaveStatedCard={handleStatedCardCommit}
               onSaveCardFee={handleCardFeeCommit}
+              onSavePaymentDay={handleCardPaymentDayCommit}
               onNavigate={setView}
             />
           )}

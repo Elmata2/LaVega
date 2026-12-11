@@ -505,3 +505,31 @@ test("Trading 212 fold: a fee the owner typed on the folded account survives; th
   });
   expect(own.accounts.find((a) => a.key === T212_ACCOUNT_KEY)!.annualFeeCents).toBe(500);
 });
+
+test("trading 212 fold keeps paymentDueDay and paymentAnswers of the duplicate", () => {
+  const base = (key: string, o: Partial<Account> = {}): Account => ({
+    key,
+    iban: key,
+    name: "Trading 212",
+    bank: "Trading 212",
+    entity: "Prive",
+    currency: "EUR",
+    balance: 0,
+    source: "file",
+    ...o,
+  });
+  const answers = { "2026-12": { paidOn: "2026-12-14" } };
+  const dup = base("from_2026-01-01_to_2026-02-01_abc", {
+    paymentDueDay: 15,
+    paymentAnswers: answers,
+  });
+  const folded = foldTrading212({ accounts: [base(T212_ACCOUNT_KEY), dup], txs: [] });
+  const t = folded.accounts.find((a) => a.key === T212_ACCOUNT_KEY)!;
+  expect(t.paymentDueDay).toBe(15);
+  expect(t.paymentAnswers).toEqual(answers);
+  const own = foldTrading212({
+    accounts: [base(T212_ACCOUNT_KEY, { paymentDueDay: 3 }), dup],
+    txs: [],
+  });
+  expect(own.accounts.find((a) => a.key === T212_ACCOUNT_KEY)!.paymentDueDay).toBe(3);
+});

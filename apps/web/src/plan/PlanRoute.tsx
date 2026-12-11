@@ -10,7 +10,12 @@ import { usePlan, type UsePlanInput } from "./usePlan.js";
 export type PlanRouteProps = UsePlanInput &
   Pick<
     PlanProps,
-    "onSaveProfile" | "onNavigate" | "onSaveRewards" | "onSaveStatedCard" | "onSaveCardFee"
+    | "onSaveProfile"
+    | "onNavigate"
+    | "onSaveRewards"
+    | "onSaveStatedCard"
+    | "onSaveCardFee"
+    | "onSavePaymentDay"
   > & {
     profileRead: PlanProps["profileRead"] | "loading" | "error";
     onRetry: () => void;
@@ -30,6 +35,7 @@ export default function PlanRoute({
   onSaveRewards,
   onSaveStatedCard,
   onSaveCardFee,
+  onSavePaymentDay,
   onComputed,
   ...input
 }: PlanRouteProps) {
@@ -63,6 +69,7 @@ export default function PlanRoute({
       {...(onSaveStatedCard === undefined ? {} : { onSaveStatedCard })}
       {...(onSaveCardFee === undefined ? {} : { onSaveCardFee })}
       cardEarnings={{ txs: input.txs, rules: input.rules, own: input.own }}
+      {...(onSavePaymentDay === undefined ? {} : { onSavePaymentDay })}
       accounts={input.accounts}
       entityProfiles={input.entityProfiles}
       hasTransactions={input.txs.length > 0}

@@ -278,6 +278,7 @@ describe("one total", () => {
     feeIncluded: null,
     feeAccountKey: null,
     earnings: null,
+    paymentDueDay: null,
   });
   test("sum of the known fees and the count of the listed unknowns", () => {
     expect(ownFeeTotals([r(2400), r(1800), r(null), r(null, false)])).toEqual({
@@ -411,6 +412,28 @@ describe("a debit card included in the bank package", () => {
 
   test("the fee field is shown when every card is included", () => {
     expect(shownFields(rows({ debit: ["ing-betaalpas"] })).fee).toBe(true);
+  });
+});
+
+describe("the payment day", () => {
+  const credit = { name: "Mijn kaart", bank: "Onbekend", type: "Creditcard" } as const;
+
+  test("a connected card carries the day set on its account", () => {
+    const out = rows({
+      accounts: [acct("cur", { ...credit, paymentDueDay: 15 })],
+      criteria: [crit("cur", "Mijn kaart")],
+    });
+    expect(out[0]!.paymentDueDay).toBe(15);
+    expect(out[0]!.kind).toBe("credit");
+  });
+
+  test("no day set, or a stated card with no account, is null", () => {
+    const out = rows({
+      accounts: [acct("cur", credit)],
+      criteria: [crit("cur", "Mijn kaart")],
+    });
+    expect(out[0]!.paymentDueDay).toBeNull();
+    expect(rows({ credit: ["ing-creditcard"] })[0]!.paymentDueDay).toBeNull();
   });
 });
 

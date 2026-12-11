@@ -941,6 +941,26 @@ test("mergeImportedAccounts: a fee the owner typed survives a re-import", () => 
   expect(mergeImportedAccounts([prev], [fresh])[0]!.annualFeeCents).toBe(1250);
 });
 
+test("mergeImportedAccounts keeps paymentDueDay and paymentAnswers when the import lacks them", () => {
+  const prev: Account = {
+    key: "D1",
+    iban: "D1",
+    name: "Mijn creditcard",
+    bank: "Onbekend",
+    entity: "Prive",
+    currency: "EUR",
+    balance: -10,
+    paymentDueDay: 15,
+    paymentAnswers: { "2026-12": { paidOn: "2026-12-14" } },
+  };
+  const { paymentDueDay: _d, paymentAnswers: _a, ...fresh } = prev;
+  const [merged] = mergeImportedAccounts([prev], [fresh]);
+  expect(merged!.paymentDueDay).toBe(15);
+  expect(merged!.paymentAnswers).toEqual({ "2026-12": { paidOn: "2026-12-14" } });
+  const [own] = mergeImportedAccounts([prev], [{ ...fresh, paymentDueDay: 3 }]);
+  expect(own!.paymentDueDay).toBe(3);
+});
+
 /* ── Category comparison over a chosen period vs the period before it ─────── */
 
 describe("previousWindow", () => {

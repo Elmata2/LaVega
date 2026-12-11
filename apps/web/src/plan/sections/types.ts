@@ -37,6 +37,8 @@ export type PlanCtx = {
   /** The transactions and categorisation inputs behind each credit card's earnings line.
    *  Without it the cards carry no earnings line. */
   cardEarnings?: { txs: readonly Tx[]; rules: Rule[]; own: OwnAccounts };
+  /** Stores the day of the month a credit-card bill is paid; null clears it. */
+  savePaymentDay?: (accountKey: string, day: number | null) => Promise<void>;
   /** Test seam: the verified public facts to read. Default is PUBLIC_FACTS. */
   publicFacts?: readonly PublicFact[];
   onNavigate: (view: View) => void;
