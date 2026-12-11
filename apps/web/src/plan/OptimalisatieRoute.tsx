@@ -14,7 +14,7 @@ export default function OptimalisatieRoute({
   planInput,
   profileLoaded,
   ...props
-}: Omit<OptimalisatieProps, "cardAdvice" | "wizardFirst"> & {
+}: Omit<OptimalisatieProps, "cardAdvice" | "cardRoles" | "wizardFirst"> & {
   planInput: UsePlanInput;
   /** The adviser profile has been read; the plan is not trusted before. */
   profileLoaded: boolean;
@@ -28,12 +28,14 @@ export default function OptimalisatieRoute({
   // could still change, so the block shows nothing rather than a wrong line.
   const cardAdvice =
     profileLoaded && plan.loaded ? plan.result.sections.cards.figures.advice : null;
+  const cardRoles = profileLoaded && plan.loaded ? plan.result.sections.cards.figures.roles : null;
   // The same rule "Jouw plan" uses; not asked before the profile is read, so a
   // person who did the wizard never sees the invitation flash.
   return (
     <Optimalisatie
       {...props}
       cardAdvice={cardAdvice}
+      cardRoles={cardRoles}
       wizardFirst={profileLoaded && wizardFirst(planInput.store)}
     />
   );

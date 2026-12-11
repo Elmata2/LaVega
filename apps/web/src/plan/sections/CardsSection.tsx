@@ -29,7 +29,7 @@ import {
   type OwnFact,
 } from "../ownCards.js";
 import SectionCard from "../SectionCard.js";
-import CardAdviceBlock, { CardVerdictBlock, HeldForeignLine, REDEMPTION_ID } from "./CardAdvice.js";
+import CardAdviceBlock, { CardVerdictBlock, REDEMPTION_ID } from "./CardAdvice.js";
 import CardBalancesEditor from "./CardBalancesEditor.js";
 import {
   CalcList,
@@ -113,6 +113,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
           <div>
             <CardVerdictBlock
               advice={f.advice}
+              roles={f.roles}
               {...(ctx.saveStatedCard === undefined ? {} : { onIdentify: ctx.saveStatedCard })}
               packages={{
                 picked: store?.statedPackages?.value ?? [],
@@ -152,7 +153,6 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
               }}
               redemptionPrograms={programs}
             />
-            <HeldForeignLine heldForeign={f.heldForeign} />
             <StatusBody
               section="cards"
               result={result}

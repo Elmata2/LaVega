@@ -777,8 +777,8 @@ describe("the own-cards line agrees with Valuta and the travel block", () => {
   test("same figures everywhere: the card the line calls cheaper is not ranked dearer by either screen", () => {
     const line = foreignLine(PAIR, "DB", same)!;
     expect(line).toMatchObject({
-      cheapest: { name: "Trade Republic", pct: 0 },
-      main: { name: "Rabobank", pct: 1.4 },
+      cheapest: { name: "Trade Republic betaalpas", pct: 0 },
+      main: { name: "Rabobank betaalpas", pct: 1.4 },
     });
     const travel = options(same);
     expect(travel.findIndex((o) => o.provider === "Trade Republic betaalpas")).toBeLessThan(
@@ -801,7 +801,9 @@ describe("the own-cards line agrees with Valuta and the travel block", () => {
 
   test("no facts: the travel block ranks nothing, so it cannot contradict the line", () => {
     expect(options([]).every((o) => o.netCostPct === null)).toBe(true);
-    expect(foreignLine(PAIR, "DB", [])).toMatchObject({ cheapest: { name: "Trade Republic" } });
+    expect(foreignLine(PAIR, "DB", [])).toMatchObject({
+      cheapest: { name: "Trade Republic betaalpas" },
+    });
   });
 });
 

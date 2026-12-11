@@ -1651,114 +1651,30 @@ test("header total + stated 'other' card: one more card is not counted", () => {
   unmount();
 });
 
-describe("held cards abroad line", () => {
-  const withForeign = (heldForeign: HeldForeign | null) => {
+describe("one foreign line", () => {
+  test("the old held-cards abroad line no longer renders next to the role line", () => {
     const { ctx, result } = cardsCtx();
-    return {
-      ctx,
-      result: {
-        ...result,
-        figures: { ...result.figures, heldForeign },
-      } as SectionResult<CardsFigures>,
+    const held: HeldForeign = {
+      cheapest: { name: "Broker", pct: 0.5, conditional: false },
+      main: { name: "Bank", pct: 1.4, conditional: false },
+      unknownCount: 1,
+      statedCount: 1,
+      saving: { annualCents: 2700 },
+      spendOnDearer: false,
+      mainAmongMeasured: false,
     };
-  };
-  const base: HeldForeign = {
-    cheapest: { name: "Broker", pct: 0.5, conditional: false },
-    main: { name: "Bank", pct: 1.4, conditional: false },
-    unknownCount: 0,
-    statedCount: 0,
-    saving: null,
-    spendOnDearer: false,
-    mainAmongMeasured: false,
-  };
-  const show = (h: HeldForeign | null) => {
-    const { ctx, result } = withForeign(h);
-    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    const c = mount(
+      <CardsSection
+        result={
+          {
+            ...result,
+            figures: { ...result.figures, heldForeign: held },
+          } as SectionResult<CardsFigures>
+        }
+        ctx={ctx}
+      />,
+    );
     openAll(c);
-    return c;
-  };
-
-  test("the line shows the rates, without a flag when nothing is conditional or unknown", () => {
-    const c = show(base);
-    expect(q(c, "plan-held-foreign")!.textContent).toContain(
-      "Abroad: Broker charges 0.5% against 1.4%",
-    );
-    expect(q(c, "plan-held-foreign-conditions")).toBeNull();
-    expect(q(c, "plan-held-foreign-unknown")).toBeNull();
-    unmount();
-  });
-
-  test("a main card named among the cards with enough history says so on screen", () => {
-    const c = show({ ...base, mainAmongMeasured: true });
-    expect(q(c, "plan-held-foreign")!.textContent).toContain("enough history");
-    unmount();
-  });
-
-  test("a conditional card and an unknown count each carry a small flag", () => {
-    const c = show({
-      ...base,
-      cheapest: { ...base.cheapest, conditional: true },
-      unknownCount: 2,
-      statedCount: 0,
-    });
-    expect(q(c, "plan-held-foreign-conditions")).not.toBeNull();
-    expect(q(c, "plan-held-foreign-unknown")!.textContent).toContain(
-      "2 cards with no known surcharge",
-    );
-    unmount();
-  });
-
-  test("same-named cards: a conditional main card keeps its flag; two conditional ones give two", () => {
-    const named = (conditional: boolean) => ({ name: "Bank", pct: 1, conditional });
-    const one = show({ ...base, cheapest: named(false), main: named(true) });
-    expect(qa(one, "plan-held-foreign-conditions")).toHaveLength(1);
-    unmount();
-    const two = show({ ...base, cheapest: named(true), main: named(true) });
-    expect(qa(two, "plan-held-foreign-conditions")).toHaveLength(2);
-    unmount();
-  });
-
-  test("each conditions flag names its own card", () => {
-    const c = show({
-      ...base,
-      cheapest: { ...base.cheapest, conditional: true },
-      main: { ...base.main, conditional: true },
-    });
-    const flags = qa(c, "plan-held-foreign-conditions");
-    expect(flags).toHaveLength(2);
-    expect(flags.map((f) => f.textContent).join(" ")).toContain("Broker");
-    expect(flags.map((f) => f.textContent).join(" ")).toContain("Bank");
-    expect(flags[0]!.textContent).not.toBe(flags[1]!.textContent);
-    unmount();
-  });
-
-  test("a conditional main card carries the conditions flag even when the cheapest is plain", () => {
-    const c = show({ ...base, main: { ...base.main, conditional: true } });
-    expect(q(c, "plan-held-foreign-conditions")).not.toBeNull();
-    expect(q(c, "plan-held-foreign-unknown")).toBeNull();
-    unmount();
-  });
-
-  test("a single unknown-surcharge card carries the unknown flag", () => {
-    const c = show({ ...base, unknownCount: 1 });
-    expect(q(c, "plan-held-foreign-unknown")!.textContent).toContain(
-      "1 card with no known surcharge",
-    );
-    expect(q(c, "plan-held-foreign-conditions")).toBeNull();
-    unmount();
-  });
-
-  test("a card with a stated surcharge is flagged as such, not as unknown", () => {
-    const c = show({ ...base, statedCount: 1 });
-    expect(q(c, "plan-held-foreign-stated")!.textContent).toContain(
-      "1 card with a stored surcharge",
-    );
-    expect(q(c, "plan-held-foreign-unknown")).toBeNull();
-    unmount();
-  });
-
-  test("nothing when there is nothing true to say", () => {
-    const c = show(null);
     expect(q(c, "plan-held-foreign")).toBeNull();
     unmount();
   });

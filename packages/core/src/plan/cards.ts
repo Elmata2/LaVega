@@ -4,6 +4,7 @@ import { personalView } from "../advisor/scopePersonal.js";
 import { cashbackPctOf, type HeldCashback } from "../assumedCashback.js";
 import { accountType } from "../balance.js";
 import { hash } from "../hash.js";
+import { fxCaveat } from "../travel.js";
 import {
   holdingCostOfProduct,
   netBenefit,
@@ -16,6 +17,7 @@ import {
   cardSpendBasis,
   carriesCardDebt,
   computeCardAdvice,
+  coveredNumber,
   feeNeedsOtherProduct,
   heldPackagesOf,
   ratePlanOf,
@@ -25,7 +27,8 @@ import {
 } from "./cardAdvice.js";
 import { STATED_CARD_NOT_CREDIT, STATED_CARD_OTHER, type Tx } from "../model.js";
 import type { ForeignSpend, SpendArea } from "../advisor/profile.js";
-import { heldForeignAdvice, type HeldForeign } from "./heldForeign.js";
+import { heldForeignState, type HeldForeign } from "./heldForeign.js";
+import { deriveCardRoles, type CardRoles } from "./cardRoles.js";
 import { fig } from "./internal.js";
 import { spendHistory, type SpendHistory, type SpendHistoryInput } from "./spending.js";
 import { pointsValueRange, type PointsValueRange } from "./pointsValue.js";
@@ -214,6 +217,8 @@ export type CardsFigures = {
    *  null when there is nothing true to say. Beside `advice`, never in it: the daily
    *  message reads the advice. */
   heldForeign: HeldForeign | null;
+  /** Who pays and who pays abroad, derived once; "Jouw plan" and Optimalisatie both read it. */
+  roles: CardRoles;
   /** Recommendations over the whole catalogue, the stated balances and points. */
   advice: CardAdvice;
   /** Only when the person said they do not always pay the card off. Cards are
@@ -723,14 +728,16 @@ export function computeCards(
       lateMainKey = bestKey;
     }
   }
-  const heldForeign = heldForeignAdvice({
+  const foreignState = heldForeignState({
     cards: criteria.map((row) => {
       const c = candidates.find((h) => h.accountKey === row.cardKey)!;
       const id = c.catalogueId ?? null;
       const own = isStatedCard(c) || !foreignMeasured ? null : history(new Set([c.accountKey]));
       return {
         cardKey: row.cardKey,
-        name: row.name,
+        // The catalogue's product name, as the pay role names the card; the account label
+        // ("ING") is only the fallback.
+        name: (id === null ? undefined : i.catalogue.find((e) => e.id === id)?.product) ?? row.name,
         pct: row.fxFeePct.value,
         // A card whose rate needs a plan is conditional exactly when the engine does not
         // see the plan held; any other card by the catalogue text's own limit or cap.
@@ -753,6 +760,16 @@ export function computeCards(
     measured: foreignMeasured ? { months } : null,
     ...(cardInUseKey === null && lateMainKey !== null ? { amongMeasured: true } : {}),
   });
+  const heldForeign = foreignState.kind === "advice" ? foreignState.value : null;
+
+  const switchTargetFxConditional = (): boolean => {
+    if (advice.state !== "ok" || advice.verdict.kind !== "switch") return false;
+    const id = advice.verdict.best.cardId;
+    if (ratePlanOf(id) !== null) return feeNeedsOtherProduct(id, packages);
+    const entry = i.catalogue.find((e) => e.id === id);
+    const fx = entry === undefined ? null : coveredNumber(entry, "fxFeePct");
+    return fx !== null && fxCaveat(fx.conditions) !== null;
+  };
 
   const figures: CardsFigures = {
     criteria,
@@ -771,6 +788,12 @@ export function computeCards(
     excludedForeignCount,
     heldForeign,
     advice,
+    roles: deriveCardRoles({
+      advice,
+      foreign: foreignState,
+      cardInUseId: cardInUseKey === null ? null : (catalogueOf.get(cardInUseKey) ?? null),
+      switchTargetFxConditional: switchTargetFxConditional(),
+    }),
     ...(revolver
       ? {
           interest: {

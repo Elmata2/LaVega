@@ -4,7 +4,6 @@ import {
   type CardAdvice,
   type CardOption,
   type FeeNote,
-  type HeldForeign,
   type InterestAdvice,
   type NotComparableReason,
   type PointsAdvice,
@@ -42,6 +41,24 @@ export type CardAdviceCopy = {
     fineOption: (a: CardAdvice, fmt: PlanFmt) => string | null;
     /** The one action for a figure that rests on the value of a point. */
     pointValue: { label: string; detail: string };
+    /** The role lines: who pays, who pays abroad. A role with no answer is a small flag. */
+    roles: {
+      pay: (name: string) => string;
+      /** The card the user already pays with: `inUse` true only. */
+      payKeep: (name: string) => string;
+      /** `savingCents`: a year less than what the user pays now; null: no saving clause. */
+      abroad: (name: string, pct: number, savingCents: number | null, f: PlanFmt) => string;
+      /** A named card whose answer can change with what a point is worth. */
+      payCaveatFlag: { label: string; detail: string };
+      payFlags: Record<
+        "points-value" | "held-points-unvalued" | "card-interest-ignored" | "card-unidentified",
+        { label: string; detail: string }
+      >;
+      abroadFlags: Record<
+        "surcharge" | "foreign-spend-uncounted" | "no-main-card",
+        { label: string; detail: string }
+      >;
+    };
   };
   /** The part of a switch gain that is points, with the value per point used. */
   gainOfWhichPoints: (amount: string, centsPerPoint: string) => string;
@@ -77,17 +94,10 @@ export type CardAdviceCopy = {
   notComparableTitle: (n: number) => string;
   notComparableLine: (o: CardOption) => string;
   reasons: Record<NotComparableReason, string>;
-  /** One line on the cards the user already holds: which charges least on foreign-currency
-   *  spend, against the main card; with the measured saving when there is one. */
   heldForeign: {
-    line: (h: HeldForeign, f: PlanFmt) => string;
     /** One named card (the cheapest or the main one) whose surcharge has a limit, a cap or a
      *  plan behind it: the flag says which card. */
     conditionFlag: (cardName: string) => { label: string; detail: string };
-    /** Held cards with no known surcharge: counted, not ranked. */
-    unknownFlag: (n: number) => { label: string; detail: string };
-    /** Held cards with no catalogue figure but a stored surcharge fact (from the user or the terms agent): counted, not ranked. */
-    statedFlag: (n: number) => { label: string; detail: string };
   };
   /** The comparison leaves out card interest while a balance is carried. */
   interestIgnored: string;
@@ -303,6 +313,56 @@ const nl: CardAdviceCopy = {
       detail:
         "Met je eigen inwisselvoorbeelden rekent LaVega met wat een punt voor jou waard is. Het formulier staat verderop in deze sectie.",
     },
+    roles: {
+      pay: (name) => `Betaal met ${name}`,
+      payKeep: (name) => `Blijf betalen met ${name}`,
+      abroad: (name, p, saving, f) =>
+        `Betaal in het buitenland met ${name}, ${pct(p, f)}${saving === null ? "" : `, ~${cents(saving, f)} per jaar minder`}`,
+      payCaveatFlag: {
+        label: "kan veranderen met je puntwaarde",
+        detail:
+          "Deze kaart blijft het best, maar alleen bij de puntwaarde waarmee LaVega nu rekent. Met een andere waarde kan het antwoord veranderen.",
+      },
+      payFlags: {
+        "points-value": {
+          label: "Kaart hangt af van een punt",
+          detail:
+            "Welke kaart je het best gebruikt, hangt af van wat een punt je waard is. LaVega noemt geen kaart zolang dat niet vaststaat.",
+        },
+        "held-points-unvalued": {
+          label: "Punten van je kaart niet gewaardeerd",
+          detail:
+            "Je kaart levert punten op waar nog geen waarde voor is. LaVega noemt daarom geen kaart om mee te betalen.",
+        },
+        "card-interest-ignored": {
+          label: "Kaartrente telt niet mee",
+          detail:
+            "Je hebt een openstaand saldo, en de vergelijking rekent geen kaartrente. LaVega noemt daarom geen kaart om mee te betalen.",
+        },
+        "card-unidentified": {
+          label: "Kaart niet herkend",
+          detail:
+            "LaVega kent een van je kaarten niet, dus er is geen kaart om mee te betalen aan te wijzen.",
+        },
+      },
+      abroadFlags: {
+        surcharge: {
+          label: "Opslag buitenland onbekend",
+          detail:
+            "Van een van je kaarten is de opslag in het buitenland niet bekend, of er staat een afwijkend gegeven. LaVega noemt geen goedkoopste kaart.",
+        },
+        "foreign-spend-uncounted": {
+          label: "Buitenlandse uitgaven niet meegeteld",
+          detail:
+            "Je hebt uitgaven in vreemde valuta die niet in het bedrag zitten. LaVega noemt geen kaart voor het buitenland.",
+        },
+        "no-main-card": {
+          label: "Hoofdkaart niet gekozen",
+          detail:
+            "LaVega weet niet met welke kaart je betaalt, dus er is geen kaart voor het buitenland aan te wijzen.",
+        },
+      },
+    },
   },
   gainOfWhichPoints: (amount, cpp) =>
     `waarvan ${amount} aan punten, gerekend tegen ${cpp} cent per punt`,
@@ -314,25 +374,9 @@ const nl: CardAdviceCopy = {
     `${leftOut > 0 ? "Ten minste gemeten" : "Gemeten"} over ${months} volle maanden aan kaartuitgaven.`,
   basisLeftOut: (n) => `${n} ${n === 1 ? "rekening" : "rekeningen"} niet volledig in dit bedrag.`,
   heldForeign: {
-    line: (h, f) =>
-      `Buitenland: ${h.cheapest.name} rekent ${pct(h.cheapest.pct, f)} opslag${h.spendOnDearer ? ". Buitenlandse uitgaven stonden op een duurdere kaart" : `, je hoofdkaart ${h.main.name} ${pct(h.main.pct, f)}`}.${
-        h.saving === null
-          ? ""
-          : ` Waren de buitenlandse uitgaven die je kaarten betaalden (gemeten) naar ${h.cheapest.name} gegaan, dan scheelde dat ca. ${cents(h.saving.annualCents, f)} per jaar.`
-      }${h.mainAmongMeasured ? " Je hoofdkaart is gekozen onder de kaarten met genoeg historie; een kaart die je kort hebt, telt hier nog niet mee." : ""}`,
     conditionFlag: (name) => ({
       label: `voorwaarden ${name}`,
       detail: `De opslag van ${name} geldt met een limiet, een maximum of een abonnement. Lees de voorwaarden van de bron.`,
-    }),
-    unknownFlag: (n) => ({
-      label: `${n} ${n === 1 ? "kaart" : "kaarten"} zonder bekende opslag`,
-      detail:
-        "Van deze kaarten is de opslag niet bekend. Ze staan niet in de vergelijking hierboven.",
-    }),
-    statedFlag: (n) => ({
-      label: `${n} ${n === 1 ? "kaart" : "kaarten"} met opgeslagen opslag`,
-      detail:
-        "De opslag van deze kaarten komt uit een opgeslagen gegeven, niet uit de catalogus. Ze staan niet in de vergelijking hierboven.",
     }),
   },
   interestIgnored:
@@ -652,6 +696,56 @@ const en: CardAdviceCopy = {
       detail:
         "LaVega counts a point at the value from your own redemption examples. The form is further down in this section.",
     },
+    roles: {
+      pay: (name) => `Pay with ${name}`,
+      payKeep: (name) => `Keep paying with ${name}`,
+      abroad: (name, p, saving, f) =>
+        `Pay abroad with ${name}, ${pct(p, f)}${saving === null ? "" : `, ~${cents(saving, f)} a year less`}`,
+      payCaveatFlag: {
+        label: "may change with your point value",
+        detail:
+          "This card stays the best, but only at the point value LaVega uses now. With another value the answer can change.",
+      },
+      payFlags: {
+        "points-value": {
+          label: "Card depends on a point's value",
+          detail:
+            "Which card is best depends on what a point is worth to you. LaVega names no card until that is settled.",
+        },
+        "held-points-unvalued": {
+          label: "Your card's points are not valued",
+          detail:
+            "Your card earns points nobody has valued. LaVega names no card to pay with for that reason.",
+        },
+        "card-interest-ignored": {
+          label: "Card interest is not counted",
+          detail:
+            "You carry a balance, and the comparison does not count card interest. LaVega names no card to pay with for that reason.",
+        },
+        "card-unidentified": {
+          label: "Card not recognised",
+          detail:
+            "LaVega does not know one of your cards, so it cannot point to a card to pay with.",
+        },
+      },
+      abroadFlags: {
+        surcharge: {
+          label: "Surcharge abroad unknown",
+          detail:
+            "The surcharge abroad of one of your cards is not known, or a stored fact disagrees with the catalogue. LaVega names no cheapest card.",
+        },
+        "foreign-spend-uncounted": {
+          label: "Foreign spending not counted",
+          detail:
+            "You have spending in foreign currency that is not in the amount. LaVega names no card for abroad.",
+        },
+        "no-main-card": {
+          label: "Main card not chosen",
+          detail:
+            "LaVega does not know which card you pay with, so it cannot point to a card for abroad.",
+        },
+      },
+    },
   },
   gainOfWhichPoints: (amount, cpp) => `of which ${amount} in points, at ${cpp} cent per point`,
   pointsScan: (scan, f, at) => scanText(enScan, scan, f, at),
@@ -662,24 +756,9 @@ const en: CardAdviceCopy = {
     `${leftOut > 0 ? "Measured at least" : "Measured"} over ${months} full months of card spending.`,
   basisLeftOut: (n) => `${n} ${n === 1 ? "account" : "accounts"} not fully in this amount.`,
   heldForeign: {
-    line: (h, f) =>
-      `Abroad: ${h.cheapest.name} charges ${pct(h.cheapest.pct, f)}${h.spendOnDearer ? ". Foreign spending went on a dearer card" : ` against ${pct(h.main.pct, f)} on your main card, ${h.main.name}`}.${
-        h.saving === null
-          ? ""
-          : ` Had the foreign spending your cards paid (measured) gone on ${h.cheapest.name}, you would have saved about ${cents(h.saving.annualCents, f)} a year.`
-      }${h.mainAmongMeasured ? " Your main card was chosen among the cards with enough history; a card you have had only a short while does not count here yet." : ""}`,
     conditionFlag: (name) => ({
       label: `conditions ${name}`,
       detail: `The surcharge of ${name} holds with a limit, a cap or a plan. Read the source's terms.`,
-    }),
-    unknownFlag: (n) => ({
-      label: `${n} ${n === 1 ? "card" : "cards"} with no known surcharge`,
-      detail: "The surcharge of these cards is not known. They are not in the comparison above.",
-    }),
-    statedFlag: (n) => ({
-      label: `${n} ${n === 1 ? "card" : "cards"} with a stored surcharge`,
-      detail:
-        "The surcharge of these cards comes from a stored fact, not from the catalogue. They are not in the comparison above.",
     }),
   },
   interestIgnored:

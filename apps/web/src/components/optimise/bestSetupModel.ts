@@ -3,6 +3,7 @@ import {
   isRecommendation,
   type Account,
   type CardAdvice,
+  type CardRoles,
   type CardSpendBasis,
   type FeeIncluded,
   type NetBenefit,
@@ -203,6 +204,8 @@ export type SetupInput = {
   cardIdByAccount?: ReadonlyMap<string, string | null>;
   /** Null: the plan's advice is not shown (business scope, still loading). */
   advice: CardAdvice | null;
+  /** Who pays and who pays abroad, the plan's own figures (`figures.roles`); null with `advice`. */
+  roles: CardRoles | null;
   stated: readonly StatedProduct[];
   savings: SavingsPick | null;
   offer: OfferPick | null;
@@ -211,6 +214,9 @@ export type SetupInput = {
 
 export type BestSetup = {
   sentences: string[];
+  /** The pay line names a card the engine's keep holds only at the current point value:
+   *  the screen puts a flag on that line. */
+  pointsCaveat: boolean;
   columns: SetupColumn[];
   /** The balance the interest figures rest on; null when no interest is counted. */
   interestBaseCents: number | null;
@@ -552,12 +558,21 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   const v = advice?.verdict;
   // The engine's answer changes with what a Membership Rewards point is worth (see Jouw plan):
   // a firm "pay with", a "keep paying" and a gain would each contradict the plan's own scan.
-  const scanned = advice !== null && advice.pointsScan !== undefined;
+  const payRole = i.roles?.pay;
+  const keepNamed = payRole?.kind === "product" && payRole.mode === "keep";
+  const scanned = advice !== null && advice.pointsScan !== undefined && !keepNamed;
   if (scanned) {
     sentences.push(s.pointsDependOpen);
     paid = true;
   }
-  if (!scanned && recCard !== undefined && advice !== null && advice.verdict.kind === "switch") {
+  if (
+    !scanned &&
+    recCard !== undefined &&
+    advice !== null &&
+    advice.verdict.kind === "switch" &&
+    payRole?.kind === "product" &&
+    payRole.mode === "switch"
+  ) {
     const b = advice.verdict.best;
     columns.push(cardColumn(recCard));
     sentences.push(
@@ -657,10 +672,18 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     );
     paid = true;
   }
-  if (!paid && advice !== null && advice.baseline.kind === "best-held") {
-    sentences.push(s.keepPaying(advice.baseline.name));
+  let pointsCaveat = false;
+  if (!paid && payRole?.kind === "product" && payRole.mode === "keep") {
+    pointsCaveat = payRole.pointsCaveat;
+    // "Keep paying" only when this is the card he pays with; otherwise it is an instruction.
+    sentences.push(
+      payRole.inUse === true ? s.keepPaying(payRole.name) : s.payWith(payRole.name, []),
+    );
     paid = true;
   }
+  // A keep the engine could not check (points not valued, card interest left out): no flat
+  // line, and no other pick may speak after it. The plan shows the flag.
+  if (!paid && payRole?.kind === "unknown" && advice?.verdict.kind === "keep") paid = true;
   if (!paid && i.routing !== null) {
     const to = i.routing.toKey;
     const idx = columns.findIndex((c) => c.id === `own:${to}`);
@@ -670,6 +693,18 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       paid = true;
     }
   }
+
+  // The abroad role: the plan's own answer, only when it names a card.
+  const abroad = i.roles?.abroad;
+  if (abroad?.kind === "product")
+    sentences.push(
+      s.payAbroad(
+        abroad.name,
+        fmt.pct(abroad.pct),
+        abroad.conditional,
+        abroad.savingCents === null ? null : fmt.eur(abroad.savingCents),
+      ),
+    );
 
   // 3. The save role: the engine's best savings move, when it pays after cost.
   let interestBase: number | null = null;
@@ -765,5 +800,12 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const { feeKey: _k, feeUserCents: _u, ...rest } = c;
     return { ...rest, fee: { ...c.fee, value: s.feeIncluded }, feeIncluded: included };
   });
-  return { sentences, columns: marked, interestBaseCents: interestBase, gain, notEnoughData };
+  return {
+    sentences,
+    pointsCaveat,
+    columns: marked,
+    interestBaseCents: interestBase,
+    gain,
+    notEnoughData,
+  };
 }

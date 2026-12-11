@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { heldForeignAdvice, type ForeignCard } from "./heldForeign.js";
+import { heldForeignAdvice, heldForeignState, type ForeignCard } from "./heldForeign.js";
 
 const card = (cardKey: string, pct: number | null, o: Partial<ForeignCard> = {}): ForeignCard => ({
   cardKey,
@@ -317,6 +317,56 @@ describe("heldForeignAdvice: main card among the cards with enough history", () 
     expect(heldForeignAdvice({ ...input, amongMeasured: true })).toMatchObject({
       saving: null,
       mainAmongMeasured: true,
+    });
+  });
+});
+
+describe("heldForeignState: why there is no advice", () => {
+  const run = (cards: ForeignCard[], mainKey: string | null) =>
+    heldForeignState({ cards, mainKey, measured: MEASURED });
+
+  test("a main card that is the cheapest and has no priced saving is told apart from an unknown surcharge", () => {
+    expect(run([card("a", 1), card("b", 2)], "a")).toEqual({
+      kind: "main-cheapest",
+      main: { name: "Card a", pct: 1, conditional: false },
+      unknownCount: 0,
+      statedCount: 0,
+    });
+    expect(run([card("a", null), card("b", 2)], "a")).toEqual({
+      kind: "unknown",
+      reason: "main-rate",
+    });
+    expect(run([card("a", 1), card("b", 2)], null)).toEqual({
+      kind: "unknown",
+      reason: "no-main",
+    });
+  });
+
+  test("a disputed fact is its own reason; heldForeignAdvice still returns null for all three", () => {
+    const disputed = [card("a", 1, { disputed: true }), card("b", 2)];
+    expect(run(disputed, "a")).toEqual({ kind: "unknown", reason: "disputed" });
+    expect(heldForeignAdvice({ cards: disputed, mainKey: "a", measured: MEASURED })).toBeNull();
+    expect(
+      heldForeignAdvice({ cards: [card("a", 1), card("b", 2)], mainKey: "a", measured: MEASURED }),
+    ).toBeNull();
+  });
+
+  test("main-cheapest carries the unranked counts so a role cannot call it cheapest while a card is unknown", () => {
+    expect(
+      run([card("a", 1), card("b", null), card("c", null, { factPct: 3 })], "a"),
+    ).toMatchObject({
+      kind: "main-cheapest",
+      unknownCount: 1,
+      statedCount: 1,
+    });
+  });
+
+  test("an advice is wrapped, not changed", () => {
+    const cards = [card("a", 0.5), card("b", 1.4, { foreignCents: 300_000 })];
+    const s = heldForeignState({ cards, mainKey: "b", measured: MEASURED });
+    expect(s).toEqual({
+      kind: "advice",
+      value: heldForeignAdvice({ cards, mainKey: "b", measured: MEASURED }),
     });
   });
 });

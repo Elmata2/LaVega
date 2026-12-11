@@ -397,6 +397,7 @@ const cardsProbes = (): CardsFigures[] => {
     sharedCases: true as const,
     advice: NO_ADVICE,
     heldForeign: null,
+    roles: { pay: { kind: "none" as const }, abroad: { kind: "none" as const } },
     heldFeeYearCents: null,
     heldFeeNotCounted: 0,
   };

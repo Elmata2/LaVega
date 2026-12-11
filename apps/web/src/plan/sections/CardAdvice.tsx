@@ -5,7 +5,7 @@ import {
   STATED_CARD_OTHER,
   type CardAdvice,
   type CardOption,
-  type HeldForeign,
+  type CardRoles,
   type SourceRef,
   type Verdict,
 } from "@lavega/core";
@@ -339,31 +339,49 @@ export function CardInterest({ advice }: { advice: CardAdvice }) {
   );
 }
 
-/** One line on the cards the user already holds: which charges least on foreign-currency
- *  spend. A limit or plan and unranked cards are small flags, never explanatory text. */
-export function HeldForeignLine({ heldForeign: h }: { heldForeign: HeldForeign | null }) {
+/** Who pays, who pays abroad: one short line per role with an answer, a small flag where the
+ *  role has none, nothing where it does not apply. Reads `deriveCardRoles`, decides nothing. */
+function RoleLines({ roles }: { roles: CardRoles }) {
   const { locale, fmt } = useSectionCopy();
-  if (h === null) return null;
-  const c = cardAdviceCopy[locale].heldForeign;
-  const conditional = [h.cheapest, h.main].filter((k) => k.conditional);
+  const r = cardAdviceCopy[locale].verdictBlock.roles;
+  const { pay, abroad } = roles;
+  if (pay.kind === "none" && abroad.kind === "none") return null;
   return (
-    <div className="mb-3" data-testid="plan-held-foreign">
-      <p className="m-0 text-[0.9rem]">{c.line(h, fmt)}</p>
-      {(conditional.length > 0 || h.unknownCount > 0 || h.statedCount > 0) && (
+    <div className="mb-1" data-testid="plan-card-roles">
+      {pay.kind === "product" && (
+        <p
+          className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.95rem] font-semibold"
+          data-testid="plan-card-role-pay"
+        >
+          <span>
+            {pay.mode === "keep" && pay.inUse === true ? r.payKeep(pay.name) : r.pay(pay.name)}
+          </span>
+          {pay.mode === "keep" && pay.pointsCaveat && (
+            <IssueFlag {...r.payCaveatFlag} data-testid="plan-card-role-pay-caveat" />
+          )}
+        </p>
+      )}
+      {pay.kind === "unknown" && (
+        <p className="m-0 flex flex-wrap gap-1">
+          <IssueFlag {...r.payFlags[pay.reason]} data-testid="plan-card-role-pay-flag" />
+        </p>
+      )}
+      {abroad.kind === "product" && (
+        <p className="m-0 mt-1 text-[0.9rem]" data-testid="plan-card-role-abroad">
+          {r.abroad(abroad.name, abroad.pct, abroad.savingCents, fmt)}
+        </p>
+      )}
+      {abroad.kind === "product" && abroad.conditional && (
         <p className="m-0 mt-1 flex flex-wrap gap-1">
-          {conditional.map((k, n) => (
-            <IssueFlag
-              key={n}
-              {...c.conditionFlag(k.name)}
-              data-testid="plan-held-foreign-conditions"
-            />
-          ))}
-          {h.unknownCount > 0 && (
-            <IssueFlag {...c.unknownFlag(h.unknownCount)} data-testid="plan-held-foreign-unknown" />
-          )}
-          {h.statedCount > 0 && (
-            <IssueFlag {...c.statedFlag(h.statedCount)} data-testid="plan-held-foreign-stated" />
-          )}
+          <IssueFlag
+            {...cardAdviceCopy[locale].heldForeign.conditionFlag(abroad.name)}
+            data-testid="plan-card-role-abroad-condition"
+          />
+        </p>
+      )}
+      {abroad.kind === "unknown" && (
+        <p className="m-0 mt-1 flex flex-wrap gap-1">
+          <IssueFlag {...r.abroadFlags[abroad.reason]} data-testid="plan-card-role-abroad-flag" />
         </p>
       )}
     </div>
@@ -422,10 +440,11 @@ export function verdictAction(
  *  figure in one small line, and the one action. The facts about the cards follow below. */
 export function CardVerdictBlock({
   advice,
+  roles,
   onIdentify,
   packages,
   redemptionPrograms,
-}: { advice: CardAdvice } & VerdictContext) {
+}: { advice: CardAdvice; roles?: CardRoles } & VerdictContext) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
   const hasOptions = advice.state === "ok" && advice.options.length > 0;
@@ -471,6 +490,7 @@ export function CardVerdictBlock({
   return (
     <div data-testid="plan-card-verdictblock" className="mb-3">
       {advice.ignoresInterest && <CardInterest advice={advice} />}
+      {roles !== undefined && <RoleLines roles={roles} />}
       <p
         className={`m-0 ${hasOptions ? "text-[0.95rem] font-semibold" : "text-[0.9rem]"}`}
         data-testid="plan-card-verdict"
