@@ -46,6 +46,13 @@ export type CardsCopy = SectionCopy<CardsFigures, CardsReasonKey, CardsMissingKi
     source: string;
     conditions: string;
     billed: (amount: string, period: "maand" | "jaar") => string;
+    /** The fee cell of a card the bank prices inside its package. */
+    feeIncluded: string;
+    /** The flag on an unknown fee that the person can type. */
+    feeUnknown: { label: string; detail: (name: string) => string };
+    feeInputLabel: (name: string) => string;
+    /** Marks a fee the person typed. */
+    setByYou: string;
   };
   /** Under the stated credit cards when the bank data holds no credit card. */
   statedCardsNote: string;
@@ -161,6 +168,13 @@ const nl: CardsCopy = {
     source: "bron",
     conditions: "voorwaarden",
     billed: (amount, period) => `${amount} per ${period}`,
+    feeIncluded: "inbegrepen in je betaalpakket",
+    feeUnknown: {
+      label: "Kosten onbekend",
+      detail: (name) => `De jaarkosten van ${name} zijn niet bekend. Klik om ze zelf in te vullen.`,
+    },
+    feeInputLabel: (name) => `Jaarkosten van ${name} in euro`,
+    setByYou: "door jou ingevuld",
   },
   statedCardsNote:
     "Deze kaarten staan niet in je bankgegevens. Zonder uitgaven op de kaart is er geen nettowaarde te berekenen. Er is niets geschat.",
@@ -336,6 +350,13 @@ const en: CardsCopy = {
     source: "source",
     conditions: "conditions (in Dutch)",
     billed: (amount, period) => `${amount} per ${period === "maand" ? "month" : "year"}`,
+    feeIncluded: "included in your bank package",
+    feeUnknown: {
+      label: "Fee unknown",
+      detail: (name) => `The annual fee of ${name} is not known. Click to enter it yourself.`,
+    },
+    feeInputLabel: (name) => `Yearly fee of ${name} in euros`,
+    setByYou: "entered by you",
   },
   statedCardsNote:
     "These cards are not in your bank data. Without spending on the card, no net value can be calculated. Nothing has been estimated.",

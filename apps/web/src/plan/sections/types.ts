@@ -28,6 +28,9 @@ export type PlanCtx = {
   /** Stores the catalogue card the user names for a connected card account.
    *  Without it the plan cannot ask which card an account is. */
   saveStatedCard?: (accountKey: string, cardId: string) => Promise<void>;
+  /** Stores the yearly fee the user types for a card account; undefined clears it.
+   *  The writer Optimalisatie uses, so a fee set on either screen shows on both. */
+  saveCardFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
   /** Test seam: the verified public facts to read. Default is PUBLIC_FACTS. */
   publicFacts?: readonly PublicFact[];
   onNavigate: (view: View) => void;

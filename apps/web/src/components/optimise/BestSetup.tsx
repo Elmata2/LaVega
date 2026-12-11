@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { cn } from "@lavega/ui";
 import CardArt from "../ui/CardArt.js";
+import CardFeeEditor from "../ui/CardFeeEditor.js";
 import IssueFlag from "../ui/IssueFlag.js";
 import SaldoInput from "../ui/SaldoInput.js";
 import { Table, TableWrap, Th, Td } from "../ui/Table.js";
@@ -23,6 +24,12 @@ type Labels = {
   product: string;
   rateEdit: string;
   rateEditLabel: (name: string) => string;
+  feeEdit: string;
+  feeIncluded: string;
+  feeCardIncludedNote: string;
+  feeIncludedSource: string;
+  feeEditLabel: (name: string) => string;
+  feeUnknownEditDetail: (name: string) => string;
 };
 
 /* The rate of an own account is an estimate unless he set it. Clicking it opens a
@@ -94,12 +101,14 @@ export default function BestSetupTable({
   onOpenAccounts,
   onIdentify,
   onRateCommit,
+  onFeeCommit,
 }: {
   columns: readonly SetupColumn[];
   labels: Labels;
   onOpenAccounts?: () => void;
   onIdentify?: (accountKey: string) => void;
   onRateCommit?: (key: string, value: string) => void;
+  onFeeCommit?: (accountKey: string, cents: number | undefined) => Promise<void>;
 }) {
   if (columns.length === 0) return null;
   const flag = (f: TileFlag, accountKey: string | undefined, testId: string): ReactNode => {
@@ -164,6 +173,67 @@ export default function BestSetupTable({
       />
     );
   };
+  /* A fee no source states can be typed where an account stands behind the column; the
+   * typed value is saved on the account, so the plan's card list shows the same figure. */
+  const feeCell = (col: SetupColumn): ReactNode => {
+    if (col.feeIncluded !== undefined) {
+      return (
+        <span data-testid="setup-fee-included">
+          {labels.feeIncluded}
+          <span className="block text-muted text-[0.75rem]">
+            <a href={col.feeIncluded.sourceUrl} target="_blank" rel="noopener noreferrer">
+              {labels.feeIncludedSource}
+            </a>
+          </span>
+        </span>
+      );
+    }
+    if (col.cardIncluded !== undefined) {
+      return (
+        <span data-testid="setup-card-included">
+          {cell(col.fee, col)}
+          <span className="block text-muted text-[0.75rem]">
+            {labels.feeCardIncludedNote} ·{" "}
+            <a href={col.cardIncluded.sourceUrl} target="_blank" rel="noopener noreferrer">
+              {labels.feeIncludedSource}
+            </a>
+          </span>
+        </span>
+      );
+    }
+    const key = col.feeKey;
+    if (onFeeCommit === undefined || key === undefined) return cell(col.fee, col);
+    if (col.fee.value !== null && col.feeUserCents === undefined) return cell(col.fee, col);
+    return (
+      <CardFeeEditor
+        cents={col.feeUserCents}
+        inputLabel={labels.feeEditLabel(col.name)}
+        testId="setup-fee-input"
+        onCommit={(cents) => onFeeCommit(key, cents)}
+        display={(open) =>
+          col.fee.value === null ? (
+            <IssueFlag
+              label={col.fee.flag.label}
+              detail={labels.feeUnknownEditDetail(col.name)}
+              data-testid="setup-flag-fee"
+              onFix={open}
+            />
+          ) : (
+            <button
+              type="button"
+              data-testid="setup-fee-edit"
+              title={labels.feeEdit}
+              aria-label={`${labels.feeEdit}: ${col.name}`}
+              className="cursor-pointer underline decoration-dotted bg-transparent border-0 p-0 text-inherit font-inherit"
+              onClick={open}
+            >
+              {cell(col.fee, col)}
+            </button>
+          )
+        }
+      />
+    );
+  };
   const netCellNode = (n: NetCell, col: SetupColumn): ReactNode =>
     n.kind === "unknown" ? (
       flag(n.flag, col.accountKey, "setup-flag-net")
@@ -175,7 +245,7 @@ export default function BestSetupTable({
       </strong>
     );
   const rows: { key: string; label: string; render: (c: SetupColumn) => ReactNode }[] = [
-    { key: "fee", label: labels.fee, render: (c) => cell(c.fee, c) },
+    { key: "fee", label: labels.fee, render: (c) => feeCell(c) },
     { key: "fx", label: labels.fx, render: (c) => cell(c.fx, c) },
     { key: "cashback", label: labels.cashback, render: (c) => cell(c.cashback, c) },
     { key: "rate", label: labels.rate, render: (c) => rateCell(c) },

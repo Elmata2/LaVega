@@ -2086,6 +2086,12 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     await accountEditor.edit(key, { statedCardId: cardId }, { persist: true });
   }
 
+  // The yearly fee the owner types for a card no source prices: one writer for the plan
+  // and for Optimalisatie. Undefined clears it.
+  async function handleCardFeeCommit(key: string, cents: number | undefined) {
+    await accountEditor.edit(key, { annualFeeCents: cents }, { persist: true });
+  }
+
   // WS3.1: one half of the opening anchor. A liability owner types the amount
   // OWED as a positive; it is stored as a negative like a credit-card balance.
   async function handleOpeningCommit(
@@ -2972,6 +2978,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               planInput={planInput}
               profileLoaded={profileRead !== "loading" && profileRead !== "error"}
               onSaveStatedCard={handleStatedCardCommit}
+              onSaveCardFee={handleCardFeeCommit}
               txs={scopedTxs}
               entityScope={scope}
               accounts={currentScopedAccounts}
@@ -3097,6 +3104,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               onSaveProfile={saveProfile}
               onSaveRewards={saveRewards}
               onSaveStatedCard={handleStatedCardCommit}
+              onSaveCardFee={handleCardFeeCommit}
               onNavigate={setView}
             />
           )}
