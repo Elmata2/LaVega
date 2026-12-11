@@ -19,6 +19,11 @@
       "key": "zeal-card-gnosis-pay-rails.cashbackPct",
       "since": "2026-12-11",
       "reason": "Removed by hand on 2026-12-11: Zeal inherited the Gnosis Pay cashback programme, which ended on 30 September 2026; after that 'cashback or rewards ... come from the partner app you move to, on their terms'. No Zeal figure is sourced, so the field is unknown. A read of the old 1% ladder is stale; set a value only from a Zeal source dated after 30 September 2026."
+    },
+    {
+      "key": "212-card.pointsPerEuro",
+      "since": "2026-12-11",
+      "reason": "Set by hand to 0 on 2026-12-11: the owner decided Trading 212 runs no points programme for the 212 Card. The provider's help-centre pages list no points or rewards, so the zero rests on that absence plus the decision. A read of a positive points rate is stale. Remove when a run reads 0 from the provider."
     }
   ]
 }
