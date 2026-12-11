@@ -246,9 +246,7 @@ export function buildHeldCards(i: {
       fact:
         pct !== null && fact
           ? { pct, source: fact.source, updatedAt: fact.updatedAt }
-          : kind === "creditcard"
-            ? catalogueCashbackFact(entry)
-            : null,
+          : catalogueCashbackFact(entry),
       assumptionOn: i.assumptionOn,
       lastCheckedAt: lastTermsCheckedForIssuer(
         i.entries,

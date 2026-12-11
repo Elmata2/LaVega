@@ -9,6 +9,16 @@
       "key": "212-card.cashbackPct",
       "since": "2026-12-10",
       "reason": "Set by hand to 0 on 2026-12-10: Trading 212's help centre says the 1.5% cashback programme ended on 3 December 2026. Other pages (card marketing page, cashback terms) may still show 1.5%; a read of 1.5 is stale. Remove when a run reads 0 from the provider."
+    },
+    {
+      "key": "gnosis-pay-card-direct-consumer.cashbackPct",
+      "since": "2026-12-11",
+      "reason": "Set by hand to 0 on 2026-12-11: Gnosis Pay's cashback terms page says the GNO cashback programme ended on 30 September 2026 and later spending earns none. Older copies show the 1% to 4% ladder; a read of those is stale. Remove when a run reads 0 from the provider."
+    },
+    {
+      "key": "zeal-card-gnosis-pay-rails.cashbackPct",
+      "since": "2026-12-11",
+      "reason": "Removed by hand on 2026-12-11: Zeal inherited the Gnosis Pay cashback programme, which ended on 30 September 2026; after that 'cashback or rewards ... come from the partner app you move to, on their terms'. No Zeal figure is sourced, so the field is unknown. A read of the old 1% ladder is stale; set a value only from a Zeal source dated after 30 September 2026."
     }
   ]
 }
