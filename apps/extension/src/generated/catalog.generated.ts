@@ -4,11 +4,11 @@
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
  * 84 producten waarmee je kunt afrekenen. Daarvan:
- *   17 met een GEMETEN cashback-cijfer,
+ *   18 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
- *   62 met een puntencijfer,
- *   42 met kaartkosten inclusief periode (maand of jaar),
- *   36 met cashback én kaartkosten.
+ *   63 met een puntencijfer,
+ *   43 met kaartkosten inclusief periode (maand of jaar),
+ *   37 met cashback én kaartkosten.
  *
  * De velden, de kaartkosten en de puntenvaluatie komen uit
  * checkoutCardsFromCatalogue in @lavega/core: dezelfde lezer als
@@ -899,17 +899,32 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     fxFeePct: {
       value: 1,
       sourceUrl:
-        "https://web.archive.org/web/20250719221017id_/https://www.revolut.com/nl-NL/legal/standard-fees/",
-      checkedAt: "2025-07-19",
+        "https://cdn.revolut.com/terms_and_conditions/pdf/particuliere_tarieven_standaard_ba464230_1.7.1_1778145666_nl.pdf",
+      checkedAt: "2026-07-09",
       conditions:
-        "Geldt alleen boven de wissellimiet van het Standard-plan: 'Standard: wissellimiet van EUR 1.000 per maand. Daarna zijn er fair usage-kosten van 1% per geldwissel van toepassing.' Binnen de limiet en op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) gelden geen kosten; bij wisselen in het weekend geldt een kost van 1%.",
+        'Geldt alleen boven de wissellimiet van het Standard-plan: "Standard: wissellimiet van EUR 1.000 per maand. Bij alle extra valutawissels zijn er kosten voor fair usage van 1% per geldwissel van toepassing." Binnen de limiet en op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) gelden geen kosten; bij wisselen in het weekend geldt een kost van 1%: "Als je in het weekend geld wisselt (tussen 17:00 uur op vrijdag en 18:00 uur op zondag, New York tijd) geldt er een kost van 1%." De tarievenlijst geldt vanaf 9 juli 2026. Het document zegt ook dat een kaartaankoop die in realtime moet worden gewisseld een conversie is waarvan de totale kosten niet vooraf te tonen zijn; het noemt kaartaankopen niet met naam bij de lijst van transacties die meetellen voor de wissellimiet.',
     },
     cashbackPct: null,
     cashbackAssumed: false,
-    pointsPerEuro: null,
+    pointsPerEuro: {
+      value: 0.1,
+      sourceUrl:
+        "https://help.revolut.com/nl-NL/help/revpoints/what-is-revpoints/question-how-to-earn-revpoints/",
+      checkedAt: "2026-12-10",
+      conditions:
+        'Revolut zegt: "Standard: €10 voor 1 RevPoint", dus 0,1 punt per euro. Alleen voor in aanmerking komende kaartbetalingen, en het programma vereist een aparte aanmelding. Uitgesloten zijn onder meer overboekingen, wallet-opwaarderingen, crypto- en brokerage-aankopen, belastingen en overheidsbetalingen, gokken, nutsbedrijven, goede doelen, onderwijsinstellingen en andere genoemde handelaarscategorieën. Punten zijn 3 jaar geldig. RevPoints hebben geen geldwaarde en kunnen niet worden ingewisseld voor geld. De pagina draagt geen datum; checkedAt is de dag waarop ze is gelezen.',
+    },
     programId: null,
     centsPerPoint: null,
-    fee: null,
+    fee: {
+      value: 0,
+      period: "maand",
+      sourceUrl:
+        "https://cdn.revolut.com/terms_and_conditions/pdf/particuliere_tarieven_standaard_ba464230_1.7.1_1778145666_nl.pdf",
+      checkedAt: "2026-07-09",
+      conditions:
+        'Uitgesproken nul: "Abonnementsgeld: Kosteloos." Abonnementsgeld van het Standard-plan. Eerste Revolut-kaart: "Kosteloos (maar er worden verzendkosten in rekening gebracht ...)". Een vervangende kaart kost € 6 per vervanging (eenmalig, geen doorlopende post). De tarievenlijst geldt vanaf 9 juli 2026.',
+    },
   },
   {
     id: "revolut-plus-betaalpas",
@@ -1117,7 +1132,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Applies to card payments/transactions: "All card transactions have 0% FX fee, even if the purchase is in a currency the customer doesn\'t hold. Other fees may apply." The separate "0.15% FX fee applies only when the customer manually converts money in the app ... It does not apply to card payments." Card use abroad is possible only "as long as the payment is executed within one of the supported countries".',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl:
+        "https://helpcentre.trading212.com/hc/en-us/articles/40355886429469-The-1-5-212-Card-cashback-programme-ends-on-3-December-2026",
+      checkedAt: "2026-12-03",
+      conditions:
+        'Het 1,5%-cashbackprogramma van de 212 Card is beëindigd: "The 1.5% 212 Card cashback programme will remain available until 2 December 2026. From 3 December 2026, the cashback rate under this programme will be 0%. This change applies to customers of Trading 212 Markets Ltd., Trading 212 UK Ltd. and Trading 212 EU GmbH." Eerder verdiende cashback wordt nog uitbetaald. De pagina draagt geen eigen datum; checkedAt is de ingangsdatum van het nulpercentage. Uitgesproken nul: de provider zegt dat het percentage vanaf 3 december 2026 0% is.',
+    },
     cashbackAssumed: false,
     pointsPerEuro: null,
     programId: null,
