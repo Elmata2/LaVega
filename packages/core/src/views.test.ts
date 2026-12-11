@@ -926,6 +926,21 @@ test("mergeImportedAccounts: a stated card survives a live bank sync; an import'
   expect(won!.statedCardId).toBe("other-card");
 });
 
+test("mergeImportedAccounts: a fee the owner typed survives a re-import", () => {
+  const prev: Account = {
+    key: "D1",
+    iban: "D1",
+    name: "Mijn pas",
+    bank: "Onbekend",
+    entity: "Prive",
+    currency: "EUR",
+    balance: 10,
+    annualFeeCents: 1250,
+  };
+  const { annualFeeCents: _gone, ...fresh } = prev;
+  expect(mergeImportedAccounts([prev], [fresh])[0]!.annualFeeCents).toBe(1250);
+});
+
 /* ── Category comparison over a chosen period vs the period before it ─────── */
 
 describe("previousWindow", () => {

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { STATED_CARD_PREFIX, type Account, type CardCriteriaRow } from "@lavega/core";
+import {
+  FEE_INCLUDED_IN_PACKAGE,
+  STATED_CARD_PREFIX,
+  type Account,
+  type CardCriteriaRow,
+} from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
 import { ownCardRows, ownFeeTotals, shownFields, type OwnCardRow } from "./ownCards";
 import { yearlyFee } from "./statedCards";
@@ -269,6 +274,8 @@ describe("one total", () => {
     points: null,
     cashback: null,
     expiry: null,
+    feeIncluded: null,
+    feeAccountKey: null,
   });
   test("sum of the known fees and the count of the listed unknowns", () => {
     expect(ownFeeTotals([r(2400), r(1800), r(null), r(null, false)])).toEqual({
@@ -348,5 +355,104 @@ describe("fields shown", () => {
       { ...out[0]!, fx: { value: 1, asOf: null, sourceUrl: null, assumed: false } },
     ]);
     expect(some.fx).toBe(true);
+  });
+});
+
+describe("a debit card included in the bank package", () => {
+  const ING = { name: "ING betaalpas", bank: "ING", type: "Betaalrekening" } as const;
+
+  test("every table id is a debit row of the catalogue with no price of its own", () => {
+    for (const id of Object.keys(FEE_INCLUDED_IN_PACKAGE)) {
+      expect(entry(id).kind).toBe("betaalpas");
+      expect(yearlyFee(entry(id))).toBeNull();
+      expect(FEE_INCLUDED_IN_PACKAGE[id]!.sourceUrl).toMatch(/^https:/);
+    }
+  });
+
+  test("a stated ING pas carries the source and no fee", () => {
+    const out = rows({ debit: ["ing-betaalpas"] });
+    expect(out[0]!.fee).toBeNull();
+    expect(out[0]!.feeIncluded?.quote).toContain("incl. fysieke Betaalpas");
+  });
+
+  test("a connected ING account with that card is included too", () => {
+    const out = rows({
+      accounts: [acct("cur", { ...ING, statedCardId: "ing-betaalpas" })],
+      criteria: [crit("cur", "ING")],
+    });
+    expect(out[0]!.feeIncluded).not.toBeNull();
+    expect(out[0]!.fee).toBeNull();
+  });
+
+  test("included counts as 0 and is not counted as unknown; the package price is not added", () => {
+    const out = rows({ debit: ["ing-betaalpas"] });
+    expect(ownFeeTotals(out)).toEqual({ totalCents: 0, notCounted: 0 });
+    const mixed = rows({ debit: ["ing-betaalpas", "abn-amro-betaalpas"] });
+    expect(ownFeeTotals(mixed)).toEqual({
+      totalCents: catalogueFee("abn-amro-betaalpas"),
+      notCounted: 0,
+    });
+  });
+
+  test("a card priced by its own row is never included", () => {
+    expect(rows({ debit: ["abn-amro-betaalpas"] })[0]!.feeIncluded).toBeNull();
+  });
+
+  test("an included card ignores a typed fee: it never shows both", () => {
+    const out = rows({
+      accounts: [acct("cur", { ...ING, statedCardId: "ing-betaalpas", annualFeeCents: 999 })],
+      criteria: [crit("cur", "ING")],
+    });
+    expect(out[0]!.fee).toBeNull();
+    expect(out[0]!.feeIncluded).not.toBeNull();
+  });
+
+  test("the fee field is shown when every card is included", () => {
+    expect(shownFields(rows({ debit: ["ing-betaalpas"] })).fee).toBe(true);
+  });
+});
+
+describe("a fee the person typed", () => {
+  const plain = { name: "Mijn pas", bank: "Onbekend", type: "Betaalrekening" } as const;
+
+  test("fills an unknown fee, marked as the person's own, and counts in the total", () => {
+    const out = rows({
+      accounts: [acct("cur", { ...plain, annualFeeCents: 1250 })],
+      criteria: [crit("cur", "Mijn pas")],
+    });
+    expect(out[0]!.fee).toMatchObject({ value: 1250, byUser: true, assumed: false });
+    expect(out[0]!.feeAccountKey).toBe("cur");
+    expect(ownFeeTotals(out)).toEqual({ totalCents: 1250, notCounted: 0 });
+  });
+
+  test("a fee a source states wins over the typed one", () => {
+    const out = rows({
+      accounts: [acct("cur", { ...plain, annualFeeCents: 1250 })],
+      criteria: [crit("cur", "Mijn pas", { annualFee: fee(1800) })],
+    });
+    expect(out[0]!.fee).toMatchObject({ value: 1800 });
+    expect(out[0]!.fee?.byUser).toBeUndefined();
+  });
+
+  test("without a typed fee the row stays unknown and says which account stores a fee", () => {
+    const out = rows({
+      accounts: [acct("cur", plain)],
+      criteria: [crit("cur", "Mijn pas")],
+    });
+    expect(out[0]!.fee).toBeNull();
+    expect(out[0]!.feeAccountKey).toBe("cur");
+    expect(ownFeeTotals(out)).toEqual({ totalCents: null, notCounted: 1 });
+  });
+
+  test("a stated card with no account has nowhere to store a fee", () => {
+    expect(rows({ credit: ["ing-creditcard"] })[0]!.feeAccountKey).toBeNull();
+  });
+
+  test("an unknown fee on a connected card shows the field so it can be typed", () => {
+    const out = rows({
+      accounts: [acct("cur", plain)],
+      criteria: [crit("cur", "Mijn pas")],
+    });
+    expect(shownFields(out).fee).toBe(true);
   });
 });

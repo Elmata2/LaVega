@@ -10,6 +10,7 @@ import {
   accountType,
   factEntry,
   factNumber,
+  feeIncludedIn,
   fxCaveat,
   heldCashbackOf,
   isCovered,
@@ -19,6 +20,7 @@ import {
   productOf,
   type Account,
   type CatalogueEntryLike,
+  type FeeIncluded,
   type HeldCardInput,
   type HeldCashback,
   type LearnedFact,
@@ -29,6 +31,16 @@ import { OTHER_CARD } from "../intake/wizard/cardOptions";
 type Provenance = NonNullable<HeldCardInput["provenance"]>;
 
 const norm = normalizeComparisonText;
+
+/** The one answer to "is this card part of its bank's package price": the bank's own
+ *  statement for the first catalogue id the row or column resolves to, else null. Both
+ *  screens read a card row and a card column through this. */
+export function feeIncludedOfCard(
+  ...ids: readonly (string | null | undefined)[]
+): FeeIncluded | null {
+  const id = ids.find((x) => x !== null && x !== undefined);
+  return id === undefined || id === null ? null : feeIncludedIn(id);
+}
 
 /** The catalogue row that describes this card: the row the fee matcher named,
  *  else the row whose product is exactly "<bank> <betaalpas|creditcard>". More
@@ -244,12 +256,18 @@ export function buildHeldCards(i: {
         CATALOGUE_KINDS_FOR[kind],
       ),
     });
+    // The fee lane prices a current account by current-account rows only, so a debit card
+    // the person named for it (a "betaalpas" row) never matches there. The named row's own
+    // fee is read directly: the person said which card this is.
+    const namedEntry = account.statedCardId === catalogueId ? entry : null;
     const fee =
-      cost?.kind !== "known"
-        ? null
-        : cost.matchedBy === "product-name"
+      cost?.kind === "known"
+        ? cost.matchedBy === "product-name"
           ? cost.fee
-          : (cost.agreeing[0] ?? null);
+          : (cost.agreeing[0] ?? null)
+        : namedEntry === null
+          ? null
+          : (accountFees([namedEntry])[0] ?? null);
     const fx = sourced(entry, "fxFeePct");
     const pts = sourced(entry, "pointsPerEuro");
     // Valuta and the travel block read the learned fact (a correction outranks the

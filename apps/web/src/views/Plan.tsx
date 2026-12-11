@@ -55,6 +55,8 @@ export type PlanProps = {
   onSaveRewards?: (next: RewardsBalance[]) => Promise<void>;
   /** Stores the card the user names for a connected card account (`statedCardId`). */
   onSaveStatedCard?: (accountKey: string, cardId: string) => Promise<void>;
+  /** Stores the yearly fee the user types for a card account (`annualFeeCents`). */
+  onSaveCardFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
   /** UNSCOPED accounts and the entity profiles that scope them; a goal can be
    *  linked only to a personal account. */
   accounts?: readonly Account[];
@@ -104,6 +106,7 @@ export default function Plan({
   rewards,
   onSaveRewards,
   onSaveStatedCard,
+  onSaveCardFee,
 }: PlanProps) {
   const [locale] = useAppLocale();
   const shell = planShellCopy[locale];
@@ -179,6 +182,7 @@ export default function Plan({
     ...(rewards === undefined ? {} : { rewards }),
     ...(onSaveRewards === undefined ? {} : { saveRewards: onSaveRewards }),
     ...(onSaveStatedCard === undefined ? {} : { saveStatedCard: onSaveStatedCard }),
+    ...(onSaveCardFee === undefined ? {} : { saveCardFee: onSaveCardFee }),
   };
 
   return (

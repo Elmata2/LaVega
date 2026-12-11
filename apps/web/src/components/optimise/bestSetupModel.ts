@@ -4,8 +4,10 @@ import {
   type Account,
   type CardAdvice,
   type CardSpendBasis,
+  type FeeIncluded,
   type NetBenefit,
 } from "@lavega/core";
+import { feeIncludedOfCard } from "../../plan/heldCards.js";
 import type { CardNetwork } from "../ui/CardArt.js";
 import type { OptimalisatieCopy } from "../../copy/optimise.js";
 import {
@@ -56,6 +58,16 @@ export type SetupColumn = {
   rateKey?: string;
   /** The user's own rate (source "manual"): the correction field starts from it. */
   rateManualPct?: number;
+  /** The account a typed yearly fee is saved under; absent where no account stands behind the column. */
+  feeKey?: string;
+  /** The fee the user typed, shown in the fee cell when no source states one. */
+  feeUserCents?: number;
+  /** The bank's own statement that the card is part of the account's package price. The
+   *  fee cell then says so; no fee, no flag, no editor. */
+  feeIncluded?: FeeIncluded;
+  /** A payment-account column whose card the bank includes in the package: the column keeps
+   *  its package cost (or its unknown-package flag); this only adds the note and the source. */
+  cardIncluded?: FeeIncluded;
   issues: TileFlag[];
 };
 
@@ -82,6 +94,8 @@ export type CardAccountRef = {
   /** Ask "which card is this": only when nothing says what the account is. An
    *  account the user called "not a credit card" or "another card" is not asked. */
   identify: boolean;
+  /** The yearly fee the user typed for this account. */
+  annualFeeCents?: number;
 };
 
 /** One connected account of the user, with what the engines hold about it. */
@@ -94,6 +108,8 @@ export type OwnProduct = {
   spendYearCents: number | null;
   spendable: boolean;
   feeYearlyCents: number | null;
+  /** The catalogue card this account resolves to, when any. */
+  cardId?: string | null;
   cashbackPct: number | null;
   cashbackAssumed: boolean;
   ratePct: number | null;
@@ -183,6 +199,8 @@ export type SetupInput = {
   own: readonly OwnProduct[];
   /** Credit cards the advice speaks for (only when `advice` is shown). */
   cardAccounts: readonly CardAccountRef[];
+  /** The catalogue id each account resolves to, to see which cards are included in a package. */
+  cardIdByAccount?: ReadonlyMap<string, string | null>;
   /** Null: the plan's advice is not shown (business scope, still loading). */
   advice: CardAdvice | null;
   stated: readonly StatedProduct[];
@@ -325,6 +343,7 @@ function ownColumn(
             ? "unknown"
             : percentOf(o.balanceCents, o.ratePct);
   const fee = feeFact(t, fmt, name, o.feeYearlyCents);
+  const cardIncluded = feeIncludedOfCard(o.cardId);
   // Foreign spend is not priced per account: while it is positive or unknown, the
   // FX cost of a payment account is an unknown cost, so its net is "at most".
   const cost: Cost =
@@ -351,7 +370,18 @@ function ownColumn(
       : {}),
     tone: recommended ? "recommended" : "held",
     tag: recommended ? t.recommended : t.yours,
-    fee,
+    fee:
+      cardIncluded !== null && fee.value === null
+        ? {
+            ...fee,
+            flag: {
+              label: s.feePackageUnknown,
+              detail: s.feePackageUnknownDetail(name),
+              fix: "accounts",
+            },
+          }
+        : fee,
+    ...(cardIncluded === null ? {} : { cardIncluded }),
     fx: fxUnknown(t, name),
     cashback,
     rate: rateFact(copy, fmt, name, o.ratePct, dash, true, o.rateSource),
@@ -407,6 +437,10 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const claimed = tile.cardId === undefined ? undefined : claimedBy.get(tile.cardId);
     const fact = (key: TileFact["key"]) => tile.facts.find((f) => f.key === key);
     const name = tile.name;
+    const accountKey = tile.accountKey ?? claimed;
+    const typed = i.cardAccounts.find((r) => r.key === accountKey)?.annualFeeCents;
+    const tileFee = fact("fee") ?? feeFact(t, fmt, name, null);
+    const userFee = tileFee.value === null && typed !== undefined;
     return {
       id: `card:${tile.id}`,
       name,
@@ -416,7 +450,9 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       ...(tile.accountKey === undefined && claimed === undefined
         ? {}
         : { accountKey: tile.accountKey ?? claimed }),
-      fee: fact("fee") ?? feeFact(t, fmt, name, null),
+      fee: userFee ? { ...feeFact(t, fmt, name, typed), note: s.feeSetByYou } : tileFee,
+      ...(accountKey === undefined ? {} : { feeKey: accountKey }),
+      ...(userFee ? { feeUserCents: typed } : {}),
       fx: fact("fx") ?? fxUnknown(t, name),
       cashback: fact("cashback") ?? cashbackFact(t, fmt, name, null),
       rate: rateFact(copy, fmt, name, null, dash, false),
@@ -443,10 +479,20 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     // A second account on a card the advice already prices: same card, same facts.
     const twin = ref.cardId === null ? undefined : adviceTiles.find((x) => x.cardId === ref.cardId);
     if (twin !== undefined) {
+      const typed = ref.annualFeeCents;
+      const col = cardColumn(twin);
+      const userFee = col.fee.value === null && typed !== undefined;
       columns.push({
-        ...cardColumn(twin),
+        ...col,
         id: `card-account:${ref.key}`,
         accountKey: ref.key,
+        feeKey: ref.key,
+        ...(userFee
+          ? {
+              fee: { ...feeFact(t, fmt, name, typed), note: s.feeSetByYou },
+              feeUserCents: typed,
+            }
+          : {}),
         ...(ref.name ? { name } : {}),
       });
       continue;
@@ -458,7 +504,12 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       tone: "held",
       tag: t.yours,
       accountKey: ref.key,
-      fee: feeFact(t, fmt, name, null),
+      feeKey: ref.key,
+      fee:
+        ref.annualFeeCents === undefined
+          ? feeFact(t, fmt, name, null)
+          : { ...feeFact(t, fmt, name, ref.annualFeeCents), note: s.feeSetByYou },
+      ...(ref.annualFeeCents === undefined ? {} : { feeUserCents: ref.annualFeeCents }),
       fx: fxUnknown(t, name),
       cashback: cashbackFact(t, fmt, name, null),
       rate: rateFact(copy, fmt, name, null, dash, false),
@@ -703,5 +754,16 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     columns.some(
       (c) => c.tone !== "recommended" && c.tone !== "placeholder" && c.net.kind === "unknown",
     );
-  return { sentences, columns, interestBaseCents: interestBase, gain, notEnoughData };
+  const marked = columns.map((c): SetupColumn => {
+    const cardId = c.id.startsWith("stated:")
+      ? c.id.slice("stated:".length)
+      : c.feeKey === undefined
+        ? null
+        : (i.cardIdByAccount?.get(c.feeKey) ?? null);
+    const included = feeIncludedOfCard(cardId);
+    if (included === null) return c;
+    const { feeKey: _k, feeUserCents: _u, ...rest } = c;
+    return { ...rest, fee: { ...c.fee, value: s.feeIncluded }, feeIncluded: included };
+  });
+  return { sentences, columns: marked, interestBaseCents: interestBase, gain, notEnoughData };
 }

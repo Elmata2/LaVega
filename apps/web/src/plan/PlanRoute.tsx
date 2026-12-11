@@ -8,7 +8,10 @@ import Plan, { type PlanProps } from "../views/Plan.js";
 import { usePlan, type UsePlanInput } from "./usePlan.js";
 
 export type PlanRouteProps = UsePlanInput &
-  Pick<PlanProps, "onSaveProfile" | "onNavigate" | "onSaveRewards" | "onSaveStatedCard"> & {
+  Pick<
+    PlanProps,
+    "onSaveProfile" | "onNavigate" | "onSaveRewards" | "onSaveStatedCard" | "onSaveCardFee"
+  > & {
     profileRead: PlanProps["profileRead"] | "loading" | "error";
     onRetry: () => void;
     /** Called with each freshly computed plan (the agent mirror reads the card figures). */
@@ -26,6 +29,7 @@ export default function PlanRoute({
   onNavigate,
   onSaveRewards,
   onSaveStatedCard,
+  onSaveCardFee,
   onComputed,
   ...input
 }: PlanRouteProps) {
@@ -57,6 +61,7 @@ export default function PlanRoute({
       rewards={input.rewards}
       {...(onSaveRewards === undefined ? {} : { onSaveRewards })}
       {...(onSaveStatedCard === undefined ? {} : { onSaveStatedCard })}
+      {...(onSaveCardFee === undefined ? {} : { onSaveCardFee })}
       accounts={input.accounts}
       entityProfiles={input.entityProfiles}
       hasTransactions={input.txs.length > 0}

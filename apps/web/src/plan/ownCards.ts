@@ -7,10 +7,11 @@ import {
   type CardCriteriaRow,
   type CatalogueEntryLike,
   type CriteriaValue,
+  type FeeIncluded,
   type PackageSource,
 } from "@lavega/core";
 import { OTHER_CARD } from "../intake/wizard/cardOptions";
-import { catalogueIdByAccount, heldCatalogueIds } from "./heldCards";
+import { catalogueIdByAccount, feeIncludedOfCard, heldCatalogueIds } from "./heldCards";
 import { sourced, statedCardRows, yearlyFee, type CardFact } from "./statedCards";
 
 /** One figure of a card with the date and source it carries. `assumed` is a stated
@@ -23,6 +24,8 @@ export type OwnFact = {
   conditions?: string;
   /** Yearly fee only: the amount as the source bills it, when that is not per year. */
   billed?: { cents: number; period: "maand" | "jaar" };
+  /** Yearly fee only: the person typed it, no source states it. */
+  byUser?: boolean;
 } | null;
 
 /** A card of the person, listed once. `comparable` is false for a card the catalogue
@@ -33,6 +36,11 @@ export type OwnCardRow = {
   kind: "credit" | "debit" | null;
   comparable: boolean;
   fee: OwnFact;
+  /** The bank's own statement that this card is part of the account's package price.
+   *  Set only with `fee` null: the card has no price of its own. */
+  feeIncluded: FeeIncluded | null;
+  /** The account a typed fee is stored on; null when no account stands behind the row. */
+  feeAccountKey: string | null;
   fx: OwnFact;
   points: OwnFact;
   cashback: OwnFact;
@@ -149,6 +157,18 @@ export function ownCardRows(i: {
     const feeSame = fee !== null && feeRow !== null && feeRow.value === fee.value;
     const linkedId = linkOf.get(r.cardKey);
     const link = linkedId === undefined ? undefined : statedById(linkedId);
+    const included = feeIncludedOfCard(linkedId, idOf(r));
+    const account = accountOf.get(r.cardKey);
+    const typedFee: OwnFact =
+      account?.annualFeeCents === undefined
+        ? null
+        : {
+            value: account.annualFeeCents,
+            asOf: null,
+            sourceUrl: null,
+            assumed: false,
+            byUser: true,
+          };
     const base: OwnCardRow = {
       key: r.cardKey,
       // A connected account is named by its product once the catalogue knows it, so two
@@ -163,29 +183,38 @@ export function ownCardRows(i: {
             ...(feeRow.billed === undefined ? {} : { billed: feeRow.billed }),
           }
         : fee,
+      feeIncluded: null,
+      feeAccountKey: account === undefined ? null : account.key,
       fx: withCond(fromCriteria(r.fxFeePct), fxCond),
       points: withCond(fromCriteria(r.pointsPerEuro), ptsCond),
       cashback: fromCriteria(r.cashbackPct),
       expiry: r.pointsExpiry,
     };
-    if (link === undefined) return base;
-    return {
+    const withFee = (row: OwnCardRow): OwnCardRow =>
+      included !== null
+        ? { ...row, fee: null, feeIncluded: included }
+        : { ...row, fee: row.fee ?? typedFee };
+    if (link === undefined) return withFee(base);
+    return withFee({
       ...base,
       name: link.name,
       fee: base.fee ?? fromStated(link.yearlyFee),
       fx: base.fx ?? fromStated(link.fxFeePct),
       points: base.points ?? fromStated(link.pointsPerEuro),
-    };
+    });
   };
 
   const fromStatedRow = (r: ReturnType<typeof statedById> & object): OwnCardRow => {
     const comparable = r.id !== OTHER_CARD && byId.has(r.id);
+    const included = feeIncludedOfCard(r.id);
     return {
       key: `${r.kind}:${r.id}`,
       name: r.name,
       kind: r.kind,
       comparable,
-      fee: fromStated(r.yearlyFee),
+      fee: included === null ? fromStated(r.yearlyFee) : null,
+      feeIncluded: included,
+      feeAccountKey: null,
       fx: fromStated(r.fxFeePct),
       points: fromStated(r.pointsPerEuro),
       cashback: null,
@@ -197,13 +226,16 @@ export function ownCardRows(i: {
 }
 
 /** The header figure and the list are one number: the known fees of the listed cards, and
- *  the listed cards with an unknown fee. No known fee at all is `null`, a known fee of 0
- *  is 0. */
+ *  the listed cards with an unknown fee. A card included in the bank package is a known 0:
+ *  its package price is an account cost, not added here. No known fee at all is `null`, a
+ *  known fee of 0 is 0. */
 export function ownFeeTotals(rows: readonly OwnCardRow[]): {
   totalCents: number | null;
   notCounted: number;
 } {
-  const known = rows.flatMap((r) => (r.fee === null ? [] : [r.fee.value]));
+  const known = rows.flatMap((r) =>
+    r.fee !== null ? [r.fee.value] : r.feeIncluded !== null ? [0] : [],
+  );
   return {
     totalCents: known.length === 0 ? null : known.reduce((x, y) => x + y, 0),
     notCounted: rows.length - known.length,
@@ -214,7 +246,7 @@ export function ownFeeTotals(rows: readonly OwnCardRow[]): {
 export function shownFields(rows: readonly OwnCardRow[]) {
   const any = (f: (r: OwnCardRow) => unknown) => rows.some((r) => f(r) !== null);
   return {
-    fee: any((r) => r.fee),
+    fee: any((r) => r.fee ?? r.feeIncluded ?? r.feeAccountKey),
     fx: any((r) => r.fx),
     points: any((r) => r.points),
     cashback: any((r) => r.cashback),

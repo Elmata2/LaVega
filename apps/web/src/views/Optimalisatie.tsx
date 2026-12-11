@@ -170,6 +170,8 @@ type OptimalisatieProps = {
   /** Stores the card the user names for a connected card account (the plan's
    *  writer). Absent: the "Welke kaart is dit?" question is not asked. */
   onSaveStatedCard?: (accountKey: string, cardId: string) => Promise<void>;
+  /** Stores the yearly fee the user types for a card account (the plan's writer). */
+  onSaveCardFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
   /** The intake wizard is not started (`wizardFirst`): the card advice waits and
    *  an invitation to the questions stands in its place, as on "Jouw plan". */
   wizardFirst?: boolean;
@@ -431,6 +433,7 @@ export default function Optimalisatie({
   onOpenAccounts,
   cardAdvice,
   onSaveStatedCard,
+  onSaveCardFee,
   wizardFirst = false,
   onStartIntake,
   onRateCommit,
@@ -905,6 +908,7 @@ export default function Optimalisatie({
             cardId === null &&
             a.statedCardId !== STATED_CARD_OTHER &&
             a.statedCardId !== STATED_CARD_NOT_CREDIT,
+          ...(a.annualFeeCents === undefined ? {} : { annualFeeCents: a.annualFeeCents }),
         });
         continue;
       }
@@ -917,6 +921,7 @@ export default function Optimalisatie({
         spendYearCents: h?.spend.perYearCents ?? null,
         spendable: h !== undefined,
         feeYearlyCents: cost?.kind === "known" ? cost.amount.perYearCents : null,
+        cardId: catalogueIdByAccount([a], entries).get(a.key) ?? null,
         cashbackPct: h === undefined ? null : cashbackPctOf(h.k),
         cashbackAssumed: h?.k.tier === "aangenomen",
         ratePct: rateOf.get(a.key)?.ratePct ?? null,
@@ -974,6 +979,7 @@ export default function Optimalisatie({
       fmt: tileFmt,
       own,
       cardAccounts,
+      cardIdByAccount: new Map(cardAccounts.map((x) => [x.key, x.cardId])),
       advice: showCardAdvice ? cardAdvice : null,
       stated: statedRows.map((r) => ({
         id: r.id,
@@ -1460,10 +1466,17 @@ export default function Optimalisatie({
                   product: c.setup.product,
                   rateEdit: c.setup.rateEdit,
                   rateEditLabel: c.setup.rateEditLabel,
+                  feeEdit: c.setup.feeEdit,
+                  feeIncluded: c.setup.feeIncluded,
+                  feeCardIncludedNote: c.setup.feeCardIncludedNote,
+                  feeIncludedSource: c.setup.feeIncludedSource,
+                  feeEditLabel: c.setup.feeEditLabel,
+                  feeUnknownEditDetail: c.setup.feeUnknownEditDetail,
                 }}
                 {...(onOpenAccounts ? { onOpenAccounts } : {})}
                 {...(onSaveStatedCard ? { onIdentify: focusIdentify } : {})}
                 {...(onRateCommit ? { onRateCommit } : {})}
+                {...(onSaveCardFee ? { onFeeCommit: onSaveCardFee } : {})}
               />
               {setup.sentences.length > 0 && (
                 <p className="cell-sub" data-testid="plan-card-not-checked">
