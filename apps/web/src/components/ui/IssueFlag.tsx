@@ -17,6 +17,9 @@ export type IssueFlagProps = {
   /** The full sentence: what is missing and what the click does. */
   detail: string;
   onFix?: () => void;
+  /** "info": a fact, not a problem. Muted text, no warn border, no sign; the button
+   *  always opens its sentence (any `onFix` is ignored). */
+  tone?: "warn" | "info";
   /** Inside another control (a <summary>, a row button): draw the sign only,
    *  not interactive and hidden from assistive tech. The caller must put the
    *  sentence in that control's own text. */
@@ -29,6 +32,14 @@ const BASE =
   "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium " +
   "text-warn bg-transparent border border-dashed border-warn whitespace-nowrap";
 
+const INFO_BASE =
+  "inline-flex items-center rounded-full px-0 py-0.5 text-xs text-muted bg-transparent " +
+  "border-0 whitespace-nowrap underline decoration-dotted underline-offset-2";
+
+const INFO_INTERACTIVE =
+  "cursor-pointer hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 " +
+  "focus-visible:outline-current";
+
 const INTERACTIVE =
   "cursor-pointer transition-[background-color,transform] duration-150 ease-out " +
   "hover:bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] active:scale-[0.97] " +
@@ -38,6 +49,7 @@ export default function IssueFlag({
   label,
   detail,
   onFix,
+  tone = "warn",
   marker = false,
   className,
   "data-testid": testId = "issue-flag",
@@ -45,7 +57,10 @@ export default function IssueFlag({
   const [open, setOpen] = useState(false);
   /* Starts with the visible label (WCAG 2.5.3 label in name), then the sentence. */
   const name = `${label}: ${detail}`;
-  const body = (
+  const info = tone === "info";
+  const body = info ? (
+    <span>{label}</span>
+  ) : (
     <>
       <StatusIcon tone="warning" className="mr-0" />
       <span>{label}</span>
@@ -58,7 +73,7 @@ export default function IssueFlag({
       </span>
     );
   }
-  if (!onFix) {
+  if (info || !onFix) {
     /* No place to fix it: the flag opens its own sentence instead, so the
      * detail is reachable on touch and by keyboard, not only on hover. */
     return (
@@ -70,7 +85,7 @@ export default function IssueFlag({
           aria-expanded={open}
           title={detail}
           onClick={() => setOpen((v) => !v)}
-          className={cn(BASE, INTERACTIVE, className)}
+          className={cn(info ? INFO_BASE : BASE, info ? INFO_INTERACTIVE : INTERACTIVE, className)}
         >
           {body}
         </button>

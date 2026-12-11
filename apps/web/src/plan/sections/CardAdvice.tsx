@@ -24,6 +24,29 @@ import { useSectionCopy } from "./common.js";
 /** The id of the form with the user's own redemption examples; the verdict's action scrolls to it. */
 export const REDEMPTION_ID = "plan-redemption-form";
 
+/** Scrolls to the form with the user's own redemption examples and puts the cursor in it. */
+const goToRedemption = () => {
+  const form = document.getElementById(REDEMPTION_ID);
+  form?.scrollIntoView?.({ block: "center" });
+  form?.querySelector<HTMLElement>("select")?.focus({ preventScroll: true });
+};
+
+/** A fact about how a figure was made that the user cannot fix: muted, no warning sign. The
+ *  sentence opens on click, so touch, keyboard and screen readers reach it. */
+const InfoNote = (props: { label: string; detail: string; "data-testid": string }) => (
+  <IssueFlag tone="info" {...props} />
+);
+
+/** The pay-role caveat is shown and it comes from the issuer's reference value of a point
+ *  (the keep is reference-only, or the held pay card's row is valued at the reference), not
+ *  from points nobody valued. Only then does the caveat make the reference note redundant. */
+export const payCaveatRestsOnReference = (a: CardAdvice, roles: CardRoles): boolean => {
+  const pay = roles.pay;
+  if (pay.kind !== "product" || pay.mode !== "keep" || !pay.pointsCaveat) return false;
+  if (a.verdict.kind === "keep" && a.verdict.referenceOnly === true) return true;
+  return a.options.some((o) => o.cardId === pay.cardId && o.pointsBasis === "reference");
+};
+
 /** How many ranked cards are listed; the user's own cards are always listed too. */
 const SHOWN = 5;
 
@@ -56,7 +79,7 @@ export function CardVerdictLines({
           {showReference && (
             <>
               {" "}
-              <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
+              <InfoNote {...c.flags.reference} data-testid="plan-card-flag-reference" />
             </>
           )}
         </li>
@@ -161,7 +184,7 @@ function VerdictFlags({ advice }: { advice: CardAdvice }) {
   if (!reference) return null;
   return (
     <p className="m-0 mt-1 flex flex-wrap gap-1" data-testid="plan-card-verdict-flags">
-      {reference && <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />}
+      {reference && <InfoNote {...c.flags.reference} data-testid="plan-card-flag-reference" />}
     </p>
   );
 }
@@ -180,9 +203,12 @@ const rankedRows = (advice: CardAdvice): CardOption[] => [
 export function Ranked({
   advice,
   packages,
+  hideReference = false,
   children,
 }: {
   advice: CardAdvice;
+  /** The pay-role line above already says the answer rests on the point value. */
+  hideReference?: boolean;
   /** The stored package answers and how to store them. Absent (a read-only screen): no flag. */
   packages?: { picked: readonly string[]; onSave: (ids: string[]) => Promise<void> };
   /** Lines that belong under the heading, before the list. */
@@ -214,16 +240,18 @@ export function Ranked({
             {o.pointsUnvalued && (
               <span className="block text-muted text-[0.8rem]">{c.unvaluedPoints}</span>
             )}
-            {(o.pointsBasis === "reference" || o.pointsNoCash || isBusinessCard(o)) && (
+            {((o.pointsBasis === "reference" && !hideReference) ||
+              o.pointsNoCash ||
+              isBusinessCard(o)) && (
               <span className="mt-1 flex flex-wrap gap-1">
                 {isBusinessCard(o) && (
-                  <IssueFlag {...c.flags.business} data-testid="plan-card-flag-business" />
+                  <InfoNote {...c.flags.business} data-testid="plan-card-flag-business" />
                 )}
-                {o.pointsBasis === "reference" && (
-                  <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
+                {o.pointsBasis === "reference" && !hideReference && (
+                  <InfoNote {...c.flags.reference} data-testid="plan-card-flag-reference" />
                 )}
                 {o.pointsNoCash && (
-                  <IssueFlag {...c.flags.noCash} data-testid="plan-card-flag-no-cash" />
+                  <InfoNote {...c.flags.noCash} data-testid="plan-card-flag-no-cash" />
                 )}
               </span>
             )}
@@ -341,7 +369,14 @@ export function CardInterest({ advice }: { advice: CardAdvice }) {
 
 /** Who pays, who pays abroad: one short line per role with an answer, a small flag where the
  *  role has none, nothing where it does not apply. Reads `deriveCardRoles`, decides nothing. */
-function RoleLines({ roles }: { roles: CardRoles }) {
+function RoleLines({
+  roles,
+  onEnterPointValue,
+}: {
+  roles: CardRoles;
+  /** Takes the user to the form with their own redemption examples. Absent: no such form. */
+  onEnterPointValue?: () => void;
+}) {
   const { locale, fmt } = useSectionCopy();
   const r = cardAdviceCopy[locale].verdictBlock.roles;
   const { pay, abroad } = roles;
@@ -357,7 +392,11 @@ function RoleLines({ roles }: { roles: CardRoles }) {
             {pay.mode === "keep" && pay.inUse === true ? r.payKeep(pay.name) : r.pay(pay.name)}
           </span>
           {pay.mode === "keep" && pay.pointsCaveat && (
-            <IssueFlag {...r.payCaveatFlag} data-testid="plan-card-role-pay-caveat" />
+            <IssueFlag
+              {...r.payCaveatFlag}
+              {...(onEnterPointValue === undefined ? {} : { onFix: onEnterPointValue })}
+              data-testid="plan-card-role-pay-caveat"
+            />
           )}
         </p>
       )}
@@ -455,6 +494,14 @@ export function CardVerdictBlock({
     ...(redemptionPrograms === undefined ? {} : { redemptionPrograms }),
   };
   const action = verdictAction(advice, ctx, locale);
+  // The pay caveat's fix: the form for the pay card's own programme, or for a programme the
+  // verdict leans on at the reference value.
+  const payCardId = roles?.pay.kind === "product" ? roles.pay.cardId : null;
+  const payProgramme = advice.options.find((o) => o.cardId === payCardId)?.programId ?? null;
+  const heldReferenceHasForm = [
+    ...referenceProgrammes(advice),
+    ...(payProgramme === null ? [] : [payProgramme]),
+  ].some((id) => (redemptionPrograms ?? []).includes(id));
   const toIdentify =
     action !== "identify-card" || advice.baseline.kind !== "unknown"
       ? []
@@ -490,7 +537,12 @@ export function CardVerdictBlock({
   return (
     <div data-testid="plan-card-verdictblock" className="mb-3">
       {advice.ignoresInterest && <CardInterest advice={advice} />}
-      {roles !== undefined && <RoleLines roles={roles} />}
+      {roles !== undefined && (
+        <RoleLines
+          roles={roles}
+          {...(heldReferenceHasForm ? { onEnterPointValue: goToRedemption } : {})}
+        />
+      )}
       <p
         className={`m-0 ${hasOptions ? "text-[0.95rem] font-semibold" : "text-[0.9rem]"}`}
         data-testid="plan-card-verdict"
@@ -521,7 +573,7 @@ export function CardVerdictBlock({
       {(restsOnReference || action === "enter-point-value" || action === "pick-package") && (
         <p className="m-0 mt-1 flex flex-wrap gap-1" data-testid="plan-card-verdict-action">
           {restsOnReference && action !== "enter-point-value" && (
-            <IssueFlag {...c.flags.reference} data-testid="plan-card-flag-reference" />
+            <InfoNote {...c.flags.reference} data-testid="plan-card-flag-reference" />
           )}
           {action === "enter-point-value" && (
             <IssueFlag
@@ -556,7 +608,8 @@ export default function CardAdviceBlock({
   onIdentify,
   packages,
   redemptionPrograms,
-}: { advice: CardAdvice } & VerdictContext) {
+  hideReference = false,
+}: { advice: CardAdvice; hideReference?: boolean } & VerdictContext) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
   const hasOptions = advice.state === "ok" && advice.options.length > 0;
@@ -575,12 +628,12 @@ export default function CardAdviceBlock({
       {/* The verdict block above the section is the recommendation; the comparison list has its own heading. */}
       {!hasOptions && <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{c.title}</h4>}
       {hasOptions && (
-        <Ranked advice={advice} {...rankedPackages}>
+        <Ranked advice={advice} hideReference={hideReference} {...rankedPackages}>
           {advice.verdict.kind === "switch" && (
             <CardVerdictLines verdict={advice.verdict} locale={locale} />
           )}
           <PointsScanLine advice={advice} locale={locale} />
-          <VerdictFlags advice={advice} />
+          {!hideReference && <VerdictFlags advice={advice} />}
         </Ranked>
       )}
       {!advice.ignoresInterest && <CardInterest advice={advice} />}

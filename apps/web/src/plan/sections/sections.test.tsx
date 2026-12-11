@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   SECTION_IDS,
   accountFees,
+  computeCardAdvice,
   computePlan,
+  deriveCardRoles,
   emptyPlanPreferences,
   findAdviceLanguage,
   goalAnchorEventOf,
@@ -1829,6 +1831,81 @@ describe("the fee cell of a listed card", () => {
     openAll(c);
     expect(q(c, "plan-cards-gap-annualFee")!.textContent).toContain("Fee unknown");
     expect(q(c, "plan-cards-fee-input")).toBeNull();
+    unmount();
+  });
+});
+
+describe("CardsSection reference note next to the pay caveat", () => {
+  const cv = (value: number, extra: Record<string, unknown> = {}) => ({
+    value,
+    route: "provider-page" as const,
+    sourceUrl: "https://example.test/bron",
+    checkedAt: "2026-08-20",
+    conditions: null,
+    conditionsKnown: true,
+    ...extra,
+  });
+  const entry = (id: string, ppe: number) =>
+    ({
+      id,
+      product: id.toUpperCase(),
+      kind: "creditcard",
+      fields: {
+        accountFee: cv(0, { period: "jaar" }),
+        fxFeePct: cv(0),
+        pointsPerEuro: cv(ppe),
+        cashbackPct: cv(0),
+      },
+    }) as never;
+  const advice = () =>
+    computeCardAdvice({
+      spend: { windowCents: 1_200_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+      catalogue: [entry("held-card", 0), entry("american-express-test-card", 2)],
+      heldIds: ["held-card"],
+      hasOtherCard: false,
+      cardBalances: [],
+      cardRepayment: null,
+      rewards: [],
+      preferences: emptyPlanPreferences(),
+      rates: [],
+      buffer: null,
+      asOf: AS_OF,
+    });
+  const render = (a: ReturnType<typeof advice>) => {
+    const { ctx, result } = cardsCtx();
+    const roles = deriveCardRoles({
+      advice: a,
+      foreign: { kind: "unknown", reason: "main-rate" },
+      cardInUseId: "held-card",
+      switchTargetFxConditional: false,
+    });
+    const r = {
+      ...result,
+      figures: { ...result.figures, advice: a, roles },
+    } as SectionResult<CardsFigures>;
+    const c = mount(<CardsSection result={r} ctx={ctx} />);
+    openAll(c);
+    return c;
+  };
+
+  test("caveat from the reference value: the reference note is hidden", () => {
+    const a = advice();
+    expect(a.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
+    const c = render(a);
+    expect(q(c, "plan-card-role-pay-caveat")).not.toBeNull();
+    expect(qa(c, "plan-card-flag-reference")).toHaveLength(0);
+    unmount();
+  });
+
+  test("caveat from pointsNotValued only: the reference note is still shown", () => {
+    const base = advice();
+    const a = {
+      ...base,
+      verdict: { ...base.verdict, referenceOnly: false, pointsNotValued: true },
+    } as unknown as typeof base;
+    const c = render(a);
+    expect(q(c, "plan-card-role-pay-caveat")).not.toBeNull();
+    expect(qa(c, "plan-card-flag-reference").length).toBeGreaterThan(0);
     unmount();
   });
 });

@@ -29,7 +29,11 @@ import {
   type OwnFact,
 } from "../ownCards.js";
 import SectionCard from "../SectionCard.js";
-import CardAdviceBlock, { CardVerdictBlock, REDEMPTION_ID } from "./CardAdvice.js";
+import CardAdviceBlock, {
+  CardVerdictBlock,
+  REDEMPTION_ID,
+  payCaveatRestsOnReference,
+} from "./CardAdvice.js";
 import CardBalancesEditor from "./CardBalancesEditor.js";
 import {
   CalcList,
@@ -146,6 +150,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
             )}
             <CardAdviceBlock
               advice={f.advice}
+              hideReference={payCaveatRestsOnReference(f.advice, f.roles)}
               {...(ctx.saveStatedCard === undefined ? {} : { onIdentify: ctx.saveStatedCard })}
               packages={{
                 picked: store?.statedPackages?.value ?? [],

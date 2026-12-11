@@ -628,6 +628,7 @@ test("points valued at the issuer's reference carry the reference flag, ING poin
   expect(row.querySelector('[data-testid="plan-card-flag-no-cash"]')!.textContent).toContain(
     "alleen kortingsbonnen, niet meegeteld",
   );
+  expect(row.querySelector('[data-testid="plan-card-flag-no-cash"]')!.tagName).toBe("BUTTON");
 });
 
 test("a switch whose gain includes reference-valued points shows the reference flag on the points line", () => {

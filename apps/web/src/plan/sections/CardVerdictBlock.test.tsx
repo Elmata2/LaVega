@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   computeCardAdvice,
+  deriveCardRoles,
   emptyPlanPreferences,
   type CardAdvice,
   type CardAdviceInput,
@@ -329,4 +330,78 @@ test("a held card with points nobody values: no flat 'good enough'", () => {
   const text = q(mount(advice), "plan-card-verdict")!.textContent;
   expect(text).not.toBe("Je kaarten zijn goed genoeg.");
   expect(text).not.toBe("");
+});
+
+const rolesFor = (a: CardAdvice) =>
+  deriveCardRoles({
+    advice: a,
+    foreign: { kind: "unknown", reason: "main-rate" },
+    cardInUseId: "held-card",
+    switchTargetFxConditional: false,
+  });
+
+test("the pay caveat is a button that scrolls to the redemption form and focuses its first field", () => {
+  const form = document.createElement("div");
+  form.id = REDEMPTION_ID;
+  const select = document.createElement("select");
+  form.append(select);
+  const scroll = vi.fn();
+  form.scrollIntoView = scroll;
+  document.body.append(form);
+  const a = REF_ONLY();
+  const c = mount(a, { roles: rolesFor(a), redemptionPrograms: [MR] });
+  const caveat = q(c, "plan-card-role-pay-caveat")!;
+  expect(caveat.tagName).toBe("BUTTON");
+  expect(caveat.getAttribute("aria-expanded")).toBeNull();
+  act(() => caveat.click());
+  expect(scroll).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(select);
+  form.remove();
+});
+
+test("without a redemption form the pay caveat keeps its sentence flag and has no fix", () => {
+  const a = REF_ONLY();
+  const c = mount(a, { roles: rolesFor(a) });
+  expect(q(c, "plan-card-role-pay-caveat")!.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("reference, no-cash and business are neutral disclosures: no warn style, no icon, click opens the sentence", () => {
+  const a = advise([card("american-express-business-gold-card", 0, 2), card("cheap-card", 0)], {
+    heldIds: ["american-express-business-gold-card"],
+  });
+  const c = mount(a);
+  const row = qa(c, "plan-card-option")[0]!;
+  for (const id of ["plan-card-flag-reference", "plan-card-flag-business"]) {
+    const n = q(row, id)!;
+    expect(n.tagName).toBe("BUTTON");
+    expect(n.querySelector("svg")).toBeNull();
+    expect(n.className).not.toContain("warn");
+    expect(n.getAttribute("aria-expanded")).toBe("false");
+    expect(q(row, `${id}-detail`)).toBeNull();
+    act(() => n.click());
+    expect(n.getAttribute("aria-expanded")).toBe("true");
+    const detail = q(row, `${id}-detail`)!;
+    expect(detail.textContent!.length).toBeGreaterThan(n.textContent!.length);
+    expect(detail.className).toContain("text-muted");
+    act(() => n.click());
+    expect(n.getAttribute("aria-expanded")).toBe("false");
+  }
+  expect(q(row, "plan-card-flag-reference")!.textContent).toBe("Referentiewaarde");
+  expect(q(row, "plan-card-flag-business")!.textContent).toBe("Zakelijke kaart");
+});
+
+test("hideReference drops the reference note from the comparison list, keeping the other rows", () => {
+  const a = advise([card("american-express-test-card", 0, 2), card("cheap-card", 0)], {
+    heldIds: ["american-express-test-card"],
+  });
+  const withNote = mount(a);
+  expect(qa(withNote, "plan-card-flag-reference").length).toBeGreaterThan(0);
+  act(() => root!.unmount());
+  el!.remove();
+  el = document.createElement("div");
+  document.body.append(el);
+  root = createRoot(el);
+  act(() => root!.render(<CardAdviceBlock advice={a} hideReference />));
+  expect(qa(el, "plan-card-flag-reference")).toHaveLength(0);
+  expect(qa(el, "plan-card-option").length).toBeGreaterThan(1);
 });
