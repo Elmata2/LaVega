@@ -2,8 +2,11 @@ import type {
   Account,
   AdvisorProfileStore,
   PublicFact,
+  OwnAccounts,
   RewardsBalance,
+  Rule,
   SectionResult,
+  Tx,
 } from "@lavega/core";
 import type { View } from "../../App";
 import type { ProfileCommit } from "../../intake/useProfileCommit.js";
@@ -31,6 +34,9 @@ export type PlanCtx = {
   /** Stores the yearly fee the user types for a card account; undefined clears it.
    *  The writer Optimalisatie uses, so a fee set on either screen shows on both. */
   saveCardFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
+  /** The transactions and categorisation inputs behind each credit card's earnings line.
+   *  Without it the cards carry no earnings line. */
+  cardEarnings?: { txs: readonly Tx[]; rules: Rule[]; own: OwnAccounts };
   /** Test seam: the verified public facts to read. Default is PUBLIC_FACTS. */
   publicFacts?: readonly PublicFact[];
   onNavigate: (view: View) => void;

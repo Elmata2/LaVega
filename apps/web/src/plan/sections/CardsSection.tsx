@@ -3,8 +3,10 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import {
   STATED_CARD_PREFIX,
   accountType,
+  categorize,
   type CardsFigures,
   type SectionResult,
+  type Tx,
 } from "@lavega/core";
 import Button from "../../components/ui/Button.js";
 import CardFeeEditor from "../../components/ui/CardFeeEditor.js";
@@ -18,6 +20,7 @@ import {
   noNetNames,
   notInAdvice,
 } from "../../copy/plan/cards.js";
+import { cardAdviceCopy } from "../../copy/cardAdvice.js";
 import { CATALOGUE_ENTRIES } from "../../catalogue-rates.js";
 import { heldCatalogueIds } from "../heldCards.js";
 import { statedPackageSet } from "../statedCards.js";
@@ -97,6 +100,25 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
       otherDebit: copy.stated.otherDebitCard,
       unknown: copy.stated.unknownCard,
     },
+    ...(ctx.cardEarnings === undefined
+      ? {}
+      : {
+          earnings: (() => {
+            const { txs, rules, own } = ctx.cardEarnings;
+            const programs = new Map(f.nets.map((n) => [n.cardKey, n.programId]));
+            return {
+              txs,
+              asOf: ctx.asOf,
+              redemptions: prefs.redemptionExamples,
+              ...(store?.pointsGoal === undefined ? {} : { pointsGoal: store.pointsGoal.value }),
+              categoryOf: (t: Tx) => categorize(t, rules, own),
+              cardKeys: new Set(
+                ctx.accounts.filter((a) => accountType(a) === "Creditcard").map((a) => a.key),
+              ),
+              programOf: (key: string) => programs.get(key) ?? null,
+            };
+          })(),
+        }),
   });
   const own = ownFeeTotals(ownRows);
   const shown: SectionResult<CardsFigures> = {
@@ -503,6 +525,48 @@ function OwnCards({
       />
     );
   };
+  const earningsLine = (r: OwnCardRow): ReactNode => {
+    const e = r.earnings;
+    if (e === null || e.kind === "unsupported-currency") return null;
+    const x = copy.earnings;
+    if (e.kind === "too-few-months")
+      return (
+        <p data-testid="plan-cards-earnings" className="m-0 text-muted text-[0.85rem]">
+          {x.tooFewMonths}
+        </p>
+      );
+    const feeText = e.feeCents === null ? x.feeUnknown : fmt.eurExact(e.feeCents);
+    const euro =
+      e.earnedCents === null || e.valueBasis === "cashback-goal" ? null : fmt.eur(e.earnedCents);
+    const note = e.valueBasis === "cashback-goal" ? x.cashbackGoal : x.valueUnknown;
+    const line =
+      e.points !== null
+        ? x.pointsLine({
+            points: fmt.count(e.points),
+            euro,
+            centsPerPoint: e.centsPerPoint === null ? null : fmt.plain(e.centsPerPoint),
+            note,
+            fee: feeText,
+          })
+        : e.earnedCents !== null
+          ? x.cashbackLine({ euro: fmt.eur(e.earnedCents), fee: feeText })
+          : x.unknownLine({ fee: feeText });
+    return (
+      <div data-testid="plan-cards-earnings">
+        <p className="m-0">{line}</p>
+        {e.valueBasis === "reference" && (
+          <span className="block text-muted text-[0.75rem]">
+            {cardAdviceCopy[locale].flags.reference.label}
+          </span>
+        )}
+        {e.verdict !== null && (
+          <p className="m-0 font-semibold" data-testid="plan-cards-earnings-verdict">
+            {e.verdict === "earns-more" ? x.verdictEarnsMore : x.verdictCostsMore}
+          </p>
+        )}
+      </div>
+    );
+  };
   const field = (label: string, node: ReactNode) => (
     <div>
       <dt className="inline text-muted">{label}: </dt>
@@ -550,6 +614,7 @@ function OwnCards({
                   )}
               </dl>
             )}
+            {r.comparable && earningsLine(r)}
           </li>
         ))}
       </ul>

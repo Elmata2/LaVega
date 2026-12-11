@@ -62,6 +62,7 @@ export default function PlanRoute({
       {...(onSaveRewards === undefined ? {} : { onSaveRewards })}
       {...(onSaveStatedCard === undefined ? {} : { onSaveStatedCard })}
       {...(onSaveCardFee === undefined ? {} : { onSaveCardFee })}
+      cardEarnings={{ txs: input.txs, rules: input.rules, own: input.own }}
       accounts={input.accounts}
       entityProfiles={input.entityProfiles}
       hasTransactions={input.txs.length > 0}

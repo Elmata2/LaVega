@@ -39,6 +39,31 @@ export function personalView(
 /** A card payment's two legs sit this many days apart at most. */
 const SETTLEMENT_PAIR_DAYS = 7;
 
+/** The card-payment rows to drop: every settlement, plus the card account's matching
+ *  incoming "payment received" leg (same amount within a cent, within 7 days) when one
+ *  exists. `kept` carries each tx with its resolved category. */
+export function pairedPaymentRows(
+  kept: readonly { t: Tx; c: string }[],
+  cardKeys: ReadonlySet<string>,
+): Set<Tx> {
+  const legs = kept.filter(({ t }) => t.amount > 0 && cardKeys.has(t.accountKey));
+  const dropped = new Set<Tx>();
+  for (const { t: s, c } of kept) {
+    if (c !== CREDIT_CARD_PAYMENT_CATEGORY) continue;
+    dropped.add(s);
+    const leg = legs.find(
+      ({ t: l }) =>
+        !dropped.has(l) &&
+        Math.abs(Math.abs(l.amount) - Math.abs(s.amount)) <= 0.0100001 &&
+        isIsoDate(l.date) &&
+        isIsoDate(s.date) &&
+        Math.abs(daysBetween(s.date, l.date)) <= SETTLEMENT_PAIR_DAYS,
+    );
+    if (leg) dropped.add(leg.t);
+  }
+  return dropped;
+}
+
 /** FIRST step of every proposer. `detectScheduleStreams` takes no rules and no
  *  own-accounts and only hints own money by name, so own transfers are removed
  *  here, by the full `categorize` rule. A card settlement is dropped only when
@@ -66,20 +91,6 @@ export function cleanTxs(
     .filter(({ c }) => c !== "Eigen overboeking");
   if (cardKeys.size === 0) return kept.map(({ t }) => t);
 
-  const legs = kept.filter(({ t }) => t.amount > 0 && cardKeys.has(t.accountKey));
-  const dropped = new Set<Tx>();
-  for (const { t: s, c } of kept) {
-    if (c !== CREDIT_CARD_PAYMENT_CATEGORY) continue;
-    dropped.add(s);
-    const leg = legs.find(
-      ({ t: l }) =>
-        !dropped.has(l) &&
-        Math.abs(Math.abs(l.amount) - Math.abs(s.amount)) <= 0.0100001 &&
-        isIsoDate(l.date) &&
-        isIsoDate(s.date) &&
-        Math.abs(daysBetween(s.date, l.date)) <= SETTLEMENT_PAIR_DAYS,
-    );
-    if (leg) dropped.add(leg.t);
-  }
+  const dropped = pairedPaymentRows(kept, cardKeys);
   return kept.filter(({ t }) => !dropped.has(t)).map(({ t }) => t);
 }

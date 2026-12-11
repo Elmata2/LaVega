@@ -4,6 +4,7 @@ import {
   STATED_CARD_PREFIX,
   type Account,
   type CardCriteriaRow,
+  type Tx,
 } from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
 import { ownCardRows, ownFeeTotals, shownFields, type OwnCardRow } from "./ownCards";
@@ -276,6 +277,7 @@ describe("one total", () => {
     expiry: null,
     feeIncluded: null,
     feeAccountKey: null,
+    earnings: null,
   });
   test("sum of the known fees and the count of the listed unknowns", () => {
     expect(ownFeeTotals([r(2400), r(1800), r(null), r(null, false)])).toEqual({
@@ -454,5 +456,117 @@ describe("a fee the person typed", () => {
       criteria: [crit("cur", "Mijn pas")],
     });
     expect(shownFields(out).fee).toBe(true);
+  });
+});
+
+describe("earnings on the card row", () => {
+  const MR = "American Express Membership Rewards";
+  const spendTx = (accountKey: string, month: string, amount = -400): Tx => ({
+    id: `${accountKey}-${month}-${amount}`,
+    accountKey,
+    date: `${month}-10`,
+    amount,
+    currency: "EUR",
+    counterparty: "x",
+    description: "x",
+    category: "Overig",
+    manual: false,
+  });
+  const txs = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"].flatMap((m) => [
+    spendTx("cc", m),
+    spendTx("cur", m),
+  ]);
+  const withEarnings = {
+    txs,
+    asOf: "2026-12-11",
+    redemptions: [],
+    programOf: () => MR,
+  };
+  const measured = {
+    accounts: [acct("cc", { type: "Creditcard" }), acct("cur", { type: "Betaalrekening" })],
+    criteria: [
+      crit("cc", "Amex", {
+        annualFee: fee(27000),
+        pointsPerEuro: {
+          value: 1,
+          tier: "measured",
+          asOf: "2026-11-01",
+          sourceUrl: "https://e.test",
+        },
+      }),
+      crit("cur", "ING"),
+    ],
+  };
+  const build = (earnings?: typeof withEarnings, o: Partial<Parameters<typeof rows>[0]> = {}) =>
+    ownCardRows({
+      criteria: measured.criteria,
+      accounts: measured.accounts,
+      entries: CATALOGUE_ENTRIES,
+      statedCredit: [],
+      statedDebit: [],
+      packages: new Map(),
+      labels: LABELS,
+      ...(earnings === undefined ? {} : { earnings }),
+      ...o,
+    });
+
+  test("a credit card account with measured spend gets earnings; a debit card gets none", () => {
+    const [cc, cur] = build(withEarnings);
+    expect(cc!.earnings).toMatchObject({
+      kind: "measured",
+      annualSpendCents: 480000,
+      points: 4800,
+      earnedCents: 1440,
+      valueBasis: "reference",
+      feeCents: 27000,
+      verdict: "costs-more",
+    });
+    expect(cur!.earnings).toBeNull();
+  });
+
+  test("without the earnings input no row carries earnings", () => {
+    expect(build().map((r) => r.earnings)).toEqual([null, null]);
+  });
+
+  test("a stated credit card without an account has no earnings", () => {
+    const out = ownCardRows({
+      criteria: [],
+      accounts: [],
+      entries: CATALOGUE_ENTRIES,
+      statedCredit: ["ing-creditcard"],
+      statedDebit: [],
+      packages: new Map(),
+      labels: LABELS,
+      earnings: withEarnings,
+    });
+    expect(out[0]!.earnings).toBeNull();
+  });
+
+  test("an unknown fee gives a measured line without a verdict", () => {
+    const out = build(withEarnings, {
+      criteria: [
+        crit("cc", "Amex", {
+          pointsPerEuro: {
+            value: 1,
+            tier: "measured",
+            asOf: "2026-11-01",
+            sourceUrl: "https://e.test",
+          },
+        }),
+      ],
+    });
+    expect(out[0]!.earnings).toMatchObject({ feeCents: null, verdict: null });
+  });
+
+  test("an assumed points rate is not measured into earnings", () => {
+    const out = build(withEarnings, {
+      criteria: [
+        crit("cc", "Amex", {
+          annualFee: fee(27000),
+          pointsPerEuro: { value: 1, tier: "assumed", asOf: null, sourceUrl: null },
+        }),
+      ],
+    });
+    expect(out[0]!.earnings).toMatchObject({ kind: "measured", points: null, earnedCents: null });
   });
 });

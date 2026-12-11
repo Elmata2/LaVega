@@ -61,6 +61,8 @@ export type PlanProps = {
    *  linked only to a personal account. */
   accounts?: readonly Account[];
   entityProfiles?: readonly EntityProfile[];
+  /** Transactions and categorisation inputs for the per-card earnings line. */
+  cardEarnings?: PlanCtx["cardEarnings"];
   /** The vault holds at least one transaction; the invitation counts it like the pop-up does. */
   hasTransactions?: boolean;
   /** Test seam: the verified public facts to read. Default is PUBLIC_FACTS. */
@@ -107,6 +109,7 @@ export default function Plan({
   onSaveRewards,
   onSaveStatedCard,
   onSaveCardFee,
+  cardEarnings,
 }: PlanProps) {
   const [locale] = useAppLocale();
   const shell = planShellCopy[locale];
@@ -183,6 +186,7 @@ export default function Plan({
     ...(onSaveRewards === undefined ? {} : { saveRewards: onSaveRewards }),
     ...(onSaveStatedCard === undefined ? {} : { saveStatedCard: onSaveStatedCard }),
     ...(onSaveCardFee === undefined ? {} : { saveCardFee: onSaveCardFee }),
+    ...(cardEarnings === undefined ? {} : { cardEarnings }),
   };
 
   return (
