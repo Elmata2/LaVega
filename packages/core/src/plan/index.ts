@@ -13,6 +13,7 @@ export * from "./cards.js";
 export * from "./heldForeign.js";
 export * from "./cardRoles.js";
 export * from "./cardAdvice.js";
+export * from "./feeIncluded.js";
 export * from "./checkoutRank.js";
 export * from "./goals.js";
 export * from "./cashflow.js";

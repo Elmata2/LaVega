@@ -1195,3 +1195,26 @@ describe("setup sentences read the shared roles", () => {
     }
   });
 });
+
+test("a payment account whose card is included keeps its package price and net, and adds the note", () => {
+  const plain = buildBestSetup(input({ own: [own({ feeYearlyCents: 4800 })] })).columns[0]!;
+  const col = buildBestSetup(
+    input({ own: [own({ feeYearlyCents: 4800, cardId: "ing-betaalpas" })] }),
+  ).columns[0]!;
+  expect(col.fee.value).toBe(plain.fee.value);
+  expect(col.fee.value).not.toBeNull();
+  expect(col.net).toEqual(plain.net);
+  expect(col.cardIncluded?.sourceUrl).toMatch(/^https:/);
+  expect(plain.cardIncluded).toBeUndefined();
+});
+
+test("an included card with an unknown package price: flag names the package, net stays unknown", () => {
+  const plain = buildBestSetup(input({ own: [own({ feeYearlyCents: null })] })).columns[0]!;
+  const col = buildBestSetup(
+    input({ own: [own({ feeYearlyCents: null, cardId: "ing-betaalpas" })] }),
+  ).columns[0]!;
+  expect(col.fee.value).toBeNull();
+  expect(col.fee.flag.label).toBe(copy.setup.feePackageUnknown);
+  expect(col.fee.flag.detail).not.toContain("jaarkosten");
+  expect(col.net).toEqual(plain.net);
+});

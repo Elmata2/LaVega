@@ -1573,8 +1573,16 @@ test("C2: the own-cards list shows the engine's facts, the header shows the fee 
   const revolut = rows.find((r) => r.textContent!.startsWith("Revolut"))!;
   expect(revolut.querySelector("[data-testid='plan-cards-gap-annualFee']")).not.toBeNull();
   expect(revolut.querySelector("[data-testid='plan-cards-gap-cashback']")).not.toBeNull();
-  // the header on screen is the engine's own: nothing is listed outside the criteria
-  expect(q(c, "plan-headline-cards")!.textContent).toBe(cardsCopy.en.headline(result.figures, en));
+  // the header on screen is the list's own total: a card the bank prices inside its package
+  // is a known zero, so it leaves the "not counted" count
+  const included = qa(c, "plan-cards-fee-included").length;
+  expect(included).toBeGreaterThan(0);
+  expect(q(c, "plan-headline-cards")!.textContent).toBe(
+    cardsCopy.en.headline(
+      { ...result.figures, heldFeeYearCents: total, heldFeeNotCounted: left - included },
+      en,
+    ),
+  );
   // one line names every card without a net value; no per-card "cannot be calculated" lines
   const text = c.textContent!;
   expect(text.match(/No net value calculated/g)).toHaveLength(1);
@@ -1730,6 +1738,97 @@ describe("the verdict block opens the cards section", () => {
     );
     // The collapsed header does not change with the verdict.
     expect(q(c, "plan-headline-cards")).not.toBeNull();
+    unmount();
+  });
+});
+
+describe("the fee cell of a listed card", () => {
+  const pas = (o: Partial<Account> = {}): Account => ({
+    key: "pas",
+    iban: "",
+    name: "Mijn pas",
+    bank: "Onbekend",
+    entity: "Prive",
+    currency: "EUR",
+    balance: null,
+    type: "Betaalrekening",
+    ...o,
+  });
+  const withAccount = (a: Account, saveCardFee?: PlanCtx["saveCardFee"]) => {
+    const { ctx, result } = cardsCtx();
+    ctx.accounts = [a];
+    if (saveCardFee !== undefined) ctx.saveCardFee = saveCardFee;
+    const unknown = { ...crit("Mijn pas", null), cardKey: "pas", held: true };
+    return {
+      ctx,
+      result: {
+        ...result,
+        figures: { ...result.figures, criteria: [unknown] },
+      } as SectionResult<CardsFigures>,
+    };
+  };
+  const feeText = (c: HTMLElement) => q(c, "plan-cards-own-row")!.querySelector("dl")!.textContent!;
+
+  test("a card the bank prices inside its package says so and shows no fee or flag", () => {
+    setLocale("en");
+    const { ctx, result } = withAccount(pas({ statedCardId: "ing-betaalpas" }));
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    expect(q(c, "plan-cards-fee-included")!.textContent).toContain("included in your bank package");
+    expect(q(c, "plan-cards-gap-annualFee")).toBeNull();
+    expect(feeText(c)).not.toMatch(/€/);
+    unmount();
+  });
+
+  test("the same in Dutch", () => {
+    setLocale("nl");
+    const { ctx, result } = withAccount(pas({ statedCardId: "ing-betaalpas" }));
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    expect(q(c, "plan-cards-fee-included")!.textContent).toContain("inbegrepen in je betaalpakket");
+    unmount();
+  });
+
+  test("an unknown fee is a clickable flag; typing a fee saves it on the account", async () => {
+    setLocale("en");
+    const save = vi.fn(async () => {});
+    const { ctx, result } = withAccount(pas(), save);
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    const flag = q(c, "plan-cards-gap-annualFee")!;
+    expect(flag.tagName).toBe("BUTTON");
+    expect(flag.textContent).toContain("Fee unknown");
+    await click(flag);
+    const input = q(c, "plan-cards-fee-input") as HTMLInputElement;
+    typeInto(input, "12,50");
+    await act(async () => {
+      input.blur();
+    });
+    expect(save).toHaveBeenCalledWith("pas", 1250);
+    unmount();
+  });
+
+  test("a typed fee shows with the set-by-you marker", () => {
+    setLocale("en");
+    const { ctx, result } = withAccount(
+      pas({ annualFeeCents: 1250 }),
+      vi.fn(async () => {}),
+    );
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    expect(feeText(c)).toContain("12.50");
+    expect(feeText(c)).toContain("entered by you");
+    expect(q(c, "plan-cards-gap-annualFee")).toBeNull();
+    unmount();
+  });
+
+  test("without a writer the unknown fee is a flag that opens its sentence", () => {
+    setLocale("en");
+    const { ctx, result } = withAccount(pas());
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    expect(q(c, "plan-cards-gap-annualFee")!.textContent).toContain("Fee unknown");
+    expect(q(c, "plan-cards-fee-input")).toBeNull();
     unmount();
   });
 });

@@ -7,6 +7,7 @@ import {
   type SectionResult,
 } from "@lavega/core";
 import Button from "../../components/ui/Button.js";
+import CardFeeEditor from "../../components/ui/CardFeeEditor.js";
 import CardLink from "../../components/ui/CardLink.js";
 import IssueFlag from "../../components/ui/IssueFlag.js";
 import StatusLine from "../../components/ui/StatusLine.js";
@@ -131,6 +132,7 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
             {ownRows.length > 0 && (
               <OwnCards
                 rows={ownRows}
+                {...(ctx.saveCardFee === undefined ? {} : { onSaveFee: ctx.saveCardFee })}
                 note={
                   showStated &&
                   !f.nets.some((n) => n.cardKey.startsWith(STATED_CARD_PREFIX)) &&
@@ -360,7 +362,15 @@ function Redemption({
   );
 }
 
-function OwnCards({ rows, note }: { rows: OwnCardRow[]; note: boolean }) {
+function OwnCards({
+  rows,
+  note,
+  onSaveFee,
+}: {
+  rows: OwnCardRow[];
+  note: boolean;
+  onSaveFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
+}) {
   const { locale, fmt } = useSectionCopy();
   const copy = cardsCopy[locale];
   const t = copy.stated;
@@ -414,6 +424,80 @@ function OwnCards({ rows, note }: { rows: OwnCardRow[]; note: boolean }) {
         {stamp(v)}
       </>
     );
+  const feeCell = (r: OwnCardRow): ReactNode => {
+    if (r.feeIncluded !== null) {
+      return (
+        <span data-testid="plan-cards-fee-included">
+          {t.feeIncluded}
+          <span className="block text-muted text-[0.75rem]">
+            <a href={r.feeIncluded.sourceUrl} target="_blank" rel="noopener noreferrer">
+              {t.source}
+            </a>
+          </span>
+        </span>
+      );
+    }
+    const shown = (v: NonNullable<OwnFact>) =>
+      v.billed !== undefined && v.billed.period === "maand"
+        ? `${fmt.eurExact(v.value)} (${t.billed(fmt.eurExact(v.billed.cents), "maand")})`
+        : fmt.eurExact(v.value);
+    const key = r.feeAccountKey;
+    const edit =
+      onSaveFee === undefined || key === null
+        ? null
+        : (cents: number | undefined) => onSaveFee(key, cents);
+    if (r.fee === null) {
+      return edit === null ? (
+        <IssueFlag
+          label={t.feeUnknown.label}
+          detail={copy.gap.annualFee}
+          data-testid="plan-cards-gap-annualFee"
+        />
+      ) : (
+        <CardFeeEditor
+          cents={undefined}
+          inputLabel={t.feeInputLabel(r.name)}
+          testId="plan-cards-fee-input"
+          onCommit={edit}
+          display={(open) => (
+            <IssueFlag
+              label={t.feeUnknown.label}
+              detail={t.feeUnknown.detail(r.name)}
+              onFix={open}
+              data-testid="plan-cards-gap-annualFee"
+            />
+          )}
+        />
+      );
+    }
+    if (r.fee.byUser !== true) return fact(r.fee, (_n, v) => shown(v));
+    const typed = r.fee;
+    const body = (
+      <>
+        {shown(typed)} <span className="text-muted text-[0.75rem]">({t.setByYou})</span>
+      </>
+    );
+    return edit === null ? (
+      body
+    ) : (
+      <CardFeeEditor
+        cents={typed.value}
+        inputLabel={t.feeInputLabel(r.name)}
+        testId="plan-cards-fee-input"
+        onCommit={edit}
+        display={(open) => (
+          <button
+            type="button"
+            data-testid="plan-cards-fee-edit"
+            className="cursor-pointer underline decoration-dotted bg-transparent border-0 p-0 text-inherit font-inherit"
+            onClick={open}
+          >
+            {body}
+          </button>
+        )}
+      />
+    );
+  };
   const field = (label: string, node: ReactNode) => (
     <div>
       <dt className="inline text-muted">{label}: </dt>
@@ -438,18 +522,7 @@ function OwnCards({ rows, note }: { rows: OwnCardRow[]; note: boolean }) {
               </div>
             ) : (
               <dl className="m-0 grid gap-1">
-                {shownFields_.fee &&
-                  field(
-                    t.fee,
-                    fact(
-                      r.fee,
-                      (n, v) =>
-                        v.billed !== undefined && v.billed.period === "maand"
-                          ? `${fmt.eurExact(n)} (${t.billed(fmt.eurExact(v.billed.cents), "maand")})`
-                          : fmt.eurExact(n),
-                      "annualFee",
-                    ),
-                  )}
+                {shownFields_.fee && field(t.fee, feeCell(r))}
                 {shownFields_.fx &&
                   field(
                     t.fx,

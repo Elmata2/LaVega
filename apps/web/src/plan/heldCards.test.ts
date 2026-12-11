@@ -22,6 +22,7 @@ import {
 } from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
 import { buildHeldCards, heldCatalogueIds } from "./heldCards";
+import { ownCardRows, ownFeeTotals } from "./ownCards";
 
 const acct = (key: string, o: Partial<Account> = {}): Account => ({
   key,
@@ -803,5 +804,65 @@ describe("the own-cards line agrees with Valuta and the travel block", () => {
     expect(foreignLine(PAIR, "DB", [])).toMatchObject({
       cheapest: { name: "Trade Republic betaalpas" },
     });
+  });
+});
+
+describe("a current account the person named a debit card for", () => {
+  const named = (id: string, bank: string) => acct("named", { name: bank, bank, statedCardId: id });
+
+  test("carries the fee of the named card row, a known zero included", () => {
+    const [card] = buildHeldCards({
+      ...base,
+      accounts: [named("212-card", "Trading 212")],
+      facts: [],
+      assumptionOn: false,
+    });
+    expect(card?.catalogueId).toBe("212-card");
+    expect(card?.fee?.productId).toBe("212-card");
+    expect(card?.fee?.amount.perYearCents).toBe(0);
+  });
+
+  test("the plan's own-card row shows that zero, not onbekend, and counts it", () => {
+    const accounts = [named("212-card", "Trading 212")];
+    const heldCards = buildHeldCards({ ...base, accounts, facts: [], assumptionOn: false });
+    const figures = computeCards({
+      profile: planProfileOf(null),
+      txs: [],
+      accounts,
+      entityProfiles: [],
+      rules: [],
+      own: ownAccounts(accounts),
+      rewards: [],
+      catalogue: CATALOGUE_ENTRIES,
+      rates: [],
+      heldCards,
+      preferences: emptyPlanPreferences(),
+      events: [],
+      mode: "convert",
+      fxHistory: {},
+      movedCategories: new Set(),
+      asOf: "2026-10-24",
+    }).figures;
+    const rows = ownCardRows({
+      criteria: figures.criteria,
+      accounts,
+      entries: CATALOGUE_ENTRIES,
+      statedCredit: [],
+      statedDebit: [],
+      packages: new Map(),
+      labels: { otherCredit: "a", otherDebit: "b", unknown: "u" },
+    });
+    expect(rows[0]?.fee?.value).toBe(0);
+    expect(ownFeeTotals(rows)).toEqual({ totalCents: 0, notCounted: 0 });
+  });
+
+  test("a named card whose row has no fee stays unknown", () => {
+    const [card] = buildHeldCards({
+      ...base,
+      accounts: [named("revolut-plus-betaalpas", "Revolut")],
+      facts: [],
+      assumptionOn: false,
+    });
+    expect(card?.fee).toBeNull();
   });
 });

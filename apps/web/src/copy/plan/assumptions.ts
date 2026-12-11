@@ -15,6 +15,8 @@ export type AssumptionsCopy = {
   add: string;
   /** Plain line when the figure could not be stored. */
   saveFailed: string;
+  /** The unit beside a yearly figure's input. */
+  perYear: string;
   errors: Record<ParseError, string>;
   /** Names the section shows for the group of its own figures. */
   groups: { yourFigures: string };
@@ -117,6 +119,7 @@ const nl: AssumptionsCopy = {
   remove: "Verwijderen",
   add: "Toevoegen",
   saveFailed: "Het opslaan is niet gelukt. De waarde is niet bewaard.",
+  perYear: "per jaar",
   errors: errorsNl,
   groups: { yourFigures: "Jouw cijfers" },
   buffer: {
@@ -211,6 +214,7 @@ const en: AssumptionsCopy = {
   remove: "Remove",
   add: "Add",
   saveFailed: "Saving did not work. The value was not kept.",
+  perYear: "per year",
   errors: errorsEn,
   groups: { yourFigures: "Your figures" },
   buffer: {

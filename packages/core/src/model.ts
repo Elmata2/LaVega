@@ -74,6 +74,10 @@ export type Account = {
    *  one. It survives re-imports and bank syncs unless the import carries its own.
    *  It clears that "not connected" card. */
   statedCardId?: string;
+  /** The yearly fee of this card in cents, typed by the owner where no source states it.
+   *  Read only while the catalogue holds no fee for the card and the card is not included
+   *  in a package. Survives re-imports. Optional and additive. */
+  annualFeeCents?: number;
 };
 
 /** `statedCardId` values that name no catalogue row. "other": a credit card the

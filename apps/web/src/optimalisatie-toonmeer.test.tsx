@@ -515,8 +515,9 @@ test("kosten: 'we weten niet wat deze rekening kost' staat vooraan, met de echte
   const el = await mount({ accounts: ING("Betaalrekening"), entries: undefined, txs: [] });
   const onbekend = byTestId(cell(el, "fee", "ING betaalpas"), "setup-flag-fee");
   staatVooraan(onbekend, "de onbekende rekening");
-  expect(said(onbekend)).toContain("Kosten onbekend");
-  expect(said(onbekend)).toContain("De jaarkosten van ING betaalpas zijn niet bekend");
+  // The card is included in the bank's package, so the flag names the package price, not a card fee.
+  expect(said(onbekend)).toContain("Pas inbegrepen · pakketprijs onbekend");
+  expect(said(onbekend)).toContain("De prijs van dat pakket is niet bekend");
   // De weg naar het bedrag staat erbij: Rekeningen heeft het naamveld.
   expect(said(onbekend)).toContain("Rekeningen");
 

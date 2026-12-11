@@ -148,6 +148,15 @@ export type OptimalisatieCopy = {
     rateSource: Record<"manual" | "detected" | "benchmark" | "assumed" | "unknown", string>;
     rateEdit: string;
     rateEditLabel: (name: string) => string;
+    feeEdit: string;
+    feeIncluded: string;
+    feeCardIncludedNote: string;
+    feePackageUnknown: string;
+    feePackageUnknownDetail: (name: string) => string;
+    feeSetByYou: string;
+    feeIncludedSource: string;
+    feeEditLabel: (name: string) => string;
+    feeUnknownEditDetail: (name: string) => string;
     estimate: (amount: string) => string;
     /** A held card with unvalued points: no "keep" and no "switch", only what decides it. */
     pointsDepend: (name: string, centsPerPoint: string) => string;
@@ -447,6 +456,17 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     },
     rateEdit: "Rente aanpassen",
     rateEditLabel: (name) => `Rente van ${name} in procenten`,
+    feeEdit: "Jaarkosten aanpassen",
+    feeIncluded: "inbegrepen in je betaalpakket",
+    feeCardIncludedNote: "pas inbegrepen",
+    feePackageUnknown: "Pas inbegrepen · pakketprijs onbekend",
+    feePackageUnknownDetail: (name) =>
+      `De pas van ${name} zit in het betaalpakket van je bank. De prijs van dat pakket is niet bekend. Klik om de rekening bij Rekeningen aan te vullen.`,
+    feeSetByYou: "door jou ingevuld",
+    feeIncludedSource: "bron",
+    feeEditLabel: (name) => `Jaarkosten van ${name} in euro`,
+    feeUnknownEditDetail: (name) =>
+      `De jaarkosten van ${name} zijn niet bekend. Klik om ze zelf in te vullen.`,
     estimate: (amount) => `ca. ${amount}`,
     pointsDepend: (name, cent) =>
       `Of overstappen van ${name} loont, hangt af van wat je punten waard zijn: onder ${cent} cent per punt loont het (zie Jouw plan).`,
@@ -763,6 +783,17 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     },
     rateEdit: "Change rate",
     rateEditLabel: (name) => `Interest rate of ${name} in percent`,
+    feeEdit: "Change fee",
+    feeIncluded: "included in your bank package",
+    feeCardIncludedNote: "card included",
+    feePackageUnknown: "Card included · package price unknown",
+    feePackageUnknownDetail: (name) =>
+      `The card of ${name} is part of your bank's package. The price of that package is not known. Click to complete the account under Accounts.`,
+    feeSetByYou: "entered by you",
+    feeIncludedSource: "source",
+    feeEditLabel: (name) => `Yearly fee of ${name} in euros`,
+    feeUnknownEditDetail: (name) =>
+      `The annual fee of ${name} is not known. Click to enter it yourself.`,
     estimate: (amount) => `approx. ${amount}`,
     pointsDepend: (name, cent) =>
       `Whether switching from ${name} pays depends on what your points are worth: below ${cent} cent a point it does (see Your plan).`,

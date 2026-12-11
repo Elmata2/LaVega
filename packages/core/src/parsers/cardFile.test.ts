@@ -4,6 +4,7 @@ import { parseBankFile, parseBankSheet } from "./parseBankFile.js";
 import {
   applyCardFiles,
   cardFileHintKey,
+  foldTrading212,
   planCardFiles,
   stampCardFile,
   type CardFileInput,
@@ -480,4 +481,27 @@ test("a vault change between preview and confirm lowers the stored count", () =>
   const later = ingest([], parseBankFile("g.csv", GOLD_COL, {}).txs);
   expect(preview).toBe(1);
   expect(applyCardFiles({ accounts: [], txs: later }, [f], ASOF).added).toBe(0);
+});
+
+test("Trading 212 fold: a fee the owner typed on the folded account survives; the survivor's own wins", () => {
+  const base = (key: string, o: Partial<Account> = {}): Account => ({
+    key,
+    iban: key,
+    name: "Trading 212",
+    bank: "Trading 212",
+    entity: "Prive",
+    currency: "EUR",
+    balance: 0,
+    source: "file",
+    ...o,
+  });
+  const dup = base("from_2026-01-01_to_2026-02-01_abc", { annualFeeCents: 1200 });
+  const folded = foldTrading212({ accounts: [base(T212_ACCOUNT_KEY), dup], txs: [] });
+  expect(folded.folds).toHaveLength(1);
+  expect(folded.accounts.find((a) => a.key === T212_ACCOUNT_KEY)!.annualFeeCents).toBe(1200);
+  const own = foldTrading212({
+    accounts: [base(T212_ACCOUNT_KEY, { annualFeeCents: 500 }), dup],
+    txs: [],
+  });
+  expect(own.accounts.find((a) => a.key === T212_ACCOUNT_KEY)!.annualFeeCents).toBe(500);
 });
