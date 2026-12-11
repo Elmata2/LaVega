@@ -856,6 +856,51 @@ describe("a current account the person named a debit card for", () => {
     expect(ownFeeTotals(rows)).toEqual({ totalCents: 0, notCounted: 0 });
   });
 
+  test("carries the covered cashback of the named card row, a stated zero included", () => {
+    const [card] = buildHeldCards({
+      ...base,
+      accounts: [named("212-card", "Trading 212")],
+      facts: [],
+      assumptionOn: true,
+    });
+    expect(card?.cashback).toMatchObject({ tier: "gemeten", pct: 0 });
+    expect(card?.pointsPerEuro).toBeNull();
+  });
+
+  test("the plan's own-card row shows that cashback zero and the comparison nets it", () => {
+    const accounts = [named("212-card", "Trading 212")];
+    const heldCards = buildHeldCards({ ...base, accounts, facts: [], assumptionOn: true });
+    const figures = computeCards({
+      profile: planProfileOf(null),
+      txs: [],
+      accounts,
+      entityProfiles: [],
+      rules: [],
+      own: ownAccounts(accounts),
+      rewards: [],
+      catalogue: CATALOGUE_ENTRIES,
+      rates: [],
+      heldCards,
+      preferences: emptyPlanPreferences(),
+      events: [],
+      mode: "convert",
+      fxHistory: {},
+      movedCategories: new Set(),
+      asOf: "2026-12-11",
+    }).figures;
+    const rows = ownCardRows({
+      criteria: figures.criteria,
+      accounts,
+      entries: CATALOGUE_ENTRIES,
+      statedCredit: [],
+      statedDebit: [],
+      packages: new Map(),
+      labels: { otherCredit: "a", otherDebit: "b", unknown: "u" },
+    });
+    expect(rows[0]?.cashback).toMatchObject({ value: 0 });
+    expect(figures.nets.find((n) => n.cardKey === "named")?.netCents).not.toBeNull();
+  });
+
   test("a named card whose row has no fee stays unknown", () => {
     const [card] = buildHeldCards({
       ...base,

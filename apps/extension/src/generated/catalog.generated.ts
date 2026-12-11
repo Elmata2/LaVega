@@ -4,7 +4,7 @@
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
  * 84 producten waarmee je kunt afrekenen. Daarvan:
- *   18 met een GEMETEN cashback-cijfer,
+ *   17 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
  *   63 met een puntencijfer,
  *   43 met kaartkosten inclusief periode (maand of jaar),
@@ -2418,13 +2418,7 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         "SCOPE — READ BEFORE SERVING. This document is GNOSIS PAY'S, and it talks about 'your Gnosis Pay Card' throughout. It never mentions Zeal. Zeal runs on Gnosis Pay rails but publishes nothing of its own (zeal.app has no fee page), so this is evidence about the rails, not proof that Zeal passes them through unmarked. See askUserInstead. On the rails themselves: no added FX fee, Visa's rate applied at purchase, and the issuer's own advice is 'When travelling, always select the local currency at payment terminals for better rates.' Spending is 1:1 against stablecoin ('a €10 purchase = 10 EURe'). ATM is NOT free past a small allowance: 'You can make up to 5 free ATM withdrawals per month or withdraw up to 200 EURe/GBPe/USDCe—whichever comes first' then '2% fee per additional withdrawal'; daily ATM cap 500, single 250. Daily spend cap 8,000, single transaction 5,000. Card replacement 4.99. No gas fees on card transactions. WORDING CAVEAT — the 0 is written as 'No added fees'; no numeral appears.",
     },
-    cashbackPct: {
-      value: 1,
-      sourceUrl: "https://help.gnosispay.com/articles/3361262634",
-      checkedAt: "2026-07-15",
-      conditions:
-        "Zeal runs no cashback programme of its own — it rides Gnosis Pay rails and inherits the Gnosis Pay tiers, so the figure and every condition are the Gnosis Pay ones. zeal.app footnote 3 states it explicitly: 'The cashback program is managed by Gnosis Pay. Rewards are paid in GNO, a digital currency, on the Gnosis Chain. To be eligible for cashback, you must hold GNO in your Gnosis Pay card Safe. The amount of cashback you earn is determined by the amount of GNO you hold. Cashback rates are subject to change and may vary by program.' TEMPORARY: the programme is 'active until 30 September 2026'. ENTRY TIER needs ≥0.1 GNO held in the Gnosis Pay Card Safe (nothing below that), capped at $250 eligible weekly spend, no rollover. Ladder: 1 GNO → 2%, 10 GNO → 3%, 100 GNO → 4%, plus 1% with the OG NFT. Paid weekly in GNO. zeal.app's own meta description advertises 'up to 4% cashback with Zeal' — that is the top base tier (100 GNO), not the entry rate, and must not be carried into this field.",
-    },
+    cashbackPct: null,
     cashbackAssumed: false,
     pointsPerEuro: null,
     programId: null,
@@ -2445,11 +2439,11 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Uitgesproken nul, in woorden en niet in cijfers: "No added fees from Gnosis Pay for currency conversions / Visa\'s exchange rate is applied automatically at the time of purchase." De nul is dus de eigen toeslag van de uitgever; de koers is die van Visa. Dezelfde bron waarschuwt zelf voor DCC: "When travelling, always select the local currency at payment terminals for better rates." Kaartbetalen is verder kosteloos en 1:1 in stablecoin ("No transaction fees when spending with your card"; "1:1 stablecoin usage — a €10 purchase = 10 EURe"). Geldopnames zijn een aparte post: tot 5 gratis opnames per maand óf tot 200 EURe/GBPe/USDCe, wat het eerst komt, daarna 2% per extra opname; een vervangende kaart 4,99. DIT IS HETZELFDE DOCUMENT DAT zeal-card-gnosis-pay-rails GEBRUIKT, maar dit is het product waar het over gaat: het stuk spreekt over "your Gnosis Pay Card" en noemt Zeal nergens. De afgeleide rij had het cijfer en de rij van het eigen product niet. De datum is de updated_at van het artikel in de eigen Zendesk-API van de site (created_at 21 juli 2025). BESCHIKBAARHEID: state.json zet availableToNL op false en gnosispay.com/card, /pricing en /personal geven alle drie 404; het tarief is aangetoond, de bereikbaarheid voor Nederland niet.',
     },
     cashbackPct: {
-      value: 1,
+      value: 0,
       sourceUrl: "https://help.gnosispay.com/articles/3361262634",
-      checkedAt: "2026-07-15",
+      checkedAt: "2026-10-01",
       conditions:
-        "TEMPORARY PROGRAMME — this is the dominant caveat: 'This article details the Gnosis Pay interim cashback programme, starting on the 9 November 2025 and active until 30 September 2026 (previously it was the 31st January and 31st March).' After 30 September 2026 'new partner-led incentive programmes will be introduced'; the 1% is not guaranteed past that date, six weeks out. ENTRY TIER requires holding at least 0.1 GNO in the Gnosis Pay Card Safe — below 0.1 GNO there is no cashback at all — and at 0.1 GNO the maximum weekly spend eligible for cashback is $250, with 'No rollover: unused cap doesn't carry over.' The rest of the ladder: 1 GNO → 2% ($375/week), 10 GNO → 3% ($500/week), 100 GNO → 4% ($1250/week); the further +1% (to the advertised 'up to 5%') needs the OG NFT as well as ≥0.1 GNO. PAID WEEKLY IN GNO to the Safe, not euro; holdings are measured as 'Lowest GNO amount within the snapshot period', Sunday→Saturday, paid the following Thursday. INELIGIBLE: ATM withdrawals and cash advances, bank/wallet top-ups (Revolut, Wise, PayPal), investments, interest and insurance premiums, taxes/fines/government charges, postal services, donations, utilities, direct technology services and software, and any transaction routed through Curve.",
+        "Gnosis Pay's GNO cashback programme ended; page read 2026-12-11. 'The GNO cashback programme ends on 30 September 2026. Your final payout arrives on 7 October 2026.' 'Your card keeps working until 20 December 2026, but spending after 30 September doesn't earn cashback.' 'Any cashback or rewards after that come from the partner app you move to, on their terms.' The card itself stops working on 20 December 2026. Uitgesproken nul: de provider zegt dat uitgaven na 30 september 2026 geen cashback opleveren.",
     },
     cashbackAssumed: false,
     pointsPerEuro: null,
