@@ -864,7 +864,8 @@ describe("a current account the person named a debit card for", () => {
       assumptionOn: true,
     });
     expect(card?.cashback).toMatchObject({ tier: "gemeten", pct: 0 });
-    expect(card?.pointsPerEuro).toBeNull();
+    // 11 December 2026: the 212 Card points rate is a stated zero (owner decision), no longer unknown.
+    expect(card?.pointsPerEuro).toBe(0);
   });
 
   test("the plan's own-card row shows that cashback zero and the comparison nets it", () => {

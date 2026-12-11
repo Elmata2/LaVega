@@ -6,7 +6,7 @@
  * 84 producten waarmee je kunt afrekenen. Daarvan:
  *   17 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
- *   63 met een puntencijfer,
+ *   64 met een puntencijfer,
  *   43 met kaartkosten inclusief periode (maand of jaar),
  *   37 met cashback én kaartkosten.
  *
@@ -1141,7 +1141,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Het 1,5%-cashbackprogramma van de 212 Card is beëindigd: "The 1.5% 212 Card cashback programme will remain available until 2 December 2026. From 3 December 2026, the cashback rate under this programme will be 0%. This change applies to customers of Trading 212 Markets Ltd., Trading 212 UK Ltd. and Trading 212 EU GmbH." Eerder verdiende cashback wordt nog uitbetaald. De pagina draagt geen eigen datum; checkedAt is de ingangsdatum van het nulpercentage. Uitgesproken nul: de provider zegt dat het percentage vanaf 3 december 2026 0% is.',
     },
     cashbackAssumed: false,
-    pointsPerEuro: null,
+    pointsPerEuro: {
+      value: 0,
+      sourceUrl:
+        "https://helpcentre.trading212.com/hc/en-us/articles/19288398028317-What-are-the-fees-for-using-the-212-card",
+      checkedAt: "2026-12-11",
+      conditions:
+        "Uitgesproken nul: Trading 212 noemt geen puntenprogramma voor de 212 Card; vastgesteld door de eigenaar op 11 december 2026. De nul rust op twee dingen: de helpcentrumpagina met de kosten van de kaart (onderhoud, geldopname, uitgifte) noemt geen punten of beloningen, en de eigenaar heeft besloten dat er geen programma is. Er staat dus geen zin op de pagina die de nul zegt; het is de afwezigheid van een programma.",
+    },
     programId: null,
     centsPerPoint: null,
     fee: {
