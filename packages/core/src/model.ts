@@ -78,7 +78,17 @@ export type Account = {
    *  Read only while the catalogue holds no fee for the card and the card is not included
    *  in a package. Survives re-imports. Optional and additive. */
   annualFeeCents?: number;
+  /** Day of the month (1-31) the credit-card bill must be paid. Credit cards only.
+   *  A day past the month's end means the last day. Survives re-imports. */
+  paymentDueDay?: number;
+  /** The owner's answers to "have you paid this card?", keyed `YYYY-MM` of the cycle.
+   *  Written whole through the account editor. Survives re-imports. */
+  paymentAnswers?: Readonly<Record<string, CardPaymentAnswer>>;
 };
+
+/** One month's answer to the card-payment question: paid on `paidOn`, or asked
+ *  again from `snoozedUntil` (ISO dates). */
+export type CardPaymentAnswer = { paidOn?: string; snoozedUntil?: string };
 
 /** `statedCardId` values that name no catalogue row. "other": a credit card the
  *  catalogue does not list. "not-credit": the account is not a credit card, though

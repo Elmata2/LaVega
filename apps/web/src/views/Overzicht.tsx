@@ -81,6 +81,8 @@ type OverzichtProps = {
   fxHistory: Record<string, Record<string, number>>;
   mode: ConversionMode;
   onBufferChange: (cents: number) => void;
+  /** Answer to a credit-card payment notice on the home screen. */
+  onCardPaymentAnswer?: (accountKey: string, month: string, answer: "paid" | "not-yet") => void;
   onNavigate: (view: View) => void;
   onSelectCategory: (category: string) => void;
   /** Everything the travel module needs, passed straight through. */
@@ -110,6 +112,7 @@ export default function Overzicht({
   fxHistory,
   mode,
   onBufferChange,
+  onCardPaymentAnswer,
   onNavigate,
   onSelectCategory,
   travel,
@@ -150,8 +153,8 @@ export default function Overzicht({
   // accounts missing a saldo, ranked by severity. Needs the forecast, so it is
   // derived here rather than inside the block.
   const alerts = useMemo(
-    () => computeAlerts({ accounts, forecast, asOf, bufferCents, scheduledFlows }),
-    [accounts, forecast, asOf, bufferCents, scheduledFlows],
+    () => computeAlerts({ accounts, forecast, asOf, bufferCents, scheduledFlows, txs, rules, own }),
+    [accounts, forecast, asOf, bufferCents, scheduledFlows, txs, rules, own],
   );
 
   // The declared-income paycheck preview for the Betaalagenda (#288). Accounts
@@ -173,7 +176,12 @@ export default function Overzicht({
   return (
     <>
       <ModuleGrid label={c.overzicht.gridLabel} className="home-grid">
-        <AandachtWidget alerts={alerts} bufferCents={bufferCents} onBufferChange={onBufferChange} />
+        <AandachtWidget
+          alerts={alerts}
+          bufferCents={bufferCents}
+          onBufferChange={onBufferChange}
+          {...(onCardPaymentAnswer === undefined ? {} : { onCardPaymentAnswer })}
+        />
 
         <PositieWidget
           accounts={accounts}

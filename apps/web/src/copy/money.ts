@@ -489,6 +489,14 @@ type StatistiekCopy = {
   geenGemiddeldeTeKortAfschrift: (coveredDays: number, min: number, advies: string) => string;
 };
 
+/** "15 december": a `YYYY-MM-DD` day as a local date, so no UTC shift moves it. */
+function dueDayText(tag: "nl-NL" | "en-GB", iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat(tag, { day: "numeric", month: "long" }).format(
+    new Date(y!, m! - 1, d!),
+  );
+}
+
 type AandachtCopy = {
   waarschuwOnderBuffer: string;
   waarschuwingsbufferAria: string;
@@ -506,6 +514,8 @@ type AandachtCopy = {
    *  `default`: a new `AlertBody` variant is a compile error in both
    *  languages, not a silent blank on screen. */
   alert: { title: (b: AlertBody) => string; detail: (b: AlertBody) => string };
+  /** The two answers under a "Heb je je {kaart} betaald?" notice. */
+  cardPayment: { paid: string; notYet: string };
 };
 
 type KaartenCopy = {
@@ -1241,6 +1251,8 @@ const nl: MoneyCopy = {
             return `${b.label}: saldo bijwerken`;
           case "no-balance":
             return "Onbekend saldo";
+          case "card-payment-due":
+            return `Heb je je ${b.cardName} betaald?`;
         }
       },
       detail: (b) => {
@@ -1260,9 +1272,12 @@ const nl: MoneyCopy = {
             return `Laatst bijgewerkt op ${b.updatedAt} (${b.ageDays} dagen geleden). ${nl.betaalschema.trackingQuestion(b)}`;
           case "no-balance":
             return `${b.count} rekening${b.count > 1 ? "en" : ""} zonder saldo. Vul het in bij Rekeningen.`;
+          case "card-payment-due":
+            return `Betaaldag: ${dueDayText("nl-NL", b.dueOn)}`;
         }
       },
     },
+    cardPayment: { paid: "Ja, betaald", notYet: "Nog niet" },
   },
   kaarten: {
     title: "Kaarten",
@@ -1960,6 +1975,8 @@ const en: MoneyCopy = {
             return `${b.label} — update balance`;
           case "no-balance":
             return "Unknown balance";
+          case "card-payment-due":
+            return `Have you paid your ${b.cardName}?`;
         }
       },
       detail: (b) => {
@@ -1979,9 +1996,12 @@ const en: MoneyCopy = {
             return `Last updated on ${b.updatedAt} (${b.ageDays} day${b.ageDays === 1 ? "" : "s"} ago). ${en.betaalschema.trackingQuestion(b)}`;
           case "no-balance":
             return `${b.count} account${b.count > 1 ? "s" : ""} without a balance — fill it in under Accounts.`;
+          case "card-payment-due":
+            return `Payment day: ${dueDayText("en-GB", b.dueOn)}`;
         }
       },
     },
+    cardPayment: { paid: "Yes, paid", notYet: "Not yet" },
   },
   kaarten: {
     title: "Cards",

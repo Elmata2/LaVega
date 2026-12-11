@@ -222,3 +222,56 @@ test("the nothing-found line carries a check icon", () => {
   );
   expect(html).toContain('data-status-icon="success"');
 });
+
+/* --- Credit-card payment notice: "Heb je je {kaart} betaald?" with two answers. --- */
+
+const cardDue: Alert = {
+  id: "card-payment:C1:2026-12",
+  severity: "warning",
+  body: {
+    kind: "card-payment-due",
+    accountKey: "C1",
+    cardName: "Amex Gold",
+    month: "2026-12",
+    dueOn: "2026-12-15",
+  },
+};
+
+test("a card payment notice asks the question, names the day and answers via the handler", () => {
+  document.cookie = "lavega_locale=nl; Path=/";
+  const calls: unknown[][] = [];
+  const el = render(
+    <AandachtBlock
+      alerts={[cardDue]}
+      bufferCents={0}
+      onBufferChange={() => {}}
+      onCardPaymentAnswer={(...args) => void calls.push(args)}
+    />,
+  );
+  expect(el.textContent).toContain("Heb je je Amex Gold betaald?");
+  expect(el.textContent).toContain("Betaaldag: 15 december");
+  const byText = (t: string) =>
+    [...el.querySelectorAll("button")].find((b) => b.textContent === t)!;
+  act(() => byText("Ja, betaald").click());
+  act(() => byText("Nog niet").click());
+  expect(calls).toEqual([
+    ["C1", "2026-12", "paid"],
+    ["C1", "2026-12", "not-yet"],
+  ]);
+});
+
+test("the card payment notice renders English when the locale cookie is en", () => {
+  document.cookie = "lavega_locale=en; Path=/";
+  const el = render(
+    <AandachtBlock
+      alerts={[cardDue]}
+      bufferCents={0}
+      onBufferChange={() => {}}
+      onCardPaymentAnswer={() => {}}
+    />,
+  );
+  expect(el.textContent).toContain("Have you paid your Amex Gold?");
+  expect(el.textContent).toContain("Payment day: 15 December");
+  expect(el.textContent).toContain("Yes, paid");
+  expect(el.textContent).toContain("Not yet");
+});

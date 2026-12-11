@@ -39,6 +39,18 @@ export function personalView(
 /** A card payment's two legs sit this many days apart at most. */
 const SETTLEMENT_PAIR_DAYS = 7;
 
+/** True when `leg` (a card account's incoming "payment received" row) is the other
+ *  side of the checking-side `settlement`: same amount within a cent, within
+ *  `SETTLEMENT_PAIR_DAYS`. The one pairing rule, shared with the card-payment reminder. */
+export function isSettlementLeg(settlement: Tx, leg: Tx): boolean {
+  return (
+    Math.abs(Math.abs(leg.amount) - Math.abs(settlement.amount)) <= 0.0100001 &&
+    isIsoDate(leg.date) &&
+    isIsoDate(settlement.date) &&
+    Math.abs(daysBetween(settlement.date, leg.date)) <= SETTLEMENT_PAIR_DAYS
+  );
+}
+
 /** The card-payment rows to drop: every settlement, plus the card account's matching
  *  incoming "payment received" leg (same amount within a cent, within 7 days) when one
  *  exists. `kept` carries each tx with its resolved category. */
@@ -51,14 +63,7 @@ export function pairedPaymentRows(
   for (const { t: s, c } of kept) {
     if (c !== CREDIT_CARD_PAYMENT_CATEGORY) continue;
     dropped.add(s);
-    const leg = legs.find(
-      ({ t: l }) =>
-        !dropped.has(l) &&
-        Math.abs(Math.abs(l.amount) - Math.abs(s.amount)) <= 0.0100001 &&
-        isIsoDate(l.date) &&
-        isIsoDate(s.date) &&
-        Math.abs(daysBetween(s.date, l.date)) <= SETTLEMENT_PAIR_DAYS,
-    );
+    const leg = legs.find(({ t: l }) => !dropped.has(l) && isSettlementLeg(s, l));
     if (leg) dropped.add(leg.t);
   }
   return dropped;

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Account } from "./model.js";
+import type { Account, Tx } from "./model.js";
 import type { EntityForecast, RecurringStream } from "./forecast.js";
 import { computeAlerts } from "./alerts.js";
 import { makeScheduledFlow } from "./scheduledFlows.js";
@@ -253,4 +253,77 @@ test("no tracking passed at all -> the alert center behaves exactly as before", 
       tracking: [],
     }),
   ).toEqual([]);
+});
+
+const creditCard = (key: string, over: Partial<Account> = {}): Account => ({
+  ...acc(key, -500),
+  name: `Card ${key}`,
+  type: "Creditcard",
+  paymentDueDay: 15,
+  ...over,
+});
+const paymentAlerts = (accounts: Account[], asOf: string, txs: Tx[] = []) =>
+  computeAlerts({ accounts, asOf, bufferCents: 0, forecast: fc({}), txs }).filter(
+    (a) => a.body.kind === "card-payment-due",
+  );
+
+test("a credit card on its payment day -> one warning card-payment-due with a stable id", () => {
+  const alerts = paymentAlerts([creditCard("C1")], "2026-12-15");
+  expect(alerts).toEqual([
+    {
+      id: "card-payment:C1:2026-12",
+      severity: "warning",
+      body: {
+        kind: "card-payment-due",
+        accountKey: "C1",
+        cardName: "Card C1",
+        month: "2026-12",
+        dueOn: "2026-12-15",
+      },
+    },
+  ]);
+});
+
+test("card payment: paid, snoozed, nothing owed and no day raise nothing; two due cards raise two", () => {
+  const asOf = "2026-12-15";
+  expect(
+    paymentAlerts([creditCard("C1", { paymentAnswers: { "2026-12": { paidOn: asOf } } })], asOf),
+  ).toEqual([]);
+  expect(
+    paymentAlerts(
+      [creditCard("C1", { paymentAnswers: { "2026-12": { snoozedUntil: "2026-12-17" } } })],
+      asOf,
+    ),
+  ).toEqual([]);
+  expect(paymentAlerts([creditCard("C1", { balance: 0 })], asOf)).toEqual([]);
+  expect(paymentAlerts([creditCard("C1", { paymentDueDay: undefined })], asOf)).toEqual([]);
+  expect(paymentAlerts([acc("A", -5)], asOf)).toEqual([]);
+  const two = paymentAlerts([creditCard("C1"), creditCard("C2")], asOf);
+  expect(two.map((a) => a.id)).toEqual(["card-payment:C1:2026-12", "card-payment:C2:2026-12"]);
+});
+
+test("card payment: a settlement closes the notice only when it is the lone credit card", () => {
+  const settlement: Tx = {
+    id: "s",
+    accountKey: "A",
+    date: "2026-12-10",
+    amount: -300,
+    currency: "EUR",
+    counterparty: "Card",
+    description: "",
+    category: "Creditcard afbetaald",
+    manual: false,
+  };
+  expect(paymentAlerts([creditCard("C1")], "2026-12-15", [settlement])).toEqual([]);
+  expect(
+    paymentAlerts([creditCard("C1"), creditCard("C2")], "2026-12-15", [settlement]),
+  ).toHaveLength(2);
+});
+
+test("without txs the bank is not consulted", () => {
+  expect(paymentAlerts([creditCard("C1")], "2026-12-15")).toHaveLength(1);
+});
+
+test("card payment: a positive balance (available credit) still asks", () => {
+  expect(paymentAlerts([creditCard("C1", { balance: 2500 })], "2026-12-15")).toHaveLength(1);
 });

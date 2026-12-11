@@ -257,6 +257,12 @@ export function foldTrading212(held: Held): {
             ...(a.annualFeeCents === undefined && dup.annualFeeCents !== undefined
               ? { annualFeeCents: dup.annualFeeCents }
               : {}),
+            ...(a.paymentDueDay === undefined && dup.paymentDueDay !== undefined
+              ? { paymentDueDay: dup.paymentDueDay }
+              : {}),
+            ...(a.paymentAnswers === undefined && dup.paymentAnswers !== undefined
+              ? { paymentAnswers: dup.paymentAnswers }
+              : {}),
             ...(a.source === undefined && dup.source !== undefined ? { source: dup.source } : {}),
             ...(a.linkedAt === undefined && dup.linkedAt !== undefined
               ? { linkedAt: dup.linkedAt }
