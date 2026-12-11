@@ -71,7 +71,7 @@ import ToonMeer from "../components/ToonMeer";
 import Badge from "../components/ui/Badge.js";
 import { cardAdviceCopy } from "../copy/cardAdvice.js";
 import { planShellCopy } from "../copy/plan/index.js";
-import { catalogueIdByAccount } from "../plan/heldCards";
+import { buildHeldCards, catalogueIdByAccount, ownCardFacts } from "../plan/heldCards";
 import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated";
 import Button from "../components/ui/Button.js";
 import CardLink from "../components/ui/CardLink.js";
@@ -881,6 +881,13 @@ export default function Optimalisatie({
   const setup = useMemo(() => {
     const rateOf = new Map(interest.accountRates.map((ar) => [ar.account.key, ar]));
     const heldOf = new Map(heldCashback.map((h) => [h.account.key, h]));
+    // One resolver for a held card's catalogue facts: the plan's own (`buildHeldCards`).
+    const planOf = new Map(
+      buildHeldCards({ accounts, facts, entries, rewards: [], assumptionOn }).map((x) => [
+        x.accountKey,
+        x,
+      ]),
+    );
     const own: OwnProduct[] = [];
     const cardAccounts: CardAccountRef[] = [];
     const creditRow = new Set(entries.filter((e) => e.kind === "creditcard").map((e) => e.id));
@@ -919,6 +926,15 @@ export default function Optimalisatie({
         continue;
       }
       const cost = costRows.find((r) => r.account.key === a.key)?.cost;
+      const plan = planOf.get(a.key);
+      const held = ownCardFacts({
+        // Deliberate: a fee typed for an account the catalogue does not know is not used here
+        // (it is not the package price; cardFeeShared.test.tsx holds this contract).
+        typedFeeCents: plan?.catalogueId == null ? undefined : a.annualFeeCents,
+        costYearlyCents: cost?.kind === "known" ? cost.amount.perYearCents : null,
+        plan,
+      });
+      const k = held.cashback ?? h?.k;
       own.push({
         key: a.key,
         role,
@@ -926,10 +942,11 @@ export default function Optimalisatie({
         balanceCents: a.balance === null ? null : (rateOf.get(a.key)?.balanceCents ?? 0),
         spendYearCents: h?.spend.perYearCents ?? null,
         spendable: h !== undefined,
-        feeYearlyCents: cost?.kind === "known" ? cost.amount.perYearCents : null,
+        feeYearlyCents: held.feeYearlyCents,
         cardId: catalogueIdByAccount([a], entries).get(a.key) ?? null,
-        cashbackPct: h === undefined ? null : cashbackPctOf(h.k),
-        cashbackAssumed: h?.k.tier === "aangenomen",
+        cashbackPct: k === undefined ? null : cashbackPctOf(k),
+        cashbackAssumed: k?.tier === "aangenomen",
+        fxFeePct: held.fxFeePct,
         ratePct: rateOf.get(a.key)?.ratePct ?? null,
         rateSource: rateOf.get(a.key)?.source ?? "unknown",
         conditions: cost?.kind === "known" ? cost.conditions : null,
@@ -1011,6 +1028,8 @@ export default function Optimalisatie({
     });
   }, [
     accounts,
+    facts,
+    assumptionOn,
     entries,
     interest,
     rates.asOf,

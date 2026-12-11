@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  accountFees,
   computeCards,
   computeCardAdvice,
   emptyPlanPreferences,
@@ -16,12 +17,13 @@ import {
   rankFxRoutes,
   rankSpendOptions,
   type Account,
+  type HeldCardInput,
   type LearnedFact,
   type Tx,
   type RewardsBalance,
 } from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
-import { buildHeldCards, heldCatalogueIds } from "./heldCards";
+import { buildHeldCards, heldCatalogueIds, ownCardFacts } from "./heldCards";
 import { ownCardRows, ownFeeTotals } from "./ownCards";
 
 const acct = (key: string, o: Partial<Account> = {}): Account => ({
@@ -910,5 +912,82 @@ describe("a current account the person named a debit card for", () => {
       assumptionOn: false,
     });
     expect(card?.fee).toBeNull();
+  });
+});
+
+describe("ownCardFacts: the Optimalisatie column reads the plan's held card", () => {
+  const planOf = (id: string, bank: string) =>
+    buildHeldCards({
+      ...base,
+      accounts: [acct("named", { name: bank, bank, statedCardId: id })],
+      facts: [],
+      assumptionOn: true,
+    })[0];
+
+  test("a Revolut-like card: catalogue fee 0 and fx 1, cashback still unknown", () => {
+    const f = ownCardFacts({
+      typedFeeCents: undefined,
+      costYearlyCents: null,
+      plan: planOf("revolut-standard-betaalpas", "Revolut"),
+    });
+    expect(f.feeYearlyCents).toBe(0);
+    expect(f.fxFeePct).toBe(1);
+    expect(f.cashback).toMatchObject({ tier: "onbekend" });
+  });
+
+  test("a 212 Card: stated zero cashback is measured, fee 0, fx 0", () => {
+    const f = ownCardFacts({
+      typedFeeCents: undefined,
+      costYearlyCents: null,
+      plan: planOf("212-card", "Trading 212"),
+    });
+    expect(f).toMatchObject({ feeYearlyCents: 0, fxFeePct: 0 });
+    expect(f.cashback).toMatchObject({ tier: "gemeten", pct: 0 });
+  });
+
+  test("a typed fee beats the cost lane, which beats the catalogue", () => {
+    const plan = planOf("revolut-standard-betaalpas", "Revolut");
+    expect(ownCardFacts({ typedFeeCents: 1_200, costYearlyCents: 500, plan }).feeYearlyCents).toBe(
+      1_200,
+    );
+    expect(
+      ownCardFacts({ typedFeeCents: undefined, costYearlyCents: 500, plan }).feeYearlyCents,
+    ).toBe(500);
+  });
+
+  test("no plan card: nothing is invented", () => {
+    expect(
+      ownCardFacts({ typedFeeCents: undefined, costYearlyCents: null, plan: undefined }),
+    ).toEqual({ feeYearlyCents: null, cashback: null, fxFeePct: null });
+  });
+
+  test("a card in a bank package keeps package semantics: cost lane or null, no card fee", () => {
+    const plan = planOf("ing-betaalpas", "ING");
+    expect(plan?.catalogueId).toBe("ing-betaalpas");
+    // (a) a typed card fee is ignored
+    expect(
+      ownCardFacts({ typedFeeCents: 999, costYearlyCents: null, plan }).feeYearlyCents,
+    ).toBeNull();
+    expect(ownCardFacts({ typedFeeCents: 999, costYearlyCents: 600, plan }).feeYearlyCents).toBe(
+      600,
+    );
+    // (b) a fabricated catalogue fee on the row is ignored
+    const fabricated: HeldCardInput | undefined =
+      plan === undefined
+        ? undefined
+        : {
+            ...plan,
+            fee: {
+              ...accountFees([CATALOGUE_ENTRIES.find((e) => e.id === "212-card")!])[0]!,
+              amount: {
+                ...accountFees([CATALOGUE_ENTRIES.find((e) => e.id === "212-card")!])[0]!.amount,
+                perYearCents: 12_345,
+              },
+            },
+          };
+    expect(
+      ownCardFacts({ typedFeeCents: undefined, costYearlyCents: null, plan: fabricated })
+        .feeYearlyCents,
+    ).toBeNull();
   });
 });

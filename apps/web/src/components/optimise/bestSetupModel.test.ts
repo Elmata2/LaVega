@@ -1218,3 +1218,21 @@ test("an included card with an unknown package price: flag names the package, ne
   expect(col.fee.flag.detail).not.toContain("jaarkosten");
   expect(col.net).toEqual(plain.net);
 });
+
+test("a held card with a catalogue fx surcharge shows the percentage, not unknown", () => {
+  const col = buildBestSetup(
+    input({ own: [own({ fxFeePct: 1, cashbackPct: 0 })], advice: noForeign() }),
+  ).columns.find((c) => c.id === "own:ing")!;
+  expect(col.fx.value).toBe("1%");
+  expect(col.fx.flag).toBeDefined();
+  expect(col.cashback.value).toBe("0%");
+  expect(col.cashback.assumed).toBe(false);
+  expect(col.net.kind).not.toBe("unknown");
+});
+
+test("a held card without a catalogue fx surcharge keeps the fx flag", () => {
+  const col = buildBestSetup(
+    input({ own: [own({ fxFeePct: null })], advice: noForeign() }),
+  ).columns.find((c) => c.id === "own:ing")!;
+  expect(col.fx.value).toBeNull();
+});

@@ -210,6 +210,27 @@ function statedCashback(
   });
 }
 
+/** What a held payment account shows as its fee, foreign-payment surcharge and cashback,
+ *  read from the plan's held card (`buildHeldCards`) so Optimalisatie and the plan agree.
+ *  Fee: what the person typed, then the measured cost lane, then the catalogue. Cashback
+ *  and fx come from the plan's card; a missing fact stays null, never a zero. */
+export function ownCardFacts(i: {
+  typedFeeCents: number | undefined;
+  costYearlyCents: number | null;
+  plan: HeldCardInput | undefined;
+}): { feeYearlyCents: number | null; cashback: HeldCashback | null; fxFeePct: number | null } {
+  // A card included in its bank's package has no price of its own: only the measured cost
+  // lane speaks, never a typed or catalogue card fee (as `ownCardRows` reads it).
+  const packaged = feeIncludedOfCard(i.plan?.catalogueId) !== null;
+  return {
+    feeYearlyCents: packaged
+      ? i.costYearlyCents
+      : (i.typedFeeCents ?? i.costYearlyCents ?? i.plan?.fee?.amount.perYearCents ?? null),
+    cashback: i.plan?.cashback ?? null,
+    fxFeePct: i.plan?.fxFeePct ?? null,
+  };
+}
+
 /** The cards the cards section works on. The cashback state is derived exactly
  *  as Optimalisatie derives it (this is the only place the web layer touches
  *  `heldCashbackOf` for the plan); the fee comes from the same matcher as the
