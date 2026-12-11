@@ -14,6 +14,7 @@ import type { OptimalisatieCopy } from "../../copy/optimise.js";
 import {
   cashbackFact,
   feeFact,
+  fxFact,
   tilesFromAdvice,
   type TileFact,
   type TileFlag,
@@ -113,6 +114,8 @@ export type OwnProduct = {
   cardId?: string | null;
   cashbackPct: number | null;
   cashbackAssumed: boolean;
+  /** The catalogue's sourced foreign-payment surcharge for this card, when it has one. */
+  fxFeePct?: number | null;
   ratePct: number | null;
   /** Where the rate came from (`AccountRate.source`). */
   rateSource: "manual" | "detected" | "benchmark" | "assumed" | "unknown";
@@ -388,7 +391,7 @@ function ownColumn(
           }
         : fee,
     ...(cardIncluded === null ? {} : { cardIncluded }),
-    fx: fxUnknown(t, name),
+    fx: o.fxFeePct == null ? fxUnknown(t, name) : fxFact(t, fmt, name, o.fxFeePct),
     cashback,
     rate: rateFact(copy, fmt, name, o.ratePct, dash, true, o.rateSource),
     net: netCell([cashbackGain, interestGain], cost, name, copy, fmt, estimatedRate),
