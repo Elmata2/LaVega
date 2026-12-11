@@ -962,17 +962,20 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * verschuift. Sinds issue #380 leest deze file dezelfde catalogus als de app
      * (docs/catalog/catalog.json, 29 november 2026) via dezelfde lezer.
      *
-     * 84 producten kunnen aan de kassa worden gebruikt. 18 daarvan hebben een
+     * 84 producten kunnen aan de kassa worden gebruikt. 17 daarvan hebben een
      * GEMETEN cashbackcijfer; de andere 36 krijgen de aangenomen nul van
      * mayAssumeNoCashback, net als in computeCardAdvice. 43 hebben kaartkosten
      * met een leesbare periode, en 37 hebben cashback én een prijs (de bunq
      * creditcard erbij, 2 december 2026; de Business Gold-nul erbij, 3 december
      * 2026, in afwachting van bevestiging door de eigenaar; de 212 Card erbij,
      * 10 december 2026: gemeten cashback 0 sinds het 1,5%-programma eindigde op
-     * 3 december; de Revolut Standard-betaalpas erbij met kaartkosten 0). */
+     * 3 december; de Revolut Standard-betaalpas erbij met kaartkosten 0). Op 11
+     * december 2026 ging de Zeal-kaart eraf: het Gnosis Pay-programma dat hij
+     * erfde eindigde op 30 september 2026 en een eigen Zeal-cijfer is er niet;
+     * de Gnosis Pay-kaart zelf heeft sindsdien een gemeten nul. */
     expect(CHECKOUT_CARDS).toHaveLength(84);
-    expect(metCashback).toHaveLength(54);
-    expect(gemetenCashback).toHaveLength(18);
+    expect(metCashback).toHaveLength(53);
+    expect(gemetenCashback).toHaveLength(17);
     expect(metPrijs).toHaveLength(43);
     expect(metAllebei).toHaveLength(37);
   });
@@ -1031,10 +1034,11 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       amountCents: 100000,
       asOf: ASOF,
     });
-    /* Zeven kaarten keren uit in een token. Wie dat doet, mag nooit zonder
-     * voorwaarde in de lijst staan. */
+    /* Vijf kaarten keren uit in een token (Gnosis Pay en Zeal niet meer sinds
+     * het GNO-programma op 30 september 2026 eindigde). Wie dat doet, mag nooit
+     * zonder voorwaarde in de lijst staan. */
     const tokens = r.openUnknownCost.filter((row) => row.claim.soort === "niet-in-euro");
-    expect(tokens).toHaveLength(7);
+    expect(tokens).toHaveLength(5);
     for (const row of tokens) expect(row.caveats.length).toBeGreaterThan(0);
     expect(
       r.openUnknownCost.filter((row) => row.claim.soort === "hooguit").map((row) => row.card.id),
@@ -1107,7 +1111,9 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * "onbeoordeeld" staat er sinds de bundel van 24 augustus 2026 bij, en het
      * is precies de bedoelde uitkomst: het is Bleap en Wirex, waarvan de
      * prijstekst een echte beperking draagt die we niet in één woord kunnen
-     * navertellen. Zie de test hierboven. */
+     * navertellen. Zie de test hierboven. "einddatum" viel weg op 11 december
+     * 2026: alleen de Gnosis Pay-tekst ("active until 30 September 2026") gaf
+     * hem, en dat programma is afgelopen. */
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
       heldIds: [],
@@ -1120,7 +1126,6 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       "bovenop",
       "drempel",
       "eenmalig",
-      "einddatum",
       "geen-plafond",
       "herzien",
       "in-token",
