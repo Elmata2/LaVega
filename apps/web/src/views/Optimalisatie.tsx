@@ -72,6 +72,7 @@ import Badge from "../components/ui/Badge.js";
 import { cardAdviceCopy } from "../copy/cardAdvice.js";
 import { planShellCopy } from "../copy/plan/index.js";
 import { buildHeldCards, catalogueIdByAccount, ownCardFacts } from "../plan/heldCards";
+import { linkedDebitCards } from "../plan/ownCards";
 import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated";
 import Button from "../components/ui/Button.js";
 import CardLink from "../components/ui/CardLink.js";
@@ -726,12 +727,25 @@ export default function Optimalisatie({
      connected account stands in for is a held row with unknown cashback: never a
      figure, never a zero, and never the baseline of a "you gain" claim. The
      stated answers are personal, so the business half does not read them. */
+  // A debit account the catalogue cannot name is the stated debit card of its bank when the
+  // plan's card list says so (`linkedDebitCards`): that card is then its catalogue row here too.
+  const linked = useMemo(
+    () =>
+      linkedDebitCards({
+        accounts: accounts.filter(isSpendable),
+        entries,
+        statedDebit: entityScope === "business" ? [] : (stated?.debit ?? []),
+      }),
+    [accounts, entries, stated, entityScope],
+  );
   const statedRows = useMemo(
     () =>
       stated === undefined || entityScope === "business"
         ? []
-        : statedHeldRows(stated, accounts, entries),
-    [stated, accounts, entries, entityScope],
+        : statedHeldRows(stated, accounts, entries).filter(
+            (r) => ![...linked.values()].includes(r.id),
+          ),
+    [stated, accounts, entries, entityScope, linked],
   );
   /* CARD DEBT IS THE PLAN'S WORD, not a second reading of the wizard answers:
      `advice.ignoresInterest`. Offers are no longer hidden by it; only the
@@ -883,10 +897,15 @@ export default function Optimalisatie({
     const heldOf = new Map(heldCashback.map((h) => [h.account.key, h]));
     // One resolver for a held card's catalogue facts: the plan's own (`buildHeldCards`).
     const planOf = new Map(
-      buildHeldCards({ accounts, facts, entries, rewards: [], assumptionOn }).map((x) => [
-        x.accountKey,
-        x,
-      ]),
+      buildHeldCards({
+        accounts: accounts.map((a) =>
+          linked.has(a.key) ? { ...a, statedCardId: linked.get(a.key)! } : a,
+        ),
+        facts,
+        entries,
+        rewards: [],
+        assumptionOn,
+      }).map((x) => [x.accountKey, x]),
     );
     const own: OwnProduct[] = [];
     const cardAccounts: CardAccountRef[] = [];
@@ -1041,6 +1060,7 @@ export default function Optimalisatie({
     cardAdvice,
     cardRoles,
     statedRows,
+    linked,
     cashbackUpgrade,
     cashbackNet,
     bestHeldCashback,

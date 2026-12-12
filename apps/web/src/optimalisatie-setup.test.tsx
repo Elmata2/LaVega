@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   computeCardAdvice,
   emptyPlanPreferences,
@@ -15,6 +15,7 @@ import {
 } from "@lavega/core";
 import Optimalisatie from "./views/Optimalisatie";
 import { formatEuroIn } from "./format";
+import { CATALOGUE_ENTRIES } from "./catalogue-rates";
 
 /* "Jouw beste opstelling": one recommendation sentence and one comparison table.
  * The numbers are the engines' (plan card advice, interest analysis); a fact
@@ -480,4 +481,45 @@ test("an account with no type that the matcher resolves to a credit card is one 
   });
   expect(named(c, "Icsbank")).toHaveLength(0);
   expect(named(c, GOLD.toUpperCase())).toHaveLength(1);
+});
+
+describe("a payment account the catalogue cannot name is the stated debit card of its bank", () => {
+  // The real shape: a connected Revolut account with no statedCardId, balance 0, and the
+  // wizard answer "revolut-standard-betaalpas". The plan's card list merges the two.
+  const stated = {
+    credit: [],
+    debit: ["revolut-standard-betaalpas"],
+    repayment: null,
+    balances: [],
+    noCards: false,
+    statedAt: null,
+  };
+  const mountRevolut = (over: Partial<Account> = {}) => {
+    const revolut = acc({
+      key: "REV",
+      name: "Alexander Steunenberg",
+      bank: "Revolut",
+      balance: 0,
+      ...over,
+    });
+    const accounts = [...ACCOUNTS, revolut];
+    return mount({
+      accounts,
+      own: ownAccounts(accounts),
+      entries: CATALOGUE_ENTRIES,
+      stated,
+    });
+  };
+  const revolutCols = (c: HTMLElement) => cols(c).filter((x) => x.textContent?.includes("Revolut"));
+
+  test.each([
+    ["not live-linked", {}],
+    ["live-linked", { linkedAt: "2026-10-01" }],
+  ])("%s: one column, fee gratis, fx 1%%", (_label, over) => {
+    const c = mountRevolut(over);
+    expect(revolutCols(c)).toHaveLength(1);
+    expect(cell(c, "fee", "Revolut").textContent).toContain("gratis");
+    expect(cell(c, "fee", "Revolut").textContent).not.toContain("onbekend");
+    expect(cell(c, "fx", "Revolut").textContent).toContain("1%");
+  });
 });

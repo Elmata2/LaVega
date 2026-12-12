@@ -92,6 +92,40 @@ const feeFromCriteria = (r: CardCriteriaRow): OwnFact =>
       }
     : null;
 
+/** Which stated debit card is a connected account without a catalogue row: account key ->
+ *  stated debit id. One shared answer for the plan's card list and Optimalisatie's columns.
+ *  The account must be a debit account with no card named for it and no catalogue match,
+ *  of the issuer's bank, and the only such account; no rival stated card of that bank. */
+export function linkedDebitCards(i: {
+  accounts: readonly Account[];
+  entries: readonly CatalogueEntryLike[];
+  statedDebit: readonly string[];
+}): Map<string, string> {
+  const byId = new Map(i.entries.map((e) => [e.id, e]));
+  const matcherId = catalogueIdByAccount(i.accounts, i.entries);
+  const linkable = i.accounts.filter(
+    (a) =>
+      accountType(a) !== "Creditcard" &&
+      a.statedCardId === undefined &&
+      matcherId.get(a.key) === null,
+  );
+  const bankOf = (name: string | undefined): string => normalizeComparisonText(name ?? "");
+  const debitIds = [...new Set(i.statedDebit)].filter((id) => byId.has(id));
+  const issuerBank = (id: string) => bankOf(issuerToBank(byId.get(id)?.issuer ?? ""));
+  // The issuer reads "ING Bank N.V." where the account's bank reads "ING".
+  const sameBank = (id: string, bank: string) =>
+    bank !== "" && (issuerBank(id) === bank || issuerBank(id).startsWith(`${bank} `));
+  const linkOf = new Map<string, string>();
+  for (const id of debitIds) {
+    const same = linkable.filter((a) => sameBank(id, bankOf(a.bank)));
+    const rivals = debitIds.filter(
+      (o) => o !== id && same.some((a) => sameBank(o, bankOf(a.bank))),
+    );
+    if (same.length === 1 && rivals.length === 0) linkOf.set(same[0]!.key, id);
+  }
+  return linkOf;
+}
+
 /** Every card of the person once. Where a figure has a source here, the card is one of:
  *  - a row of the plan's own card figures (a connected account, or a stated credit card
  *    the engine holds): the figure is the one the advice reads;
@@ -125,30 +159,11 @@ export function ownCardRows(i: {
     return a === undefined ? null : accountType(a) === "Creditcard" ? "credit" : "debit";
   };
 
-  // Which stated debit card is a connected account without a catalogue row.
-  const linkable = i.criteria.filter((r) => {
-    const a = accountOf.get(r.cardKey);
-    return (
-      a !== undefined &&
-      kindOf(r) === "debit" &&
-      a.statedCardId === undefined &&
-      matcherId.get(r.cardKey) === null
-    );
+  const linkOf = linkedDebitCards({
+    accounts: i.criteria.flatMap((r) => accountOf.get(r.cardKey) ?? []),
+    entries: i.entries,
+    statedDebit: i.statedDebit,
   });
-  const bankOf = (name: string | undefined): string => normalizeComparisonText(name ?? "");
-  const debitIds = [...new Set(i.statedDebit)].filter((id) => byId.has(id));
-  const issuerBank = (id: string) => bankOf(issuerToBank(byId.get(id)?.issuer ?? ""));
-  // The issuer reads "ING Bank N.V." where the account's bank reads "ING".
-  const sameBank = (id: string, bank: string) =>
-    bank !== "" && (issuerBank(id) === bank || issuerBank(id).startsWith(`${bank} `));
-  const linkOf = new Map<string, string>(); // criteria cardKey -> stated debit id
-  for (const id of debitIds) {
-    const same = linkable.filter((r) => sameBank(id, bankOf(accountOf.get(r.cardKey)?.bank)));
-    const rivals = debitIds.filter(
-      (o) => o !== id && same.some((r) => sameBank(o, bankOf(accountOf.get(r.cardKey)?.bank))),
-    );
-    if (same.length === 1 && rivals.length === 0) linkOf.set(same[0]!.cardKey, id);
-  }
 
   const covered = new Set<string>([
     ...heldCatalogueIds([...i.accounts], i.entries),
