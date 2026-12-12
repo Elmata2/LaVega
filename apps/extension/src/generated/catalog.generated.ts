@@ -4,11 +4,11 @@
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
  * 84 producten waarmee je kunt afrekenen. Daarvan:
- *   17 met een GEMETEN cashback-cijfer,
+ *   18 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
  *   64 met een puntencijfer,
  *   43 met kaartkosten inclusief periode (maand of jaar),
- *   37 met cashback én kaartkosten.
+ *   38 met cashback én kaartkosten.
  *
  * De velden, de kaartkosten en de puntenvaluatie komen uit
  * checkoutCardsFromCatalogue in @lavega/core: dezelfde lezer als
@@ -904,7 +904,14 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Geldt alleen boven de wissellimiet van het Standard-plan: "Standard: wissellimiet van EUR 1.000 per maand. Bij alle extra valutawissels zijn er kosten voor fair usage van 1% per geldwissel van toepassing." Binnen de limiet en op weekdagen (tussen 18:00 uur op zondag en 17:00 uur op vrijdag, New York tijd) gelden geen kosten; bij wisselen in het weekend geldt een kost van 1%: "Als je in het weekend geld wisselt (tussen 17:00 uur op vrijdag en 18:00 uur op zondag, New York tijd) geldt er een kost van 1%." De tarievenlijst geldt vanaf 9 juli 2026. Het document zegt ook dat een kaartaankoop die in realtime moet worden gewisseld een conversie is waarvan de totale kosten niet vooraf te tonen zijn; het noemt kaartaankopen niet met naam bij de lijst van transacties die meetellen voor de wissellimiet.',
     },
-    cashbackPct: null,
+    cashbackPct: {
+      value: 0,
+      sourceUrl:
+        "https://cdn.revolut.com/terms_and_conditions/pdf/particuliere_tarieven_standaard_ba464230_1.7.1_1778145666_nl.pdf",
+      checkedAt: "2026-12-12",
+      conditions:
+        "Uitgesproken nul: de beloning op kaartbetalingen met het Standard-plan is in RevPoints (zie pointsPerEuro), niet in cashback. Daarom 0% cashback. De tarievenlijst van het Standard-plan noemt geen cashback. Vastgesteld door de eigenaar op 12-12-2026.",
+    },
     cashbackAssumed: false,
     pointsPerEuro: {
       value: 0.1,

@@ -924,7 +924,7 @@ describe("ownCardFacts: the Optimalisatie column reads the plan's held card", ()
       assumptionOn: true,
     })[0];
 
-  test("a Revolut-like card: catalogue fee 0 and fx 1, cashback still unknown", () => {
+  test("a Revolut Standard card: catalogue fee 0, fx 1, stated zero cashback", () => {
     const f = ownCardFacts({
       typedFeeCents: undefined,
       costYearlyCents: null,
@@ -932,7 +932,7 @@ describe("ownCardFacts: the Optimalisatie column reads the plan's held card", ()
     });
     expect(f.feeYearlyCents).toBe(0);
     expect(f.fxFeePct).toBe(1);
-    expect(f.cashback).toMatchObject({ tier: "onbekend" });
+    expect(f.cashback).toMatchObject({ tier: "gemeten", pct: 0 });
   });
 
   test("a 212 Card: stated zero cashback is measured, fee 0, fx 0", () => {

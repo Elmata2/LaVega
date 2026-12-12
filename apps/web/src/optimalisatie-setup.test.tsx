@@ -515,11 +515,14 @@ describe("a payment account the catalogue cannot name is the stated debit card o
   test.each([
     ["not live-linked", {}],
     ["live-linked", { linkedAt: "2026-10-01" }],
-  ])("%s: one column, fee gratis, fx 1%%", (_label, over) => {
+  ])("%s: one column, fee gratis, fx 1%%, cashback and net known", (_label, over) => {
     const c = mountRevolut(over);
     expect(revolutCols(c)).toHaveLength(1);
     expect(cell(c, "fee", "Revolut").textContent).toContain("gratis");
     expect(cell(c, "fee", "Revolut").textContent).not.toContain("onbekend");
     expect(cell(c, "fx", "Revolut").textContent).toContain("1%");
+    expect(cell(c, "cashback", "Revolut").textContent).toContain("0%");
+    expect(cell(c, "cashback", "Revolut").textContent).not.toContain("onbekend");
+    expect(cell(c, "net", "Revolut").textContent).not.toContain("onbekend");
   });
 });
