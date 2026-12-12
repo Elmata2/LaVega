@@ -127,6 +127,8 @@ test("equals the exact figure Overzicht's SaldoBlock computes, across personal a
 
 test("todayIso reflects the current moment, not a value captured earlier — a tab left open past midnight shares under the new date", () => {
   vi.useFakeTimers();
+  const originalTZ = process.env.TZ;
+  process.env.TZ = "UTC";
   try {
     vi.setSystemTime(new Date("2026-09-29T23:59:00Z"));
     const before = todayIso();
@@ -135,6 +137,8 @@ test("todayIso reflects the current moment, not a value captured earlier — a t
     expect(before).toBe("2026-09-29");
     expect(after).toBe("2026-09-30");
   } finally {
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
     vi.useRealTimers();
   }
 });

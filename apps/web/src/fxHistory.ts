@@ -2,8 +2,9 @@ import type { Account, Tx } from "@lavega/core";
 import { addDays, isEurCurrency } from "@lavega/core";
 import type { VaultStorage } from "@lavega/adapters";
 import { API_BASE } from "./api.js";
+import { localDate } from "./localDate.js";
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => localDate();
 const normalizeCurrency = (c: string): string => (c || "EUR").trim().toUpperCase();
 
 type FxHistoryResponse = { base: string; currency: string; rates: Record<string, number> };

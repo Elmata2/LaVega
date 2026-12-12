@@ -126,7 +126,10 @@ beforeEach(async () => {
   globalThis.fetch = fetchMock as unknown as typeof fetch;
 });
 
+const originalTZ = process.env.TZ;
 afterEach(() => {
+  if (originalTZ === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTZ;
   if (root) act(() => root!.unmount());
   container?.remove();
   root = null;
@@ -240,6 +243,7 @@ test("switching the share off sends exactly one DELETE, never a PUT after it", a
 });
 
 test("a tab left open past midnight shares under the new day, not the day it mounted", async () => {
+  process.env.TZ = "UTC"; // the day boundary asserted below is the UTC one
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-29T23:58:00Z"));
   mockAccounts = [

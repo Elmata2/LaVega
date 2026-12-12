@@ -6,6 +6,7 @@ import {
   type Tx,
 } from "@lavega/core";
 import { positionSeries, POSITION_WINDOW_DAYS } from "./totalePositie.js";
+import { localDate } from "./localDate.js";
 import { getShareNetWorthEnabled, getShareNetWorthPendingDelete } from "./settings.js";
 
 /**
@@ -19,7 +20,7 @@ import { getShareNetWorthEnabled, getShareNetWorthPendingDelete } from "./settin
  *  from a value memoized at mount — a tab left open past midnight must share
  *  under today's date, not the day it happened to load. */
 export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 /** Today's bank-only Personal total, in integer EUR cents — the part of the
