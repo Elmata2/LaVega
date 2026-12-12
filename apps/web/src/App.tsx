@@ -220,6 +220,7 @@ import { useUnreadMeldingen } from "./agent/unread.js";
 import { shellCopy } from "./copy/shell.js";
 import { importSessionCopy } from "./copy/importSession.js";
 import { type BankRefreshFailureReason, type ShellNotice } from "./shellNotice.js";
+import { localDate, useLocalDate } from "./localDate.js";
 
 export type { View } from "./appRoutes";
 
@@ -713,9 +714,9 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   // the plumbing is intact and every view still receives it — Transacties and
   // Rekeningen still filter per company, and Belasting still works per BV.
   const [entityScope, setEntityScope] = useState("");
-  // Built once at mount (empty deps — never re-reads the clock), so the
-  // forecast stays deterministic for the lifetime of the session.
-  const asOf = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // The local calendar day: stable within a day, so the forecast does not shift under
+  // the user, and moved on at local midnight so a tab left open does not keep yesterday.
+  const asOf = useLocalDate();
   /* The read model: a confirmed pair makes both legs "Eigen overboeking" for
    * every spend aggregation downstream, because MOVED_CATEGORIES already
    * excludes that one category. Derived on read and NEVER persisted — a
@@ -1055,7 +1056,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     return () => {
       cancelled = true;
     };
-    // `asOf` and `accountEditor` are mount-stable (useMemo above), so they cannot retrigger the load.
+    // `asOf` changes only when the local day rolls over; `accountEditor` is mount-stable.
   }, [gate, tabReset, asOf, accountEditor]);
 
   /* Which foreign currencies the ledger holds, and how far back each one
@@ -1145,14 +1146,14 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   ): Promise<{ accounts: number; txs: number }> {
     /* DE ECHTE KLOK, en nadrukkelijk niet `asOf`.
      *
-     * `asOf` wordt één keer bij het monteren gezet en daarna nooit meer, zodat
-     * de prognose binnen een sessie niet onder je handen verschuift. Precies
-     * goed daarvoor, en fout hier: dit blok bestaat om een tabblad dat dagen
+     * `asOf` verandert alleen om middernacht, zodat de prognose binnen een dag
+     * niet onder je handen verschuift. Precies goed daarvoor, en hier niet
+     * scherp genoeg: dit blok bestaat om een tabblad dat dagen
      * openstaat vier keer per dag te verversen, en dan zou "opgehaald op" de
      * dag noemen waarop het tabblad openging in plaats van de dag waarop we
      * het vroegen. Dat is dezelfde fout die dit veld moest wegnemen, één as
      * verderop. */
-    const fetchedOn = new Date().toISOString().slice(0, 10);
+    const fetchedOn = localDate();
     const newAccounts: Account[] = [];
     const rawTxs: Array<Omit<Tx, "id">> = [];
     for (const item of items) {
@@ -2507,7 +2508,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   function toLearnedTravelFacts(
     terms: Awaited<ReturnType<typeof travelFacts>>["terms"],
   ): LearnedFact[] {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     const learned: LearnedFact[] = [];
     for (const t of terms) {
       const asOfFigure =

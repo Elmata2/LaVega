@@ -26,8 +26,12 @@ function parseIsoDate(raw: unknown): string | null {
   return isIsoDay(raw) ? raw : null;
 }
 
+/** The browser sends its own local date, which runs up to a day ahead of the server's
+ *  UTC date (Amsterdam just after midnight), so "future" starts the day after tomorrow. */
 function isInFuture(date: string, today: string): boolean {
-  return date > today;
+  const latest = new Date(`${today}T00:00:00Z`);
+  latest.setUTCDate(latest.getUTCDate() + 1);
+  return date > latest.toISOString().slice(0, 10);
 }
 
 function isBeforeMinDate(date: string): boolean {

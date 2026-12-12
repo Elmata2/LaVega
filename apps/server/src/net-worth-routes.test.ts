@@ -55,10 +55,20 @@ test("a date in the future is refused", async () => {
   const { app, put } = appWith("user-123");
   const res = await app.request(
     "/api/personal/net-worth-total",
-    putRequest({ ...validBody, date: "2026-09-30" }),
+    putRequest({ ...validBody, date: "2026-10-01" }),
   );
   expect(res.status).toBe(400);
   expect(put).not.toHaveBeenCalled();
+});
+
+test("the browser's local date a day ahead of UTC is accepted (Amsterdam just after midnight)", async () => {
+  const { app, put } = appWith("user-123");
+  const res = await app.request(
+    "/api/personal/net-worth-total",
+    putRequest({ ...validBody, date: "2026-09-30" }),
+  );
+  expect(res.status).toBe(200);
+  expect(put).toHaveBeenCalledWith("2026-09-30", 123_456_78, undefined);
 });
 
 test("a date before 2000-01-01 is refused", async () => {
