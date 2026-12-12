@@ -111,6 +111,7 @@ export function profileUpdatedAt(p: AdvisorProfile): string {
   addField(p.chargesVat);
   addField(p.statedCards);
   addField(p.statedDebitCards);
+  addField(p.mainCardKey);
   addField(p.statedPackages);
   addField(p.cardBalances);
   addField(p.birthYear);

@@ -197,6 +197,9 @@ export type CardsFigures = {
   heldFeeNotCounted: number;
   nets: CardNet[];
   cardInUseKey: string | null;
+  /** Where `cardInUseKey` came from: the user's choice, or the card with the most measured
+   *  spend; null when there is none. */
+  mainCardSource: "chosen" | "measured" | null;
   cardableSpendCents: number;
   /** Outgoing spend in the same window that cannot be paid by card (rent, tax,
    *  insurance, own transfers, loan repayments, cash): left out of the above. */
@@ -431,12 +434,20 @@ export function computeCards(
   const own = new Map(
     held.map((c) => [c.accountKey, totalOf(history(new Set([c.accountKey])), new Set(all.months))]),
   );
-  let cardInUseKey: string | null = null;
+  let measuredKey: string | null = null;
   for (const c of [...held].sort((a, b) => a.accountKey.localeCompare(b.accountKey))) {
     const s = own.get(c.accountKey) ?? 0;
-    if (s > 0 && (cardInUseKey === null || s > (own.get(cardInUseKey) ?? 0)))
-      cardInUseKey = c.accountKey;
+    if (s > 0 && (measuredKey === null || s > (own.get(measuredKey) ?? 0)))
+      measuredKey = c.accountKey;
   }
+  // The card the user named wins over the measured one, if it is still one of his cards.
+  const chosenKey =
+    i.profile.mainCardKey !== null && candidates.some((c) => c.accountKey === i.profile.mainCardKey)
+      ? i.profile.mainCardKey
+      : null;
+  const cardInUseKey = chosenKey ?? measuredKey;
+  const mainCardSource: CardsFigures["mainCardSource"] =
+    chosenKey !== null ? "chosen" : measuredKey !== null ? "measured" : null;
 
   // Without cardable spend history the comparison runs on a year of the stated
   // monthly spend: the midpoint of the range minus the stated housing (floor 0).
@@ -757,7 +768,8 @@ export function computeCards(
       };
     }),
     mainKey: cardInUseKey ?? lateMainKey,
-    measured: foreignMeasured ? { months } : null,
+    // A saving needs measured spend on every card; a main card the user named is not measured.
+    measured: foreignMeasured && chosenKey === null ? { months } : null,
     ...(cardInUseKey === null && lateMainKey !== null ? { amongMeasured: true } : {}),
   });
   const heldForeign = foreignState.kind === "advice" ? foreignState.value : null;
@@ -780,6 +792,7 @@ export function computeCards(
       return { ...n, inAdvice: id !== null && advised.has(id) };
     }),
     cardInUseKey,
+    mainCardSource,
     cardableSpendCents,
     notCardableSpendCents,
     months,
@@ -805,7 +818,9 @@ export function computeCards(
     sharedCases: true,
   };
 
-  const inUse = nets.find((n) => n.cardKey === cardInUseKey) ?? null;
+  // The status compares against measured spend, so a chosen card only counts once there is some.
+  const inUse =
+    nets.find((n) => n.cardKey === (cardableSpendCents > 0 ? cardInUseKey : measuredKey)) ?? null;
   const missing: Missing[] = [];
   let status: SectionResult<CardsFigures>["status"];
   let statusReason: StatusReason;

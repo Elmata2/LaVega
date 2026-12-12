@@ -1,6 +1,7 @@
 import {
   AdvisorProfile,
   REWARD_PROGRAMS,
+  STATED_CARD_PREFIX,
   fingerprint,
   removeDerived,
   type CardBalance,
@@ -701,6 +702,19 @@ export const FIELD_ROWS: Record<ProfileSection, (p: AdvisorProfile, ctx: RowCont
       "statedPackages",
       p.statedPackages,
       (v) => v.map((id) => CATALOGUE_ENTRIES.find((e) => e.id === id)?.product ?? id).join(", "),
+      () => null,
+    ),
+  // Chosen under the card verdict in the plan, so changed there; removable here.
+  mainCardKey: (p, ctx) =>
+    single(
+      ctx,
+      "mainCardKey",
+      p.mainCardKey,
+      (v) =>
+        v.startsWith(STATED_CARD_PREFIX)
+          ? (CATALOGUE_ENTRIES.find((e) => e.id === v.slice(STATED_CARD_PREFIX.length))?.product ??
+            ctx.c.values.mainCardConnected)
+          : ctx.c.values.mainCardConnected,
       () => null,
     ),
   statedRanges: (p, ctx) => {

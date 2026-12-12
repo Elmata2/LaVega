@@ -372,15 +372,20 @@ export function CardInterest({ advice }: { advice: CardAdvice }) {
 function RoleLines({
   roles,
   onEnterPointValue,
+  mainCard,
 }: {
   roles: CardRoles;
+  mainCard?: MainCardChoice;
   /** Takes the user to the form with their own redemption examples. Absent: no such form. */
   onEnterPointValue?: () => void;
 }) {
   const { locale, fmt } = useSectionCopy();
   const r = cardAdviceCopy[locale].verdictBlock.roles;
   const { pay, abroad } = roles;
-  if (pay.kind === "none" && abroad.kind === "none") return null;
+  const [picking, setPicking] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const chosen = mainCard?.cards.find((c) => c.key === mainCard.chosenKey);
+  if (pay.kind === "none" && abroad.kind === "none" && chosen === undefined) return null;
   return (
     <div className="mb-1" data-testid="plan-card-roles">
       {pay.kind === "product" && (
@@ -420,12 +425,74 @@ function RoleLines({
       )}
       {abroad.kind === "unknown" && (
         <p className="m-0 mt-1 flex flex-wrap gap-1">
-          <IssueFlag {...r.abroadFlags[abroad.reason]} data-testid="plan-card-role-abroad-flag" />
+          <IssueFlag
+            {...r.abroadFlags[abroad.reason]}
+            {...(abroad.reason === "no-main-card" && mainCard !== undefined
+              ? { onFix: () => setPicking(true) }
+              : {})}
+            data-testid="plan-card-role-abroad-flag"
+          />
         </p>
+      )}
+      {chosen !== undefined && (
+        <p className="m-0 mt-1 text-[0.85rem] text-muted" data-testid="plan-card-main-line">
+          {r.mainCard.line(chosen.name)} {"· "}
+          <button
+            type="button"
+            data-testid="plan-card-main-change"
+            className="cursor-pointer underline decoration-dotted bg-transparent border-0 p-0 text-inherit font-inherit"
+            onClick={() => setPicking(true)}
+          >
+            {r.mainCard.change}
+          </button>
+        </p>
+      )}
+      {picking && mainCard !== undefined && (
+        <div
+          role="group"
+          aria-label={r.mainCard.pickLabel}
+          data-testid="plan-card-main-picker"
+          className="mt-1 flex flex-wrap gap-1"
+        >
+          {mainCard.cards.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              data-testid={`plan-card-main-option-${c.key}`}
+              aria-pressed={c.key === mainCard.chosenKey}
+              className="cursor-pointer rounded-full border border-border bg-transparent px-2 py-0.5 text-xs text-fg aria-pressed:font-semibold"
+              onClick={() => {
+                setSaveFailed(false);
+                void Promise.resolve(mainCard.onChoose(c.key)).then(
+                  () => setPicking(false),
+                  () => setSaveFailed(true),
+                );
+              }}
+            >
+              {c.name}
+            </button>
+          ))}
+          {saveFailed && (
+            <p
+              role="alert"
+              className="m-0 w-full text-warn text-[0.75rem]"
+              data-testid="plan-card-main-error"
+            >
+              {r.mainCard.saveFailed}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
 }
+
+/** The cards the user can name as his main card, the one named now, and how to store it. */
+export type MainCardChoice = {
+  cards: readonly { key: string; name: string }[];
+  chosenKey: string | null;
+  onChoose: (key: string) => Promise<void> | void;
+};
 
 /** What the section lets the user do about the verdict. One action at most. */
 export type VerdictAction = "identify-card" | "enter-point-value" | "pick-package";
@@ -483,7 +550,8 @@ export function CardVerdictBlock({
   onIdentify,
   packages,
   redemptionPrograms,
-}: { advice: CardAdvice; roles?: CardRoles } & VerdictContext) {
+  mainCard,
+}: { advice: CardAdvice; roles?: CardRoles; mainCard?: MainCardChoice } & VerdictContext) {
   const { locale, fmt } = useSectionCopy();
   const c = cardAdviceCopy[locale];
   const hasOptions = advice.state === "ok" && advice.options.length > 0;
@@ -540,6 +608,7 @@ export function CardVerdictBlock({
       {roles !== undefined && (
         <RoleLines
           roles={roles}
+          {...(mainCard === undefined ? {} : { mainCard })}
           {...(heldReferenceHasForm ? { onEnterPointValue: goToRedemption } : {})}
         />
       )}

@@ -58,6 +58,8 @@ export type AboutYouCopy = {
     months: (n: string) => string;
     tolerance: (n: number) => string;
     toleranceUnknown: string;
+    /** A main card chosen among connected accounts: never print the account key. */
+    mainCardConnected: string;
     knowledge: (correct: number, of: number) => string;
     experience: { beginner: string; some: string; experienced: string };
     range: (low: string, high: string) => string;
@@ -293,6 +295,7 @@ export const intakeCopy: Record<Locale, IntakeCopy> = {
         statedCards: "Creditcards",
         statedDebitCards: "Betaalpassen",
         statedPackages: "Pakketten en abonnementen",
+        mainCardKey: "Hoofdkaart",
         cardBalances: "Saldo creditcards",
         birthYear: "Geboortejaar",
         incomeRegularity: "Vast of wisselend inkomen",
@@ -330,6 +333,7 @@ export const intakeCopy: Record<Locale, IntakeCopy> = {
         months: (n) => `${n} maanden`,
         tolerance: (n) => `${n} van 5`,
         toleranceUnknown: "Nog te weinig antwoorden voor een score",
+        mainCardConnected: "Een gekoppelde kaart",
         knowledge: (c, of) => `${c} van ${of} goed`,
         experience: {
           beginner: "Beginner",
@@ -531,6 +535,7 @@ export const intakeCopy: Record<Locale, IntakeCopy> = {
         statedCards: "Credit cards",
         statedDebitCards: "Debit cards",
         statedPackages: "Packages and plans",
+        mainCardKey: "Main card",
         cardBalances: "Credit card balances",
         birthYear: "Birth year",
         incomeRegularity: "Fixed or varying income",
@@ -566,6 +571,7 @@ export const intakeCopy: Record<Locale, IntakeCopy> = {
         goalBy: (a, d) => `${a} by ${d}`,
         months: (n) => `${n} months`,
         tolerance: (n) => `${n} of 5`,
+        mainCardConnected: "A connected card",
         toleranceUnknown: "Not enough answers for a score yet",
         knowledge: (c, of) => `${c} of ${of} correct`,
         experience: {

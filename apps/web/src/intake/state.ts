@@ -54,6 +54,10 @@ export const applyStatedDebitCards = (p: AdvisorProfile, ids: readonly string[],
 export const applyStatedPackages = (p: AdvisorProfile, ids: readonly string[], asOf: string) =>
   copyProfile(p, { statedPackages: { value: [...ids], source: "stated", at: asOf } });
 
+/** The held card the user says he pays with most (its `accountKey`). */
+export const applyMainCard = (p: AdvisorProfile, key: string, asOf: string) =>
+  copyProfile(p, { mainCardKey: { value: key, source: "stated", at: asOf } });
+
 /** Without the key at all: optional schema keys cannot hold undefined. */
 const withoutBalances = (p: AdvisorProfile): AdvisorProfile => {
   const { cardBalances: _gone, ...rest } = p;

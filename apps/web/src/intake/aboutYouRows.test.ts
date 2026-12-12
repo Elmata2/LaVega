@@ -11,6 +11,7 @@ import {
   applyForeignSpend,
   applyHousehold,
   applyIncomeRegularity,
+  applyMainCard,
   applyMoneySharing,
   applyPointsGoal,
   applyPriorities,
@@ -137,4 +138,13 @@ test("Dutch copy is used for labels and the none value", () => {
     wizardCopy.nl.moneySharing.mixed,
   );
   expect(rows.find((r) => r.section === "statedPrograms")!.value).toBe(wizardCopy.nl.noneCard);
+});
+
+test("main card: a connected card's account key is never shown; a stated card shows its product", () => {
+  const value = (key: string) =>
+    profileRows(applyMainCard(full(), key, AS_OF), ctx).find((r) => r.section === "mainCardKey")!
+      .value;
+  expect(value("NL12INGB0001234567")).toBe("A connected card");
+  expect(value("NL12INGB0001234567")).not.toContain("NL12");
+  expect(value("stated:ing-creditcard")).toBe("ING creditcard");
 });

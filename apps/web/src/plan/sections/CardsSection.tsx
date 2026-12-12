@@ -51,7 +51,7 @@ import {
 } from "./common.js";
 import { parseDate, parseEuros, parseWholeNumber, type ParseError } from "./parse.js";
 import { dropKey, saveProfile } from "./profileEdits.js";
-import { applyStatedPackages } from "../../intake/state.js";
+import { applyMainCard, applyStatedPackages } from "../../intake/state.js";
 import type { SectionProps } from "./types.js";
 
 type Entry = { program: string; points: string; cash: string };
@@ -142,6 +142,11 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
             <CardVerdictBlock
               advice={f.advice}
               roles={f.roles}
+              mainCard={{
+                cards: f.criteria.map((c) => ({ key: c.cardKey, name: c.name })),
+                chosenKey: f.mainCardSource === "chosen" ? f.cardInUseKey : null,
+                onChoose: (key) => saveProfile(ctx, (p) => applyMainCard(p, key, ctx.asOf)),
+              }}
               {...(ctx.saveStatedCard === undefined ? {} : { onIdentify: ctx.saveStatedCard })}
               packages={{
                 picked: store?.statedPackages?.value ?? [],

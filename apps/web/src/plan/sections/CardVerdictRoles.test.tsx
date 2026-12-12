@@ -257,3 +257,72 @@ test("abroad: an unknown surcharge and uncounted foreign lines are flags, never 
   expect(has(uncounted, "plan-card-role-abroad")).toBe(false);
   expect(t(uncounted, "plan-card-role-abroad-flag")).toContain("niet meegeteld");
 });
+
+const CARDS = [
+  { key: "ING", name: "ING Creditcard" },
+  { key: "AMEX", name: "Amex Gold" },
+];
+const mountMain = (
+  roles: CardRoles,
+  mainCard: NonNullable<Parameters<typeof CardVerdictBlock>[0]["mainCard"]>,
+  locale: "nl" | "en" = "nl",
+) => {
+  document.cookie = `lavega_locale=${locale}`;
+  el = document.createElement("div");
+  document.body.append(el);
+  root = createRoot(el);
+  const a = withForeign(advise(49));
+  act(() => root!.render(<CardVerdictBlock advice={a} roles={roles} mainCard={mainCard} />));
+  return el;
+};
+const click = (c: ParentNode, id: string) =>
+  act(() => c.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
+
+test("main card: the no-main-card flag opens a picker; choosing a card saves its key", () => {
+  const a = withForeign(advise(49));
+  const saved: string[] = [];
+  const c = mountMain(rolesOf(a, { kind: "unknown", reason: "no-main" }), {
+    cards: CARDS,
+    chosenKey: null,
+    onChoose: async (key) => {
+      saved.push(key);
+    },
+  });
+  expect(has(c, "plan-card-main-picker")).toBe(false);
+  expect(has(c, "plan-card-main-line")).toBe(false);
+  click(c, "plan-card-role-abroad-flag");
+  expect(t(c, "plan-card-main-option-ING")).toBe("ING Creditcard");
+  expect(t(c, "plan-card-main-option-AMEX")).toBe("Amex Gold");
+  click(c, "plan-card-main-option-AMEX");
+  expect(saved).toEqual(["AMEX"]);
+});
+
+test("main card: a chosen card shows a quiet line with a change link, NL and EN", () => {
+  const a = withForeign(advise(49));
+  const roles = rolesOf(a, advice("Broker", 0.5));
+  const mainCard = { cards: CARDS, chosenKey: "ING", onChoose: async () => {} };
+  const nl = mountMain(roles, mainCard);
+  expect(t(nl, "plan-card-main-line")).toBe("Hoofdkaart: ING Creditcard · wijzig");
+  click(nl, "plan-card-main-change");
+  expect(has(nl, "plan-card-main-picker")).toBe(true);
+  act(() => root!.unmount());
+  el!.remove();
+  expect(t(mountMain(roles, mainCard, "en"), "plan-card-main-line")).toBe(
+    "Main card: ING Creditcard · change",
+  );
+});
+
+test("main card: a failed save keeps the picker open and says so", async () => {
+  const a = withForeign(advise(49));
+  const c = mountMain(rolesOf(a, { kind: "unknown", reason: "no-main" }), {
+    cards: CARDS,
+    chosenKey: null,
+    onChoose: () => Promise.reject(new Error("not stored")),
+  });
+  click(c, "plan-card-role-abroad-flag");
+  await act(async () => {
+    c.querySelector<HTMLElement>('[data-testid="plan-card-main-option-ING"]')!.click();
+  });
+  expect(has(c, "plan-card-main-picker")).toBe(true);
+  expect(t(c, "plan-card-main-error")).toBe("Niet opgeslagen. Probeer het opnieuw.");
+});
