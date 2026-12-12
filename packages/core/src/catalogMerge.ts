@@ -70,6 +70,18 @@ export function mergeCatalogEntries(
       } else {
         fields[name] = found;
       }
+      // Internal notes are not something a sweep measures, so a re-read of the same
+      // figure must not drop them. A changed figure starts without the old notes.
+      const carried = fields[name];
+      if (
+        carried &&
+        existing?.notes &&
+        carried.notes === undefined &&
+        carried.value === existing.value &&
+        carried.period === existing.period
+      ) {
+        fields[name] = { ...carried, notes: existing.notes };
+      }
     }
     const scope = row.scope ?? before?.scope;
     return { ...row, ...(scope ? { scope } : {}), fields };

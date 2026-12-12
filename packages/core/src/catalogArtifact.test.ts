@@ -251,3 +251,46 @@ test("every structured promo in catalog.json is valid and business entries carry
     expect(e.scope).toBe("business");
   }
 });
+
+/* `conditions` is wat een gebruiker leest; werknotities (herkomst, hoe een datum
+ * is gelezen, besluiten van de eigenaar, aanwijzingen voor de volgende lezer)
+ * horen in `notes` (issue #444). Een filter op het scherm was al twee keer
+ * afgewezen: het verborg echte voorwaarden. Daarom wordt de scheiding hier aan de
+ * bron bewaakt. */
+const NOTE_MARKERS: readonly [string, RegExp][] = [
+  ["state.json", /state\.json/i],
+  ["staging-", /staging-/i],
+  ["issue #", /issue #/i],
+  ["#123", /#\d{3}/],
+  ["computeCardAdvice", /computeCardAdvice/],
+  ["FEE_CONDITIONS", /FEE_CONDITIONS/],
+  ["zie de rij", /zie de rij/i],
+  ["LET OP bij herlezen", /LET OP bij herlezen/i],
+  ["checkedAt", /checkedAt/],
+];
+
+test("no figure's user-facing conditions carry a working-note marker", () => {
+  const hits: string[] = [];
+  for (const e of catalog.entries) {
+    for (const [field, v] of Object.entries(e.fields ?? {})) {
+      const text = [v?.conditions, v?.promo?.conditions].filter(
+        (t): t is string => typeof t === "string",
+      );
+      for (const t of text)
+        for (const [label, re] of NOTE_MARKERS)
+          if (re.test(t)) hits.push(`${e.id}.${field}: ${label}`);
+    }
+  }
+  expect(hits).toEqual([]);
+});
+
+test("notes is a non-empty string wherever it is present", () => {
+  for (const e of catalog.entries) {
+    for (const v of Object.values(e.fields ?? {}) as { notes?: unknown }[]) {
+      if (v?.notes !== undefined) {
+        expect(typeof v.notes).toBe("string");
+        expect((v.notes as string).trim()).not.toBe("");
+      }
+    }
+  }
+});

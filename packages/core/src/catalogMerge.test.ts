@@ -122,3 +122,11 @@ test("merge preserves entry scope and structured promo when standing value is un
   expect(r2.entries[0].scope).toBe("business");
   expect(r2.entries[0].fields.interestPct?.promo).toBeUndefined();
 });
+
+test("merge carries internal notes while the figure is unchanged, and drops them when it changes", () => {
+  const prev = [entry("a", { fxFeePct: { ...covered(1.4), notes: "Bron: het kostenoverzicht." } })];
+  const same = mergeCatalogEntries(prev, [entry("a", { fxFeePct: covered(1.4) })], ["a"]);
+  expect(same.entries[0].fields.fxFeePct?.notes).toBe("Bron: het kostenoverzicht.");
+  const changed = mergeCatalogEntries(prev, [entry("a", { fxFeePct: covered(2) })], ["a"]);
+  expect(changed.entries[0].fields.fxFeePct?.notes).toBeUndefined();
+});

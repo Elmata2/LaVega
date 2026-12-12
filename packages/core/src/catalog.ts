@@ -58,6 +58,11 @@ export type CatalogValue = {
    *  field exists. */
   conditions: string | null;
   conditionsKnown: boolean;
+  /** Internal working notes: provenance, how a date was read, owner decisions,
+   *  instructions to whoever next re-reads this row. NEVER shown to a user and
+   *  never read by a guard. User-facing sentences belong in `conditions`. The
+   *  sweep carries it over while the figure itself is unchanged (catalogMerge.ts). */
+  notes?: string;
   /** Optional structured promotional rate alongside the standing `value`. */
   promo?: CatalogPromo;
 };
