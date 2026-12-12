@@ -58,6 +58,13 @@ export type CardAdviceCopy = {
         "surcharge" | "foreign-spend-uncounted" | "no-main-card",
         { label: string; detail: string }
       >;
+      /** The card the user says he pays with: the quiet line, its change link, the picker's name. */
+      mainCard: {
+        line: (name: string) => string;
+        change: string;
+        pickLabel: string;
+        saveFailed: string;
+      };
     };
   };
   /** The part of a switch gain that is points, with the value per point used. */
@@ -361,6 +368,12 @@ const nl: CardAdviceCopy = {
           detail:
             "LaVega weet niet met welke kaart je betaalt, dus er is geen kaart voor het buitenland aan te wijzen.",
         },
+      },
+      mainCard: {
+        line: (name) => `Hoofdkaart: ${name}`,
+        change: "wijzig",
+        pickLabel: "Kies je hoofdkaart",
+        saveFailed: "Niet opgeslagen. Probeer het opnieuw.",
       },
     },
   },
@@ -744,6 +757,12 @@ const en: CardAdviceCopy = {
           detail:
             "LaVega does not know which card you pay with, so it cannot point to a card for abroad.",
         },
+      },
+      mainCard: {
+        line: (name) => `Main card: ${name}`,
+        change: "change",
+        pickLabel: "Choose your main card",
+        saveFailed: "Not saved. Please try again.",
       },
     },
   },

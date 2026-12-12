@@ -229,6 +229,9 @@ export class AdvisorProfile extends Schema.Class<AdvisorProfile>("AdvisorProfile
   chargesVat: Schema.optionalKey(Field(Schema.Boolean)),
   /** Catalogue ids of credit cards the user says they have, or "other". */
   statedCards: Schema.optionalKey(Field(Schema.Array(Schema.String))),
+  /** The `accountKey` of the held card the user says he pays with most; wins over the card
+   *  measured spend points to. */
+  mainCardKey: Schema.optionalKey(Field(Schema.String)),
   /** Catalogue ids of debit cards (betaalpassen) the user says they have, or "other". */
   statedDebitCards: Schema.optionalKey(Field(Schema.Array(Schema.String))),
   /** Catalogue ids of bank packages, plans and memberships the user says he holds. Only

@@ -860,6 +860,7 @@ describe("computeCards", () => {
           "heldFeeNotCounted",
           "heldFeeYearCents",
           "heldForeign",
+          "mainCardSource",
           "months",
           "nets",
           "notCardableSpendCents",
@@ -1764,6 +1765,74 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
     ).toEqual({
       kind: "unknown",
       reason: "surcharge",
+    });
+  });
+
+  describe("main card chosen by the user", () => {
+    const cards = () => [
+      fxCard("MAIN", 1.4),
+      fxCard("B", 0.5, { label: "Broker" }),
+      fxCard("C", 1),
+    ];
+    const withChoice = (mainCardKey: string) => {
+      const input = {
+        cards: cards(),
+        txs: [
+          ...cards().flatMap((c, n) => spendOn(c.accountKey, n === 0 ? 900_00 : 10_00)),
+          ...foreign("MAIN", 3000),
+        ],
+        mode: "convert" as const,
+        fxHistory: FX_HISTORY,
+        profile: { mainCardKey },
+      };
+      return run(input).figures;
+    };
+    // Nothing is measured on any card: all spend runs through a current account.
+    const unmeasured = (profile: Partial<PlanProfile>) =>
+      run({
+        cards: cards(),
+        accounts: [acct("CUR"), ...cards().map((c) => acct(c.accountKey))],
+        txs: [...spendOn("CUR", 900_00), ...foreign("CUR", 3000)],
+        mode: "convert",
+        fxHistory: FX_HISTORY,
+        profile,
+      }).figures;
+
+    test("the choice overrides the measured card, drives the card in use, and prices no saving", () => {
+      const f = withChoice("C");
+      expect(f.cardInUseKey).toBe("C");
+      expect(f.mainCardSource).toBe("chosen");
+      expect(f.heldForeign).toMatchObject({ main: { name: "C" }, saving: null });
+      expect(f.roles.abroad).toMatchObject({ kind: "product", name: "Broker", savingCents: null });
+    });
+
+    test("without a choice the measured card stays, with its source", () => {
+      const f = run({
+        cards: cards(),
+        txs: [
+          ...cards().flatMap((c, n) => spendOn(c.accountKey, n === 0 ? 900_00 : 10_00)),
+          ...foreign("MAIN", 3000),
+        ],
+        mode: "convert",
+        fxHistory: FX_HISTORY,
+      }).figures;
+      expect(f.cardInUseKey).toBe("MAIN");
+      expect(f.mainCardSource).toBe("measured");
+      expect(f.heldForeign?.saving).toEqual({ annualCents: 2700 });
+    });
+
+    test("with nothing measured the abroad role is a flag until a card is chosen", () => {
+      expect(unmeasured({}).roles.abroad).toEqual({ kind: "unknown", reason: "no-main-card" });
+      const f = unmeasured({ mainCardKey: "MAIN" });
+      expect(f.mainCardSource).toBe("chosen");
+      expect(f.roles.abroad).toMatchObject({ kind: "product", name: "Broker", savingCents: null });
+    });
+
+    test("a chosen key that is not a held card is ignored", () => {
+      const f = unmeasured({ mainCardKey: "GONE" });
+      expect(f.mainCardSource).toBeNull();
+      expect(f.cardInUseKey).toBeNull();
+      expect(f.roles.abroad).toEqual({ kind: "unknown", reason: "no-main-card" });
     });
   });
 
