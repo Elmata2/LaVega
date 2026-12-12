@@ -17,10 +17,8 @@ test("localDate: summer time (UTC+2) and month boundary", () => {
   expect(localDate(new Date("2026-06-30T21:30:00Z"), "Europe/Amsterdam")).toBe("2026-06-30");
 });
 
-let seen = "";
 function Probe() {
-  seen = useLocalDate();
-  return null;
+  return <>{useLocalDate()}</>;
 }
 
 const originalTZ = process.env.TZ;
@@ -36,25 +34,27 @@ afterEach(() => {
 
 test("useLocalDate rolls over at local midnight and on focus", () => {
   vi.setSystemTime(new Date("2026-12-14T22:59:00Z")); // 23:59 Amsterdam, the 14th
-  const root = createRoot(document.createElement("div"));
+  const host = document.createElement("div");
+  const root = createRoot(host);
   act(() => root.render(<Probe />));
-  expect(seen).toBe("2026-12-14");
+  expect(host.textContent).toBe("2026-12-14");
   act(() => {
     vi.advanceTimersByTime(62_000); // crosses local midnight
   });
-  expect(seen).toBe("2026-12-15");
+  expect(host.textContent).toBe("2026-12-15");
   act(() => root.unmount());
 });
 
 test("useLocalDate refreshes on window focus (sleeping tab)", () => {
   vi.setSystemTime(new Date("2026-12-14T22:00:00Z"));
-  const root = createRoot(document.createElement("div"));
+  const host = document.createElement("div");
+  const root = createRoot(host);
   act(() => root.render(<Probe />));
-  expect(seen).toBe("2026-12-14");
+  expect(host.textContent).toBe("2026-12-14");
   vi.setSystemTime(new Date("2026-12-15T08:00:00Z")); // timers did not fire
   act(() => {
     window.dispatchEvent(new Event("focus"));
   });
-  expect(seen).toBe("2026-12-15");
+  expect(host.textContent).toBe("2026-12-15");
   act(() => root.unmount());
 });
