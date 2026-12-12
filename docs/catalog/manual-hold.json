@@ -29,6 +29,11 @@
       "key": "revolut-standard-betaalpas.cashbackPct",
       "since": "2026-12-12",
       "reason": "Set by hand to 0 on 2026-12-12: the owner decided the Revolut Standard card earns RevPoints, not cashback (same rule as the Amex Blue card). The Standard fee list names no cashback. A read of a positive cashback rate is a merchant offer or a different plan. Remove when a run reads 0 from the provider."
+    },
+    {
+      "key": "trade-republic-spaarrekening-rente-op-kassaldo.accountFee",
+      "since": "2026-12-12",
+      "reason": "Set by hand to 0 on 2026-12-12 by owner decision, overriding the 22 August 2026 rejection (staging-spaarkosten.json). In the Netherlands the interest is paid on the balance of the account with the Dutch IBAN, the current account, and the rate page says 'We rekenen geen kosten voor onze betaalrekening'. Remove when a run reads a dated zero for holding the cash balance."
     }
   ]
 }

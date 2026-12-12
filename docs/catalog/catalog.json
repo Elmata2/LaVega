@@ -1121,6 +1121,15 @@
           "conditions": "De aanbieding van 4 % per jaar geldt uitsluitend voor nieuwe klanten op het cash-saldo tot € 20.000 tot 01.03.2027, algemene voorwaarden zijn van toepassing. Dagelijks berekend. Maandelijks uitbetaald. Volledige flexibiliteit om op elk moment op te nemen. Als klant van ons Nederlandse bijkantoor met een Nederlandse IBAN, blijf je de volledige ECB-rente ontvangen op je saldo — zonder limiet. Je saldo wordt aangehouden op een omnibus trustrekening bij gerenommeerde partnerbanken en valt onder het depositogarantiestelsel van de betreffende partnerbank, tot €100.000 per klant.",
           "conditionsKnown": true,
           "confirmedAt": "2026-12-06"
+        },
+        "accountFee": {
+          "value": 0,
+          "period": "maand",
+          "route": "provider-page",
+          "sourceUrl": "https://traderepublic.com/nl-nl/rente/_payload.json",
+          "checkedAt": "2026-12-12",
+          "conditions": "Uitgesproken nul: de rentepagina zegt \"We rekenen geen kosten voor onze betaalrekening.\" De rente wordt betaald over het kassaldo op die rekening; er is geen aparte spaarrekening met eigen kosten. Dezelfde pagina zegt ook: \"Er kunnen andere productkosten in rekening gebracht worden, waaronder spread- en externe kosten.\" Die gaan over beleggen, niet over het aanhouden van saldo. De payload noemt geen ingangsdatum. Vastgesteld door de eigenaar op 12-12-2026; dit herziet de afwijzing van 22 augustus 2026 (staging-spaarkosten.json), die de zin als prijs van de betaalrekening las en niet van het kassaldo.",
+          "conditionsKnown": true
         }
       }
     },
