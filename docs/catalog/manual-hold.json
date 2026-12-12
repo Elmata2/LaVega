@@ -24,6 +24,11 @@
       "key": "212-card.pointsPerEuro",
       "since": "2026-12-11",
       "reason": "Set by hand to 0 on 2026-12-11: the owner decided Trading 212 runs no points programme for the 212 Card. The provider's help-centre pages list no points or rewards, so the zero rests on that absence plus the decision. A read of a positive points rate is stale. Remove when a run reads 0 from the provider."
+    },
+    {
+      "key": "revolut-standard-betaalpas.cashbackPct",
+      "since": "2026-12-12",
+      "reason": "Set by hand to 0 on 2026-12-12: the owner decided the Revolut Standard card earns RevPoints, not cashback (same rule as the Amex Blue card). The Standard fee list names no cashback. A read of a positive cashback rate is a merchant offer or a different plan. Remove when a run reads 0 from the provider."
     }
   ]
 }

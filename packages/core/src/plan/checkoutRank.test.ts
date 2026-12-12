@@ -962,22 +962,24 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * verschuift. Sinds issue #380 leest deze file dezelfde catalogus als de app
      * (docs/catalog/catalog.json, 29 november 2026) via dezelfde lezer.
      *
-     * 84 producten kunnen aan de kassa worden gebruikt. 17 daarvan hebben een
+     * 84 producten kunnen aan de kassa worden gebruikt. 18 daarvan hebben een
      * GEMETEN cashbackcijfer; de andere 36 krijgen de aangenomen nul van
      * mayAssumeNoCashback, net als in computeCardAdvice. 43 hebben kaartkosten
-     * met een leesbare periode, en 37 hebben cashback én een prijs (de bunq
+     * met een leesbare periode, en 38 hebben cashback én een prijs (de bunq
      * creditcard erbij, 2 december 2026; de Business Gold-nul erbij, 3 december
      * 2026, in afwachting van bevestiging door de eigenaar; de 212 Card erbij,
      * 10 december 2026: gemeten cashback 0 sinds het 1,5%-programma eindigde op
      * 3 december; de Revolut Standard-betaalpas erbij met kaartkosten 0). Op 11
      * december 2026 ging de Zeal-kaart eraf: het Gnosis Pay-programma dat hij
      * erfde eindigde op 30 september 2026 en een eigen Zeal-cijfer is er niet;
-     * de Gnosis Pay-kaart zelf heeft sindsdien een gemeten nul. */
+     * de Gnosis Pay-kaart zelf heeft sindsdien een gemeten nul. Op 12
+     * december 2026 kreeg de Revolut Standard-betaalpas een gemeten
+     * cashback 0: zijn beloning is RevPoints, geen cashback. */
     expect(CHECKOUT_CARDS).toHaveLength(84);
-    expect(metCashback).toHaveLength(53);
-    expect(gemetenCashback).toHaveLength(17);
+    expect(metCashback).toHaveLength(54);
+    expect(gemetenCashback).toHaveLength(18);
     expect(metPrijs).toHaveLength(43);
-    expect(metAllebei).toHaveLength(37);
+    expect(metAllebei).toHaveLength(38);
   });
 
   it("de netto-tak wordt nu wél bereikt, en alleen met eerlijke bedragen", () => {

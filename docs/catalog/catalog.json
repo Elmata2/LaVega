@@ -852,6 +852,14 @@
           "checkedAt": "2026-12-10",
           "conditions": "Revolut zegt: \"Standard: €10 voor 1 RevPoint\", dus 0,1 punt per euro. Alleen voor in aanmerking komende kaartbetalingen, en het programma vereist een aparte aanmelding. Uitgesloten zijn onder meer overboekingen, wallet-opwaarderingen, crypto- en brokerage-aankopen, belastingen en overheidsbetalingen, gokken, nutsbedrijven, goede doelen, onderwijsinstellingen en andere genoemde handelaarscategorieën. Punten zijn 3 jaar geldig. RevPoints hebben geen geldwaarde en kunnen niet worden ingewisseld voor geld. De pagina draagt geen datum; checkedAt is de dag waarop ze is gelezen.",
           "conditionsKnown": true
+        },
+        "cashbackPct": {
+          "value": 0,
+          "route": "provider-pdf",
+          "sourceUrl": "https://cdn.revolut.com/terms_and_conditions/pdf/particuliere_tarieven_standaard_ba464230_1.7.1_1778145666_nl.pdf",
+          "checkedAt": "2026-12-12",
+          "conditions": "Uitgesproken nul: de beloning op kaartbetalingen met het Standard-plan is in RevPoints (zie pointsPerEuro), niet in cashback. Daarom 0% cashback. De tarievenlijst van het Standard-plan noemt geen cashback. Vastgesteld door de eigenaar op 12-12-2026.",
+          "conditionsKnown": true
         }
       }
     },
