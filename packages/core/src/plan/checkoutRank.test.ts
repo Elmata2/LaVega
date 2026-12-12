@@ -1326,7 +1326,7 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
       "gesloten",
       "de tekst 'Dienst niet beschikbaar' met de voetnoot dat alle kosten aan ICS worden betaald",
     ],
-    ["onzeker-product", "Zie 'openstaandeVragen' in het verslag."],
+    ["onzeker-product", "Vermoedelijk is dit dezelfde kaart onder een oude naam."],
     ["plafond-of-uitsluiting", "daglimiet € 400."],
   ];
 
