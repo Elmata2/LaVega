@@ -1148,7 +1148,8 @@
           "route": "provider-page",
           "sourceUrl": "https://traderepublic.com/nl-nl/rente/_payload.json",
           "checkedAt": "2026-12-12",
-          "conditions": "Uitgesproken nul: de rentepagina zegt \"We rekenen geen kosten voor onze betaalrekening.\" De rente wordt betaald over het kassaldo op die rekening; er is geen aparte spaarrekening met eigen kosten. Dezelfde pagina zegt ook: \"Er kunnen andere productkosten in rekening gebracht worden, waaronder spread- en externe kosten.\" Die gaan over beleggen, niet over het aanhouden van saldo. De payload noemt geen ingangsdatum. Vastgesteld door de eigenaar op 12-12-2026; dit herziet de afwijzing van 22 augustus 2026 (staging-spaarkosten.json), die de zin als prijs van de betaalrekening las en niet van het kassaldo.",
+          "conditions": "Uitgesproken nul: de rentepagina zegt \"We rekenen geen kosten voor onze betaalrekening.\" De rente wordt betaald over het kassaldo op die rekening; er is geen aparte spaarrekening met eigen kosten. Dezelfde pagina zegt ook: \"Er kunnen andere productkosten in rekening gebracht worden, waaronder spread- en externe kosten.\" Die gaan over beleggen, niet over het aanhouden van saldo.",
+          "notes": "De payload noemt geen ingangsdatum. Vastgesteld door de eigenaar op 12-12-2026; dit herziet de afwijzing van 22 augustus 2026 (staging-spaarkosten.json), die de zin als prijs van de betaalrekening las en niet van het kassaldo.",
           "conditionsKnown": true
         }
       }
