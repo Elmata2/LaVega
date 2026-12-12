@@ -2266,8 +2266,8 @@
           "value": 0.2,
           "route": "agent",
           "sourceUrl": "https://help.crypto.com/en/articles/5977463-crypto-com-prepaid-visa-card-fees-and-limits-europe-for-users-with-a-residential-address-in-europe",
-          "checkedAt": "2026-08-19",
-          "conditions": "Midnight tier: 0.2% applies to non-EUR purchases and ATM transactions made within the EU and UK (rate schedule stated as applying till 30 September 2026; same 0.2% restated as effective 1 October 2026)",
+          "checkedAt": "2026-12-12",
+          "conditions": "Midnight tier: 0.2% applies to non-EUR purchases and ATM transactions made within the EU and UK; the same table charges 2.0% outside the EU and UK. Quote: \"Midnight: All non-EUR purchases and ATM transactions will be charged as follows Within the EU & UK : 0.2% Outside the EU & UK : 2.0%\" (effective 1 October 2026; the schedule until 30 September 2026 shows the same 0.2% and 2.0%). The catalogue figure is the within-EU/UK rate; 2.0% is the outside-EU/UK rate and is not a conflict.",
           "conditionsKnown": true
         },
         "accountFee": {
@@ -2387,8 +2387,8 @@
           "value": 0.2,
           "route": "agent",
           "sourceUrl": "https://nexo.com/crypto-card",
-          "checkedAt": "2026-08-18",
-          "conditions": "FX Fees on Weekdays, EEA/UK/CH",
+          "checkedAt": "2026-12-12",
+          "conditions": "FX Fees on Weekdays, EEA/UK/CH. Quote: \"FX Fees on Weekdays EEA/UK/CH: 0.2% ROW: 2% FX Fees on Weekends EEA/UK/CH: 0.7% ROW: 2.5%\". The catalogue figure is the weekday rate for EEA/UK/CH; 2% is the rest-of-world weekday rate, and weekends cost 0.7% (EEA/UK/CH) or 2.5% (ROW).",
           "conditionsKnown": true,
           "confirmedAt": "2026-11-29"
         },

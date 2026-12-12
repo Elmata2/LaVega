@@ -34,6 +34,16 @@
       "key": "trade-republic-spaarrekening-rente-op-kassaldo.accountFee",
       "since": "2026-12-12",
       "reason": "Set by hand to 0 on 2026-12-12 by owner decision, overriding the 22 August 2026 rejection (staging-spaarkosten.json). In the Netherlands the interest is paid on the balance of the account with the Dutch IBAN, the current account, and the rate page says 'We rekenen geen kosten voor onze betaalrekening'. Remove when a run reads a dated zero for holding the cash balance."
+    },
+    {
+      "key": "crypto-com-prepaid-card-basic-midnight-blue.fxFeePct",
+      "since": "2026-12-12",
+      "reason": "Checked by hand 2026-12-12 (#449): the fee page lists 0.2% within the EU & UK and 2.0% outside the EU & UK for Midnight. The catalogue keeps 0.2%, the rate for an EU or NL resident paying in the EU. A read of 2 is the outside-EU rate. Remove if the page drops the regional split."
+    },
+    {
+      "key": "nexo-card.fxFeePct",
+      "since": "2026-12-12",
+      "reason": "Checked by hand 2026-12-12 (#449): the page lists weekday 0.2% (EEA/UK/CH) and 2% (rest of world), weekend 0.7% and 2.5%. The catalogue keeps the weekday EEA/UK/CH rate of 0.2%. A read of 2 is the rest-of-world rate. Remove if the page drops the regional split."
     }
   ]
 }
