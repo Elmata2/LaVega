@@ -1362,6 +1362,18 @@ test("S2: a stated debit card the bank data holds is one row, not two", () => {
   unmount();
 });
 
+test("the main card is named by its product, as in the list of own cards", () => {
+  const { ctx, result } = cardsFor([currentAccount], {
+    ...unknownCardsPatch([], ["ing-betaalpas"]),
+    mainCardKey: { value: "ing-pas", source: "stated", at: AS_OF },
+  });
+  expect(result.figures.mainCardSource).toBe("chosen");
+  const c = mount(<CardsSection result={result} ctx={ctx} />);
+  openAll(c);
+  expect(q(c, "plan-card-main-line")!.textContent).toContain("Main card: ING betaalpas");
+  unmount();
+});
+
 test("the header total is the listed known fees and 'not counted' the listed unknowns", () => {
   const { ctx, result } = cardsFor(
     [],

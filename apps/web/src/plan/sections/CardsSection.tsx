@@ -143,7 +143,11 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
               advice={f.advice}
               roles={f.roles}
               mainCard={{
-                cards: f.criteria.map((c) => ({ key: c.cardKey, name: c.name })),
+                // The product name, as "Jouw kaarten" shows it: "ING" alone could be either ING card.
+                cards: f.criteria.map((c) => ({
+                  key: c.cardKey,
+                  name: ownRows.find((r) => r.key === c.cardKey)?.name ?? c.name,
+                })),
                 chosenKey: f.mainCardSource === "chosen" ? f.cardInUseKey : null,
                 onChoose: (key) => saveProfile(ctx, (p) => applyMainCard(p, key, ctx.asOf)),
               }}
