@@ -56,6 +56,10 @@ jobs:
         run: |
           git config user.name  "lavega-catalog"
           git config user.email "noreply@lavega.dev"
+          # The sweep writes JSON.stringify output; CI's `oxfmt --check` rejects it unformatted.
+          ./node_modules/.bin/oxfmt docs/catalog/catalog.json docs/catalog/state.json \
+            $([ -f docs/catalog/model-cache.json ] && echo docs/catalog/model-cache.json) \
+            || echo "::warning::oxfmt failed; committing the sweep unformatted"
           git add docs/catalog/catalog.json docs/catalog/state.json
           [ -f docs/catalog/model-cache.json ] && git add docs/catalog/model-cache.json
           git diff --staged --quiet || git commit -m "chore(catalog): weekly sweep"
