@@ -1073,6 +1073,7 @@ export default function Optimalisatie({
     spendBasis,
     routed,
     c,
+    locale,
     tileFmt,
   ]);
 
