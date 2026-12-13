@@ -884,7 +884,8 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     // A ceiling and a floor cannot be one figure: with both, the line is left out.
     if (g.kind !== "unknown" && g.cents > 0 && !(gainCapped && g.kind === "atLeast")) {
       const bound = gainCapped && g.kind === "exact" ? "atMost" : g.kind;
-      gain = s.gainLine(gainEstimated ? s.estimate(fmt.eur(g.cents)) : fmt.eur(g.cents), bound);
+      const amount = "+" + fmt.eur(g.cents);
+      gain = s.gainLine(gainEstimated ? s.estimate(amount) : amount, bound);
     }
   }
 

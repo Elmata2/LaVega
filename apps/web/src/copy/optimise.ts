@@ -491,7 +491,7 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     pointsDependOpen:
       "Welke kaart de betere keuze is, hangt af van wat je punten waard zijn (zie Jouw plan).",
     gainLine: (amount, bound) =>
-      `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}+${amount} per jaar t.o.v. nu`,
+      `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}${amount} per jaar t.o.v. nu`,
     sourceLine: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
     product: "Product",
     notChecked: "Niet gecontroleerd: acceptatie en voorwaarden.",
@@ -828,7 +828,7 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     pointsDependOpen:
       "Which card is the better choice depends on what your points are worth (see Your plan).",
     gainLine: (amount, bound) =>
-      `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}+${amount} per year versus now`,
+      `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}${amount} per year versus now`,
     sourceLine: (url, asOf) => `Source: ${url} · as of ${asOf}`,
     product: "Product",
     notChecked: "Not checked: acceptance and terms.",

@@ -606,7 +606,7 @@ test("a savings gain that rests on an estimated own rate reads 'ca.' on the gain
       },
     }),
   );
-  expect(setup.gain).toContain("ca. ");
+  expect(setup.gain).toBe("ca. +€ 150,00 per jaar t.o.v. nu");
 });
 
 /* ── every card-like account gets exactly one column ─────────────────────── */
@@ -982,6 +982,31 @@ test("with the plan silent and nothing else unknown, only the condition makes th
   expect(texts(firm).join(" ")).toContain("Betaal met");
   expect(firm.gain).toBe("+€ 600,00 per jaar t.o.v. nu");
   expect(firm.columns.at(-1)!.net.kind).toBe("exact");
+});
+
+test("an estimated gain under a ceiling keeps the bound in front, as the rows do", () => {
+  const advice = computeCardAdvice({ ...adviceInput, heldIds: ["mystery-card"] });
+  const setup = buildBestSetup(
+    input({
+      advice,
+      offer: gatedOffer(),
+      savings: {
+        bank: "Bunq",
+        product: "Bunq Sparen",
+        keptPct: 2.5,
+        movedBalanceCents: 1_000_000,
+        ownInterestMovedCents: 10_000,
+        extraPerYearCents: 15_000,
+        net: grossNet(15_000),
+        ownRateEstimated: true,
+        conditions: null,
+        sourceUrl: null,
+        asOf: null,
+        heldKey: null,
+      },
+    }),
+  );
+  expect(setup.gain).toBe("≤ ca. +€ 750,00 per jaar t.o.v. nu");
 });
 
 test("the offer column names the months its spend base was measured over", () => {
