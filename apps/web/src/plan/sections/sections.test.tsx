@@ -541,12 +541,14 @@ test("business-entity accounts present: displayed figures equal those without th
   expect(q(c, "plan-goal-link-g1-S1")).not.toBeNull();
 });
 
-/** The text the advice-language scan reads: the card recommendation block and the
- *  footer are left out, since the owner allowed recommendations there (27 Oct 2026). */
+/** The text the advice-language scan reads: the card recommendation block, the link to
+ *  the best setup and the footer are left out, since the owner allowed recommendations there (27 Oct 2026). */
 const scanText = (c: HTMLElement, locale: "nl" | "en"): string => {
   const clone = c.cloneNode(true) as HTMLElement;
   clone
-    .querySelectorAll("[data-testid='plan-card-advice'], [data-testid='plan-card-verdictblock']")
+    .querySelectorAll(
+      "[data-testid='plan-card-advice'], [data-testid='plan-card-verdictblock'], [data-testid='plan-cards-best-setup-link']",
+    )
     .forEach((n) => n.remove());
   let text = clone.textContent ?? "";
   for (const l of [locale]) text = text.replace(planShellCopy[l].footer.notice, "");
@@ -651,6 +653,23 @@ test("the redemption form exists only once a points balance exists: a held card 
   const select = q(c2, "plan-input-redeem-program") as unknown as HTMLSelectElement;
   expect([...select.options].map((o) => o.value)).toContain("american express membership rewards");
   unmount();
+});
+
+test("the card section links to the best setup on Optimise", async () => {
+  for (const [l, text] of [
+    ["en", "See your best setup"],
+    ["nl", "Bekijk je beste opstelling"],
+  ] as const) {
+    setLocale(l);
+    const { ctx, result } = cardsCtx();
+    const c = mount(<CardsSection result={result} ctx={ctx} />);
+    openAll(c);
+    const link = q(c, "plan-cards-best-setup-link")!;
+    expect(link.textContent).toBe(text);
+    await click(link);
+    expect(ctx.onNavigate).toHaveBeenCalledWith("optimalisatie");
+    unmount();
+  }
 });
 
 test("redemption examples and points expiry: validated, stored through setPreference, removable", async () => {

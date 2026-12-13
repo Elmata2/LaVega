@@ -29,6 +29,8 @@ export type CardAdviceCopy = {
   /** `pointsAt`: the value per point (formatted) the headline holds at, when a scan follows;
    *  each locale writes its own framing so the sentence stays one sentence. */
   verdict: (a: CardAdvice, fmt: PlanFmt, pointsAt?: string) => string;
+  /** The quiet link from the plan's card section to the best setup on Optimise. */
+  bestSetupLink: string;
   /** The sentence at the top of the section, before the card facts: one thing a person can act
    *  on. Only the kinds the engine can say as one short sentence; every other kind keeps
    *  `verdict`. The engine gives the kind and the numbers, the words are here. */
@@ -297,6 +299,7 @@ const nl: CardAdviceCopy = {
       return `Je huidige ${a.baseline.kind === "unknown" && a.baseline.blockers.length === 1 ? "kaart is" : "kaarten zijn"} niet te vergelijken: ${blockerText(a, nl)}. Er is dus geen aanbeveling om over te stappen. Dit zijn de kaarten met de hoogste nettowaarde bij jouw uitgaven.`;
     return "";
   },
+  bestSetupLink: "Bekijk je beste opstelling",
   verdictBlock: {
     switch: (a, f) => {
       const v = a.verdict;
@@ -686,6 +689,7 @@ const en: CardAdviceCopy = {
       return `Your current ${a.baseline.kind === "unknown" && a.baseline.blockers.length === 1 ? "card" : "cards"} cannot be compared: ${blockerText(a, en)}. So there is no recommendation to switch. These are the cards with the highest net value at your spending.`;
     return "";
   },
+  bestSetupLink: "See your best setup",
   verdictBlock: {
     switch: (a, f) => {
       const v = a.verdict;

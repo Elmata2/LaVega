@@ -20,6 +20,7 @@ import { formatEuroIn } from "./format";
 import catalogueFile from "../../../docs/catalog/catalog.json";
 import OptimalisatieRoute from "./plan/OptimalisatieRoute";
 import PlanRoute from "./plan/PlanRoute";
+import { answerText } from "./test-support/setupAnswer.js";
 import type { PlanStorage, UsePlanInput } from "./plan/usePlan";
 
 /* The same plan input is mounted twice, once as "Jouw plan" (Kaarten en punten) and
@@ -471,8 +472,8 @@ const setupOn = (c: HTMLElement): SetupShown => {
   const heads = [...c.querySelectorAll<HTMLElement>('[data-testid="setup-col"]')];
   const nets = q(c, "setup-row-net")?.querySelectorAll("td") ?? [];
   return {
-    sentence: q(c, "setup-recommendation")?.textContent ?? "",
-    caveats: qa(c, "setup-pay-caveat"),
+    sentence: answerText(c),
+    caveats: qa(c, "setup-line-pay-flag"),
     all: heads.map((h, i) => ({ name: h.textContent ?? "", net: nets[i]?.textContent ?? "" })),
     recommended: heads.flatMap((h, i) =>
       h.dataset.tone === "recommended"

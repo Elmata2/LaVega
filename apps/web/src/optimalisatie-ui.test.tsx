@@ -10,6 +10,7 @@ import type {
   Tx,
 } from "@lavega/core";
 import { ownAccounts } from "@lavega/core";
+import { answerText } from "./test-support/setupAnswer.js";
 import Optimalisatie, { cadenceName, promoBadgeLabel } from "./views/Optimalisatie";
 import { optimiseCopy } from "./copy/optimise.js";
 
@@ -82,7 +83,7 @@ const said = (e: Element): string =>
   [e, ...e.querySelectorAll("[aria-label]")]
     .map((n) => `${compact(n)} ${n.getAttribute("aria-label") ?? ""}`)
     .join(" ");
-const sentence = (html: string): string => compact(byId(dom(html), "setup-recommendation"));
+const sentence = (html: string): string => answerText(dom(html)).replace(/\s+/g, " ").trim();
 const cols = (html: string): HTMLElement[] => [
   ...dom(html).querySelectorAll<HTMLElement>('[data-testid="setup-col"]'),
 ];

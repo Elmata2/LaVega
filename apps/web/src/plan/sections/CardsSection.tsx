@@ -158,6 +158,16 @@ export default function CardsSection({ result, ctx }: SectionProps<CardsFigures>
               }}
               redemptionPrograms={programs}
             />
+            <p className="m-0 mt-1 text-[0.85rem]">
+              <button
+                type="button"
+                data-testid="plan-cards-best-setup-link"
+                className="cursor-pointer underline decoration-dotted bg-transparent border-0 p-0 text-inherit font-inherit"
+                onClick={() => ctx.onNavigate("optimalisatie")}
+              >
+                {cardAdviceCopy[locale].bestSetupLink}
+              </button>
+            </p>
             {f.interest !== undefined && (
               <Lines
                 lines={[

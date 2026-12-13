@@ -1044,6 +1044,11 @@ export default function Optimalisatie({
       savings,
       offer,
       routing: r0 === undefined ? null : { toKey: r0.to.key, toBank: r0.to.bank, toPct: r0.toPct },
+      abroadFlag:
+        showCardAdvice && cardRoles?.abroad.kind === "unknown"
+          ? cardAdviceCopy[locale].verdictBlock.roles.abroadFlags[cardRoles.abroad.reason]
+          : null,
+      payCaveatFlag: cardAdviceCopy[locale].verdictBlock.roles.payCaveatFlag,
     });
   }, [
     accounts,
@@ -1068,6 +1073,7 @@ export default function Optimalisatie({
     spendBasis,
     routed,
     c,
+    locale,
     tileFmt,
   ]);
 
@@ -1494,32 +1500,57 @@ export default function Optimalisatie({
             </p>
           ) : (
             <>
-              <p
-                className="m-0 mb-[var(--sp-4)] font-body text-[1.25rem] text-ink"
-                data-testid="setup-recommendation"
-              >
-                {setup.sentences.length === 0 ? (
-                  setup.notEnoughData ? (
-                    c.setup.notEnoughData
-                  ) : (
-                    c.setup.none
-                  )
-                ) : setup.pointsCaveat ? (
-                  <>
-                    {setup.sentences[0]}{" "}
-                    <IssueFlag
-                      {...cardAdviceCopy[locale].verdictBlock.roles.payCaveatFlag}
-                      data-testid="setup-pay-caveat"
-                    />
-                    {setup.sentences.length > 1 ? ` ${setup.sentences.slice(1).join(" ")}` : ""}
-                  </>
-                ) : (
-                  setup.sentences.join(" ")
-                )}
-              </p>
-              {setup.gain !== null && (
-                <p className="m-0 mb-[var(--sp-3)] font-semibold text-pos" data-testid="setup-gain">
-                  {setup.gain}
+              {setup.lines.length === 0 ? (
+                <p
+                  className="m-0 mb-[var(--sp-4)] font-body text-[1.25rem] text-ink"
+                  data-testid="setup-recommendation"
+                >
+                  {setup.notEnoughData ? c.setup.notEnoughData : c.setup.none}
+                </p>
+              ) : (
+                <dl
+                  className="m-0 mb-[var(--sp-4)] grid grid-cols-[auto_1fr_auto] items-baseline gap-x-[var(--sp-4)] gap-y-[var(--sp-2)] font-body text-ink"
+                  data-testid="setup-lines"
+                >
+                  {setup.lines.map((l) => (
+                    <div key={l.role} className="contents" data-testid={`setup-line-${l.role}`}>
+                      <dt className="m-0 text-muted">{c.setup.lineLabels[l.role]}</dt>
+                      <dd className="m-0">
+                        {l.text}
+                        {l.flag && (
+                          <>
+                            {" "}
+                            <IssueFlag {...l.flag} data-testid={`setup-line-${l.role}-flag`} />
+                          </>
+                        )}
+                      </dd>
+                      <dd
+                        className="m-0 text-right tabular-nums"
+                        data-testid={`setup-line-${l.role}-figure`}
+                      >
+                        {l.figure}
+                      </dd>
+                    </div>
+                  ))}
+                  {setup.gain !== null && (
+                    <div className="contents" data-testid="setup-line-total">
+                      <dt className="m-0 text-muted">{c.setup.lineLabels.total}</dt>
+                      <dd className="m-0" />
+                      <dd
+                        className="m-0 text-right font-semibold tabular-nums text-pos"
+                        data-testid="setup-gain"
+                      >
+                        {setup.gain}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {setup.basis !== null && (
+                <p className="cell-sub" data-testid="setup-basis">
+                  {setup.basis.kind === "measured"
+                    ? c.setup.basisMeasured(setup.basis.months, setup.basis.atLeast)
+                    : c.setup.basisStated}
                 </p>
               )}
               <BestSetupTable
@@ -1548,7 +1579,7 @@ export default function Optimalisatie({
                 {...(onRateCommit ? { onRateCommit } : {})}
                 {...(onSaveCardFee ? { onFeeCommit: onSaveCardFee } : {})}
               />
-              {setup.sentences.length > 0 && (
+              {setup.lines.length > 0 && (
                 <p className="cell-sub" data-testid="plan-card-not-checked">
                   {c.setup.notChecked}
                 </p>

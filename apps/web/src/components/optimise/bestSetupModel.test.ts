@@ -21,6 +21,7 @@ import {
   netCell,
   percentOf,
   tipSpendBaseCents,
+  type BestSetup,
   type OfferPick,
   type OwnProduct,
   type SavingsPick,
@@ -94,6 +95,9 @@ const rolesFor = (advice: CardAdvice | null): CardRoles | null =>
         cardInUseId: advice.baseline.kind === "best-held" ? advice.baseline.cardId : null,
         switchTargetFxConditional: false,
       });
+const abroadFlag = { label: "Buitenland onbekend", detail: "Toelichting buitenland" };
+const payCaveatFlag = { label: "Hangt af van punten", detail: "Toelichting punten" };
+const texts = (s: BestSetup) => s.lines.map((l) => l.text);
 const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   copy,
   fmt,
@@ -105,6 +109,8 @@ const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   savings: null,
   offer: null,
   routing: null,
+  abroadFlag,
+  payCaveatFlag,
   ...over,
 });
 
@@ -162,14 +168,14 @@ test("a loss reads with a leading minus", () => {
 /* ── the recommendation sentence: each role present and absent ──────────── */
 
 test("nothing recommended: no sentence, so the view says so in one line", () => {
-  expect(buildBestSetup(input()).sentences).toEqual([]);
+  expect(texts(buildBestSetup(input()))).toEqual([]);
 });
 
 test("pay role from the plan's card advice, with cashback, no fee and no FX named", () => {
   const advice = computeCardAdvice(adviceInput);
   expect(advice.verdict.kind).toBe("switch");
   const setup = buildBestSetup(input({ advice }));
-  expect(setup.sentences).toEqual([
+  expect(texts(setup)).toEqual([
     "Betaal met BEST (1,5% cashback, geen jaarkosten, geen opslag buitenland).",
   ]);
 });
@@ -185,7 +191,7 @@ test("a better card that wins on reference points alone is a keep: no pay-with s
   });
   expect(advice.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
   const setup = buildBestSetup(input({ advice }));
-  expect(setup.sentences.join(" ")).not.toContain("Betaal met");
+  expect(texts(setup).join(" ")).not.toContain("Betaal met");
   expect(setup.columns.some((c) => c.tone === "recommended")).toBe(false);
 });
 
@@ -214,7 +220,7 @@ test("pay role from the cashback ranking when the plan has no switch", () => {
       },
     }),
   );
-  expect(setup.sentences).toEqual(["Betaal met Bunq Card (2% cashback)."]);
+  expect(texts(setup)).toEqual(["Betaal met Bunq Card (2% cashback)."]);
   const col = setup.columns.at(-1)!;
   expect(col.tone).toBe("recommended");
   expect(col.conditions).toEqual(["Staking vereist"]);
@@ -226,7 +232,7 @@ test("pay role from the cashback ranking when the plan has no switch", () => {
 
 test("pay role from routing: the own account the engine routes spending to", () => {
   const setup = buildBestSetup(input({ routing: { toKey: "ing", toBank: "ING", toPct: 0.5 } }));
-  expect(setup.sentences).toEqual(["Betaal met ING (0,5% cashback)."]);
+  expect(texts(setup)).toEqual(["Betaal met ING (0,5% cashback)."]);
   expect(setup.columns[0]!.tone).toBe("recommended");
 });
 
@@ -236,7 +242,7 @@ test("a keep verdict says to keep paying with the held card", () => {
     catalogue: [card("held", 0, 0, 1), card("other", 100)],
   });
   expect(advice.baseline.kind).toBe("best-held");
-  expect(buildBestSetup(input({ advice })).sentences).toEqual(["Blijf betalen met HELD."]);
+  expect(texts(buildBestSetup(input({ advice })))).toEqual(["Blijf betalen met HELD."]);
 });
 
 test("save role: the engine's best savings move, named with its kept rate", () => {
@@ -263,7 +269,7 @@ test("save role: the engine's best savings move, named with its kept rate", () =
     heldKey: null,
   };
   const setup = buildBestSetup(input({ own: [], savings: pick }));
-  expect(setup.sentences).toEqual(["Spaar op Bunq (2,5% rente)."]);
+  expect(texts(setup)).toEqual(["Spaar op Bunq (2,5% rente)."]);
   expect(setup.interestBaseCents).toBe(1_000_000);
   const col = setup.columns[0]!;
   expect(col.rate.value).toBe("2,5%");
@@ -298,7 +304,7 @@ test("a savings move that does not pay after its cost is not recommended: no rol
     heldKey: null,
   };
   const setup = buildBestSetup(input({ savings: pick }));
-  expect(setup.sentences).toEqual([]);
+  expect(texts(setup)).toEqual([]);
   expect(setup.columns.map((c) => c.tone)).toEqual(["held"]);
 });
 
@@ -325,9 +331,9 @@ test("both roles together: pay sentence first, then save", () => {
       },
     }),
   );
-  expect(setup.sentences).toHaveLength(2);
-  expect(setup.sentences[0]).toMatch(/^Betaal met BEST/);
-  expect(setup.sentences[1]).toBe("Spaar op Bunq (2,5% rente).");
+  expect(texts(setup)).toHaveLength(2);
+  expect(texts(setup)[0]).toMatch(/^Betaal met BEST/);
+  expect(texts(setup)[1]).toBe("Spaar op Bunq (2,5% rente).");
 });
 
 /* ── the table: own products first, recommended last, net per product ───── */
@@ -451,8 +457,8 @@ test("an own-value, points-only gain is a switch: the screen says pay with the c
   });
   expect(advice.verdict.kind).toBe("switch");
   const setup = buildBestSetup(input({ advice }));
-  expect(setup.sentences.join(" ")).not.toMatch(/alleen op geschatte punten/);
-  expect(setup.sentences.join(" ")).toMatch(/Betaal met/);
+  expect(texts(setup).join(" ")).not.toMatch(/alleen op geschatte punten/);
+  expect(texts(setup).join(" ")).toMatch(/Betaal met/);
 });
 
 test("a rate is not a fact: the Rente cell names its source and the net says 'ca.'", () => {
@@ -549,7 +555,7 @@ test("a savings winner he already holds is not shown twice: his own column is re
   );
   expect(setup.columns).toHaveLength(1);
   expect(setup.columns[0]!.tone).toBe("recommended");
-  expect(setup.sentences).toEqual(["Spaar op Bunq (2,5% rente)."]);
+  expect(texts(setup)).toEqual(["Spaar op Bunq (2,5% rente)."]);
 });
 
 test("one gain line from the engines' totals, marked when an input is unknown", () => {
@@ -681,7 +687,7 @@ test("placeholder columns change neither the recommendation nor the gain", () =>
       ],
     }),
   );
-  expect(more.sentences).toEqual(base.sentences);
+  expect(texts(more)).toEqual(texts(base));
   expect(more.gain).toBe(base.gain);
   expect(more.columns.filter((c) => c.tone === "recommended").map((c) => c.id)).toEqual(
     base.columns.filter((c) => c.tone === "recommended").map((c) => c.id),
@@ -839,7 +845,7 @@ test("no sentence but a column whose figures are unknown: the comparison says it
       ],
     }),
   );
-  expect(blocked.sentences).toEqual([]);
+  expect(texts(blocked)).toEqual([]);
   expect(blocked.notEnoughData).toBe(true);
   expect(buildBestSetup(input({ own: [] })).notEnoughData).toBe(false);
 });
@@ -953,7 +959,7 @@ const gatedOffer = (over: Partial<OfferPick> = {}): OfferPick => ({
 
 test("a conditional offer reads as 'tot', with the gain as a ceiling and the conditions next to it", () => {
   const setup = buildBestSetup(input({ offer: gatedOffer() }));
-  expect(setup.sentences).toEqual(["Tot 5% cashback met Crypto.com Obsidian."]);
+  expect(texts(setup)).toEqual(["Tot 5% cashback met Crypto.com Obsidian."]);
   const col = setup.columns.at(-1)!;
   expect(col.net.kind).toBe("atMost");
   expect(col.net).toMatchObject({ cents: 60_000 });
@@ -962,7 +968,7 @@ test("a conditional offer reads as 'tot', with the gain as a ceiling and the con
     "TIER GATE: 450.000 CRO staking",
   );
   expect(setup.gain).toContain("≤");
-  expect(setup.sentences.join(" ")).not.toContain("Betaal met");
+  expect(texts(setup).join(" ")).not.toContain("Betaal met");
 });
 
 test("with the plan silent and nothing else unknown, only the condition makes the gain a ceiling", () => {
@@ -970,10 +976,10 @@ test("with the plan silent and nothing else unknown, only the condition makes th
   expect(advice.verdict.kind).toBe("unknown-baseline");
   expect(advice.spend.annualForeignCents).toBe(0);
   const gated = buildBestSetup(input({ advice, offer: gatedOffer() }));
-  expect(gated.sentences.join(" ")).toContain("Tot 5% cashback met");
+  expect(texts(gated).join(" ")).toContain("Tot 5% cashback met");
   expect(gated.gain).toBe("≤ +€ 600,00 per jaar t.o.v. nu");
   const firm = buildBestSetup(input({ advice, offer: gatedOffer({ conditional: false }) }));
-  expect(firm.sentences.join(" ")).toContain("Betaal met");
+  expect(texts(firm).join(" ")).toContain("Betaal met");
   expect(firm.gain).toBe("+€ 600,00 per jaar t.o.v. nu");
   expect(firm.columns.at(-1)!.net.kind).toBe("exact");
 });
@@ -992,7 +998,7 @@ test("an offer never contradicts the plan: a keep verdict says keep paying, no o
   });
   expect(advice.verdict.kind).toBe("keep");
   const setup = buildBestSetup(input({ advice, offer: gatedOffer() }));
-  expect(setup.sentences).toEqual(["Blijf betalen met HELD."]);
+  expect(texts(setup)).toEqual(["Blijf betalen met HELD."]);
   expect(setup.columns.some((c) => c.id.startsWith("offer:"))).toBe(false);
 });
 
@@ -1001,7 +1007,7 @@ test("an offer never contradicts the plan: a switch verdict names the plan's car
   expect(advice.verdict.kind).toBe("switch");
   const setup = buildBestSetup(input({ advice, offer: gatedOffer() }));
   expect(setup.columns.some((c) => c.id.startsWith("offer:"))).toBe(false);
-  expect(setup.sentences.join(" ")).not.toContain("Obsidian");
+  expect(texts(setup).join(" ")).not.toContain("Obsidian");
 });
 
 test("no card worth it in the plan: no offer either, so the two screens say one thing", () => {
@@ -1076,7 +1082,7 @@ describe("setup sentences read the shared roles", () => {
 
   test("control: the card in use is the baseline, so 'Blijf betalen' keeps its exact sentence", () => {
     const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
-    expect(buildBestSetup(input({ advice, roles: rolesWith(advice, "held") })).sentences).toEqual([
+    expect(texts(buildBestSetup(input({ advice, roles: rolesWith(advice, "held") })))).toEqual([
       "Blijf betalen met HELD.",
     ]);
   });
@@ -1084,7 +1090,7 @@ describe("setup sentences read the shared roles", () => {
   test("a keep whose baseline is not the card in use is an instruction, never 'blijf'", () => {
     const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
     for (const inUse of ["other", null])
-      expect(buildBestSetup(input({ advice, roles: rolesWith(advice, inUse) })).sentences).toEqual([
+      expect(texts(buildBestSetup(input({ advice, roles: rolesWith(advice, inUse) })))).toEqual([
         "Betaal met HELD.",
       ]);
   });
@@ -1093,13 +1099,13 @@ describe("setup sentences read the shared roles", () => {
     const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
     const scanned = { ...advice, pointsScan: [] as never } as CardAdvice;
     const setup = buildBestSetup(input({ advice: scanned, roles: rolesWith(scanned, "held") }));
-    expect(setup.sentences).toEqual(["Blijf betalen met HELD."]);
-    expect(setup.pointsCaveat).toBe(true);
+    expect(texts(setup)).toEqual(["Blijf betalen met HELD."]);
+    expect(setup.lines[0]!.flag).toEqual(payCaveatFlag);
     const other = buildBestSetup(input({ advice: scanned, roles: rolesWith(scanned, "best") }));
-    expect(other.sentences).toEqual(["Betaal met HELD."]);
-    expect(other.pointsCaveat).toBe(true);
+    expect(texts(other)).toEqual(["Betaal met HELD."]);
+    expect(other.lines[0]!.flag).toEqual(payCaveatFlag);
     const plain = buildBestSetup(input({ advice, roles: rolesWith(advice, "held") }));
-    expect(plain.pointsCaveat).toBe(false);
+    expect(plain.lines[0]!.flag).toBeNull();
   });
 
   test("a keep the engine could not check (card interest ignored) prints no flat line and lets no offer speak", () => {
@@ -1121,19 +1127,21 @@ describe("setup sentences read the shared roles", () => {
       extraPerYearCents: 24_000,
       net: { kind: "net", netCents: 24_000, costCents: 0 } as never,
     };
-    const s = buildBestSetup(input({ advice, offer, roles: rolesWith(advice, "held") })).sentences;
+    const s = texts(buildBestSetup(input({ advice, offer, roles: rolesWith(advice, "held") })));
     expect(s.join(" ")).not.toContain("Blijf betalen");
     expect(s.join(" ")).not.toContain("Betaal met");
     // The offer's own sentence stays silent too.
     expect(s).toEqual([]);
     // A routing pick must not speak after a keep that could not be checked either.
-    const routed = buildBestSetup(
-      input({
-        advice,
-        routing: { toKey: "ing", toBank: "ING", toPct: 0.5 },
-        roles: rolesWith(advice, "held"),
-      }),
-    ).sentences;
+    const routed = texts(
+      buildBestSetup(
+        input({
+          advice,
+          routing: { toKey: "ing", toBank: "ING", toPct: 0.5 },
+          roles: rolesWith(advice, "held"),
+        }),
+      ),
+    );
     expect(routed).toEqual([]);
   });
 
@@ -1141,18 +1149,18 @@ describe("setup sentences read the shared roles", () => {
     const plain = (fee: number) => held(fee, { catalogue: [card("held", fee), card("best", 0)] });
     const keep = plain(49);
     const sw = plain(50);
-    expect(
-      buildBestSetup(input({ advice: keep, roles: rolesWith(keep, "held") })).sentences[0],
-    ).toBe("Blijf betalen met HELD.");
-    expect(
-      buildBestSetup(input({ advice: sw, roles: rolesWith(sw, "held") })).sentences[0],
-    ).toMatch(/^Betaal met BEST/);
+    expect(texts(buildBestSetup(input({ advice: keep, roles: rolesWith(keep, "held") })))[0]).toBe(
+      "Blijf betalen met HELD.",
+    );
+    expect(texts(buildBestSetup(input({ advice: sw, roles: rolesWith(sw, "held") })))[0]).toMatch(
+      /^Betaal met BEST/,
+    );
   });
 
-  test("abroad: a product role adds one sentence, a conditional one says so; a flag adds none", () => {
+  test("abroad: a product role adds one sentence, a conditional one says so; a flag adds a card-less line", () => {
     const advice = held(0, { catalogue: [card("held", 0), card("best", 0)] });
     const sentenceFor = (abroad: CardRoles["abroad"]) =>
-      buildBestSetup(input({ advice, roles: rolesWith(advice, "held", abroad) })).sentences;
+      texts(buildBestSetup(input({ advice, roles: rolesWith(advice, "held", abroad) })));
     expect(
       sentenceFor({
         kind: "product",
@@ -1174,8 +1182,10 @@ describe("setup sentences read the shared roles", () => {
         savingCents: 3000,
       }),
     ).toContain("Betaal in het buitenland met ING (0,5% opslag, ~€ 30,00 per jaar minder).");
+    // A flagged abroad role has its own line, named without a card.
     expect(sentenceFor({ kind: "unknown", reason: "surcharge" })).toEqual([
       "Blijf betalen met HELD.",
+      "Kaart voor het buitenland",
     ]);
     expect(sentenceFor({ kind: "none" })).toEqual(["Blijf betalen met HELD."]);
   });
@@ -1189,7 +1199,7 @@ describe("setup sentences read the shared roles", () => {
     ] as const) {
       const advice = held(fee, extra);
       const roles = rolesWith(advice, "held");
-      const sentence = buildBestSetup(input({ advice, roles })).sentences.join(" ");
+      const sentence = texts(buildBestSetup(input({ advice, roles }))).join(" ");
       if (roles.pay.kind === "product") expect(sentence).toContain(roles.pay.name);
       else expect(sentence).not.toMatch(/Betaal met|Blijf betalen/);
     }
@@ -1235,4 +1245,326 @@ test("a held card without a catalogue fx surcharge keeps the fx flag", () => {
     input({ own: [own({ fxFeePct: null })], advice: noForeign() }),
   ).columns.find((c) => c.id === "own:ing")!;
   expect(col.fx.value).toBeNull();
+});
+
+/* ── typed lines: one per role, each with its figure ─────────────────────── */
+
+describe("typed setup lines", () => {
+  const s = copy.setup;
+  const keepAdvice = () =>
+    computeCardAdvice({
+      ...adviceInput,
+      catalogue: [card("held", 0, 0, 1), card("other", 100)],
+    });
+  const savingsPick = (): SavingsPick => {
+    const interest = analyzeInterest(
+      [account({ balance: 10_000 })],
+      [],
+      [rate("ING", 1), rate("Bunq", 2.5)],
+      "2026-10-27",
+      undefined,
+      new Map(),
+    );
+    return {
+      bank: interest.best!.bank,
+      product: interest.best!.product,
+      keptPct: 2.5,
+      movedBalanceCents: 1_000_000,
+      ownInterestMovedCents: 10_000,
+      extraPerYearCents: interest.totalExtraPerYearCents,
+      net: interest.net!,
+      ownRateEstimated: false,
+      conditions: null,
+      sourceUrl: null,
+      asOf: null,
+      heldKey: null,
+    };
+  };
+
+  test("switch: pay line names the card and carries the gain", () => {
+    const advice = computeCardAdvice(adviceInput);
+    if (advice.verdict.kind !== "switch") throw new Error("expected a switch");
+    const v = advice.verdict;
+    const line = buildBestSetup(input({ advice })).lines[0]!;
+    const amount =
+      v.parts.pointsCents > 0 ? s.estimate("+" + fmt.eur(v.gainCents)) : "+" + fmt.eur(v.gainCents);
+    expect(line).toEqual({
+      role: "pay",
+      text: "Betaal met BEST (1,5% cashback, geen jaarkosten, geen opslag buitenland).",
+      figure: s.perYear(amount),
+      flag: null,
+    });
+    expect(line.figure).toBe(s.perYear("+" + fmt.eur(v.gainCents)));
+  });
+
+  test("switch with a points part: the figure is an estimate", () => {
+    const advice = computeCardAdvice({
+      ...adviceInput,
+      catalogue: [
+        card("held", 240, 2),
+        {
+          ...card("american-express-test-card", 0),
+          fields: { ...card("x", 0).fields, pointsPerEuro: cv(2) },
+        } as CatalogueEntryLike,
+      ],
+    });
+    if (advice.verdict.kind !== "switch" || advice.verdict.parts.pointsCents <= 0)
+      throw new Error("fixture must switch with a positive points part");
+    const line = buildBestSetup(input({ advice })).lines[0]!;
+    expect(line.figure).toBe(s.perYear(s.estimate("+" + fmt.eur(advice.verdict.gainCents))));
+  });
+
+  test("keep: pay line figure is the kept card's column net, wording net not gain", () => {
+    const advice = keepAdvice();
+    const roles = rolesFor(advice);
+    if (roles?.pay.kind !== "product" || roles.pay.mode !== "keep") throw new Error("keep");
+    const heldRef = { key: "held-acct", name: "HELD", cardId: "held", identify: false };
+    const withCard = buildBestSetup(input({ advice, roles, own: [], cardAccounts: [heldRef] }));
+    const col = withCard.columns.find((c) => c.accountKey === "held-acct")!;
+    if (col.net.kind === "unknown") throw new Error("net known");
+    expect(col.id.startsWith("card:")).toBe(true);
+    expect(withCard.lines[0]).toEqual({
+      role: "pay",
+      text: "Blijf betalen met HELD.",
+      figure: s.netPerYear(col.net.text),
+      flag: null,
+    });
+    expect(withCard.lines[0]!.figure).not.toContain("+");
+    // The tile exists without a connected account: the figure is the tile's net all the same.
+    expect(buildBestSetup(input({ advice, roles, own: [] })).lines[0]!.figure).toBe(
+      s.netPerYear(col.net.text),
+    );
+  });
+
+  test("keep: the flag is the caveat flag only when the keep rests on a point's value", () => {
+    const advice = keepAdvice();
+    const roles = rolesFor(advice)!;
+    if (roles.pay.kind !== "product" || roles.pay.mode !== "keep") throw new Error("keep");
+    const caveat: CardRoles = { ...roles, pay: { ...roles.pay, pointsCaveat: true } };
+    expect(buildBestSetup(input({ advice, roles: caveat })).lines[0]!.flag).toEqual(payCaveatFlag);
+    expect(buildBestSetup(input({ advice, roles })).lines[0]!.flag).toBeNull();
+  });
+
+  test("points scan open: pay line has text and null figure", () => {
+    const advice = computeCardAdvice(adviceInput);
+    const scanned = { ...advice, pointsScan: [] as never } as CardAdvice;
+    const line = buildBestSetup(input({ advice: scanned, roles: rolesFor(scanned) })).lines[0]!;
+    expect(line).toEqual({ role: "pay", text: s.pointsDependOpen, figure: null, flag: null });
+  });
+
+  test("abroad product: line with saving, null without", () => {
+    const advice = keepAdvice();
+    const roles = (savingCents: number | null): CardRoles => ({
+      ...rolesFor(advice)!,
+      abroad: { kind: "product", name: "ING", pct: 0.5, conditional: false, savingCents },
+    });
+    const saved = buildBestSetup(input({ advice, roles: roles(3000) }));
+    expect(saved.lines.find((l) => l.role === "abroad")).toMatchObject({
+      figure: s.abroadSaving(fmt.eur(3000)),
+      flag: null,
+    });
+    const none = buildBestSetup(input({ advice, roles: roles(null) }));
+    expect(none.lines.find((l) => l.role === "abroad")!.figure).toBeNull();
+  });
+
+  test("abroad unknown: line with the given flag, no card name", () => {
+    const advice = keepAdvice();
+    const roles: CardRoles = {
+      ...rolesFor(advice)!,
+      abroad: { kind: "unknown", reason: "surcharge" },
+    };
+    const line = buildBestSetup(input({ advice, roles })).lines.find((l) => l.role === "abroad");
+    expect(line).toEqual({ role: "abroad", text: s.abroadUnknown, figure: null, flag: abroadFlag });
+    const noFlag = buildBestSetup(input({ advice, roles, abroadFlag: null }));
+    expect(noFlag.lines.some((l) => l.role === "abroad")).toBe(false);
+  });
+
+  test("save: line with extra per year, ordered after pay and abroad", () => {
+    const advice = keepAdvice();
+    const roles: CardRoles = {
+      ...rolesFor(advice)!,
+      abroad: { kind: "product", name: "ING", pct: 0.5, conditional: false, savingCents: null },
+    };
+    const pick = {
+      ...savingsPick(),
+      net: { kind: "net", netCents: 15_000, costCents: 0 } as never,
+    };
+    const setup = buildBestSetup(input({ advice, roles, savings: pick, own: [] }));
+    expect(setup.lines.map((l) => l.role)).toEqual(["pay", "abroad", "save"]);
+    expect(setup.lines[2]).toEqual({
+      role: "save",
+      text: "Spaar op Bunq (2,5% rente).",
+      figure: s.perYear("+" + fmt.eur(pick.extraPerYearCents)),
+      flag: null,
+    });
+  });
+
+  test("no advice: no pay or abroad line; a savings pick that is no recommendation: no save line", () => {
+    const none = buildBestSetup(input());
+    expect(none.lines).toEqual([]);
+    const pick = savingsPick();
+    const notRec = buildBestSetup(
+      input({ own: [], savings: { ...pick, net: { kind: "none" } as never } }),
+    );
+    expect(notRec.lines.some((l) => l.role === "save")).toBe(false);
+  });
+
+  test("basis wording: at least counts left-out accounts, not months", () => {
+    expect(s.basisMeasured(3, false)).toBe("Gemeten over 3 volle maanden");
+    expect(s.basisMeasured(3, true)).toBe(
+      "Gemeten over 3 volle maanden, niet alle rekeningen meegeteld",
+    );
+    expect(optimiseCopy.en.optimalisatie.setup.basisMeasured(3, true)).toBe(
+      "Measured over 3 full months, not all accounts counted",
+    );
+  });
+
+  test("basis: measured months, stated, and null without advice", () => {
+    const advice = computeCardAdvice(adviceInput);
+    const measured = buildBestSetup(input({ advice })).basis;
+    expect(measured).toEqual({
+      kind: "measured",
+      months: advice.spend.months,
+      atLeast: (advice.spend.leftOutCount ?? 0) > 0,
+    });
+    const left = { ...advice, spend: { ...advice.spend, leftOutCount: 2 } } as CardAdvice;
+    expect(buildBestSetup(input({ advice: left })).basis).toMatchObject({ atLeast: true });
+    const stated = { ...advice, basis: "stated" } as CardAdvice;
+    expect(buildBestSetup(input({ advice: stated })).basis).toEqual({ kind: "stated" });
+    expect(buildBestSetup(input()).basis).toBeNull();
+  });
+
+  test("offer pay line: figure is the extra per year; a conditional offer has none", () => {
+    const net = { kind: "net", netCents: 6_000, costCents: 0 } as never;
+    const offer = (conditional: boolean): OfferPick => ({
+      product: "Card",
+      bank: "Bunq",
+      pct: 2,
+      conditions: null,
+      conditional,
+      spendMonths: 11,
+      sourceUrl: null,
+      asOf: null,
+      ownCashbackCents: 12_000,
+      extraPerYearCents: 6_000,
+      net,
+    });
+    // Without advice the foreign cost is unpriced, so the figure is a ceiling like the column.
+    expect(buildBestSetup(input({ offer: offer(false) })).lines[0]!.figure).toBe(
+      s.perYear(s.atMost("+" + fmt.eur(6_000))),
+    );
+    expect(buildBestSetup(input({ offer: offer(true) })).lines[0]!.figure).toBeNull();
+  });
+
+  test("keep: the points caveat takes the flag slot and the figure stays", () => {
+    const advice = keepAdvice();
+    const roles = rolesFor(advice)!;
+    if (roles.pay.kind !== "product" || roles.pay.mode !== "keep") throw new Error("keep");
+    const caveat: CardRoles = { ...roles, pay: { ...roles.pay, pointsCaveat: true } };
+    const heldRef = { key: "held-acct", name: "HELD", cardId: "held", identify: false };
+    const line = buildBestSetup(input({ advice, roles: caveat, own: [], cardAccounts: [heldRef] }))
+      .lines[0]!;
+    expect(line.flag).toEqual(payCaveatFlag);
+    expect(line.figure).toMatch(/netto per jaar$/);
+  });
+
+  test("a flag-only abroad line is no recommendation: not enough data, no gain", () => {
+    const advice = keepAdvice();
+    const base = rolesFor(advice)!;
+    const roles: CardRoles = {
+      pay: { kind: "unknown", reason: "points-value" },
+      abroad: { kind: "unknown", reason: "surcharge" },
+    };
+    expect(base.pay.kind).toBe("product");
+    const setup = buildBestSetup(
+      input({
+        advice,
+        roles,
+        own: [own({ feeYearlyCents: null, cashbackPct: null, ratePct: null })],
+      }),
+    );
+    expect(setup.lines.map((l) => l.role)).toEqual(["abroad"]);
+    expect(setup.notEnoughData).toBe(true);
+    expect(setup.gain).toBeNull();
+  });
+
+  test("save: an estimated own rate makes the figure an estimate; no gain, no figure", () => {
+    const pick = {
+      ...savingsPick(),
+      net: { kind: "net", netCents: 15_000, costCents: 0 } as never,
+    };
+    const est = buildBestSetup(input({ own: [], savings: { ...pick, ownRateEstimated: true } }));
+    expect(est.lines[0]!.figure).toBe(s.perYear(s.estimate("+" + fmt.eur(pick.extraPerYearCents))));
+    const flat = buildBestSetup(input({ own: [], savings: { ...pick, extraPerYearCents: 0 } }));
+    expect(flat.lines[0]!.figure).toBeNull();
+  });
+
+  test("save: the row figure is net of the product's own cost and never exceeds the total", () => {
+    const pick = savingsPick();
+    const withFee = buildBestSetup(
+      input({
+        own: [],
+        savings: { ...pick, net: { kind: "net", netCents: 3_000, costCents: 12_000 } as never },
+      }),
+    );
+    expect(pick.extraPerYearCents).toBe(15_000);
+    expect(withFee.lines[0]!.figure).toBe(s.perYear("+" + fmt.eur(3_000)));
+    expect(withFee.gain).toContain(fmt.eur(3_000));
+    const unknownCost = buildBestSetup(
+      input({
+        own: [],
+        savings: { ...pick, net: { kind: "gross-cost-unknown", grossCents: 15_000 } as never },
+      }),
+    );
+    expect(unknownCost.lines[0]!.figure).toBe(s.perYear(s.atMost("+" + fmt.eur(15_000))));
+    expect(unknownCost.gain).toContain(fmt.eur(15_000));
+    const underwater = buildBestSetup(
+      input({
+        own: [],
+        savings: { ...pick, net: { kind: "net", netCents: -500, costCents: 15_500 } as never },
+      }),
+    );
+    expect(underwater.lines[0]!.figure).toBeNull();
+  });
+
+  test("offer: the row figure is net of the card's fee and never exceeds the total", () => {
+    const offer = (extra: number, cost: number): OfferPick => ({
+      product: "Card",
+      bank: "Bunq",
+      pct: 2,
+      conditions: null,
+      conditional: false,
+      spendMonths: 11,
+      sourceUrl: null,
+      asOf: null,
+      ownCashbackCents: 12_000,
+      extraPerYearCents: extra,
+      net: { kind: "net", netCents: extra - cost, costCents: cost } as never,
+    });
+    const fee = buildBestSetup(input({ offer: offer(8_000, 6_000) }));
+    expect(fee.lines[0]!.figure).toBe(s.perYear(s.atMost("+" + fmt.eur(2_000))));
+    expect(fee.gain).toContain(fmt.eur(2_000));
+    expect(buildBestSetup(input({ offer: offer(5_000, 6_000) })).lines[0]!.figure).toBeNull();
+  });
+
+  test("offer: unknown foreign cost makes the figure a ceiling; a non-positive extra has none", () => {
+    const offer = (extra: number): OfferPick => ({
+      product: "Card",
+      bank: "Bunq",
+      pct: 2,
+      conditions: null,
+      conditional: false,
+      spendMonths: 11,
+      sourceUrl: null,
+      asOf: null,
+      ownCashbackCents: 12_000,
+      extraPerYearCents: extra,
+      net: { kind: "net", netCents: 6_000, costCents: 0 } as never,
+    });
+    // No advice: foreign spend is not priced, so the net is a ceiling.
+    expect(buildBestSetup(input({ offer: offer(6_000) })).lines[0]!.figure).toBe(
+      s.perYear(s.atMost("+" + fmt.eur(6_000))),
+    );
+    expect(buildBestSetup(input({ offer: offer(0) })).lines[0]!.figure).toBeNull();
+  });
 });

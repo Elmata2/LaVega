@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   computeCardAdvice,
+  deriveCardRoles,
   emptyPlanPreferences,
   makeFact,
   ownAccounts,
@@ -16,6 +17,7 @@ import {
 import Optimalisatie from "./views/Optimalisatie";
 import { formatEuroIn } from "./format";
 import { CATALOGUE_ENTRIES } from "./catalogue-rates";
+import { answerText } from "./test-support/setupAnswer.js";
 
 /* "Jouw beste opstelling": one recommendation sentence and one comparison table.
  * The numbers are the engines' (plan card advice, interest analysis); a fact
@@ -160,7 +162,7 @@ test("the recommendation names the pay card from the plan's advice, in one sente
   const advice = computeCardAdvice(base);
   expect(advice.verdict.kind).toBe("switch");
   const c = mount({ cardAdvice: advice });
-  const sentence = text(c, "setup-recommendation");
+  const sentence = answerText(c);
   expect(sentence).toContain("Betaal met CHEAP-CARD");
   expect(sentence).toContain("geen jaarkosten");
 });
@@ -169,7 +171,7 @@ test("nothing to recommend is said in one line; roles with nothing are left out"
   // His savings already pay more than any rate in the table, and there is no card advice.
   const best = [acc({ key: "ing", bank: "ING", balance: 20_000, interestRate: 9 })];
   const c = mount({ accounts: best, own: ownAccounts(best), cardAdvice: null });
-  const sentence = text(c, "setup-recommendation");
+  const sentence = answerText(c);
   expect(sentence).not.toContain("Betaal met");
   expect(sentence).not.toContain("Spaar op");
   expect(sentence).toBe("Geen betere opstelling gevonden.");
@@ -240,7 +242,7 @@ test("the table sits in a horizontal scroller, so a narrow screen scrolls it", (
 
 test("the save role names the engine's best savings account and its rate in the table", () => {
   const c = mount({ cardAdvice: computeCardAdvice(base) });
-  expect(text(c, "setup-recommendation")).toContain("Spaar op Scalable Capital (2,5% rente).");
+  expect(answerText(c)).toContain("Spaar op Scalable Capital (2,5% rente).");
   expect(cell(c, "rate", "Scalable Capital").textContent).toBe("2,5%");
   // The rate names its source: he set it himself.
   expect(cell(c, "rate", "ING").textContent).toBe("1,5%(door jou ingesteld)");
@@ -312,7 +314,7 @@ test("the 'not checked' line shows once, for any recommendation sentence", () =>
   el!.remove();
   // Savings only: no card advice, still one line, since a sentence is shown.
   const c = mount({ cardAdvice: null });
-  expect(text(c, "setup-recommendation")).toContain("Spaar op");
+  expect(answerText(c)).toContain("Spaar op");
   expect(c.querySelectorAll('[data-testid="plan-card-not-checked"]')).toHaveLength(1);
 });
 
@@ -524,5 +526,118 @@ describe("a payment account the catalogue cannot name is the stated debit card o
     expect(cell(c, "cashback", "Revolut").textContent).toContain("0%");
     expect(cell(c, "cashback", "Revolut").textContent).not.toContain("onbekend");
     expect(cell(c, "net", "Revolut").textContent).not.toContain("onbekend");
+  });
+});
+
+test("the best setup is labelled rows: Betalen, Sparen, Totaal, in that order, each with its figure", () => {
+  const c = mount({ cardAdvice: computeCardAdvice(base) });
+  const dl = c.querySelector('[data-testid="setup-lines"]')!;
+  expect(dl.tagName).toBe("DL");
+  const rows = [...dl.children].map((r) => r.getAttribute("data-testid"));
+  expect(rows).toEqual(["setup-line-pay", "setup-line-save", "setup-line-total"]);
+  expect(text(c, "setup-line-pay").startsWith("Betalen")).toBe(true);
+  expect(text(c, "setup-line-save").startsWith("Sparen")).toBe(true);
+  expect(text(c, "setup-line-total").startsWith("Totaal")).toBe(true);
+  expect(text(c, "setup-line-pay-figure")).toMatch(/€/);
+  expect(text(c, "setup-line-save-figure")).toMatch(/€/);
+  // Hard-coded: the gain subtracts costs and keeps its "≤" bound, so it is not the sum of the rows.
+  expect(text(c, "setup-line-total").replace(/\s/g, " ")).toBe(
+    "Totaal≤ +€ 440,00 per jaar t.o.v. nu",
+  );
+  expect(c.querySelector('[data-testid="setup-recommendation"]')).toBeNull();
+});
+
+test("the basis line names the measured months", () => {
+  const c = mount({ cardAdvice: computeCardAdvice(base) });
+  expect(text(c, "setup-basis")).toMatch(/^Gemeten over \d+ volle maanden/);
+});
+
+test("with no lines the empty-state text stays in setup-recommendation, and no rows render", () => {
+  const best = [acc({ key: "ing", bank: "ING", balance: 20_000, interestRate: 9 })];
+  const c = mount({ accounts: best, own: ownAccounts(best), cardAdvice: null });
+  expect(c.querySelector('[data-testid="setup-lines"]')).toBeNull();
+  expect(text(c, "setup-recommendation")).toBe("Geen betere opstelling gevonden.");
+});
+
+const rolesFrom = (advice: ReturnType<typeof computeCardAdvice>, reason: "no-main" | "main-rate") =>
+  deriveCardRoles({
+    advice,
+    foreign: { kind: "unknown", reason },
+    cardInUseId: null,
+    switchTargetFxConditional: false,
+  });
+
+test("foreign spend and no main card: a Buitenland row with the flag and no card name", () => {
+  const advice = computeCardAdvice({
+    ...base,
+    spend: { windowCents: 600_000, months: 6, foreignCents: 120_000, excludedForeignCount: 0 },
+  });
+  const roles = rolesFrom(advice, "no-main");
+  expect(roles.abroad).toEqual({ kind: "unknown", reason: "no-main-card" });
+  const c = mount({ cardAdvice: advice, cardRoles: roles });
+  const row = c.querySelector('[data-testid="setup-line-abroad"]')!;
+  expect(row).not.toBeNull();
+  expect(row.children[0]!.textContent).toBe("Buitenland");
+  const flag = c.querySelector('[data-testid="setup-line-abroad-flag"]')!;
+  expect(flag.textContent).toContain("Hoofdkaart niet gekozen");
+  expect(text(c, "setup-line-abroad-figure")).toBe("");
+  expect(row.children[1]!.textContent).not.toMatch(/CHEAP-CARD|AMERICAN|GOLD/i);
+  // Order: pay, abroad, save, total.
+  const dl = c.querySelector('[data-testid="setup-lines"]')!;
+  expect([...dl.children].map((r) => r.getAttribute("data-testid"))).toEqual([
+    "setup-line-pay",
+    "setup-line-abroad",
+    "setup-line-save",
+    "setup-line-total",
+  ]);
+});
+
+describe("a keep on a stated spend", () => {
+  const keepAdvice = () =>
+    computeCardAdvice({
+      ...base,
+      spend: { windowCents: 0, months: 1, foreignCents: 0, excludedForeignCount: 0 },
+      statedSpend: { annualCents: 1_200_000, foreignShare: 0 },
+      heldIds: ["cheap-card"],
+    });
+
+  test("the pay row carries the points-value flag when the keep rests on a point's value", () => {
+    const advice = keepAdvice();
+    expect(advice.verdict.kind).toBe("keep");
+    const roles = rolesFrom(advice, "main-rate");
+    if (roles.pay.kind !== "product" || roles.pay.mode !== "keep") throw new Error("keep");
+    const c = mount({
+      cardAdvice: advice,
+      cardRoles: { ...roles, pay: { ...roles.pay, pointsCaveat: true } },
+    });
+    expect(text(c, "setup-line-pay-flag")).toContain("kan veranderen met je puntwaarde");
+  });
+
+  test("a real credit account under a keep: the pay row carries the kept card's net", () => {
+    const advice = keepAdvice();
+    const roles = rolesFrom(advice, "main-rate");
+    const kept = acc({
+      key: "CC1",
+      name: "Cheap Card",
+      type: "Creditcard",
+      statedCardId: "cheap-card",
+      balance: -5000,
+    });
+    const accounts = [...ACCOUNTS, kept];
+    const c = mount({
+      accounts,
+      own: ownAccounts(accounts),
+      entries: base.catalogue,
+      cardAdvice: advice,
+      cardRoles: roles,
+    });
+    expect(text(c, "setup-line-pay")).toContain("CHEAP-CARD");
+    expect(text(c, "setup-line-pay-figure")).toMatch(/€.* netto per jaar$/);
+    expect(text(c, "setup-line-pay-figure")).not.toContain("+");
+  });
+
+  test("a stated spend: the basis line says so", () => {
+    const c = mount({ cardAdvice: keepAdvice() });
+    expect(text(c, "setup-basis")).toBe("Op basis van je antwoorden");
   });
 });
