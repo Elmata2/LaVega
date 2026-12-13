@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { answerEl } from "./test-support/setupAnswer.js";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
@@ -223,7 +224,7 @@ function cell(el: HTMLElement, row: string, colName: string): HTMLElement {
   return td;
 }
 const compact = (e: Element): string => (e.textContent ?? "").replace(/\s+/g, " ").trim();
-const sentence = (el: HTMLElement): string => compact(byTestId(el, "setup-recommendation"));
+const sentence = (el: HTMLElement): string => compact(answerEl(el)!);
 
 /** Staat dit op de voorgrond — dus in geen enkele <details>? */
 function staatVooraan(target: HTMLElement, wat: string) {
@@ -238,7 +239,7 @@ test("cashback: de nettoregel is het antwoord en staat vooraan, mét de kaartpri
   // € 60,00, dus € 595,69 netto.
   const el = await mount({ ...withOfferSpend, entries: [withFee(CARD, 5, "maand")] });
 
-  const antwoord = byTestId(el, "setup-recommendation");
+  const antwoord = answerEl(el)!;
   staatVooraan(antwoord, "de antwoordzin");
   expect(sentence(el)).toContain("Betaal met Testbank Testkaart (2% cashback)");
 
@@ -284,7 +285,7 @@ test("cashback: 'geen aanbeveling' is een uitkomst en staat vooraan", async () =
   // € 16,90 per maand is € 202,80 per jaar tegen € 163,92 meer opbrengst dan zijn
   // eigen beste kaart: achteruit. Dat afvallen is het antwoord, niet de onderbouwing.
   const el = await mount({ entries: [withFee(CARD, 16.9, "maand")] });
-  staatVooraan(byTestId(el, "setup-recommendation"), "de antwoordzin");
+  staatVooraan(answerEl(el)!, "de antwoordzin");
   expect(sentence(el)).not.toContain("Testkaart");
   expect(sentence(el)).toContain("Betaal met Trading 212");
   expect(setupCols(el).some((c) => c.textContent?.includes("Testkaart"))).toBe(false);
@@ -294,7 +295,7 @@ test("cashback: 'geen aanbeveling' is een uitkomst en staat vooraan", async () =
 // re-pinned: "Geen kaart in de catalogus" reason up front -> with an empty catalogue no catalogue card is advised; the answer stays in front, as sentence and table
 test("cashback: is er niets te vergelijken, dan staat de reden vooraan en niet in de plooi", async () => {
   const el = await mount({ entries: [] });
-  staatVooraan(byTestId(el, "setup-recommendation"), "de antwoordzin");
+  staatVooraan(answerEl(el)!, "de antwoordzin");
   staatVooraan(byTestId(el, "best-setup-table"), "de tabel");
   expect(sentence(el)).not.toContain("Testbank");
   expect(el.textContent).not.toContain("Geen kaart in de catalogus");
@@ -377,7 +378,7 @@ test("cashback: de voorwaarden bij het tarief zitten in een eigen plooi, en het 
   expect(fold.tagName).toBe("DETAILS");
   expect(fold.querySelector("summary")!.textContent).toBe("Voorwaarden");
   expect(fold.textContent).toContain("TIER GATE");
-  staatVooraan(byTestId(el, "setup-recommendation"), "de antwoordzin");
+  staatVooraan(answerEl(el)!, "de antwoordzin");
   // re-pinned: "Betaal met ... (5% cashback)" -> a rate under a condition is a ceiling: "Tot 5% cashback met ..."
   expect(sentence(el)).toContain("Tot 5% cashback met Crypto.com Obsidian");
   expect(sentence(el)).not.toContain("Betaal met Crypto.com");
@@ -404,7 +405,7 @@ test("cashback: op de echte catalogus is de onbekende kaartprijs het antwoord, e
     (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries,
   )[0]!.product;
 
-  staatVooraan(byTestId(el, "setup-recommendation"), "de antwoordzin");
+  staatVooraan(answerEl(el)!, "de antwoordzin");
   expect(sentence(el)).toContain(top);
 
   const kosten = cell(el, "fee", top);
@@ -541,7 +542,7 @@ test("kosten: de pakketlijst van een onherkende rekening zit in de plooi, de oor
   const el = await mount({ accounts: ING("Betaalrekening"), entries: undefined, txs: [] });
   // De catalogusopsomming is weg...
   expect(el.textContent).not.toContain("tarieven bij ING");
-  expect(byTestId(el, "setup-recommendation").closest(".toonmeer-panel")).toBeNull();
+  expect(answerEl(el)!.closest(".toonmeer-panel")).toBeNull();
   expect(byTestId(el, "best-setup-table").closest(".toonmeer-panel")).toBeNull();
   // ...maar de reden dat we het niet weten staat vooraan.
   staatVooraan(byTestId(cell(el, "fee", "ING betaalpas"), "setup-flag-fee"), "de oorzaak");

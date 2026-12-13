@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { answerEl, answerText } from "./test-support/setupAnswer.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { Account, CardAdvice, CatalogueEntryLike, CatalogValue, Tx } from "@lavega/core";
@@ -136,8 +137,7 @@ const dom = (html: string): HTMLElement => {
   return box;
 };
 const tid = (c: ParentNode, id: string) => c.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const sentence = (html: string): string =>
-  tid(dom(html), "setup-recommendation")?.textContent ?? "";
+const sentence = (html: string): string => answerText(dom(html));
 const colIndex = (c: ParentNode, name: string): number =>
   [...c.querySelectorAll('[data-testid="setup-col"]')].findIndex((h) =>
     h.textContent!.includes(name),
@@ -213,8 +213,7 @@ test("mixed: the comparison is limited to what LaVega sees, and the invite sits 
   expect(invite).toHaveLength(1);
   expect(invite[0]!.closest("details")).toBeNull();
   expect(
-    tid(box, "setup-recommendation")!.compareDocumentPosition(invite[0]!) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+    answerEl(box)!.compareDocumentPosition(invite[0]!) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(tid(box, "stated-badge")).toBeNull();
 });
@@ -444,7 +443,9 @@ test("two full months: no euro figure and no verdict, an honest too-little line"
   expect(html).not.toContain("Voor een jaarcijfer is dat te weinig.");
   expect(html).not.toContain("Marktkaart Credit");
   expect(sentence(html)).not.toContain("Betaal met");
-  expect(sentence(html)).not.toMatch(/€|loont nu niet|kan lonen/);
+  expect(sentence(html)).not.toMatch(/loont nu niet|kan lonen/);
+  // No card is named, so no pay figure; the save row (a bank, not a card) may carry its own.
+  expect(tid(dom(html), "setup-line-pay-figure")).toBeNull();
 });
 
 // re-pinned: 'Aanbeveling: Marktkaart Credit' sentence with a euro figure -> pay sentence and recommended column, priced with the plan's net of fee

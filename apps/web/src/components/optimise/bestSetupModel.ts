@@ -1,5 +1,6 @@
 import {
   accountTypeKind,
+  cardSpendBasis,
   isRecommendation,
   type Account,
   type CardAdvice,
@@ -213,13 +214,33 @@ export type SetupInput = {
   savings: SavingsPick | null;
   offer: OfferPick | null;
   routing: RoutingPick | null;
+  /** The flag for an abroad role that names no card (`roles.abroad.kind === "unknown"`); the
+   *  caller picks it from the card-advice copy, so the model needs no second copy module. */
+  abroadFlag: { label: string; detail: string } | null;
+  /** The flag on a keep that rests on what a point is worth (`pay.pointsCaveat`). */
+  payCaveatFlag: { label: string; detail: string };
 };
 
+export type SetupRole = "pay" | "abroad" | "save";
+export type SetupLine = {
+  role: SetupRole;
+  /** The existing sentence for this role (payWith, keepPaying, payAbroad, saveAt, ...). */
+  text: string;
+  /** "+€ 32,00 per jaar", "bespaart € 12,00 per jaar", "-€ 56,40 per jaar"; null when not known. */
+  figure: string | null;
+  /** A flag in place of, or next to, the figure. */
+  flag: { label: string; detail: string } | null;
+};
+export type SetupBasis =
+  | { kind: "measured"; months: number; atLeast: boolean }
+  | { kind: "stated" }
+  | null;
+
 export type BestSetup = {
-  sentences: string[];
-  /** The pay line names a card the engine's keep holds only at the current point value:
-   *  the screen puts a flag on that line. */
-  pointsCaveat: boolean;
+  /** At most one line per role, in the order pay, abroad, save. */
+  lines: SetupLine[];
+  /** What the figures rest on; null when no advice is shown. */
+  basis: SetupBasis;
   columns: SetupColumn[];
   /** The balance the interest figures rest on; null when no interest is counted. */
   interestBaseCents: number | null;
@@ -293,6 +314,26 @@ const withFx = (cost: Part, fxUnknown: boolean): Cost =>
 
 const costPart = (net: NetBenefit): Part =>
   net.kind === "gross-cost-unknown" ? "unknown" : net.costCents;
+
+/** A row's gain figure: the product's gain minus its own cost, "+" only when positive and
+ *  never above the total, which subtracts the same cost. A bound or an estimate stays in
+ *  the wording; no positive net gives no figure. */
+function netGainFigure(
+  copy: Copy,
+  fmt: TileFormat,
+  gains: readonly Part[],
+  cost: Cost,
+  estimate: boolean,
+): string | null {
+  const s = copy.setup;
+  const g = netCell(gains, cost, "", copy, fmt);
+  if (g.kind === "unknown" || g.cents <= 0) return null;
+  const plus = `+${fmt.eur(g.cents)}`;
+  const base = estimate ? s.estimate(plus) : plus;
+  return s.perYear(
+    g.kind === "atMost" ? s.atMost(base) : g.kind === "atLeast" ? s.atLeast(base) : base,
+  );
+}
 
 function rateFact(
   copy: Copy,
@@ -417,7 +458,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   const s = copy.setup;
   const dash = copy.common.dash;
   const columns: SetupColumn[] = [];
-  const sentences: string[] = [];
+  const lines: SetupLine[] = [];
 
   // 1. The user's own products first.
   const fxCostUnknown = advice === null || advice.spend.annualForeignCents > 0;
@@ -565,7 +606,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   const keepNamed = payRole?.kind === "product" && payRole.mode === "keep";
   const scanned = advice !== null && advice.pointsScan !== undefined && !keepNamed;
   if (scanned) {
-    sentences.push(s.pointsDependOpen);
+    lines.push({ role: "pay", text: s.pointsDependOpen, figure: null, flag: null });
     paid = true;
   }
   if (
@@ -578,15 +619,26 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   ) {
     const b = advice.verdict.best;
     columns.push(cardColumn(recCard));
-    sentences.push(
-      s.payWith(recCard.name, [
+    const gainText =
+      v !== undefined && v.kind === "switch"
+        ? s.perYear(
+            v.parts.pointsCents > 0
+              ? s.estimate(`+${fmt.eur(v.gainCents)}`)
+              : `+${fmt.eur(v.gainCents)}`,
+          )
+        : null;
+    lines.push({
+      role: "pay",
+      text: s.payWith(recCard.name, [
         ...(b.cashbackPct !== null && b.cashbackPct > 0
           ? [s.cashbackWord(fmt.pct(b.cashbackPct))]
           : []),
         ...(b.feeCents === 0 ? [s.freeWord] : []),
         ...(b.fxFeePct === 0 ? [s.noFxWord] : []),
       ]),
-    );
+      figure: gainText,
+      flag: null,
+    });
     paid = true;
     if (v !== undefined && v.kind === "switch") {
       // Points are an estimate: the gain line counts the rest and says "at least".
@@ -651,11 +703,22 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       ...(offerSource === null ? {} : { sourceNote: offerSource }),
       issues: [],
     });
-    sentences.push(
-      o.conditional
+    lines.push({
+      role: "pay",
+      text: o.conditional
         ? s.offerUpTo(name, fmt.pct(o.pct))
         : s.payWith(name, [s.cashbackWord(fmt.pct(o.pct))]),
-    );
+      figure: o.conditional
+        ? null
+        : netGainFigure(
+            copy,
+            fmt,
+            [o.extraPerYearCents],
+            withFx(costPart(o.net), fxCostUnknown),
+            false,
+          ),
+      flag: null,
+    });
     paid = true;
     gainParts.gains.push(o.extraPerYearCents);
     gainParts.cost.push(withFx(costPart(o.net), fxCostUnknown));
@@ -667,21 +730,37 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     advice.verdict.kind === "points-break-even"
   ) {
     // "Keep paying" would say the card wins; it only wins if the points are worth enough.
-    sentences.push(
-      s.pointsDepend(
+    lines.push({
+      role: "pay",
+      text: s.pointsDepend(
         advice.baseline.name,
         fmt.num(Math.floor(advice.verdict.breakEvenCentsPerPoint * 100) / 100),
       ),
-    );
+      figure: null,
+      flag: null,
+    });
     paid = true;
   }
-  let pointsCaveat = false;
   if (!paid && payRole?.kind === "product" && payRole.mode === "keep") {
-    pointsCaveat = payRole.pointsCaveat;
+    // The kept card's column from the advice (the caller leaves covered credit cards out of
+    // `own`); its net is the figure.
+    const keptTile = adviceTiles.find((x) => x.cardId === payRole.cardId && x.id !== recId);
+    const keptCell =
+      keptTile === undefined ? undefined : columns.find((c) => c.id === `card:${keptTile.id}`)?.net;
     // "Keep paying" only when this is the card he pays with; otherwise it is an instruction.
-    sentences.push(
-      payRole.inUse === true ? s.keepPaying(payRole.name) : s.payWith(payRole.name, []),
-    );
+    lines.push({
+      role: "pay",
+      text: payRole.inUse === true ? s.keepPaying(payRole.name) : s.payWith(payRole.name, []),
+      // The cell text already says "≤" / "ten minste" / "ca."; its flag rides along, but the
+      // points caveat takes the one flag slot.
+      figure:
+        keptCell === undefined || keptCell.kind === "unknown" ? null : s.netPerYear(keptCell.text),
+      flag: payRole.pointsCaveat
+        ? i.payCaveatFlag
+        : keptCell?.flag === undefined
+          ? null
+          : { label: keptCell.flag.label, detail: keptCell.flag.detail },
+    });
     paid = true;
   }
   // A keep the engine could not check (points not valued, card interest left out): no flat
@@ -692,7 +771,12 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const idx = columns.findIndex((c) => c.id === `own:${to}`);
     if (idx >= 0) {
       columns[idx] = { ...columns[idx]!, tone: "recommended", tag: t.recommended };
-      sentences.push(s.payWith(i.routing.toBank, [s.cashbackWord(fmt.pct(i.routing.toPct))]));
+      lines.push({
+        role: "pay",
+        text: s.payWith(i.routing.toBank, [s.cashbackWord(fmt.pct(i.routing.toPct))]),
+        figure: null,
+        flag: null,
+      });
       paid = true;
     }
   }
@@ -700,14 +784,19 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   // The abroad role: the plan's own answer, only when it names a card.
   const abroad = i.roles?.abroad;
   if (abroad?.kind === "product")
-    sentences.push(
-      s.payAbroad(
+    lines.push({
+      role: "abroad",
+      text: s.payAbroad(
         abroad.name,
         fmt.pct(abroad.pct),
         abroad.conditional,
         abroad.savingCents === null ? null : fmt.eur(abroad.savingCents),
       ),
-    );
+      figure: abroad.savingCents === null ? null : s.abroadSaving(fmt.eur(abroad.savingCents)),
+      flag: null,
+    });
+  else if (abroad?.kind === "unknown" && i.abroadFlag !== null)
+    lines.push({ role: "abroad", text: s.abroadUnknown, figure: null, flag: i.abroadFlag });
 
   // 3. The save role: the engine's best savings move, when it pays after cost.
   let interestBase: number | null = null;
@@ -747,7 +836,18 @@ export function buildBestSetup(i: SetupInput): BestSetup {
         issues: [],
       });
     }
-    sentences.push(s.saveAt(name, fmt.pct(sv.keptPct)));
+    lines.push({
+      role: "save",
+      text: s.saveAt(name, fmt.pct(sv.keptPct)),
+      figure: netGainFigure(
+        copy,
+        fmt,
+        [sv.extraPerYearCents],
+        costPart(sv.net),
+        sv.ownRateEstimated,
+      ),
+      flag: null,
+    });
     interestBase = sv.movedBalanceCents;
     gainParts.gains.push(sv.extraPerYearCents);
     if (sv.ownRateEstimated) gainEstimated = true;
@@ -766,7 +866,10 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   // One gain line from the engines' own totals: the card's gain, the cashback
   // extra and the interest extra, minus the cost of what is opened.
   let gain: string | null = null;
-  if (gainParts.gains.length > 0 && sentences.length > 0) {
+  // A flag-only line (abroad card unknown) is no recommendation: it neither opens the gain
+  // line nor makes "nothing better found" untrue.
+  const recommended = lines.filter((l) => l.flag === null || l.figure !== null);
+  if (gainParts.gains.length > 0 && recommended.length > 0) {
     const costs = gainParts.cost;
     const floor = costs.reduce<number>(
       (n, c) => n + (typeof c === "object" ? c.atLeast : c === "unknown" ? 0 : c),
@@ -788,7 +891,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   // Only the user's connected products count: a stated card that is not connected
   // always has an unknown net, and it never blocked the engines' comparison.
   const notEnoughData =
-    sentences.length === 0 &&
+    recommended.length === 0 &&
     columns.some(
       (c) => c.tone !== "recommended" && c.tone !== "placeholder" && c.net.kind === "unknown",
     );
@@ -803,9 +906,16 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const { feeKey: _k, feeUserCents: _u, ...rest } = c;
     return { ...rest, fee: { ...c.fee, value: s.feeIncluded }, feeIncluded: included };
   });
+  const spendBasis = advice === null ? null : cardSpendBasis(advice);
+  const basis: SetupBasis =
+    spendBasis === null || spendBasis.kind === "none"
+      ? null
+      : spendBasis.kind === "stated"
+        ? { kind: "stated" }
+        : { kind: "measured", months: spendBasis.months, atLeast: spendBasis.leftOut > 0 };
   return {
-    sentences,
-    pointsCaveat,
+    lines,
+    basis,
     columns: marked,
     interestBaseCents: interestBase,
     gain,

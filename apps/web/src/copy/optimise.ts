@@ -128,6 +128,14 @@ export type OptimalisatieCopy = {
     /** The cheapest held surcharge abroad; `conditional`: it holds under a limit or plan. */
     payAbroad: (name: string, pct: string, conditional: boolean, saving: string | null) => string;
     saveAt: (name: string, rate: string) => string;
+    perYear: (amount: string) => string;
+    /** A net, not a gain: no plus sign. */
+    netPerYear: (amount: string) => string;
+    abroadSaving: (amount: string) => string;
+    abroadUnknown: string;
+    lineLabels: { pay: string; abroad: string; save: string; total: string };
+    basisMeasured: (months: number, atLeast: boolean) => string;
+    basisStated: string;
     cashbackWord: (pct: string) => string;
     /** A cashback rate that holds only under a condition: a ceiling, never "pay with". */
     offerUpTo: (name: string, pct: string) => string;
@@ -425,6 +433,16 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     payAbroad: (name, pct, conditional, saving) =>
       `Betaal in het buitenland met ${name} (${pct} opslag${conditional ? ", onder voorwaarden" : ""}${saving === null ? "" : `, ~${saving} per jaar minder`}).`,
     saveAt: (name, rate) => `Spaar op ${name} (${rate} rente).`,
+    perYear: (a) => `${a} per jaar`,
+    netPerYear: (a) => `${a} netto per jaar`,
+    abroadSaving: (a) => `bespaart ${a} per jaar`,
+    abroadUnknown: "Kaart voor het buitenland",
+    lineLabels: { pay: "Betalen", abroad: "Buitenland", save: "Sparen", total: "Totaal" },
+    basisMeasured: (n, atLeast) =>
+      atLeast
+        ? `Gemeten over ${n} volle maanden, niet alle rekeningen meegeteld`
+        : `Gemeten over ${n} volle maanden`,
+    basisStated: "Op basis van je antwoorden",
     cashbackWord: (pct) => `${pct} cashback`,
     offerUpTo: (name, pct) => `Tot ${pct} cashback met ${name}.`,
     offerConditionalDetail: (conditions) =>
@@ -752,6 +770,16 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     payAbroad: (name, pct, conditional, saving) =>
       `Pay abroad with ${name} (${pct} surcharge${conditional ? ", under conditions" : ""}${saving === null ? "" : `, ~${saving} a year less`}).`,
     saveAt: (name, rate) => `Save at ${name} (${rate} interest).`,
+    perYear: (a) => `${a} a year`,
+    netPerYear: (a) => `${a} net a year`,
+    abroadSaving: (a) => `saves ${a} a year`,
+    abroadUnknown: "Card for abroad",
+    lineLabels: { pay: "Pay", abroad: "Abroad", save: "Save", total: "Total" },
+    basisMeasured: (n, atLeast) =>
+      atLeast
+        ? `Measured over ${n} full months, not all accounts counted`
+        : `Measured over ${n} full months`,
+    basisStated: "Based on your answers",
     cashbackWord: (pct) => `${pct} cashback`,
     offerUpTo: (name, pct) => `Up to ${pct} cashback with ${name}.`,
     offerConditionalDetail: (conditions) =>

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { answerText } from "./test-support/setupAnswer.js";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -44,7 +45,7 @@ const q = (c: ParentNode, id: string) => c.querySelector<HTMLElement>(`[data-tes
  * (one column per product), and the compact plan-card verdict below it. */
 const money = (cents: number): string =>
   cents < 0 ? `-${formatEuroIn("nl", -cents / 100)}` : formatEuroIn("nl", cents / 100);
-const recommendation = (c: ParentNode): string => q(c, "setup-recommendation")?.textContent ?? "";
+const recommendation = (c: ParentNode): string => answerText(c);
 const colIndex = (c: ParentNode, name: string): number =>
   [...c.querySelectorAll('[data-testid="setup-col"]')].findIndex((h) =>
     h.textContent!.includes(name),

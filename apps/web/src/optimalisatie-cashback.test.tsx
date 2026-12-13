@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { answerText } from "./test-support/setupAnswer.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { Account, CatalogueEntryLike, CatalogValue, Tx } from "@lavega/core";
@@ -123,7 +124,7 @@ const screen = (html: string) => {
   return {
     d,
     byId,
-    recommendation: norm(byId("setup-recommendation")?.textContent),
+    recommendation: norm(answerText(d)),
     names: heads.map((h) => norm(h.textContent)),
     has: (name: string) => heads.some((h) => (h.textContent ?? "").includes(name)),
     tone: (name: string) => heads[colIndex(name)]!.dataset.tone,
@@ -203,7 +204,7 @@ test("an unknown cashback is a flag only for the cards where nothing may be assu
 
 /* --- The reshape: the best card, and what it is worth ------------------- */
 
-// re-pinned: now / best card / difference per month beats -> best card in its own column, its yearly figure in the net row
+// re-pinned: now / best card / difference per month beats -> best card in its own column with its yearly net; the yearly difference is the pay row figure
 test("the best card the catalogue can prove has its own column and its yearly figure", () => {
   const s = screen(render());
   // His best proven own rate is Trading 212 at 1,5%; the best card the catalogue
@@ -213,9 +214,11 @@ test("the best card the catalogue can prove has its own column and its yearly fi
   expect(s.tone("Testkaart")).toBe("recommended");
   expect(norm(s.cell("Testkaart", "net").textContent)).toContain("655,69");
   // The per-month difference and its base are not on the screen any more.
-  for (const gone of ["2.732,04", "13,66", "163,92", "Op je beste eigen kaart"]) {
+  for (const gone of ["2.732,04", "13,66", "Op je beste eigen kaart"]) {
     expect(s.text).not.toContain(gone);
   }
+  // The yearly difference is the pay row's figure, not a separate difference block.
+  expect(norm(s.byId("setup-line-pay-figure")?.textContent)).toContain("163,92");
   expect(s.byId("cashback-verschil")).toBeNull();
 });
 
