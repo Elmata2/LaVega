@@ -39,9 +39,10 @@ const base: CardAdviceInput = {
   buffer: { liquidSavingsCents: 1_000_000, fixedCostsMonthlyCents: 200_000, targetMonths: 3 },
   asOf: "2026-10-27",
 };
+const BLOCKER = { name: "Blocker", pct: null, factPct: null };
 const advise = (heldFee: number, over: Partial<CardAdviceInput> = {}): CardAdvice =>
   computeCardAdvice({ ...base, catalogue: [card("held", heldFee), card("best", 0)], ...over });
-const NO_SPEND: ForeignState = { kind: "unknown", reason: "main-rate" };
+const NO_SPEND: ForeignState = { kind: "unknown", reason: "main-rate", card: BLOCKER };
 const pay = (a: CardAdvice, cardInUseId: string | null = "held") =>
   deriveCardRoles({
     advice: a,
@@ -159,6 +160,7 @@ const hf = (o: Partial<HeldForeign> = {}): HeldForeign => ({
   main: { name: "ICS", pct: 2, conditional: false },
   unknownCount: 0,
   statedCount: 0,
+  blocker: null,
   saving: { annualCents: 1800 },
   spendOnDearer: false,
   mainAmongMeasured: false,
@@ -201,6 +203,7 @@ describe("abroad role", () => {
         main: { name: "ICS", pct: 1, conditional: false },
         unknownCount: 0,
         statedCount: 0,
+        blocker: null,
       }),
     ).toMatchObject({ savingCents: null });
   });
@@ -215,13 +218,17 @@ describe("abroad role", () => {
   });
 
   test("a held card with an unknown or only stated surcharge makes 'cheapest' unproven: a flag", () => {
-    expect(abroad({ kind: "advice", value: hf({ unknownCount: 1 }) })).toEqual({
+    const unknown = { name: "Revolut", pct: null, factPct: null };
+    const stated = { name: "Wise", pct: null, factPct: 1.5 };
+    expect(abroad({ kind: "advice", value: hf({ unknownCount: 1, blocker: unknown }) })).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: unknown,
     });
-    expect(abroad({ kind: "advice", value: hf({ statedCount: 1 }) })).toEqual({
+    expect(abroad({ kind: "advice", value: hf({ statedCount: 1, blocker: stated }) })).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: stated,
     });
     expect(
       abroad({
@@ -229,8 +236,9 @@ describe("abroad role", () => {
         main: { name: "ICS", pct: 1, conditional: false },
         unknownCount: 1,
         statedCount: 0,
+        blocker: BLOCKER,
       }),
-    ).toEqual({ kind: "unknown", reason: "surcharge" });
+    ).toEqual({ kind: "unknown", reason: "surcharge", card: BLOCKER });
   });
 
   test("the main card is already the cheapest: it is the answer", () => {
@@ -240,18 +248,22 @@ describe("abroad role", () => {
         main: { name: "ICS", pct: 1, conditional: false },
         unknownCount: 0,
         statedCount: 0,
+        blocker: null,
       }),
     ).toEqual({ kind: "product", name: "ICS", pct: 1, conditional: false, savingCents: null });
   });
 
   test("a disputed fact or an unknown main-card surcharge is a flag", () => {
-    expect(abroad({ kind: "unknown", reason: "disputed" })).toEqual({
+    const disputed = { name: "ICS", pct: 2, factPct: 0.5 };
+    expect(abroad({ kind: "unknown", reason: "disputed", card: disputed })).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: disputed,
     });
-    expect(abroad({ kind: "unknown", reason: "main-rate" })).toEqual({
+    expect(abroad({ kind: "unknown", reason: "main-rate", card: BLOCKER })).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: BLOCKER,
     });
   });
 
@@ -264,16 +276,23 @@ describe("abroad role", () => {
 
   test("no main card but a known cheapest card: it is named, with no saving", () => {
     const cheapest = { name: "Broker", pct: 0, conditional: false };
-    expect(abroad({ kind: "cheapest-only", cheapest, unknownCount: 0, statedCount: 0 })).toEqual({
+    expect(
+      abroad({ kind: "cheapest-only", cheapest, unknownCount: 0, statedCount: 0, blocker: null }),
+    ).toEqual({
       kind: "product",
       ...cheapest,
       savingCents: null,
     });
     // A held card with an unknown surcharge still blocks naming.
-    expect(abroad({ kind: "cheapest-only", cheapest, unknownCount: 1, statedCount: 0 })).toEqual({
-      kind: "unknown",
-      reason: "surcharge",
-    });
+    expect(
+      abroad({
+        kind: "cheapest-only",
+        cheapest,
+        unknownCount: 1,
+        statedCount: 0,
+        blocker: BLOCKER,
+      }),
+    ).toEqual({ kind: "unknown", reason: "surcharge", card: BLOCKER });
   });
 
   test("when the pay switch target is as cheap abroad as the held pick or cheaper, it is the abroad card too", () => {
@@ -299,6 +318,12 @@ describe("abroad role", () => {
     expect(sw(1.4).abroad).toMatchObject({ kind: "product", name: "BEST" });
     // The target is dearer abroad: the held pick stays the abroad card.
     expect(sw(3).abroad).toMatchObject({ kind: "product", name: "ING", pct: 1.4 });
+    // The target's own surcharge is unknown: the flag names the target.
+    expect(sw(null as unknown as number).abroad).toEqual({
+      kind: "unknown",
+      reason: "surcharge",
+      card: { name: "BEST", pct: null, factPct: null },
+    });
   });
 
   test("foreign lines left out and nothing counted: spend exists but is not counted, a flag", () => {

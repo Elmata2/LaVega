@@ -3,7 +3,7 @@
  *  Kinds and numbers only; the copy renders them. The EUR 50 rule is not here: it is the
  *  engine's (`CARD_ADVICE_MIN_GAIN_CENTS`), and a `switch` verdict already carries it. */
 import type { CardAdvice } from "./cardAdvice.js";
-import type { ForeignState } from "./heldForeign.js";
+import type { BlockingCard, ForeignState } from "./heldForeign.js";
 
 /** Why a pay role has no answer to name: each reason has its own flag, none is a guess. */
 export type PayUnknownReason =
@@ -39,7 +39,13 @@ export type AbroadRole =
       conditional: boolean;
       savingCents: number | null;
     }
-  | { kind: "unknown"; reason: "surcharge" | "foreign-spend-uncounted" | "no-main-card" }
+  | {
+      kind: "unknown";
+      reason: "surcharge";
+      /** The first card that blocks the answer, when one can be named. */
+      card?: BlockingCard;
+    }
+  | { kind: "unknown"; reason: "foreign-spend-uncounted" | "no-main-card" }
   | { kind: "none" };
 
 export type CardRoles = { pay: PayRole; abroad: AbroadRole };
@@ -102,26 +108,39 @@ function abroadRole(
   if (!counted && !excluded) return NONE;
   if (!counted) return { kind: "unknown", reason: "foreign-spend-uncounted" };
   if (foreign.kind === "unknown")
-    return { kind: "unknown", reason: foreign.reason === "no-main" ? "no-main-card" : "surcharge" };
+    return foreign.reason === "no-main"
+      ? { kind: "unknown", reason: "no-main-card" }
+      : foreign.card === undefined
+        ? { kind: "unknown", reason: "surcharge" }
+        : { kind: "unknown", reason: "surcharge", card: foreign.card };
   // A held card with an unknown or only stated surcharge is not ranked: "cheapest" is unproven.
-  const [pick, unknownCount, statedCount, savingCents] =
+  const [pick, unknownCount, statedCount, savingCents, blocker] =
     foreign.kind === "advice"
       ? [
           foreign.value.cheapest,
           foreign.value.unknownCount,
           foreign.value.statedCount,
           foreign.value.saving?.annualCents ?? null,
+          foreign.value.blocker,
         ]
       : foreign.kind === "cheapest-only"
-        ? [foreign.cheapest, foreign.unknownCount, foreign.statedCount, null]
-        : [foreign.main, foreign.unknownCount, foreign.statedCount, null];
-  if (unknownCount > 0 || statedCount > 0) return { kind: "unknown", reason: "surcharge" };
+        ? [foreign.cheapest, foreign.unknownCount, foreign.statedCount, null, foreign.blocker]
+        : [foreign.main, foreign.unknownCount, foreign.statedCount, null, foreign.blocker];
+  if (unknownCount > 0 || statedCount > 0)
+    return blocker === null
+      ? { kind: "unknown", reason: "surcharge" }
+      : { kind: "unknown", reason: "surcharge", card: blocker };
   // The card the user is told to switch to is a candidate too: never name a dearer card abroad
   // than the one he is told to pay with. Its foreign saving is already inside the switch gain,
   // so it is not priced a second time here.
   if (pay.kind === "product" && pay.mode === "switch" && a.verdict.kind === "switch") {
     const target = a.verdict.best.fxFeePct;
-    if (target === null) return { kind: "unknown", reason: "surcharge" };
+    if (target === null)
+      return {
+        kind: "unknown",
+        reason: "surcharge",
+        card: { name: a.verdict.best.name, pct: null, factPct: null },
+      };
     if (target <= pick.pct)
       return {
         kind: "product",

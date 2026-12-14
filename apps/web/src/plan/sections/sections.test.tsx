@@ -1692,6 +1692,7 @@ describe("one foreign line", () => {
       main: { name: "Bank", pct: 1.4, conditional: false },
       unknownCount: 1,
       statedCount: 1,
+      blocker: { name: "Revolut", pct: null, factPct: null },
       saving: { annualCents: 2700 },
       spendOnDearer: false,
       mainAmongMeasured: false,
