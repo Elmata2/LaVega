@@ -11,8 +11,8 @@ export type ForeignCard = {
   /** The surcharge has a limit, a cap or a plan behind it: not unconditional. */
   conditional: boolean;
   /** A learned fact (what the user or the terms agent stored, which Valuta and the travel
-   *  block read) gives this card another surcharge than the catalogue: the screens would
-   *  disagree, so the line is not shown. An unknown catalogue figure contradicts nothing:
+   *  block read) gives this card another surcharge than the catalogue. The line is not shown
+   *  when that could change the answer (see `heldForeignState`). An unknown catalogue figure contradicts nothing:
    *  such a card is only counted, and the line stays unless its fact (`factPct`) is below
    *  the cheapest known rate, which would make "cheapest" wrong. */
   disputed: boolean;
@@ -85,9 +85,22 @@ export function heldForeignAdvice(i: HeldForeignInput): HeldForeign | null {
 export function heldForeignState(i: HeldForeignInput): ForeignState {
   const known = i.cards.filter((c): c is ForeignCard & { pct: number } => c.pct !== null);
   const lowestKnown = Math.min(...known.map((c) => c.pct));
+  // A card whose learned fact disagrees with the catalogue stays silent only where it could
+  // change the answer: it is the main card (its rate is shown), it has no fact value, or
+  // either of its rates is at or below the cheapest undisputed rate. A dearer card in
+  // dispute cannot make the named card wrong. An unknown-rate card is compared strictly:
+  // at an equal fact it is counted as stated instead.
+  const lowestUndisputed = Math.min(...known.filter((c) => !c.disputed).map((c) => c.pct));
   if (
     i.cards.some(
-      (c) => c.disputed && (c.pct !== null || c.factPct === undefined || c.factPct < lowestKnown),
+      (c) =>
+        c.disputed &&
+        (c.factPct === undefined ||
+          (c.pct === null
+            ? c.factPct < lowestKnown
+            : c.cardKey === i.mainKey ||
+              c.pct <= lowestUndisputed ||
+              c.factPct <= lowestUndisputed)),
     )
   )
     return { kind: "unknown", reason: "disputed" };
@@ -123,7 +136,9 @@ export function heldForeignState(i: HeldForeignInput): ForeignState {
     i.measured.months > 0 &&
     !cheapest.conditional &&
     !main.conditional &&
-    spenders.every((c) => c.pct !== null && !c.conditional && c.foreignCents !== null)
+    spenders.every(
+      (c) => c.pct !== null && !c.conditional && !c.disputed && c.foreignCents !== null,
+    )
   ) {
     const cents = spenders.reduce(
       (n, c) => n + (c.foreignCents! * (c.pct! - cheapest.pct)) / 100,

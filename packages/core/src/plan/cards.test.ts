@@ -1909,12 +1909,20 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       statedCount: 1,
       saving: null,
     });
-    // A conflict with a figure the catalogue does have stays silent.
+    // A conflict on a dearer card cannot change the cheapest card: the line stays.
     expect(
       go([
         fxCard("MAIN", 1.4),
         fxCard("B", 0),
         fxCard("C", 2, { fxFactDiffers: true, fxFactPct: 1.5 }),
+      ])?.cheapest.name,
+    ).toBe("B");
+    // A conflict that could make that card the cheapest stays silent.
+    expect(
+      go([
+        fxCard("MAIN", 1.4),
+        fxCard("B", 0),
+        fxCard("C", 2, { fxFactDiffers: true, fxFactPct: 0 }),
       ]),
     ).toBeNull();
     // A fact below the cheapest known rate would make "cheapest" wrong.
