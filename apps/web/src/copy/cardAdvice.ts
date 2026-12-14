@@ -1,6 +1,8 @@
 import {
   CARD_ADVICE_MIN_MONTHS,
   POINTS_SCAN_MAX_CENTS_PER_POINT,
+  type AbroadRole,
+  type BlockingCard,
   type CardAdvice,
   type CardOption,
   type FeeNote,
@@ -60,6 +62,8 @@ export type CardAdviceCopy = {
         "surcharge" | "foreign-spend-uncounted" | "no-main-card",
         { label: string; detail: string }
       >;
+      /** The `surcharge` flag naming the card that blocks it, for when core carried one. */
+      abroadSurchargeCard: (c: BlockingCard, f: PlanFmt) => { label: string; detail: string };
       /** The card the user says he pays with: the quiet line, its change link, the picker's name. */
       mainCard: {
         line: (name: string) => string;
@@ -170,6 +174,27 @@ const heldUnvaluedOption = (a: CardAdvice, id: string): boolean =>
 const diffIsBound = (o: CardOption, a: CardAdvice): boolean =>
   o.pointsUnvalued || (a.baseline.kind === "best-held" && heldUnvaluedOption(a, a.baseline.cardId));
 const pct = (n: number, f: PlanFmt) => f.points(n);
+
+type AbroadSurchargeText = {
+  label: (name: string) => string;
+  disputed: (name: string, catalogue: string, learned: string) => string;
+  unknown: (name: string) => string;
+  stated: (name: string, stated: string) => string;
+  /** A catalogue figure contradicted by a learned fact whose value was not read. */
+  contested: (name: string, catalogue: string) => string;
+};
+/** The surcharge flag for the card that blocks "cheapest": which of the three cases it is
+ *  follows from what core carried (a learned figure, a catalogue figure, both, neither). */
+const surchargeFlagOf = (t: AbroadSurchargeText, c: BlockingCard, f: PlanFmt) => {
+  const label = t.label(c.name);
+  if (c.factPct === null)
+    return {
+      label,
+      detail: c.pct === null ? t.unknown(c.name) : t.contested(c.name, pct(c.pct, f)),
+    };
+  if (c.pct === null) return { label, detail: t.stated(c.name, pct(c.factPct, f)) };
+  return { label, detail: t.disputed(c.name, pct(c.pct, f), pct(c.factPct, f)) };
+};
 /** The names the app shows on the way to the user's own redemption examples: the form only
  *  exists once a points balance of the programme has been added on the Points screen. */
 export type ExamplesAt = { points: string; plan: string; section: string; label: string };
@@ -372,6 +397,22 @@ const nl: CardAdviceCopy = {
             "LaVega weet niet met welke kaart je betaalt, dus er is geen kaart voor het buitenland aan te wijzen.",
         },
       },
+      abroadSurchargeCard: (c, f) =>
+        surchargeFlagOf(
+          {
+            label: (name) => `Opslag buitenland onbekend: ${name}`,
+            disputed: (name, catalogue, learned) =>
+              `${name}: catalogus ${catalogue}, geleerd ${learned}. LaVega noemt geen goedkoopste kaart tot dit klopt.`,
+            unknown: (name) =>
+              `Van ${name} is de opslag in het buitenland niet bekend. LaVega noemt geen goedkoopste kaart.`,
+            stated: (name, stated) =>
+              `${name}: alleen jouw opgave (${stated}), geen bron. LaVega noemt geen goedkoopste kaart.`,
+            contested: (name, catalogue) =>
+              `${name}: catalogus ${catalogue}, maar een geleerde waarde wijkt af. LaVega noemt geen goedkoopste kaart tot dit klopt.`,
+          },
+          c,
+          f,
+        ),
       mainCard: {
         line: (name) => `Hoofdkaart: ${name}`,
         change: "wijzig",
@@ -762,6 +803,22 @@ const en: CardAdviceCopy = {
             "LaVega does not know which card you pay with, so it cannot point to a card for abroad.",
         },
       },
+      abroadSurchargeCard: (c, f) =>
+        surchargeFlagOf(
+          {
+            label: (name) => `Surcharge abroad unknown: ${name}`,
+            disputed: (name, catalogue, learned) =>
+              `${name}: catalogue ${catalogue}, learned ${learned}. LaVega names no cheapest card until this is settled.`,
+            unknown: (name) =>
+              `The surcharge abroad of ${name} is not known. LaVega names no cheapest card.`,
+            stated: (name, stated) =>
+              `${name}: only your own figure (${stated}), no source. LaVega names no cheapest card.`,
+            contested: (name, catalogue) =>
+              `${name}: catalogue ${catalogue}, but a learned figure differs. LaVega names no cheapest card until this is settled.`,
+          },
+          c,
+          f,
+        ),
       mainCard: {
         line: (name) => `Main card: ${name}`,
         change: "change",
@@ -1055,3 +1112,13 @@ export const cardAdviceCopy: Record<Locale, CardAdviceCopy> = {
   nl: framed(nl),
   en: framed(en),
 };
+
+/** The flag for an abroad role without an answer: a surcharge flag names its card when known. */
+export const abroadFlagFor = (
+  roles: CardAdviceCopy["verdictBlock"]["roles"],
+  a: Extract<AbroadRole, { kind: "unknown" }>,
+  f: PlanFmt,
+): { label: string; detail: string } =>
+  a.reason === "surcharge" && a.card !== undefined
+    ? roles.abroadSurchargeCard(a.card, f)
+    : roles.abroadFlags[a.reason];

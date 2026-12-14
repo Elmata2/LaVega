@@ -1621,6 +1621,7 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
       unknownCount: 0,
       statedCount: 0,
+      blocker: null,
       saving: { annualCents: 2700 },
       spendOnDearer: false,
       mainAmongMeasured: false,
@@ -1755,16 +1756,19 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
     expect(rolesOf([fxCard("MAIN", null), fxCard("B", 1)], { MAIN: 3000 })).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: { name: "MAIN", pct: null, factPct: null },
     });
     expect(rolesOf([fxCard("ING", 2), fxCard("U", null)], { ING: 3000 })).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: { name: "U", pct: null, factPct: null },
     });
     expect(
       rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0.5), fxCard("U", null)], { MAIN: 3000 }),
     ).toEqual({
       kind: "unknown",
       reason: "surcharge",
+      card: { name: "U", pct: null, factPct: null },
     });
   });
 
@@ -2065,6 +2069,7 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
         main: { name: "Bank betaalpas", pct: 1.4, conditional: false },
         unknownCount: 0,
         statedCount: 0,
+        blocker: null,
         saving: null,
         spendOnDearer: false,
         mainAmongMeasured: true,

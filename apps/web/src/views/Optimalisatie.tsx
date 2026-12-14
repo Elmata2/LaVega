@@ -72,7 +72,8 @@ import Module, { ModulePeriod } from "../components/Module";
 import ModuleGrid from "../components/ModuleGrid";
 import ToonMeer from "../components/ToonMeer";
 import Badge from "../components/ui/Badge.js";
-import { cardAdviceCopy } from "../copy/cardAdvice.js";
+import { abroadFlagFor, cardAdviceCopy } from "../copy/cardAdvice.js";
+import { planFmt } from "../copy/plan/shared.js";
 import { planShellCopy } from "../copy/plan/index.js";
 import { buildHeldCards, catalogueIdByAccount, ownCardFacts } from "../plan/heldCards";
 import { linkedDebitCards } from "../plan/ownCards";
@@ -1132,7 +1133,11 @@ export default function Optimalisatie({
       routing: r0 === undefined ? null : { toKey: r0.to.key, toBank: r0.to.bank, toPct: r0.toPct },
       abroadFlag:
         showCardAdvice && cardRoles?.abroad.kind === "unknown"
-          ? cardAdviceCopy[locale].verdictBlock.roles.abroadFlags[cardRoles.abroad.reason]
+          ? abroadFlagFor(
+              cardAdviceCopy[locale].verdictBlock.roles,
+              cardRoles.abroad,
+              planFmt(locale),
+            )
           : null,
       payCaveatFlag: cardAdviceCopy[locale].verdictBlock.roles.payCaveatFlag,
     });

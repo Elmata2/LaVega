@@ -84,6 +84,7 @@ const advice = (
     main: { name: "ICS", pct: 2, conditional: false },
     unknownCount: 0,
     statedCount: 0,
+    blocker: null,
     saving: saving === null ? null : { annualCents: saving },
     spendOnDearer: false,
     mainAmongMeasured: false,
@@ -256,6 +257,19 @@ test("abroad: an unknown surcharge and uncounted foreign lines are flags, never 
   const uncounted = mount(b, rolesOf(b, advice("ING", 1.4)));
   expect(has(uncounted, "plan-card-role-abroad")).toBe(false);
   expect(t(uncounted, "plan-card-role-abroad-flag")).toContain("niet meegeteld");
+});
+
+test("abroad: a disputed card is named in the flag label", () => {
+  const a = withForeign(advise(49));
+  const c = mount(
+    a,
+    rolesOf(a, {
+      kind: "unknown",
+      reason: "disputed",
+      card: { name: "Revolut Metal", pct: 2, factPct: 0.5 },
+    }),
+  );
+  expect(t(c, "plan-card-role-abroad-flag")).toContain("Opslag buitenland onbekend: Revolut Metal");
 });
 
 const CARDS = [

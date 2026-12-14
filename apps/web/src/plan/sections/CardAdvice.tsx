@@ -11,7 +11,7 @@ import {
 } from "@lavega/core";
 import { useState } from "react";
 import IssueFlag from "../../components/ui/IssueFlag.js";
-import { cardAdviceCopy } from "../../copy/cardAdvice.js";
+import { abroadFlagFor, cardAdviceCopy } from "../../copy/cardAdvice.js";
 import { planShellCopy } from "../../copy/plan/index.js";
 import { shellCopy } from "../../copy/shell.js";
 import { wizardCopy } from "../../copy/wizard.js";
@@ -426,7 +426,7 @@ function RoleLines({
       {abroad.kind === "unknown" && (
         <p className="m-0 mt-1 flex flex-wrap gap-1">
           <IssueFlag
-            {...r.abroadFlags[abroad.reason]}
+            {...abroadFlagFor(r, abroad, fmt)}
             {...(abroad.reason === "no-main-card" && mainCard !== undefined
               ? { onFix: () => setPicking(true) }
               : {})}

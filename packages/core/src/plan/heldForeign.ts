@@ -23,6 +23,9 @@ export type ForeignCard = {
   foreignCents: number | null;
 };
 
+/** The card that blocks a "cheapest" answer, carried so the screen can name it. */
+export type BlockingCard = { name: string; pct: number | null; factPct: number | null };
+
 export type HeldForeign = {
   cheapest: { name: string; pct: number; conditional: boolean };
   main: { name: string; pct: number; conditional: boolean };
@@ -31,6 +34,8 @@ export type HeldForeign = {
   /** Held cards with no catalogue figure but a learned fact (the user's own answer): not
    *  ranked either, counted apart so the screen does not call a stated figure unknown. */
   statedCount: number;
+  /** The first held card counted in `unknownCount` or `statedCount`; null when neither. */
+  blocker: BlockingCard | null;
   /** What the foreign spend measured on the dearer cards would have saved a year on the
    *  cheapest card. Null: not measured, or not honest to price (see below). */
   saving: { annualCents: number } | null;
@@ -52,6 +57,7 @@ export type ForeignState =
       main: { name: string; pct: number; conditional: boolean };
       unknownCount: number;
       statedCount: number;
+      blocker: BlockingCard | null;
     }
   /** No main card is named: the cheapest known held card, never priced (the saving compares
    *  against the cards that carried the spend, which no main card vouches for). */
@@ -60,10 +66,13 @@ export type ForeignState =
       cheapest: { name: string; pct: number; conditional: boolean };
       unknownCount: number;
       statedCount: number;
+      blocker: BlockingCard | null;
     }
   /** `no-main`: no main card is named and no held card has a known surcharge; `main-rate`:
-   *  the main card's own surcharge is unknown. */
-  | { kind: "unknown"; reason: "disputed" | "main-rate" | "no-main" };
+   *  the main card's own surcharge is unknown. `card`: the card behind a `disputed` or
+   *  `main-rate` answer; `heldForeignState` always sets it, a caller with no cards may not. */
+  | { kind: "unknown"; reason: "disputed" | "main-rate"; card?: BlockingCard }
+  | { kind: "unknown"; reason: "no-main" };
 
 type HeldForeignInput = {
   cards: readonly ForeignCard[];
@@ -76,6 +85,12 @@ type HeldForeignInput = {
    *  held card. */
   amongMeasured?: boolean;
 };
+
+const blocking = (c: ForeignCard): BlockingCard => ({
+  name: c.name,
+  pct: c.pct,
+  factPct: c.factPct ?? null,
+});
 
 export function heldForeignAdvice(i: HeldForeignInput): HeldForeign | null {
   const s = heldForeignState(i);
@@ -91,22 +106,20 @@ export function heldForeignState(i: HeldForeignInput): ForeignState {
   // dispute cannot make the named card wrong. An unknown-rate card is compared strictly:
   // at an equal fact it is counted as stated instead.
   const lowestUndisputed = Math.min(...known.filter((c) => !c.disputed).map((c) => c.pct));
-  if (
-    i.cards.some(
-      (c) =>
-        c.disputed &&
-        (c.factPct === undefined ||
-          (c.pct === null
-            ? c.factPct < lowestKnown
-            : c.cardKey === i.mainKey ||
-              c.pct <= lowestUndisputed ||
-              c.factPct <= lowestUndisputed)),
-    )
-  )
-    return { kind: "unknown", reason: "disputed" };
+  const disputedBlocker = i.cards.find(
+    (c) =>
+      c.disputed &&
+      (c.factPct === undefined ||
+        (c.pct === null
+          ? c.factPct < lowestKnown
+          : c.cardKey === i.mainKey || c.pct <= lowestUndisputed || c.factPct <= lowestUndisputed)),
+  );
+  if (disputedBlocker !== undefined)
+    return { kind: "unknown", reason: "disputed", card: blocking(disputedBlocker) };
   const main = known.find((c) => c.cardKey === i.mainKey);
-  if (main === undefined && i.cards.some((c) => c.cardKey === i.mainKey))
-    return { kind: "unknown", reason: "main-rate" };
+  const mainCard = i.cards.find((c) => c.cardKey === i.mainKey);
+  if (main === undefined && mainCard !== undefined)
+    return { kind: "unknown", reason: "main-rate", card: blocking(mainCard) };
   if (known.length === 0) return { kind: "unknown", reason: "no-main" };
   // At the lowest rate a card without a condition is named first.
   const cheapest = [...known].sort(
@@ -122,8 +135,10 @@ export function heldForeignState(i: HeldForeignInput): ForeignState {
   });
   const unknownCount = i.cards.filter((c) => c.pct === null && c.factPct === undefined).length;
   const statedCount = i.cards.filter((c) => c.pct === null && c.factPct !== undefined).length;
+  const first = i.cards.find((c) => c.pct === null);
+  const blocker = first === undefined ? null : blocking(first);
   if (main === undefined)
-    return { kind: "cheapest-only", cheapest: pick(cheapest), unknownCount, statedCount };
+    return { kind: "cheapest-only", cheapest: pick(cheapest), unknownCount, statedCount, blocker };
   const mainIsCheapest = main.pct <= cheapest.pct;
 
   // Priced only when every card that carried foreign spend has a known, unconditional
@@ -149,7 +164,7 @@ export function heldForeignState(i: HeldForeignInput): ForeignState {
   }
   // The main card is already the cheapest: only measured spend on a dearer card is worth a line.
   if (mainIsCheapest && saving === null)
-    return { kind: "main-cheapest", main: pick(main), unknownCount, statedCount };
+    return { kind: "main-cheapest", main: pick(main), unknownCount, statedCount, blocker };
   return {
     kind: "advice",
     value: {
@@ -157,6 +172,7 @@ export function heldForeignState(i: HeldForeignInput): ForeignState {
       main: pick(main),
       unknownCount,
       statedCount,
+      blocker,
       saving,
       spendOnDearer: mainIsCheapest,
       mainAmongMeasured: i.amongMeasured === true,
