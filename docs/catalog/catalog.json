@@ -564,11 +564,12 @@
         "fxFeePct": {
           "value": 1.5,
           "route": "agent",
-          "sourceUrl": "https://www.bunq.com/nl-nl/personal/plans/bunq-free",
-          "checkedAt": "2026-11-29",
-          "conditions": "Als je het gratis abonnement (bunq Free) hebt, kun je tot €1.000 per jaar tegen de standaard wisselkoers uitgeven; na €1.000 aan pinbetalingen in vreemde valuta in een kalenderjaar geldt een tarief van 1,5% van elk volgend transactiebedrag",
+          "sourceUrl": "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
+          "checkedAt": "2026-12-14",
+          "conditions": "Als je bunq Free hebt, betaal je over de eerste €1.000 per jaar aan kaartbetalingen in vreemde valuta 0,5% valutaschommelingen-preventie; daarboven 1,5% van het transactiebedrag.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-12-06"
+          "confirmedAt": "2026-12-14",
+          "notes": "Set by hand 2026-12-14 (#476, owner): source moved to the pricing PDF, column 4 of row 'Kaartbetaling (vreemde valuta)', which names the 0.5% on the first €1.000; the plan page said 'standaard wisselkoers'."
         },
         "pointsPerEuro": {
           "value": 0,
@@ -730,14 +731,14 @@
       "kind": "betaalpas",
       "fields": {
         "fxFeePct": {
-          "value": 0.5,
+          "value": 1.5,
           "route": "agent",
           "sourceUrl": "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
-          "checkedAt": "2026-08-03",
-          "conditions": "THIS IS THE CAPPED PLAN AND THE CAP IS THE WHOLE STORY. Column 8 (bunq Free Business) of the row 'Kaartbetaling (vreemde valuta)'. 0.5% applies only to the first € 1000 of foreign-currency card spend per year; above that the fee is 1.5% of the transaction amount — three times higher. Serving 0.5% here without the cap would be the same failure mode as the Revolut 0% miss. The identical cap text sits in the bunq Free (personal) column; the six paid plans (Elite/Pro/Core personal and business) carry the 0.5% cell with NO cap text.",
-          "notes": "Wording quoted unfixed — 'valutaschommelin gen preventie' is the hyphenated cell as pdftotext returns it, and the ZERO-WIDTH SPACE between 'gen preventie' and 'Dit geldt voor' is in the PDF, not added by me.",
+          "checkedAt": "2026-12-14",
+          "conditions": "Als je bunq Free Business hebt, betaal je over de eerste €1.000 per jaar aan kaartbetalingen in vreemde valuta 0,5% valutaschommelingen-preventie; daarboven 1,5% van het transactiebedrag.",
+          "notes": "Set by hand 2026-12-14 (#476, owner): 1.5 is the rate above the €1.000 yearly cap, matching bunq Free (personal). The pricing PDF, column 8 of row 'Kaartbetaling (vreemde valuta)', gives 0.5% for the first €1.000 a year and 1.5% after that.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-12-06"
+          "confirmedAt": "2026-12-14"
         },
         "pointsPerEuro": {
           "value": 0,

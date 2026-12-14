@@ -44,6 +44,16 @@
       "key": "nexo-card.fxFeePct",
       "since": "2026-12-12",
       "reason": "Checked by hand 2026-12-12 (#449): the page lists weekday 0.2% (EEA/UK/CH) and 2% (rest of world), weekend 0.7% and 2.5%. The catalogue keeps the weekday EEA/UK/CH rate of 0.2%. A read of 2 is the rest-of-world rate. Remove if the page drops the regional split."
+    },
+    {
+      "key": "bunq-free-betaalpas.fxFeePct",
+      "since": "2026-12-14",
+      "reason": "Decided 2026-12-14 (#476, owner): 1.5, the rate above bunq Free's €1.000 yearly cap (pricing PDF row 'Kaartbetaling (vreemde valuta)'). A read of 0.5 is the rate for the first €1.000 only. Remove if bunq drops the cap."
+    },
+    {
+      "key": "bunq-free-business-betaalpas.fxFeePct",
+      "since": "2026-12-14",
+      "reason": "Decided 2026-12-14 (#476, owner): 1.5, the rate above bunq Free's €1.000 yearly cap (pricing PDF row 'Kaartbetaling (vreemde valuta)'). A read of 0.5 is the rate for the first €1.000 only. Remove if bunq drops the cap."
     }
   ]
 }

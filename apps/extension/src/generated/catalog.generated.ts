@@ -655,10 +655,11 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     kind: "betaalpas",
     fxFeePct: {
       value: 1.5,
-      sourceUrl: "https://www.bunq.com/nl-nl/personal/plans/bunq-free",
-      checkedAt: "2026-11-29",
+      sourceUrl:
+        "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
+      checkedAt: "2026-12-14",
       conditions:
-        "Als je het gratis abonnement (bunq Free) hebt, kun je tot €1.000 per jaar tegen de standaard wisselkoers uitgeven; na €1.000 aan pinbetalingen in vreemde valuta in een kalenderjaar geldt een tarief van 1,5% van elk volgend transactiebedrag",
+        "Als je bunq Free hebt, betaal je over de eerste €1.000 per jaar aan kaartbetalingen in vreemde valuta 0,5% valutaschommelingen-preventie; daarboven 1,5% van het transactiebedrag.",
     },
     cashbackPct: null,
     cashbackAssumed: false,
@@ -793,12 +794,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     issuer: "bunq B.V.; Mastercard",
     kind: "betaalpas",
     fxFeePct: {
-      value: 0.5,
+      value: 1.5,
       sourceUrl:
         "https://static.bunq.com/website/documents/bunq-information-sheet-pricing-nl-nl.pdf",
-      checkedAt: "2026-08-03",
+      checkedAt: "2026-12-14",
       conditions:
-        "THIS IS THE CAPPED PLAN AND THE CAP IS THE WHOLE STORY. Column 8 (bunq Free Business) of the row 'Kaartbetaling (vreemde valuta)'. 0.5% applies only to the first € 1000 of foreign-currency card spend per year; above that the fee is 1.5% of the transaction amount — three times higher. Serving 0.5% here without the cap would be the same failure mode as the Revolut 0% miss. The identical cap text sits in the bunq Free (personal) column; the six paid plans (Elite/Pro/Core personal and business) carry the 0.5% cell with NO cap text.",
+        "Als je bunq Free Business hebt, betaal je over de eerste €1.000 per jaar aan kaartbetalingen in vreemde valuta 0,5% valutaschommelingen-preventie; daarboven 1,5% van het transactiebedrag.",
     },
     cashbackPct: null,
     cashbackAssumed: false,
