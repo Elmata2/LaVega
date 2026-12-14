@@ -38,6 +38,7 @@
     "catalog:sweep": "tsx --env-file-if-exists=apps/server/.env scripts/catalog-sweep.ts",
     "catalog:report": "tsx scripts/catalog-report.ts",
     "business-savings:watch": "tsx scripts/business-savings-watch.ts",
+    "catalog:check-transfer": "tsx scripts/check-transfer-partners.ts",
     "catalog:find-pdfs": "tsx scripts/find-tariff-pdfs.ts",
     "worktree:prune": "node scripts/worktree-prune.mjs",
     "ui:proof": "node scripts/ui-proof.mjs",

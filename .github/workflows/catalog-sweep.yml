@@ -56,11 +56,14 @@ jobs:
         run: |
           git config user.name  "lavega-catalog"
           git config user.email "noreply@lavega.dev"
-          # The sweep writes JSON.stringify output; CI's `oxfmt --check` rejects it unformatted.
+          bun --filter @lavega/extension bundle:catalog \
+            || echo "::warning::extension catalogue bundle failed; committing the sweep without it"
+          # The sweep and the bundle write unformatted output; CI's `oxfmt --check` rejects it.
           ./node_modules/.bin/oxfmt docs/catalog/catalog.json docs/catalog/state.json \
+            apps/extension/src/generated/catalog.generated.ts \
             $([ -f docs/catalog/model-cache.json ] && echo docs/catalog/model-cache.json) \
             || echo "::warning::oxfmt failed; committing the sweep unformatted"
-          git add docs/catalog/catalog.json docs/catalog/state.json
+          git add docs/catalog/catalog.json docs/catalog/state.json apps/extension/src/generated/catalog.generated.ts
           [ -f docs/catalog/model-cache.json ] && git add docs/catalog/model-cache.json
           git diff --staged --quiet || git commit -m "chore(catalog): weekly sweep"
           # A commit that landed during the run must not fail the push; a failed rebase fails the step.
@@ -73,6 +76,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PUSH_FAILED: ${{ steps.commit.outcome == 'failure' && '--push-failed' || '' }}
         run: bun run catalog:report -- --summary "$RUNNER_TEMP/catalog-summary.json" $PUSH_FAILED
+      # Reads one public page and prints warnings; never writes a file.
+      - name: Check Amex transfer ratios
+        if: always()
+        continue-on-error: true
+        run: bun run catalog:check-transfer
   # Independent of `sweep`: a failed sweep must not skip this, and this only
   # ever writes a GitHub issue, never the repo.
   business-savings:

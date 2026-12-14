@@ -641,3 +641,73 @@ describe("a keep on a stated spend", () => {
     expect(text(c, "setup-basis")).toBe("Op basis van je antwoorden");
   });
 });
+
+describe("miles under the Betalen row", () => {
+  const BGOLD = "american-express-business-gold-card";
+  const milesAdvice = (id = BGOLD, ppe = 1) =>
+    computeCardAdvice({
+      ...base,
+      spend: { windowCents: 1_200_000, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+      catalogue: [card(id, 0, { ppe }), card("cheap-card", 100)],
+      heldIds: [id],
+    });
+  const miles = (c: HTMLElement) =>
+    c.querySelector<HTMLDetailsElement>('[data-testid="setup-line-pay-miles"]');
+
+  test("a collapsed details block lists the partners, the flags and the source", () => {
+    const c = mount({ cardAdvice: milesAdvice() });
+    const d = miles(c)!;
+    expect(d.tagName).toBe("DETAILS");
+    expect(d.open).toBe(false);
+    expect(d.querySelector("summary")!.textContent).toContain("Membership Rewards-punten per jaar");
+    expect(d.querySelector("summary")!.textContent).toContain("12.000");
+    expect(text(c, "setup-miles-british-airways-avios")).toContain("Miles British Airways Club");
+    expect(text(c, "setup-miles-british-airways-avios")).toContain("9.600 Avios");
+    expect(d.textContent).toContain("als al je kaartuitgaven op deze kaart gaan");
+    expect(d.textContent).toContain("Kosten overboeken onbekend");
+    expect(d.textContent).toContain("Niet bevestigd voor Business-kaarten");
+    expect(d.textContent).toContain("americanexpress.com");
+    expect(d.textContent).not.toMatch(/€/);
+  });
+
+  test("airline partners list their airlines, hotels list none", () => {
+    const c = mount({ cardAdvice: milesAdvice() });
+    expect(text(c, "setup-miles-british-airways-avios-airlines")).toContain("Qatar Airways");
+    expect(text(c, "setup-miles-british-airways-avios-airlines")).toContain(
+      "oneworld-leden · bron oneworld.com",
+    );
+    expect(text(c, "setup-miles-flying-blue-airlines")).toContain(
+      "Partnerluchtvaartmaatschappijen nog niet bevestigd",
+    );
+    expect(
+      c.querySelector('[data-testid="setup-miles-marriott-bonvoy"]')!.querySelector("details"),
+    ).toBeNull();
+    expect(c.querySelector('[data-testid="setup-miles-marriott-bonvoy-airlines"]')).toBeNull();
+  });
+
+  test("a personal Membership Rewards card carries no business flag", () => {
+    const c = mount({ cardAdvice: milesAdvice("american-express-test-card") });
+    expect(miles(c)).not.toBeNull();
+    expect(miles(c)!.textContent).toContain("Kosten overboeken onbekend");
+    expect(miles(c)!.textContent).not.toContain("Niet bevestigd voor Business-kaarten");
+  });
+
+  test("the disclosure markers stay native: summaries are not flex containers", () => {
+    const c = mount({ cardAdvice: milesAdvice() });
+    for (const sm of Array.from(miles(c)!.querySelectorAll("summary"))) {
+      expect(sm.className).not.toMatch(/\bflex\b/);
+    }
+  });
+
+  test("the alliance source host drops a leading www.", () => {
+    const c = mount({ cardAdvice: milesAdvice() });
+    const t = text(c, "setup-miles-british-airways-avios-airlines");
+    expect(t).toContain("bron oneworld.com");
+    expect(t).not.toContain("www.");
+  });
+
+  test("a card of another programme has no miles block", () => {
+    const c = mount({ cardAdvice: milesAdvice("ing-creditcard-test") });
+    expect(miles(c)).toBeNull();
+  });
+});

@@ -128,7 +128,7 @@ export function programForCard(cardId: string): string | null {
  *  Business Gold earns Membership Rewards: "Met de Business Gold Card spaart u 1
  *  Membership Rewards (MR) punt per uitgegeven euro" (Amex NL, read 3 Dec 2026,
  *  https://www.americanexpress.com/nl-nl/zakelijk/kaarten/business-companion-card/gold/). */
-function pointsProgrammeOf(cardId: string): string | null {
+export function pointsProgrammeOf(cardId: string): string | null {
   if (cardId === "american-express-business-gold-card")
     return "American Express Membership Rewards";
   if (/^ing-(creditcard|platinumcard)/.test(cardId)) return "ING Punten";
