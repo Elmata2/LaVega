@@ -73,6 +73,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PUSH_FAILED: ${{ steps.commit.outcome == 'failure' && '--push-failed' || '' }}
         run: bun run catalog:report -- --summary "$RUNNER_TEMP/catalog-summary.json" $PUSH_FAILED
+      # Reads one public page and prints warnings; never writes a file.
+      - name: Check Amex transfer ratios
+        if: always()
+        continue-on-error: true
+        run: bun run catalog:check-transfer
   # Independent of `sweep`: a failed sweep must not skip this, and this only
   # ever writes a GitHub issue, never the repo.
   business-savings:

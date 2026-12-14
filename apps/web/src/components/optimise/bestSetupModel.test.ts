@@ -13,6 +13,7 @@ import {
   type CatalogueEntryLike,
   type NetBenefit,
   type RateBenchmark,
+  transferAll,
 } from "@lavega/core";
 import { optimiseCopy } from "../../copy/optimise.js";
 import {
@@ -1591,5 +1592,90 @@ describe("typed setup lines", () => {
       s.perYear(s.atMost("+" + fmt.eur(6_000))),
     );
     expect(buildBestSetup(input({ offer: offer(0) })).lines[0]!.figure).toBeNull();
+  });
+});
+
+describe("miles under the pay line", () => {
+  const BGOLD = "american-express-business-gold-card";
+  const pts = (id: string, ppe: number, fee = 0): CatalogueEntryLike =>
+    ({
+      ...card(id, fee),
+      fields: { ...card(id, fee).fields, pointsPerEuro: cv(ppe) },
+    }) as CatalogueEntryLike;
+  const keepOf = (held: string, ppe: number) =>
+    computeCardAdvice({
+      ...adviceInput,
+      catalogue: [pts(held, ppe), card("other", 100)],
+      heldIds: [held],
+    });
+  const payLine = (advice: CardAdvice, over: Partial<SetupInput> = {}) =>
+    buildBestSetup(input({ advice, roles: rolesFor(advice), ...over })).lines.find(
+      (l) => l.role === "pay",
+    );
+
+  test("a held Business Gold keep carries the transfer results and the card name", () => {
+    const line = payLine(keepOf(BGOLD, 1))!;
+    expect(line.miles).toBeDefined();
+    expect(line.miles!.points).toBe(12_000);
+    expect(line.miles!.cardName).toBe(BGOLD.toUpperCase());
+    expect(line.miles!.cardId).toBe(BGOLD);
+    expect(line.miles!.results).toEqual(transferAll(12_000));
+    expect(line.miles!.sourceUrl).toMatch(/americanexpress\.com/);
+  });
+
+  test("a switch to a Membership Rewards card carries miles from the best card", () => {
+    const advice = computeCardAdvice({
+      ...adviceInput,
+      catalogue: [card("held", 240, 2), pts("american-express-test-card", 2)],
+    });
+    if (advice.verdict.kind !== "switch") throw new Error("expected a switch");
+    const line = payLine(advice)!;
+    const bestId = advice.verdict.best.cardId;
+    const best = advice.options.find((o) => o.cardId === bestId)!;
+    expect(line.miles?.points).toBe(best.pointsEarned);
+    expect(line.miles?.cardName).toBe(best.name);
+    expect(line.miles?.cardId).toBe(bestId);
+  });
+
+  test("an ING pay line with a held Membership Rewards card still shows that card's miles", () => {
+    const advice = computeCardAdvice({
+      ...adviceInput,
+      catalogue: [pts("ing-creditcard-test", 0), pts(BGOLD, 1, 500)],
+      heldIds: ["ing-creditcard-test", BGOLD],
+    });
+    const line = payLine(advice)!;
+    expect(line.text).not.toMatch(/AMERICAN/i);
+    expect(line.miles?.cardName).toBe(BGOLD.toUpperCase());
+    expect(line.miles?.points).toBe(12_000);
+  });
+
+  test("the open points-scan line still shows a held Membership Rewards card's miles", () => {
+    const advice = computeCardAdvice({
+      ...adviceInput,
+      catalogue: [pts(BGOLD, 1), card("other", 100)],
+      heldIds: [BGOLD],
+    });
+    const open = { ...advice, pointsScan: advice.pointsScan ?? ({} as never) };
+    const line = payLine(open as CardAdvice, { roles: null })!;
+    expect(line.text).toBe(copy.setup.pointsDependOpen);
+    expect(line.miles?.points).toBe(12_000);
+  });
+
+  test("no Membership Rewards card held: no miles", () => {
+    const advice = keepOf("ing-creditcard-test", 1);
+    expect(payLine(advice)!.miles).toBeUndefined();
+  });
+
+  test("no points earned: no miles", () => {
+    expect(payLine(keepOf(BGOLD, 0))!.miles).toBeUndefined();
+  });
+
+  test("pointsEarned null: no miles", () => {
+    const advice = keepOf(BGOLD, 1);
+    const nulled = {
+      ...advice,
+      options: advice.options.map((o) => ({ ...o, pointsEarned: null })),
+    };
+    expect(payLine(nulled)!.miles).toBeUndefined();
   });
 });

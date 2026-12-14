@@ -2,12 +2,16 @@ import {
   accountTypeKind,
   cardSpendBasis,
   isRecommendation,
+  MR_NL_TRANSFER,
+  pointsProgrammeOf,
+  transferAll,
   type Account,
   type CardAdvice,
   type CardRoles,
   type CardSpendBasis,
   type FeeIncluded,
   type NetBenefit,
+  type TransferResult,
 } from "@lavega/core";
 import { feeIncludedOfCard } from "../../plan/heldCards.js";
 import type { CardNetwork } from "../ui/CardArt.js";
@@ -221,7 +225,17 @@ export type SetupInput = {
   payCaveatFlag: { label: string; detail: string };
 };
 
+const MR_PROGRAMME = "American Express Membership Rewards";
+
 export type SetupRole = "pay" | "abroad" | "save";
+export type SetupMiles = {
+  points: number;
+  cardId: string;
+  cardName: string;
+  results: TransferResult[];
+  asOf: string;
+  sourceUrl: string;
+};
 export type SetupLine = {
   role: SetupRole;
   /** The existing sentence for this role (payWith, keepPaying, payAbroad, saveAt, ...). */
@@ -230,6 +244,8 @@ export type SetupLine = {
   figure: string | null;
   /** A flag in place of, or next to, the figure. */
   flag: { label: string; detail: string } | null;
+  /** A Membership Rewards card: what its yearly points become at each partner. */
+  miles?: SetupMiles;
 };
 export type SetupBasis =
   | { kind: "measured"; months: number; atLeast: boolean }
@@ -600,6 +616,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   let gainParts: { gains: Part[]; cost: Cost[] } = { gains: [], cost: [] };
   let gainEstimated = false;
   const v = advice?.verdict;
+  let payCardId: string | null = null;
   // The engine's answer changes with what a Membership Rewards point is worth (see Jouw plan):
   // a firm "pay with", a "keep paying" and a gain would each contradict the plan's own scan.
   const payRole = i.roles?.pay;
@@ -618,6 +635,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     payRole.mode === "switch"
   ) {
     const b = advice.verdict.best;
+    payCardId = b.cardId;
     columns.push(cardColumn(recCard));
     const gainText =
       v !== undefined && v.kind === "switch"
@@ -748,6 +766,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const keptCell =
       keptTile === undefined ? undefined : columns.find((c) => c.id === `card:${keptTile.id}`)?.net;
     // "Keep paying" only when this is the card he pays with; otherwise it is an instruction.
+    payCardId = payRole.cardId;
     lines.push({
       role: "pay",
       text: payRole.inUse === true ? s.keepPaying(payRole.name) : s.payWith(payRole.name, []),
@@ -907,6 +926,25 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     const { feeKey: _k, feeUserCents: _u, ...rest } = c;
     return { ...rest, fee: { ...c.fee, value: s.feeIncluded }, feeIncluded: included };
   });
+  const payLine = lines.find((l) => l.role === "pay");
+  if (payLine !== undefined && advice !== null) {
+    const earnsMr = (o: (typeof advice.options)[number]) =>
+      pointsProgrammeOf(o.cardId) === MR_PROGRAMME && (o.pointsEarned ?? 0) > 0;
+    const card =
+      advice.options.find((o) => o.cardId === payCardId && earnsMr(o)) ??
+      advice.options.find((o) => o.held && earnsMr(o));
+    if (card !== undefined) {
+      const earned = card.pointsEarned ?? 0;
+      payLine.miles = {
+        points: earned,
+        cardId: card.cardId,
+        cardName: card.name,
+        results: transferAll(earned),
+        asOf: MR_NL_TRANSFER.asOf,
+        sourceUrl: MR_NL_TRANSFER.sourceUrl,
+      };
+    }
+  }
   const spendBasis = advice === null ? null : cardSpendBasis(advice);
   const basis: SetupBasis =
     spendBasis === null || spendBasis.kind === "none"

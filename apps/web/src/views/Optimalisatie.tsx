@@ -15,6 +15,7 @@ import type {
 } from "@lavega/core";
 import {
   activePromo,
+  isBusinessCardId,
   deriveCardRoles,
   BUSINESS_SAVINGS_OFFERS,
   businessSavingsOffersFor,
@@ -44,6 +45,7 @@ import {
   STATED_CARD_OTHER,
   NL_SAVINGS_RATES,
   RATES_AS_OF,
+  bookableAirlines,
   cardSpendBasis,
   cashbackSwitchGain,
   marketCashbackOptions,
@@ -54,7 +56,7 @@ import {
 import { createRatesProvider, type RatesResult } from "@lavega/adapters";
 import { CATALOGUE_RATES, CATALOGUE_ENTRIES } from "../catalogue-rates";
 import { getCashbackAssumptionEnabled } from "../settings";
-import { formatEuroIn } from "../format.js";
+import { formatEuroIn, localeTag } from "../format.js";
 import { useAppLocale } from "../appLocale.js";
 import {
   optimiseCopy,
@@ -62,6 +64,7 @@ import {
   formatPercentRangeIn,
   formatEuroWholeIn,
   formatIsoDateIn,
+  type OptimalisatieCopy,
   type Segment,
 } from "../copy/optimise.js";
 import type { Locale } from "../locale.js";
@@ -88,6 +91,7 @@ import {
   type OfferPick,
   type OwnProduct,
   type SavingsPick,
+  type SetupMiles,
 } from "../components/optimise/bestSetupModel.js";
 import type { TileFormat } from "../components/optimise/cardTileModel.js";
 import { nextChargeDate } from "../components/optimise/subscriptionRows.js";
@@ -188,6 +192,88 @@ type OptimalisatieProps = {
 
 const euro = (locale: Locale, cents: number) => formatEuroIn(locale, cents / 100);
 const pct = (locale: Locale, p: number) => formatPercentIn(locale, p);
+
+function MilesBlock({
+  miles,
+  c,
+  locale,
+  testId,
+}: {
+  miles: SetupMiles;
+  c: OptimalisatieCopy["setup"];
+  locale: Locale;
+  testId: string;
+}) {
+  const m = c.miles;
+  const nf = new Intl.NumberFormat(localeTag(locale));
+  const n = (v: number) => nf.format(v);
+  return (
+    <dd className="col-span-3 m-0">
+      <details data-testid={testId}>
+        <summary className="cursor-pointer text-muted">
+          {m.summary(n(miles.points), miles.cardName)}
+        </summary>
+        <p className="cell-sub">{m.asIf}</p>
+        <ul className="m-0 mb-[var(--sp-2)] list-none p-0">
+          {miles.results.map((r) => {
+            const p = r.partner;
+            const figure =
+              r.kind === "units" ? m.units(n(r.units), p.unit) : m.belowMin(n(r.minPoints));
+            const airlines = bookableAirlines(p);
+            if (airlines.kind === "hotel")
+              return (
+                <li
+                  key={p.id}
+                  className="flex justify-between gap-[var(--sp-4)] py-1"
+                  data-testid={`setup-miles-${p.id}`}
+                >
+                  <span>{p.name}</span>
+                  <span className="tabular-nums">{figure}</span>
+                </li>
+              );
+            return (
+              <li key={p.id} className="py-1" data-testid={`setup-miles-${p.id}`}>
+                <details>
+                  <summary className="cursor-pointer">
+                    <span className="inline-flex w-[calc(100%-1.25rem)] justify-between gap-[var(--sp-4)] align-top">
+                      <span>{p.name}</span>
+                      <span className="tabular-nums">{figure}</span>
+                    </span>
+                  </summary>
+                  <div className="cell-sub" data-testid={`setup-miles-${p.id}-airlines`}>
+                    {airlines.kind === "alliance" ? (
+                      <>
+                        <p className="m-0">{airlines.airlines.join(", ")}</p>
+                        <p className="m-0">
+                          <a href={airlines.sourceUrl} target="_blank" rel="noreferrer">
+                            {m.alliance(
+                              new URL(airlines.sourceUrl).host.replace(/^www\./, ""),
+                              airlines.asOf,
+                            )}
+                          </a>
+                        </p>
+                      </>
+                    ) : (
+                      <IssueFlag
+                        label={m.airlinesUnconfirmed}
+                        detail={m.airlinesUnconfirmedDetail}
+                      />
+                    )}
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-wrap gap-[var(--sp-2)]">
+          <IssueFlag {...m.feeUnknown} />
+          {isBusinessCardId(miles.cardId) && <IssueFlag {...m.businessUnconfirmed} />}
+        </div>
+        <p className="cell-sub">{m.source(miles.sourceUrl, miles.asOf)}</p>
+      </details>
+    </dd>
+  );
+}
 
 const renderSegments = (segments: Segment[]) =>
   segments.map((s, i) => (
@@ -1530,6 +1616,14 @@ export default function Optimalisatie({
                       >
                         {l.figure}
                       </dd>
+                      {l.miles && (
+                        <MilesBlock
+                          miles={l.miles}
+                          c={c.setup}
+                          locale={locale}
+                          testId={`setup-line-${l.role}-miles`}
+                        />
+                      )}
                     </div>
                   ))}
                   {setup.gain !== null && (

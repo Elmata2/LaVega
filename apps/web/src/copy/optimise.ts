@@ -172,6 +172,19 @@ export type OptimalisatieCopy = {
     pointsDependOpen: string;
     gainLine: (amount: string, bound: "exact" | "atLeast" | "atMost") => string;
     sourceLine: (url: string, asOf: string) => string;
+    /** The miles block under the Betalen row (Amex Membership Rewards cards only). */
+    miles: {
+      summary: (points: string, card: string) => string;
+      units: (n: string, unit: "avios" | "miles" | "points") => string;
+      belowMin: (min: string) => string;
+      asIf: string;
+      feeUnknown: { label: string; detail: string };
+      businessUnconfirmed: { label: string; detail: string };
+      airlinesUnconfirmed: string;
+      airlinesUnconfirmedDetail: string;
+      alliance: (host: string, asOf: string) => string;
+      source: (url: string, asOf: string) => string;
+    };
     product: string;
     notChecked: string;
   };
@@ -493,6 +506,28 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     gainLine: (amount, bound) =>
       `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}${amount} per jaar t.o.v. nu`,
     sourceLine: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
+    miles: {
+      summary: (n, card) => `≈ ${n} Membership Rewards-punten per jaar met ${card}`,
+      units: (n, unit) =>
+        `${n} ${unit === "avios" ? "Avios" : unit === "miles" ? "mijlen" : "punten"}`,
+      belowMin: (min) => `onder het minimum (${min} punten)`,
+      asIf: "als al je kaartuitgaven op deze kaart gaan",
+      feeUnknown: {
+        label: "Kosten overboeken onbekend",
+        detail:
+          "American Express noemt op de partnerpagina geen kosten voor het overboeken van punten.",
+      },
+      businessUnconfirmed: {
+        label: "Niet bevestigd voor Business-kaarten",
+        detail:
+          "De partnerpagina zegt niet of Business-kaarten punten naar deze partners mogen overboeken.",
+      },
+      airlinesUnconfirmed: "Partnerluchtvaartmaatschappijen nog niet bevestigd",
+      airlinesUnconfirmedDetail:
+        "Welke maatschappijen je met deze punten kunt boeken, is nog niet gecontroleerd.",
+      alliance: (host, asOf) => `oneworld-leden · bron ${host} · ${asOf}`,
+      source: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
+    },
     product: "Product",
     notChecked: "Niet gecontroleerd: acceptatie en voorwaarden.",
   },
@@ -830,6 +865,27 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     gainLine: (amount, bound) =>
       `${bound === "atLeast" ? "≥ " : bound === "atMost" ? "≤ " : ""}${amount} per year versus now`,
     sourceLine: (url, asOf) => `Source: ${url} · as of ${asOf}`,
+    miles: {
+      summary: (n, card) => `≈ ${n} Membership Rewards points a year with ${card}`,
+      units: (n, unit) =>
+        `${n} ${unit === "avios" ? "Avios" : unit === "miles" ? "miles" : "points"}`,
+      belowMin: (min) => `below the minimum (${min} points)`,
+      asIf: "if all your card spending goes on this card",
+      feeUnknown: {
+        label: "Transfer fee unknown",
+        detail:
+          "American Express does not state a fee for transferring points on its partner page.",
+      },
+      businessUnconfirmed: {
+        label: "Not confirmed for business cards",
+        detail:
+          "The partner page does not say whether business cards may transfer points to these partners.",
+      },
+      airlinesUnconfirmed: "Partner airlines not confirmed yet",
+      airlinesUnconfirmedDetail: "Which airlines these points can book has not been checked yet.",
+      alliance: (host, asOf) => `oneworld members · source ${host} · ${asOf}`,
+      source: (url, asOf) => `Source: ${url} · as of ${asOf}`,
+    },
     product: "Product",
     notChecked: "Not checked: acceptance and terms.",
   },
