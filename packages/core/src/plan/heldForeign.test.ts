@@ -336,10 +336,34 @@ describe("heldForeignState: why there is no advice", () => {
       kind: "unknown",
       reason: "main-rate",
     });
-    expect(run([card("a", 1), card("b", 2)], null)).toEqual({
+    expect(run([card("a", null), card("b", null)], null)).toEqual({
       kind: "unknown",
       reason: "no-main",
     });
+  });
+
+  test("no main card: the cheapest known card is named, unpriced; a dispute still blocks", () => {
+    expect(run([card("a", 1.4), card("b", 0)], null)).toEqual({
+      kind: "cheapest-only",
+      cheapest: { name: "Card b", pct: 0, conditional: false },
+      unknownCount: 0,
+      statedCount: 0,
+    });
+    expect(run([card("a", 1.4), card("b", 0), card("c", null)], "gone")).toMatchObject({
+      kind: "cheapest-only",
+      unknownCount: 1,
+    });
+    expect(run([card("a", 1.4), card("b", 0, { disputed: true })], null)).toEqual({
+      kind: "unknown",
+      reason: "disputed",
+    });
+    expect(
+      heldForeignAdvice({
+        cards: [card("a", 1.4), card("b", 0)],
+        mainKey: null,
+        measured: MEASURED,
+      }),
+    ).toBeNull();
   });
 
   test("a disputed fact is its own reason; heldForeignAdvice still returns null for all three", () => {

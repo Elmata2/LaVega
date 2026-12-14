@@ -1595,7 +1595,7 @@ describe("typed setup lines", () => {
   });
 });
 
-describe("miles under the pay line", () => {
+describe("miles as their own row", () => {
   const BGOLD = "american-express-business-gold-card";
   const pts = (id: string, ppe: number, fee = 0): CatalogueEntryLike =>
     ({
@@ -1608,10 +1608,10 @@ describe("miles under the pay line", () => {
       catalogue: [pts(held, ppe), card("other", 100)],
       heldIds: [held],
     });
-  const payLine = (advice: CardAdvice, over: Partial<SetupInput> = {}) =>
-    buildBestSetup(input({ advice, roles: rolesFor(advice), ...over })).lines.find(
-      (l) => l.role === "pay",
-    );
+  const payLine = (advice: CardAdvice, over: Partial<SetupInput> = {}) => {
+    const setup = buildBestSetup(input({ advice, roles: rolesFor(advice), ...over }));
+    return { ...setup.lines.find((l) => l.role === "pay")!, miles: setup.miles };
+  };
 
   test("a held Business Gold keep carries the transfer results and the card name", () => {
     const line = payLine(keepOf(BGOLD, 1))!;

@@ -315,8 +315,8 @@ test("cashback: de openstaande vraag is een weigering en staat vooraan", async (
   const netto = byTestId(cell(el, "net", "Trading 212 betaalpas"), "setup-flag-net");
   staatVooraan(netto, "het onbekende netto");
   expect(netto.textContent).toContain("Netto onbekend");
-  // De ING-pas valt wél onder de aanname, en die staat als aanname in de cel.
-  expect(compact(cell(el, "cashback", "ING betaalpas"))).toContain("aangenomen");
+  // De ING-pas valt wél onder de aanname: een aangenomen nul is een streepje, geen "0% (aangenomen)".
+  expect(compact(cell(el, "cashback", "ING betaalpas"))).toBe("—");
 });
 
 /* ══════════════ CASHBACK — de onderbouwing is weg, het antwoord niet ═════ */
@@ -461,8 +461,8 @@ test("kosten: wat het je per jaar kost om te houden wat je hebt, staat vooraan",
   expect(compact(kosten)).toBe("gratis");
   const netto = cell(el, "net", "ING betaalpas");
   staatVooraan(netto, "het netto");
-  // re-pinned: exact -> at most (FX unknown); the age condition is back, in a fold.
-  expect(compact(byTestId(netto, "setup-net"))).toBe("≤ € 0,00");
+  // re-pinned: exact -> at most (FX unknown); an upper bound of zero with nothing earned is a dash.
+  expect(compact(byTestId(netto, "setup-net"))).toBe("—");
   expect(byTestId(netto, "setup-net").dataset.bound).toBe("atMost");
   expect(byTestId(netto, "setup-conditions").textContent).toContain("18 tot 30 jaar");
 });

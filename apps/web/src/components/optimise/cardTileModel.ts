@@ -83,11 +83,13 @@ export function cashbackFact(
   pct: number | null,
   assumed = false,
 ): TileFact {
+  // An assumed zero is no figure: a dash, not "0% (assumed)". A sourced 0% stays "0%".
+  const assumedZero = assumed && pct === 0;
   return {
     key: "cashback",
     label: t.cashback,
-    value: pct === null ? null : f.pct(pct),
-    assumed: pct !== null && assumed,
+    value: pct === null ? null : assumedZero ? "—" : f.pct(pct),
+    assumed: pct !== null && assumed && !assumedZero,
     flag: { label: t.cashbackUnknown, detail: t.cashbackUnknownDetail(name), fix: "accounts" },
   };
 }

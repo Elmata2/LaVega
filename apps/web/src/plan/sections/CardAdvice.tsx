@@ -434,6 +434,18 @@ function RoleLines({
           />
         </p>
       )}
+      {chosen === undefined && mainCard !== undefined && abroad.kind === "product" && (
+        <p className="m-0 mt-1 text-[0.85rem] text-muted">
+          <button
+            type="button"
+            data-testid="plan-card-main-pick"
+            className="cursor-pointer underline decoration-dotted bg-transparent border-0 p-0 text-inherit font-inherit"
+            onClick={() => setPicking(true)}
+          >
+            {r.mainCard.pickLabel}
+          </button>
+        </p>
+      )}
       {chosen !== undefined && (
         <p className="m-0 mt-1 text-[0.85rem] text-muted" data-testid="plan-card-main-line">
           {r.mainCard.line(chosen.name)} {"· "}

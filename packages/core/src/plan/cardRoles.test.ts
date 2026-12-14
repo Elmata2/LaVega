@@ -262,6 +262,20 @@ describe("abroad role", () => {
     });
   });
 
+  test("no main card but a known cheapest card: it is named, with no saving", () => {
+    const cheapest = { name: "Broker", pct: 0, conditional: false };
+    expect(abroad({ kind: "cheapest-only", cheapest, unknownCount: 0, statedCount: 0 })).toEqual({
+      kind: "product",
+      ...cheapest,
+      savingCents: null,
+    });
+    // A held card with an unknown surcharge still blocks naming.
+    expect(abroad({ kind: "cheapest-only", cheapest, unknownCount: 1, statedCount: 0 })).toEqual({
+      kind: "unknown",
+      reason: "surcharge",
+    });
+  });
+
   test("when the pay switch target is as cheap abroad as the held pick or cheaper, it is the abroad card too", () => {
     const sw = (bestFx: number) =>
       deriveCardRoles({

@@ -642,7 +642,7 @@ describe("a keep on a stated spend", () => {
   });
 });
 
-describe("miles under the Betalen row", () => {
+describe("miles as their own Punten row", () => {
   const BGOLD = "american-express-business-gold-card";
   const milesAdvice = (id = BGOLD, ppe = 1) =>
     computeCardAdvice({
@@ -652,7 +652,7 @@ describe("miles under the Betalen row", () => {
       heldIds: [id],
     });
   const miles = (c: HTMLElement) =>
-    c.querySelector<HTMLDetailsElement>('[data-testid="setup-line-pay-miles"]');
+    c.querySelector<HTMLDetailsElement>('[data-testid="setup-line-points-miles"]');
 
   test("a collapsed details block lists the partners, the flags and the source", () => {
     const c = mount({ cardAdvice: milesAdvice() });
@@ -668,6 +668,18 @@ describe("miles under the Betalen row", () => {
     expect(d.textContent).toContain("Niet bevestigd voor Business-kaarten");
     expect(d.textContent).toContain("americanexpress.com");
     expect(d.textContent).not.toMatch(/€/);
+  });
+
+  test("the miles are their own Punten row between Betalen and Buitenland, with no figure", () => {
+    const c = mount({ cardAdvice: milesAdvice() });
+    const row = c.querySelector('[data-testid="setup-line-points"]')!;
+    expect(row.children[0]!.textContent).toBe("Punten");
+    expect(row.children.length).toBe(2);
+    expect(c.querySelector('[data-testid="setup-line-pay"]')!.querySelector("details")).toBeNull();
+    const ids = [...c.querySelector('[data-testid="setup-lines"]')!.children].map((r) =>
+      r.getAttribute("data-testid"),
+    );
+    expect(ids.indexOf("setup-line-points")).toBe(ids.indexOf("setup-line-pay") + 1);
   });
 
   test("airline partners list their airlines, hotels list none", () => {

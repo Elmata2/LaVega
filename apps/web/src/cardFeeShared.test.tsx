@@ -291,6 +291,10 @@ test("a payment-account column whose card is included says so and that the packa
   const href = q(feeCell(named, "ING"), "setup-card-included")!
     .querySelector("a")!
     .getAttribute("href");
+  // The flag says "card included" once; the sub line is only the source link.
+  expect(
+    q(feeCell(named, "ING"), "setup-card-included")!.querySelector("span.block")!.textContent,
+  ).not.toMatch(/card included/i);
   const net = flat(cellOf(named, "net", "ING").textContent);
   unmountCurrent();
   const unnamed = mountOptimalisatie(
