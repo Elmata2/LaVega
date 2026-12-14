@@ -193,7 +193,8 @@ export default function BestSetupTable({
         <span data-testid="setup-card-included">
           {cell(col.fee, col)}
           <span className="block text-muted text-[0.75rem]">
-            {labels.feeCardIncludedNote} ·{" "}
+            {/* The flag above already says "card included" when the package price is unknown. */}
+            {col.fee.value === null ? null : <>{labels.feeCardIncludedNote} · </>}
             <a href={col.cardIncluded.sourceUrl} target="_blank" rel="noopener noreferrer">
               {labels.feeIncludedSource}
             </a>

@@ -337,11 +337,11 @@ test("an ING account is never left at a bare 'aangenomen 0%' — the row says wh
   const own = cols(html)[0]!;
   expect(own.dataset.tone).toBe("held");
   expect(compact(own)).toContain("Saldo € 20.000,00");
-  expect(compact(cells(html, "cashback")[0]!)).toContain("aangenomen");
-  // re-pinned: the rate now says it is assumed
-  expect(compact(cells(html, "rate")[0]!)).toBe("0%(aangenomen)");
-  // A 0% account earns nothing, and its costs are unknown: an upper bound of zero.
-  expect(compact(cells(html, "net")[0]!)).toContain("≤ € 0,00");
+  // An assumed zero is a dash in both cells, never "0% (aangenomen)".
+  expect(compact(cells(html, "cashback")[0]!)).toBe("—");
+  expect(compact(cells(html, "rate")[0]!)).toBe("—");
+  // A 0% account earns nothing, and its costs are unknown: an upper bound of zero is a dash, no flag.
+  expect(compact(cells(html, "net")[0]!)).toBe("—");
   // ING's own rate is no longer looked up for this row.
   expect(html).not.toContain("Oranje Spaarrekening");
   expect(html).not.toContain("Is dit die rekening?");

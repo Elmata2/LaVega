@@ -196,8 +196,7 @@ test("an unknown cashback is a flag only for the cards where nothing may be assu
   expect(norm(flag.getAttribute("aria-label"))).not.toContain("ING betaalpas");
   const ing = s.cell("ING", "cashback");
   expect(ing.querySelector('[data-testid="setup-flag-cashback"]')).toBeNull();
-  expect(norm(ing.textContent)).toContain("0%");
-  expect(norm(ing.textContent)).toContain("aangenomen");
+  expect(norm(ing.textContent)).toBe("—");
   // The old open-question row is gone.
   expect(s.byId("cashback-open")).toBeNull();
 });

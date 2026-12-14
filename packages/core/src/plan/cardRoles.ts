@@ -112,7 +112,9 @@ function abroadRole(
           foreign.value.statedCount,
           foreign.value.saving?.annualCents ?? null,
         ]
-      : [foreign.main, foreign.unknownCount, foreign.statedCount, null];
+      : foreign.kind === "cheapest-only"
+        ? [foreign.cheapest, foreign.unknownCount, foreign.statedCount, null]
+        : [foreign.main, foreign.unknownCount, foreign.statedCount, null];
   if (unknownCount > 0 || statedCount > 0) return { kind: "unknown", reason: "surcharge" };
   // The card the user is told to switch to is a candidate too: never name a dearer card abroad
   // than the one he is told to pay with. Its foreign saving is already inside the switch gain,

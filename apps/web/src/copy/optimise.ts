@@ -133,7 +133,7 @@ export type OptimalisatieCopy = {
     netPerYear: (amount: string) => string;
     abroadSaving: (amount: string) => string;
     abroadUnknown: string;
-    lineLabels: { pay: string; abroad: string; save: string; total: string };
+    lineLabels: { pay: string; points: string; abroad: string; save: string; total: string };
     basisMeasured: (months: number, atLeast: boolean) => string;
     basisStated: string;
     cashbackWord: (pct: string) => string;
@@ -450,7 +450,13 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     netPerYear: (a) => `${a} netto per jaar`,
     abroadSaving: (a) => `bespaart ${a} per jaar`,
     abroadUnknown: "Kaart voor het buitenland",
-    lineLabels: { pay: "Betalen", abroad: "Buitenland", save: "Sparen", total: "Totaal" },
+    lineLabels: {
+      pay: "Betalen",
+      points: "Punten",
+      abroad: "Buitenland",
+      save: "Sparen",
+      total: "Totaal",
+    },
     basisMeasured: (n, atLeast) =>
       atLeast
         ? `Gemeten over ${n} volle maanden, niet alle rekeningen meegeteld`
@@ -809,7 +815,7 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     netPerYear: (a) => `${a} net a year`,
     abroadSaving: (a) => `saves ${a} a year`,
     abroadUnknown: "Card for abroad",
-    lineLabels: { pay: "Pay", abroad: "Abroad", save: "Save", total: "Total" },
+    lineLabels: { pay: "Pay", points: "Points", abroad: "Abroad", save: "Save", total: "Total" },
     basisMeasured: (n, atLeast) =>
       atLeast
         ? `Measured over ${n} full months, not all accounts counted`

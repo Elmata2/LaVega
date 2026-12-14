@@ -208,7 +208,7 @@ function MilesBlock({
   const nf = new Intl.NumberFormat(localeTag(locale));
   const n = (v: number) => nf.format(v);
   return (
-    <dd className="col-span-3 m-0">
+    <dd className="col-span-2 m-0">
       <details data-testid={testId}>
         <summary className="cursor-pointer text-muted">
           {m.summary(n(miles.points), miles.cardName)}
@@ -1599,32 +1599,37 @@ export default function Optimalisatie({
                   data-testid="setup-lines"
                 >
                   {setup.lines.map((l) => (
-                    <div key={l.role} className="contents" data-testid={`setup-line-${l.role}`}>
-                      <dt className="m-0 text-muted">{c.setup.lineLabels[l.role]}</dt>
-                      <dd className="m-0">
-                        {l.text}
-                        {l.flag && (
-                          <>
-                            {" "}
-                            <IssueFlag {...l.flag} data-testid={`setup-line-${l.role}-flag`} />
-                          </>
-                        )}
-                      </dd>
-                      <dd
-                        className="m-0 text-right tabular-nums"
-                        data-testid={`setup-line-${l.role}-figure`}
-                      >
-                        {l.figure}
-                      </dd>
-                      {l.miles && (
-                        <MilesBlock
-                          miles={l.miles}
-                          c={c.setup}
-                          locale={locale}
-                          testId={`setup-line-${l.role}-miles`}
-                        />
+                    <Fragment key={l.role}>
+                      <div className="contents" data-testid={`setup-line-${l.role}`}>
+                        <dt className="m-0 text-muted">{c.setup.lineLabels[l.role]}</dt>
+                        <dd className="m-0">
+                          {l.text}
+                          {l.flag && (
+                            <>
+                              {" "}
+                              <IssueFlag {...l.flag} data-testid={`setup-line-${l.role}-flag`} />
+                            </>
+                          )}
+                        </dd>
+                        <dd
+                          className="m-0 text-right tabular-nums"
+                          data-testid={`setup-line-${l.role}-figure`}
+                        >
+                          {l.figure}
+                        </dd>
+                      </div>
+                      {l.role === "pay" && setup.miles && (
+                        <div className="contents" data-testid="setup-line-points">
+                          <dt className="m-0 text-muted">{c.setup.lineLabels.points}</dt>
+                          <MilesBlock
+                            miles={setup.miles}
+                            c={c.setup}
+                            locale={locale}
+                            testId="setup-line-points-miles"
+                          />
+                        </div>
                       )}
-                    </div>
+                    </Fragment>
                   ))}
                   {setup.gain !== null && (
                     <div className="contents" data-testid="setup-line-total">

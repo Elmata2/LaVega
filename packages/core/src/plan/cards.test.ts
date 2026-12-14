@@ -1821,8 +1821,12 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       expect(f.heldForeign?.saving).toEqual({ annualCents: 2700 });
     });
 
-    test("with nothing measured the abroad role is a flag until a card is chosen", () => {
-      expect(unmeasured({}).roles.abroad).toEqual({ kind: "unknown", reason: "no-main-card" });
+    test("with nothing measured the abroad role names the cheapest card, unpriced, until a card is chosen", () => {
+      expect(unmeasured({}).roles.abroad).toMatchObject({
+        kind: "product",
+        name: "Broker",
+        savingCents: null,
+      });
       const f = unmeasured({ mainCardKey: "MAIN" });
       expect(f.mainCardSource).toBe("chosen");
       expect(f.roles.abroad).toMatchObject({ kind: "product", name: "Broker", savingCents: null });
@@ -1832,7 +1836,7 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
       const f = unmeasured({ mainCardKey: "GONE" });
       expect(f.mainCardSource).toBeNull();
       expect(f.cardInUseKey).toBeNull();
-      expect(f.roles.abroad).toEqual({ kind: "unknown", reason: "no-main-card" });
+      expect(f.roles.abroad).toMatchObject({ kind: "product", savingCents: null });
     });
   });
 

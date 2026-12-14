@@ -244,8 +244,6 @@ export type SetupLine = {
   figure: string | null;
   /** A flag in place of, or next to, the figure. */
   flag: { label: string; detail: string } | null;
-  /** A Membership Rewards card: what its yearly points become at each partner. */
-  miles?: SetupMiles;
 };
 export type SetupBasis =
   | { kind: "measured"; months: number; atLeast: boolean }
@@ -255,6 +253,9 @@ export type SetupBasis =
 export type BestSetup = {
   /** At most one line per role, in the order pay, abroad, save. */
   lines: SetupLine[];
+  /** A Membership Rewards card: what its yearly points become at each partner. Its own row
+   *  after Betalen; it never carries a figure and never counts in the total. */
+  miles?: SetupMiles;
   /** What the figures rest on; null when no advice is shown. */
   basis: SetupBasis;
   columns: SetupColumn[];
@@ -302,6 +303,9 @@ export function netCell(
     };
   }
   if (unknownCost) {
+    // Nothing earned and nothing known to pay: an upper bound of zero says nothing. A dash.
+    if (known === 0 && costKnownPart === 0 && gains.every((g) => g === 0))
+      return { kind: "atMost", cents: 0, text: "—" };
     return {
       kind: "atMost",
       cents: known,
@@ -361,12 +365,14 @@ function rateFact(
   source?: OwnProduct["rateSource"],
 ): TileFact {
   const lean = copy.lean;
+  // An assumed zero is no figure: a dash, no "assumed" note. A sourced 0% stays "0%".
+  const assumedZero = source === "assumed" && pct === 0;
   const note = source === undefined || source === "unknown" ? "" : copy.setup.rateSource[source];
   return {
     key: "rate",
     label: copy.setup.rowRate,
-    value: !applies ? dash : pct === null ? null : fmt.pct(pct),
-    ...(note === "" || pct === null || !applies ? {} : { note }),
+    value: !applies || assumedZero ? dash : pct === null ? null : fmt.pct(pct),
+    ...(note === "" || pct === null || !applies || assumedZero ? {} : { note }),
     flag: {
       label: lean.interest.noRate,
       detail: copy.setup.rateUnknownDetail(name),
@@ -927,6 +933,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
     return { ...rest, fee: { ...c.fee, value: s.feeIncluded }, feeIncluded: included };
   });
   const payLine = lines.find((l) => l.role === "pay");
+  let miles: SetupMiles | undefined;
   if (payLine !== undefined && advice !== null) {
     const earnsMr = (o: (typeof advice.options)[number]) =>
       pointsProgrammeOf(o.cardId) === MR_PROGRAMME && (o.pointsEarned ?? 0) > 0;
@@ -935,7 +942,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
       advice.options.find((o) => o.held && earnsMr(o));
     if (card !== undefined) {
       const earned = card.pointsEarned ?? 0;
-      payLine.miles = {
+      miles = {
         points: earned,
         cardId: card.cardId,
         cardName: card.name,
@@ -954,6 +961,7 @@ export function buildBestSetup(i: SetupInput): BestSetup {
         : { kind: "measured", months: spendBasis.months, atLeast: spendBasis.leftOut > 0 };
   return {
     lines,
+    ...(miles === undefined ? {} : { miles }),
     basis,
     columns: marked,
     interestBaseCents: interestBase,
