@@ -202,15 +202,46 @@ describe("heldForeignAdvice", () => {
     ).toBeNull();
   });
 
-  test("a card with a known surcharge that a fact contradicts still silences the line, with or without a fact value", () => {
+  test("a known-rate card in dispute silences the line only where it could change the answer", () => {
     const cards = [card("a", 0), card("b", 1.4)];
+    const run = (extra: ForeignCard, mainKey = "b") =>
+      heldForeignAdvice({ cards: [...cards, extra], mainKey, measured: null });
+    // Dearer on both rates than the cheapest undisputed card: the named card stands.
+    expect(run(card("c", 2, { disputed: true, factPct: 1.5 }))?.cheapest.name).toBe("Card a");
+    // Its fact reaches the cheapest rate: it might be the cheapest card.
+    expect(run(card("c", 2, { disputed: true, factPct: 0 }))).toBeNull();
+    // Its catalogue rate is the cheapest: the cheapest card is the one in dispute.
     expect(
       heldForeignAdvice({
-        cards: [...cards, card("c", 2, { disputed: true, factPct: 1.5 })],
+        cards: [card("a", 0, { disputed: true, factPct: 1 }), card("b", 1.4)],
         mainKey: "b",
         measured: null,
       }),
     ).toBeNull();
+    // The main card in dispute: its shown rate is the contested one.
+    expect(
+      heldForeignAdvice({
+        cards: [card("a", 0), card("b", 1.4, { disputed: true, factPct: 2 })],
+        mainKey: "b",
+        measured: null,
+      }),
+    ).toBeNull();
+    // No fact value to compare: silent.
+    expect(run(card("c", 2, { disputed: true }))).toBeNull();
+  });
+
+  test("a dearer card in dispute that carried foreign spend gives no saving", () => {
+    const r = heldForeignAdvice({
+      cards: [
+        card("a", 0),
+        card("b", 1.4),
+        card("c", 2, { disputed: true, factPct: 1.5, foreignCents: 300_000 }),
+      ],
+      mainKey: "b",
+      measured: MEASURED,
+    });
+    expect(r?.cheapest.name).toBe("Card a");
+    expect(r?.saving).toBeNull();
   });
 
   test("a conditional main card gives no saving even when the spend sits on other dearer cards", () => {
