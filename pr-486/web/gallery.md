@@ -1,4 +1,4 @@
-# UI Proof — web (2026-12-15T13-31-06)
+# UI Proof — web (2026-12-15T13-34-54)
 
 App: `web` | Engine: `playwright` | Modes: `overview, plan, optimise, accounts` | Viewports: `desktop, mobile`
 
