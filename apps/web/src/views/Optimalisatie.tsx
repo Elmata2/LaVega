@@ -15,7 +15,6 @@ import type {
 } from "@lavega/core";
 import {
   activePromo,
-  isBusinessCardId,
   deriveCardRoles,
   BUSINESS_SAVINGS_OFFERS,
   businessSavingsOffersFor,
@@ -46,6 +45,8 @@ import {
   NL_SAVINGS_RATES,
   RATES_AS_OF,
   bookableAirlines,
+  MR_NL_BUSINESS_GOLD,
+  MR_NL_TERMS,
   cardSpendBasis,
   cashbackSwitchGain,
   marketCashbackOptions,
@@ -242,34 +243,34 @@ function MilesBlock({
                     </span>
                   </summary>
                   <div className="cell-sub" data-testid={`setup-miles-${p.id}-airlines`}>
-                    {airlines.kind === "alliance" ? (
-                      <>
-                        <p className="m-0">{airlines.airlines.join(", ")}</p>
-                        <p className="m-0">
-                          <a href={airlines.sourceUrl} target="_blank" rel="noreferrer">
-                            {m.alliance(
-                              new URL(airlines.sourceUrl).host.replace(/^www\./, ""),
-                              airlines.asOf,
-                            )}
-                          </a>
-                        </p>
-                      </>
-                    ) : (
-                      <IssueFlag
-                        label={m.airlinesUnconfirmed}
-                        detail={m.airlinesUnconfirmedDetail}
-                      />
-                    )}
+                    <p className="m-0">{airlines.airlines.join(", ")}</p>
+                    <p className="m-0">
+                      <a href={airlines.sourceUrl} target="_blank" rel="noreferrer">
+                        {m.alliance(
+                          airlines.alliance,
+                          new URL(airlines.sourceUrl).host.replace(/^www\./, ""),
+                          airlines.asOf,
+                        )}
+                      </a>
+                    </p>
                   </div>
                 </details>
               </li>
             );
           })}
         </ul>
-        <div className="flex flex-wrap gap-[var(--sp-2)]">
-          <IssueFlag {...m.feeUnknown} />
-          {isBusinessCardId(miles.cardId) && <IssueFlag {...m.businessUnconfirmed} />}
-        </div>
+        <p className="cell-sub" data-testid="setup-miles-fee">
+          {m.fee}
+          <br />
+          {m.source(MR_NL_TERMS.sourceUrl, MR_NL_TERMS.asOf)}
+        </p>
+        {miles.cardId === "american-express-business-gold-card" && (
+          <p className="cell-sub" data-testid="setup-miles-business">
+            {m.business}
+            <br />
+            {m.source(MR_NL_BUSINESS_GOLD.sourceUrl, MR_NL_BUSINESS_GOLD.asOf)}
+          </p>
+        )}
         <p className="cell-sub">{m.source(miles.sourceUrl, miles.asOf)}</p>
       </details>
     </dd>
