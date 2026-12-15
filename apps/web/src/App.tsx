@@ -79,6 +79,7 @@ import {
   RATES_AS_OF,
   applyTransferDecisions,
   autoConfirmTransfers,
+  commitProfile,
   confirmTransfer,
   reconcileTransfers,
   rejectTransfer,
@@ -100,6 +101,8 @@ import {
   type RatesResult,
 } from "@lavega/adapters";
 import { CATALOGUE_ENTRIES, CATALOGUE_RATES } from "./catalogue-rates";
+import { applyStatedPackages } from "./intake/state";
+import { withPickedPackage } from "./plan/heldCards";
 import { API_BASE, agentApi, onAgentFeedChange } from "./api.js";
 import { CONTENT_CONTAINER_CLASS } from "./module-grid.js";
 import { Shell } from "./components/Shell.js";
@@ -285,11 +288,17 @@ function statedOf(
 function cardAnswersOf(read: ProfileRead | "loading" | "error"): StatedAnswers | undefined {
   if (read === "loading" || read === "error" || read.kind !== "ok") return undefined;
   const p = read.store.current;
-  if (p.statedCards === undefined && p.statedDebitCards === undefined && p.intake.noCards !== true)
+  if (
+    p.statedCards === undefined &&
+    p.statedDebitCards === undefined &&
+    p.statedPackages === undefined &&
+    p.intake.noCards !== true
+  )
     return undefined;
   return {
     credit: p.statedCards?.value ?? [],
     debit: p.statedDebitCards?.value ?? [],
+    packages: p.statedPackages?.value ?? [],
     repayment: p.cardRepayment?.value ?? null,
     balances: p.cardBalances?.value ?? [],
     noCards: p.intake.noCards === true,
@@ -2094,6 +2103,22 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     await accountEditor.edit(key, { annualFeeCents: cents }, { persist: true });
   }
 
+  // The package the person says a bank account is in: replaces that bank's other stated
+  // packages and keeps every other bank's.
+  async function handlePickPackage(bank: string, id: string) {
+    if (profileRead === "loading" || profileRead === "error" || profileRead.kind !== "ok") return;
+    const { store } = profileRead;
+    const ids = withPickedPackage(
+      store.current.statedPackages?.value ?? [],
+      bank,
+      id,
+      CATALOGUE_ENTRIES,
+    );
+    await saveProfile(
+      commitProfile(store, applyStatedPackages(store.current, ids, asOf), new Date().toISOString()),
+    );
+  }
+
   // The day of the month a credit-card bill is paid; null clears it. One writer for the
   // plan's card list.
   async function handleCardPaymentDayCommit(key: string, day: number | null) {
@@ -3000,6 +3025,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
               profileLoaded={profileRead !== "loading" && profileRead !== "error"}
               onSaveStatedCard={handleStatedCardCommit}
               onSaveCardFee={handleCardFeeCommit}
+              onPickPackage={handlePickPackage}
               txs={scopedTxs}
               entityScope={scope}
               accounts={currentScopedAccounts}

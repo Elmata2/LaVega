@@ -17,13 +17,21 @@ import {
   rankFxRoutes,
   rankSpendOptions,
   type Account,
+  type CatalogueEntryLike,
   type HeldCardInput,
   type LearnedFact,
   type Tx,
   type RewardsBalance,
 } from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
-import { buildHeldCards, heldCatalogueIds, ownCardFacts, statedHeldCard } from "./heldCards";
+import {
+  buildHeldCards,
+  heldCatalogueIds,
+  ownCardFacts,
+  statedHeldCard,
+  statedPackageOf,
+  withPickedPackage,
+} from "./heldCards";
 import { linkedDebitCards, ownCardRows, ownFeeTotals, withLinkedDebitCards } from "./ownCards";
 
 const acct = (key: string, o: Partial<Account> = {}): Account => ({
@@ -1017,5 +1025,69 @@ describe("ownCardFacts: the Optimalisatie column reads the plan's held card", ()
       ownCardFacts({ typedFeeCents: undefined, costYearlyCents: null, plan: fabricated })
         .feeYearlyCents,
     ).toBeNull();
+  });
+});
+
+describe("a package the person stated prices the account's included card", () => {
+  const fee = (value: number, period: "maand" | "jaar" = "maand") => ({
+    value,
+    period,
+    route: "provider-pdf" as const,
+    sourceUrl: `https://example.test/${value}`,
+    checkedAt: "2026-06-15",
+    conditions: "c",
+    conditionsKnown: true,
+  });
+  const pkg = (id: string, issuer: string, kind: string, f: number) => ({
+    id,
+    product: id,
+    issuer,
+    kind,
+    fields: { accountFee: fee(f) },
+  });
+  const entries = [
+    pkg("ing-student", "ING Bank N.V.", "betaalrekening", 0),
+    pkg("ing-go", "ING Bank N.V.", "betaalpakket", 4),
+    pkg("abn-basispakket-betalen", "ABN AMRO Bank N.V.", "betaalpakket", 4.3),
+    pkg("ing-creditcard", "ING Bank N.V.", "creditcard", 0),
+  ] as unknown as CatalogueEntryLike[];
+  const of = (ids: string[], bank = "ING") =>
+    statedPackageOf({ bank, statedPackageIds: ids, entries });
+  const plan = buildHeldCards({
+    ...base,
+    accounts: [acct("named", { name: "ING", bank: "ING", statedCardId: "ing-betaalpas" })],
+    facts: [],
+    assumptionOn: true,
+  })[0];
+
+  test("one stated package of the bank: its yearly price and source", () => {
+    expect(of(["ing-student"])).toMatchObject({
+      yearlyCents: 0,
+      sourceUrl: "https://example.test/0",
+    });
+    expect(of(["ing-go"])?.yearlyCents).toBe(4_800);
+  });
+  test("two packages of the bank, none, another bank, or a card row: null", () => {
+    expect(of(["ing-student", "ing-go"])).toBeNull();
+    expect(of([])).toBeNull();
+    expect(of(["abn-basispakket-betalen"])).toBeNull();
+    expect(of(["ing-creditcard"])).toBeNull();
+    expect(
+      statedPackageOf({ bank: undefined, statedPackageIds: ["ing-student"], entries }),
+    ).toBeNull();
+  });
+  test("a packaged card takes the stated price; a measured cost wins", () => {
+    expect(plan?.catalogueId).toBe("ing-betaalpas");
+    const stated = { typedFeeCents: undefined, plan, statedPackageCents: 4_800 };
+    expect(ownCardFacts({ ...stated, costYearlyCents: null }).feeYearlyCents).toBe(4_800);
+    expect(ownCardFacts({ ...stated, costYearlyCents: 600 }).feeYearlyCents).toBe(600);
+    expect(
+      ownCardFacts({ typedFeeCents: undefined, costYearlyCents: null, plan }).feeYearlyCents,
+    ).toBeNull();
+  });
+  test("picking a package replaces that bank's others and keeps other banks'", () => {
+    expect(
+      withPickedPackage(["ing-go", "abn-basispakket-betalen"], "ING", "ing-student", entries),
+    ).toEqual(["abn-basispakket-betalen", "ing-student"]);
   });
 });

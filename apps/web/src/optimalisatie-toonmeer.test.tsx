@@ -518,13 +518,65 @@ test("kosten: 'we weten niet wat deze rekening kost' staat vooraan, met de echte
   staatVooraan(onbekend, "de onbekende rekening");
   // The card is included in the bank's package, so the flag names the package price, not a card fee.
   expect(said(onbekend)).toContain("Pas inbegrepen · pakketprijs onbekend");
-  expect(said(onbekend)).toContain("De prijs van dat pakket is niet bekend");
-  // De weg naar het bedrag staat erbij: Rekeningen heeft het naamveld.
-  expect(said(onbekend)).toContain("Rekeningen");
+  expect(said(onbekend)).toContain("Kies welk pakket je hebt");
 
   expect(el.querySelector('[data-testid="gratis-bij-B1"]')).toBeNull();
   expect(el.textContent).not.toContain("ING Student");
   expect(el.textContent).not.toContain("18 tot 30 jaar");
+});
+
+test("kosten: de pas-in-pakket-vlag biedt de pakketten van de bank; kiezen bewaart er één", async () => {
+  const saved: [string, string][] = [];
+  const el = await mount({
+    accounts: ING("Betaalrekening"),
+    entries: undefined,
+    txs: [],
+    onPickPackage: async (bank, id) => {
+      saved.push([bank, id]);
+    },
+  });
+  const kosten = cell(el, "fee", "ING betaalpas");
+  expect(said(byTestId(kosten, "setup-flag-fee"))).toContain("pakketprijs onbekend");
+  const pick = byTestId(kosten, "setup-package-pick") as HTMLSelectElement;
+  const student = [...pick.options].find((o) => o.value === "ing-student")!;
+  expect(student.textContent?.replace(/\s/g, " ")).toBe("ING Student · € 0,00 per maand");
+  await act(async () => {
+    pick.value = "ing-student";
+    pick.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(saved).toEqual([["ING", "ing-student"]]);
+});
+
+test("kosten: met het genoemde pakket toont de pas de pakketprijs en geen vlag", async () => {
+  const saved: [string, string][] = [];
+  const el = await mount({
+    onPickPackage: async (bank, id) => {
+      saved.push([bank, id]);
+    },
+    accounts: ING("Betaalrekening"),
+    entries: undefined,
+    txs: [],
+    stated: {
+      credit: [],
+      debit: [],
+      packages: ["ing-student"],
+      repayment: null,
+      balances: [],
+      noCards: false,
+      statedAt: null,
+    },
+  });
+  const kosten = cell(el, "fee", "ING betaalpas");
+  expect(kosten.querySelector('[data-testid="setup-flag-fee"]')).toBeNull();
+  expect(compact(kosten)).toContain("gratis");
+  const pick = byTestId(kosten, "setup-package-pick") as HTMLSelectElement;
+  expect(pick.value).toBe("ing-student");
+  expect(pick.getAttribute("aria-label")).toBe("Pakket van ING");
+  await act(async () => {
+    pick.value = "ing-go";
+    pick.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(saved).toEqual([["ING", "ing-go"]]);
 });
 
 /* ══════════════ KOSTEN — de onderbouwing is weg, het antwoord niet ════════ */

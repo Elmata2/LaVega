@@ -28,6 +28,8 @@ type Labels = {
   feeIncluded: string;
   feeCardIncludedNote: string;
   feeIncludedSource: string;
+  packagePlaceholder: string;
+  packageOf: (bank: string) => string;
   feeEditLabel: (name: string) => string;
   feeUnknownEditDetail: (name: string) => string;
 };
@@ -102,6 +104,7 @@ export default function BestSetupTable({
   onIdentify,
   onRateCommit,
   onFeeCommit,
+  onPickPackage,
 }: {
   columns: readonly SetupColumn[];
   labels: Labels;
@@ -109,6 +112,8 @@ export default function BestSetupTable({
   onIdentify?: (accountKey: string) => void;
   onRateCommit?: (key: string, value: string) => void;
   onFeeCommit?: (accountKey: string, cents: number | undefined) => Promise<void>;
+  /** The person picked which package of `bank` the account is in. */
+  onPickPackage?: (bank: string, id: string) => Promise<void>;
 }) {
   if (columns.length === 0) return null;
   const flag = (f: TileFlag, accountKey: string | undefined, testId: string): ReactNode => {
@@ -192,6 +197,25 @@ export default function BestSetupTable({
       return (
         <span data-testid="setup-card-included">
           {cell(col.fee, col)}
+          {col.packagePick !== undefined && onPickPackage !== undefined && (
+            <select
+              data-testid="setup-package-pick"
+              aria-label={labels.packageOf(col.packagePick.bank)}
+              className="block mt-1 max-w-full text-[0.8rem]"
+              value={col.packagePick.selectedId ?? ""}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (id !== "") void onPickPackage(col.packagePick!.bank, id);
+              }}
+            >
+              <option value="">{labels.packagePlaceholder}</option>
+              {col.packagePick.options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          )}
           <span className="block text-muted text-[0.75rem]">
             {/* The flag above already says "card included" when the package price is unknown. */}
             {col.fee.value === null ? null : <>{labels.feeCardIncludedNote} · </>}

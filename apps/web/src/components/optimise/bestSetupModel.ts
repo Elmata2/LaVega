@@ -75,6 +75,8 @@ export type SetupColumn = {
   /** A payment-account column whose card the bank includes in the package: the column keeps
    *  its package cost (or its unknown-package flag); this only adds the note and the source. */
   cardIncluded?: FeeIncluded;
+  /** Set with the unknown-package flag: the bank's packages to pick from. */
+  packagePick?: PackagePick;
   issues: TileFlag[];
 };
 
@@ -106,6 +108,14 @@ export type CardAccountRef = {
 };
 
 /** One connected account of the user, with what the engines hold about it. */
+/** The packages of one bank the person can pick from, each with its price in the label. */
+export type PackagePick = {
+  bank: string;
+  options: { id: string; label: string }[];
+  /** The package the fee comes from, when the person stated it. */
+  selectedId?: string;
+};
+
 export type OwnProduct = {
   key: string;
   role: ComparisonRole;
@@ -126,6 +136,8 @@ export type OwnProduct = {
   rateSource: "manual" | "detected" | "benchmark" | "assumed" | "unknown";
   /** The source's conditions for the account's price, e.g. an age limit. */
   conditions: string | null;
+  /** The bank and its own packages, offered when the account's card is in a package of unknown price. */
+  packagePick?: PackagePick;
 };
 
 export type StatedProduct = {
@@ -449,11 +461,16 @@ function ownColumn(
             flag: {
               label: s.feePackageUnknown,
               detail: s.feePackageUnknownDetail(name),
-              fix: "accounts",
+              fix: "none",
             },
           }
         : fee,
     ...(cardIncluded === null ? {} : { cardIncluded }),
+    ...(cardIncluded === null ||
+    o.packagePick === undefined ||
+    (fee.value !== null && o.packagePick.selectedId === undefined)
+      ? {}
+      : { packagePick: o.packagePick }),
     fx: o.fxFeePct == null ? fxUnknown(t, name) : fxFact(t, fmt, name, o.fxFeePct),
     cashback,
     rate: rateFact(copy, fmt, name, o.ratePct, dash, true, o.rateSource),
