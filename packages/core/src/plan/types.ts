@@ -152,6 +152,9 @@ export type HeldCardInput = {
   label: string;
   /** The catalogue row this card is (the web layer's matcher); null when none. */
   catalogueId?: string | null;
+  /** An account card with no catalogue match whose owner has not answered which card it is
+   *  (web layer). Absent: matched, named by the user, or a stated card. */
+  unnamed?: true;
   cashback: HeldCashback;
   fee: ProductFee | null;
   fxFeePct: number | null;

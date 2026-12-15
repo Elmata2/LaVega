@@ -21,10 +21,18 @@ export type ForeignCard = {
   /** Foreign-currency spend seen on this card's own account over the measured window;
    *  null when it could not be read on the same months as the window. */
   foreignCents: number | null;
+  /** An account card the user has not named and LaVega cannot match: naming it under What
+   *  LaVega knows would give it a surcharge. */
+  unnamed: boolean;
 };
 
 /** The card that blocks a "cheapest" answer, carried so the screen can name it. */
-export type BlockingCard = { name: string; pct: number | null; factPct: number | null };
+export type BlockingCard = {
+  name: string;
+  pct: number | null;
+  factPct: number | null;
+  unnamed: boolean;
+};
 
 export type HeldForeign = {
   cheapest: { name: string; pct: number; conditional: boolean };
@@ -90,6 +98,7 @@ const blocking = (c: ForeignCard): BlockingCard => ({
   name: c.name,
   pct: c.pct,
   factPct: c.factPct ?? null,
+  unnamed: c.unnamed,
 });
 
 export function heldForeignAdvice(i: HeldForeignInput): HeldForeign | null {

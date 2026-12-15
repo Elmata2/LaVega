@@ -15,6 +15,7 @@ import {
   snapshotOf,
   type Account,
   type VatSettings,
+  isSpendable,
   personalView,
   type AdvisorProfileStore,
   type CatalogueEntryLike,
@@ -46,6 +47,7 @@ import { MOVED_CATEGORIES } from "../components/blocks/statistics";
 import { getCashbackAssumptionEnabled } from "../settings";
 import { nowIso, todayIso } from "./clock";
 import { buildHeldCards } from "./heldCards";
+import { linkedDebitCards, withLinkedDebitCards } from "./ownCards";
 
 /** The vault calls the plan needs; a full VaultStorage satisfies it. The three
  *  budget calls are optional so a test double (and an adapter from before
@@ -320,18 +322,33 @@ export function usePlan(i: UsePlanInput): UsePlan {
   const events = stored?.events;
   const planEvents = useMemo(() => (events ?? []).flatMap((e) => planEventOf(e) ?? []), [events]);
   const statedCreditIds = i.store?.current.statedCards?.value;
-  const heldCards = useMemo(
-    () =>
-      buildHeldCards({
-        accounts: i.accounts,
-        facts: i.facts,
-        entries: i.catalogue,
-        rewards: i.rewards,
-        assumptionOn,
-        statedCreditIds,
-      }),
-    [i.accounts, i.facts, i.catalogue, i.rewards, assumptionOn, statedCreditIds],
-  );
+  const statedDebit = i.store?.current.statedDebitCards?.value;
+  const heldCards = useMemo(() => {
+    // Only the person's own accounts can be a stated debit card, as on Optimalisatie.
+    const own = personalView(i.accounts, [], i.entityProfiles).accounts;
+    const link = linkedDebitCards({
+      accounts: own.filter(isSpendable),
+      entries: i.catalogue,
+      statedDebit: statedDebit ?? [],
+    });
+    return buildHeldCards({
+      accounts: withLinkedDebitCards(i.accounts, link),
+      facts: i.facts,
+      entries: i.catalogue,
+      rewards: i.rewards,
+      assumptionOn,
+      statedCreditIds,
+    });
+  }, [
+    i.accounts,
+    i.entityProfiles,
+    i.facts,
+    i.catalogue,
+    i.rewards,
+    assumptionOn,
+    statedCreditIds,
+    statedDebit,
+  ]);
 
   const vatFrequency = useMemo(
     () => vatFrequencyOf(i.vatSettings ?? [], i.accounts, i.entityProfiles),

@@ -39,7 +39,7 @@ const base: CardAdviceInput = {
   buffer: { liquidSavingsCents: 1_000_000, fixedCostsMonthlyCents: 200_000, targetMonths: 3 },
   asOf: "2026-10-27",
 };
-const BLOCKER = { name: "Blocker", pct: null, factPct: null };
+const BLOCKER = { name: "Blocker", pct: null, factPct: null, unnamed: false };
 const advise = (heldFee: number, over: Partial<CardAdviceInput> = {}): CardAdvice =>
   computeCardAdvice({ ...base, catalogue: [card("held", heldFee), card("best", 0)], ...over });
 const NO_SPEND: ForeignState = { kind: "unknown", reason: "main-rate", card: BLOCKER };
@@ -218,8 +218,8 @@ describe("abroad role", () => {
   });
 
   test("a held card with an unknown or only stated surcharge makes 'cheapest' unproven: a flag", () => {
-    const unknown = { name: "Revolut", pct: null, factPct: null };
-    const stated = { name: "Wise", pct: null, factPct: 1.5 };
+    const unknown = { name: "Revolut", pct: null, factPct: null, unnamed: false };
+    const stated = { name: "Wise", pct: null, factPct: 1.5, unnamed: false };
     expect(abroad({ kind: "advice", value: hf({ unknownCount: 1, blocker: unknown }) })).toEqual({
       kind: "unknown",
       reason: "surcharge",
@@ -254,7 +254,7 @@ describe("abroad role", () => {
   });
 
   test("a disputed fact or an unknown main-card surcharge is a flag", () => {
-    const disputed = { name: "ICS", pct: 2, factPct: 0.5 };
+    const disputed = { name: "ICS", pct: 2, factPct: 0.5, unnamed: false };
     expect(abroad({ kind: "unknown", reason: "disputed", card: disputed })).toEqual({
       kind: "unknown",
       reason: "surcharge",
@@ -322,7 +322,7 @@ describe("abroad role", () => {
     expect(sw(null as unknown as number).abroad).toEqual({
       kind: "unknown",
       reason: "surcharge",
-      card: { name: "BEST", pct: null, factPct: null },
+      card: { name: "BEST", pct: null, factPct: null, unnamed: false },
     });
   });
 

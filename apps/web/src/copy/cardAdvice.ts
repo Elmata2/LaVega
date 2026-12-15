@@ -179,6 +179,9 @@ type AbroadSurchargeText = {
   label: (name: string) => string;
   disputed: (name: string, catalogue: string, learned: string) => string;
   unknown: (name: string) => string;
+  /** The user has not named the card and LaVega cannot match it: naming it on the What LaVega
+   *  knows screen fixes this. */
+  unmatched: (name: string) => string;
   stated: (name: string, stated: string) => string;
   /** A catalogue figure contradicted by a learned fact whose value was not read. */
   contested: (name: string, catalogue: string) => string;
@@ -190,7 +193,12 @@ const surchargeFlagOf = (t: AbroadSurchargeText, c: BlockingCard, f: PlanFmt) =>
   if (c.factPct === null)
     return {
       label,
-      detail: c.pct === null ? t.unknown(c.name) : t.contested(c.name, pct(c.pct, f)),
+      detail:
+        c.pct !== null
+          ? t.contested(c.name, pct(c.pct, f))
+          : c.unnamed
+            ? t.unmatched(c.name)
+            : t.unknown(c.name),
     };
   if (c.pct === null) return { label, detail: t.stated(c.name, pct(c.factPct, f)) };
   return { label, detail: t.disputed(c.name, pct(c.pct, f), pct(c.factPct, f)) };
@@ -405,6 +413,8 @@ const nl: CardAdviceCopy = {
               `${name}: catalogus ${catalogue}, geleerd ${learned}. LaVega noemt geen goedkoopste kaart tot dit klopt.`,
             unknown: (name) =>
               `Van ${name} is de opslag in het buitenland niet bekend. LaVega noemt geen goedkoopste kaart.`,
+            unmatched: (name) =>
+              `LaVega weet niet welke kaart of welk abonnement ${name} is, dus de opslag in het buitenland is onbekend. Kies hem bij Wat LaVega weet, onder Betaalpassen of Creditcards. LaVega noemt geen goedkoopste kaart tot dan.`,
             stated: (name, stated) =>
               `${name}: alleen jouw opgave (${stated}), geen bron. LaVega noemt geen goedkoopste kaart.`,
             contested: (name, catalogue) =>
@@ -811,6 +821,8 @@ const en: CardAdviceCopy = {
               `${name}: catalogue ${catalogue}, learned ${learned}. LaVega names no cheapest card until this is settled.`,
             unknown: (name) =>
               `The surcharge abroad of ${name} is not known. LaVega names no cheapest card.`,
+            unmatched: (name) =>
+              `LaVega does not know which card or plan ${name} is, so its surcharge abroad is unknown. Pick it under What LaVega knows, in Debit cards or Credit cards. LaVega names no cheapest card until then.`,
             stated: (name, stated) =>
               `${name}: only your own figure (${stated}), no source. LaVega names no cheapest card.`,
             contested: (name, catalogue) =>

@@ -301,6 +301,9 @@ export function buildHeldCards(i: {
       accountKey: account.key,
       label: accountLabel(account),
       catalogueId,
+      ...(account.statedCardId === undefined && catalogueId === null
+        ? { unnamed: true as const }
+        : {}),
       cashback,
       fee,
       fxFeePct: fx?.value ?? null,

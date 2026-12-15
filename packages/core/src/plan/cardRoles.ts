@@ -139,7 +139,7 @@ function abroadRole(
       return {
         kind: "unknown",
         reason: "surcharge",
-        card: { name: a.verdict.best.name, pct: null, factPct: null },
+        card: { name: a.verdict.best.name, pct: null, factPct: null, unnamed: false },
       };
     if (target <= pick.pct)
       return {

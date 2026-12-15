@@ -23,8 +23,8 @@ import {
   type RewardsBalance,
 } from "@lavega/core";
 import { CATALOGUE_ENTRIES } from "../catalogue-rates";
-import { buildHeldCards, heldCatalogueIds, ownCardFacts } from "./heldCards";
-import { ownCardRows, ownFeeTotals } from "./ownCards";
+import { buildHeldCards, heldCatalogueIds, ownCardFacts, statedHeldCard } from "./heldCards";
+import { linkedDebitCards, ownCardRows, ownFeeTotals, withLinkedDebitCards } from "./ownCards";
 
 const acct = (key: string, o: Partial<Account> = {}): Account => ({
   key,
@@ -280,6 +280,34 @@ test("a card account with no match has catalogueId null", () => {
   const odd = acct("odd", { name: "Pas", bank: "Onbekende Bank" });
   const [card] = buildHeldCards({ ...base, accounts: [odd], facts: [], assumptionOn: false });
   expect(card!.catalogueId).toBeNull();
+});
+
+test("only an account card with no match and no answer is unnamed", () => {
+  const build = (o: Partial<Account>) =>
+    buildHeldCards({
+      ...base,
+      accounts: [acct("odd", { name: "Pas", bank: "Onbekende Bank", ...o })],
+      facts: [],
+      assumptionOn: false,
+    })[0]!;
+  expect(build({}).unnamed).toBe(true);
+  expect(build({ statedCardId: "other" }).unnamed).toBeUndefined();
+  expect(build({ bank: "ING" }).unnamed).toBeUndefined();
+  const entry = CATALOGUE_ENTRIES.find((e) => e.id === "abn-amro-creditcard")!;
+  expect(statedHeldCard(entry).unnamed).toBeUndefined();
+});
+
+test("an unmatched debit account named under Betaalpassen is linked to its catalogue row", () => {
+  const revolut = acct("rev", { name: "Pas", bank: "Revolut" });
+  const accounts = [revolut];
+  const statedDebit = ["revolut-standard-betaalpas"];
+  const build = (as: Account[]) =>
+    buildHeldCards({ ...base, accounts: as, facts: [], assumptionOn: false })[0]!;
+  expect(build(accounts).unnamed).toBe(true);
+  const link = linkedDebitCards({ accounts, entries: CATALOGUE_ENTRIES, statedDebit });
+  const card = build(withLinkedDebitCards(accounts, link));
+  expect(card).toMatchObject({ catalogueId: "revolut-standard-betaalpas", fxFeePct: 1 });
+  expect(card.unnamed).toBeUndefined();
 });
 
 test("stated credit cards are added with catalogue facts; held and other ones are not", () => {
