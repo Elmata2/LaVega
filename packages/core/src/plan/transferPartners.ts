@@ -1,31 +1,34 @@
-export type TransferPartner = {
+export type Alliance = "oneworld" | "skyteam" | "star-alliance";
+
+type PartnerBase = {
   readonly id: string;
   readonly name: string;
-  readonly kind: "airline" | "hotel";
   readonly unit: "avios" | "miles" | "points";
   readonly fromPoints: number;
   readonly toUnits: number;
   readonly minPoints: number | null;
   readonly stepPoints: number | null;
   readonly days: string;
-  readonly alliance: "oneworld" | null;
 };
 
-const p = (
+export type TransferPartner =
+  | (PartnerBase & { readonly kind: "airline"; readonly alliance: Alliance })
+  | (PartnerBase & { readonly kind: "hotel"; readonly alliance?: never });
+
+const air = (
   id: string,
   name: string,
-  kind: TransferPartner["kind"],
-  unit: TransferPartner["unit"],
+  unit: PartnerBase["unit"],
   fromPoints: number,
   toUnits: number,
   minPoints: number | null,
   stepPoints: number | null,
   days: string,
-  alliance: TransferPartner["alliance"] = null,
+  alliance: Alliance,
 ): TransferPartner => ({
   id,
   name,
-  kind,
+  kind: "airline",
   unit,
   fromPoints,
   toUnits,
@@ -35,10 +38,32 @@ const p = (
   alliance,
 });
 
+const hotel = (
+  id: string,
+  name: string,
+  unit: PartnerBase["unit"],
+  fromPoints: number,
+  toUnits: number,
+  minPoints: number | null,
+  stepPoints: number | null,
+  days: string,
+): TransferPartner => ({
+  id,
+  name,
+  kind: "hotel",
+  unit,
+  fromPoints,
+  toUnits,
+  minPoints,
+  stepPoints,
+  days,
+});
+
 /**
  * Amex NL Membership Rewards transfer partners.
  * Source: https://www.americanexpress.com/nl-nl/rewards/membership-rewards/partners/ (read 2026-12-13).
- * The page does not state transfer fees or Business card eligibility.
+ * That page does not state transfer fees or Business card eligibility; those come from
+ * MR_NL_TERMS and MR_NL_BUSINESS_GOLD below.
  */
 export const MR_NL_TRANSFER: {
   sourceUrl: string;
@@ -48,25 +73,13 @@ export const MR_NL_TRANSFER: {
   sourceUrl: "https://www.americanexpress.com/nl-nl/rewards/membership-rewards/partners/",
   asOf: "2026-12-13",
   partners: [
-    p("cathay", "Cathay", "airline", "miles", 3, 1, 1000, 500, "7-10", "oneworld"),
-    p(
-      "iberia-avios",
-      "Club Iberia Plus (Avios)",
-      "airline",
-      "avios",
-      3,
-      2,
-      800,
-      100,
-      "1",
-      "oneworld",
-    ),
-    p("delta-skymiles", "Delta SkyMiles", "airline", "miles", 3, 1, 3, 3, "4-10"),
-    p("flying-blue", "Flying Blue", "airline", "miles", 2, 1, 1000, 2, "2-10"),
-    p(
+    air("cathay", "Cathay", "miles", 3, 1, 1000, 500, "7-10", "oneworld"),
+    air("iberia-avios", "Club Iberia Plus (Avios)", "avios", 3, 2, 800, 100, "1", "oneworld"),
+    air("delta-skymiles", "Delta SkyMiles", "miles", 3, 1, 3, 3, "4-10", "skyteam"),
+    air("flying-blue", "Flying Blue", "miles", 2, 1, 1000, 2, "2-10", "skyteam"),
+    air(
       "british-airways-avios",
       "Miles British Airways Club (Avios)",
-      "airline",
       "avios",
       5,
       4,
@@ -75,13 +88,36 @@ export const MR_NL_TRANSFER: {
       "1",
       "oneworld",
     ),
-    p("sas-eurobonus", "SAS EuroBonus", "airline", "points", 3, 2, 1200, 600, "4-10"),
-    p("singapore-krisflyer", "Singapore KrisFlyer", "airline", "miles", 5, 4, 1600, 800, "≤15"),
-    p("hilton-honors", "Hilton Honors", "hotel", "points", 1, 1, 100, 1, "4-10"),
-    p("marriott-bonvoy", "Marriott Bonvoy", "hotel", "points", 1, 1, 100, 100, "4-10"),
-    p("radisson-rewards", "Radisson Rewards", "hotel", "points", 1, 2, null, null, "4-10"),
+    air("sas-eurobonus", "SAS EuroBonus", "points", 3, 2, 1200, 600, "4-10", "skyteam"),
+    air(
+      "singapore-krisflyer",
+      "Singapore KrisFlyer",
+      "miles",
+      5,
+      4,
+      1600,
+      800,
+      "≤15",
+      "star-alliance",
+    ),
+    hotel("hilton-honors", "Hilton Honors", "points", 1, 1, 100, 1, "4-10"),
+    hotel("marriott-bonvoy", "Marriott Bonvoy", "points", 1, 1, 100, 100, "4-10"),
+    hotel("radisson-rewards", "Radisson Rewards", "points", 1, 2, null, null, "4-10"),
   ],
 };
+
+/** Fee: the terms say participation is in the annual card fee and name no transfer fee. */
+export const MR_NL_TERMS = {
+  sourceUrl: "https://www.americanexpress.com/nl-nl/rewards/membership-rewards/terms",
+  asOf: "2026-12-15",
+} as const;
+
+/** Business eligibility: the Business Gold Card page names transfers to loyalty programmes. */
+export const MR_NL_BUSINESS_GOLD = {
+  sourceUrl:
+    "https://www.americanexpress.com/nl-nl/zakelijk/kaarten/business-gold-card-met-membership-rewards-booster/",
+  asOf: "2026-12-15",
+} as const;
 
 export const ONEWORLD: {
   readonly sourceUrl: "https://www.oneworld.com/members";
@@ -109,29 +145,83 @@ export const ONEWORLD: {
   ],
 };
 
+type AllianceList = {
+  readonly sourceUrl: string;
+  readonly asOf: string;
+  readonly airlines: readonly string[];
+};
+
+export const SKYTEAM: AllianceList = {
+  sourceUrl: "https://www.skyteam.com/en/about/our-members",
+  asOf: "2026-12-15",
+  airlines: [
+    "Aerolíneas Argentinas",
+    "Aeromexico",
+    "Air Europa",
+    "Air France",
+    "China Airlines",
+    "China Eastern",
+    "Delta Air Lines",
+    "Garuda Indonesia",
+    "Kenya Airways",
+    "KLM",
+    "Korean Air",
+    "Middle East Airlines",
+    "SAS",
+    "Saudia",
+    "TAROM",
+    "Vietnam Airlines",
+    "Virgin Atlantic",
+    "XiamenAir",
+  ],
+};
+
+export const STAR_ALLIANCE: AllianceList = {
+  sourceUrl: "https://www.staralliance.com/en/members",
+  asOf: "2026-12-15",
+  airlines: [
+    "Aegean Airlines",
+    "Air Canada",
+    "Air China",
+    "Air India",
+    "Air New Zealand",
+    "All Nippon Airways",
+    "Asiana Airlines",
+    "Austrian Airlines",
+    "Avianca",
+    "Brussels Airlines",
+    "Copa Airlines",
+    "Croatia Airlines",
+    "EgyptAir",
+    "Ethiopian Airlines",
+    "EVA Air",
+    "ITA Airways",
+    "LOT Polish Airlines",
+    "Lufthansa",
+    "Shenzhen Airlines",
+    "Singapore Airlines",
+    "South African Airways",
+    "SWISS",
+    "TAP Air Portugal",
+    "Thai Airways",
+    "Turkish Airlines",
+    "United",
+  ],
+};
+
+const ALLIANCES: Record<Alliance, AllianceList> = {
+  oneworld: ONEWORLD,
+  skyteam: SKYTEAM,
+  "star-alliance": STAR_ALLIANCE,
+};
+
 export type BookableAirlines =
-  | {
-      kind: "alliance";
-      alliance: "oneworld";
-      airlines: readonly string[];
-      sourceUrl: string;
-      asOf: string;
-    }
-  | { kind: "unconfirmed" }
+  | ({ kind: "alliance"; alliance: Alliance } & AllianceList)
   | { kind: "hotel" };
 
 export function bookableAirlines(partner: TransferPartner): BookableAirlines {
   if (partner.kind === "hotel") return { kind: "hotel" };
-  if (partner.alliance === "oneworld") {
-    return {
-      kind: "alliance",
-      alliance: "oneworld",
-      airlines: ONEWORLD.airlines,
-      sourceUrl: ONEWORLD.sourceUrl,
-      asOf: ONEWORLD.asOf,
-    };
-  }
-  return { kind: "unconfirmed" };
+  return { kind: "alliance", alliance: partner.alliance, ...ALLIANCES[partner.alliance] };
 }
 
 export type TransferResult =

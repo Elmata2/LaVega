@@ -664,8 +664,7 @@ describe("miles as their own Punten row", () => {
     expect(text(c, "setup-miles-british-airways-avios")).toContain("Miles British Airways Club");
     expect(text(c, "setup-miles-british-airways-avios")).toContain("9.600 Avios");
     expect(d.textContent).toContain("als al je kaartuitgaven op deze kaart gaan");
-    expect(d.textContent).toContain("Kosten overboeken onbekend");
-    expect(d.textContent).toContain("Niet bevestigd voor Business-kaarten");
+    expect(d.textContent).toContain("Geen kosten voor overboeken genoemd");
     expect(d.textContent).toContain("americanexpress.com");
     expect(d.textContent).not.toMatch(/€/);
   });
@@ -689,7 +688,10 @@ describe("miles as their own Punten row", () => {
       "oneworld-leden · bron oneworld.com",
     );
     expect(text(c, "setup-miles-flying-blue-airlines")).toContain(
-      "Partnerluchtvaartmaatschappijen nog niet bevestigd",
+      "SkyTeam-leden · bron skyteam.com · 2026-12-15",
+    );
+    expect(text(c, "setup-miles-singapore-krisflyer-airlines")).toContain(
+      "Star Alliance-leden · bron staralliance.com · 2026-12-15",
     );
     expect(
       c.querySelector('[data-testid="setup-miles-marriott-bonvoy"]')!.querySelector("details"),
@@ -697,11 +699,28 @@ describe("miles as their own Punten row", () => {
     expect(c.querySelector('[data-testid="setup-miles-marriott-bonvoy-airlines"]')).toBeNull();
   });
 
+  test("fee and business lines are sourced plain text, not flags", () => {
+    const c = mount({ cardAdvice: milesAdvice() });
+    const fee = c.querySelector('[data-testid="setup-miles-fee"]')!;
+    expect(fee.textContent).toContain(
+      "Geen kosten voor overboeken genoemd: deelname zit in de jaarbijdrage van je kaart, tenzij je je apart hebt aangemeld voor Essentials, Classic of Accelerator.",
+    );
+    expect(fee.textContent).toContain(
+      "Bron: https://www.americanexpress.com/nl-nl/rewards/membership-rewards/terms · peildatum 2026-12-15",
+    );
+    const biz = c.querySelector('[data-testid="setup-miles-business"]')!;
+    expect(biz.textContent).toContain("Ook voor de Business Gold Card");
+    expect(biz.textContent).toContain("peildatum 2026-12-15");
+    expect(fee.querySelector("button")).toBeNull();
+    expect(biz.querySelector("button")).toBeNull();
+    expect(miles(c)!.textContent).not.toMatch(/onbekend|niet bevestigd/i);
+  });
+
   test("a personal Membership Rewards card carries no business flag", () => {
     const c = mount({ cardAdvice: milesAdvice("american-express-test-card") });
     expect(miles(c)).not.toBeNull();
-    expect(miles(c)!.textContent).toContain("Kosten overboeken onbekend");
-    expect(miles(c)!.textContent).not.toContain("Niet bevestigd voor Business-kaarten");
+    expect(miles(c)!.textContent).toContain("Geen kosten voor overboeken genoemd");
+    expect(miles(c)!.textContent).not.toContain("Ook voor de Business Gold Card");
   });
 
   test("the disclosure markers stay native: summaries are not flex containers", () => {
