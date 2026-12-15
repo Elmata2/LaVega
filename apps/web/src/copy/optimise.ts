@@ -1,5 +1,5 @@
 import type { Locale } from "../locale.js";
-import type { BusinessDepositScheme, HeldCashbackDescription } from "@lavega/core";
+import type { Alliance, BusinessDepositScheme, HeldCashbackDescription } from "@lavega/core";
 import type {
   CrossScopeEvidence,
   CrossScopeKind,
@@ -12,6 +12,12 @@ import type {
 import { formatEuroIn, localeTag } from "../format.js";
 import { cardAdviceCopy } from "./cardAdvice.js";
 import { SHOW_CASHBACK_CORRECTION, SHOW_ENTITY_CLASSIFIER } from "../archive.js";
+
+const ALLIANCE_NAMES: Record<Alliance, string> = {
+  oneworld: "oneworld",
+  skyteam: "SkyTeam",
+  "star-alliance": "Star Alliance",
+};
 
 /**
  * Copy for the Optimalisatie screen (apps/web/src/views/Optimalisatie.tsx).
@@ -181,11 +187,9 @@ export type OptimalisatieCopy = {
       units: (n: string, unit: "avios" | "miles" | "points") => string;
       belowMin: (min: string) => string;
       asIf: string;
-      feeUnknown: { label: string; detail: string };
-      businessUnconfirmed: { label: string; detail: string };
-      airlinesUnconfirmed: string;
-      airlinesUnconfirmedDetail: string;
-      alliance: (host: string, asOf: string) => string;
+      fee: string;
+      business: string;
+      alliance: (name: Alliance, host: string, asOf: string) => string;
       source: (url: string, asOf: string) => string;
     };
     product: string;
@@ -525,20 +529,10 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
         `${n} ${unit === "avios" ? "Avios" : unit === "miles" ? "mijlen" : "punten"}`,
       belowMin: (min) => `onder het minimum (${min} punten)`,
       asIf: "als al je kaartuitgaven op deze kaart gaan",
-      feeUnknown: {
-        label: "Kosten overboeken onbekend",
-        detail:
-          "American Express noemt op de partnerpagina geen kosten voor het overboeken van punten.",
-      },
-      businessUnconfirmed: {
-        label: "Niet bevestigd voor Business-kaarten",
-        detail:
-          "De partnerpagina zegt niet of Business-kaarten punten naar deze partners mogen overboeken.",
-      },
-      airlinesUnconfirmed: "Partnerluchtvaartmaatschappijen nog niet bevestigd",
-      airlinesUnconfirmedDetail:
-        "Welke maatschappijen je met deze punten kunt boeken, is nog niet gecontroleerd.",
-      alliance: (host, asOf) => `oneworld-leden · bron ${host} · ${asOf}`,
+      fee: "Geen kosten voor overboeken genoemd: deelname zit in de jaarbijdrage van je kaart, tenzij je je apart hebt aangemeld voor Essentials, Classic of Accelerator.",
+      business:
+        "Ook voor de Business Gold Card: American Express noemt overboeken naar loyaltyprogramma's zoals Flying Blue, British Airways en Marriott Bonvoy.",
+      alliance: (name, host, asOf) => `${ALLIANCE_NAMES[name]}-leden · bron ${host} · ${asOf}`,
       source: (url, asOf) => `Bron: ${url} · peildatum ${asOf}`,
     },
     product: "Product",
@@ -888,19 +882,10 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
         `${n} ${unit === "avios" ? "Avios" : unit === "miles" ? "miles" : "points"}`,
       belowMin: (min) => `below the minimum (${min} points)`,
       asIf: "if all your card spending goes on this card",
-      feeUnknown: {
-        label: "Transfer fee unknown",
-        detail:
-          "American Express does not state a fee for transferring points on its partner page.",
-      },
-      businessUnconfirmed: {
-        label: "Not confirmed for business cards",
-        detail:
-          "The partner page does not say whether business cards may transfer points to these partners.",
-      },
-      airlinesUnconfirmed: "Partner airlines not confirmed yet",
-      airlinesUnconfirmedDetail: "Which airlines these points can book has not been checked yet.",
-      alliance: (host, asOf) => `oneworld members · source ${host} · ${asOf}`,
+      fee: "No transfer fee named: membership is included in your card's annual fee, unless you enrolled separately in Essentials, Classic or Accelerator.",
+      business:
+        "Also for the Business Gold Card: American Express names transfers to loyalty programmes such as Flying Blue, British Airways and Marriott Bonvoy.",
+      alliance: (name, host, asOf) => `${ALLIANCE_NAMES[name]} members · source ${host} · ${asOf}`,
       source: (url, asOf) => `Source: ${url} · as of ${asOf}`,
     },
     product: "Product",
