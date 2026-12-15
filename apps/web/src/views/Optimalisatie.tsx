@@ -1202,6 +1202,7 @@ export default function Optimalisatie({
     cardRoles,
     statedRows,
     stated,
+    entityScope,
     linked,
     cashbackUpgrade,
     cashbackNet,

@@ -582,9 +582,8 @@ test("een onherkende ING-rekening ziet de gratis pakketten staan, elk met zijn e
   // Het bedrag is onbekend, en dat staat als vlag in de cel, niet als nul.
   expect(byId(fee, "setup-flag-fee")).not.toBeNull();
   expect(compact(fee)).not.toContain("0,00");
-  // De weg naar het juiste bedrag staat erbij, en het is een weg die bestaat:
-  // Rekeningen heeft dat naamveld.
-  expect(said(fee)).toContain("Rekeningen");
+  // De weg naar het juiste bedrag staat erbij: kies je pakket in de cel zelf.
+  expect(said(fee)).toContain("Kies welk pakket je hebt");
 });
 
 // re-pinned: "Gratis, mits 18 tot 30 jaar" next to the nul -> the fee cell reads "gratis" (the eis is no longer on the screen)
