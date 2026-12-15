@@ -75,7 +75,14 @@ import Badge from "../components/ui/Badge.js";
 import { abroadFlagFor, cardAdviceCopy } from "../copy/cardAdvice.js";
 import { planFmt } from "../copy/plan/shared.js";
 import { planShellCopy } from "../copy/plan/index.js";
-import { buildHeldCards, catalogueIdByAccount, ownCardFacts } from "../plan/heldCards";
+import {
+  buildHeldCards,
+  catalogueIdByAccount,
+  ownCardFacts,
+  packagesOfBank,
+  statedPackageOf,
+} from "../plan/heldCards";
+import { yearlyFee } from "../plan/statedCards";
 import { linkedDebitCards, withLinkedDebitCards } from "../plan/ownCards";
 import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated";
 import Button from "../components/ui/Button.js";
@@ -183,6 +190,8 @@ type OptimalisatieProps = {
   onSaveStatedCard?: (accountKey: string, cardId: string) => Promise<void>;
   /** Stores the yearly fee the user types for a card account (the plan's writer). */
   onSaveCardFee?: (accountKey: string, cents: number | undefined) => Promise<void>;
+  /** Saves which package of a bank the person has (`statedPackages`). */
+  onPickPackage?: (bank: string, id: string) => Promise<void>;
   /** The intake wizard is not started (`wizardFirst`): the card advice waits and
    *  an invitation to the questions stands in its place, as on "Jouw plan". */
   wizardFirst?: boolean;
@@ -528,6 +537,7 @@ export default function Optimalisatie({
   cardRoles,
   onSaveStatedCard,
   onSaveCardFee,
+  onPickPackage,
   wizardFirst = false,
   onStartIntake,
   onRateCommit,
@@ -1031,13 +1041,41 @@ export default function Optimalisatie({
       }
       const cost = costRows.find((r) => r.account.key === a.key)?.cost;
       const plan = planOf.get(a.key);
+      // The package the person stated for this bank prices a card the bank includes in it.
+      const pkg =
+        entityScope === "business"
+          ? null
+          : statedPackageOf({
+              bank: a.bank,
+              statedPackageIds: stated?.packages ?? [],
+              entries,
+            });
       const held = ownCardFacts({
         // Deliberate: a fee typed for an account the catalogue does not know is not used here
         // (it is not the package price; cardFeeShared.test.tsx holds this contract).
         typedFeeCents: plan?.catalogueId == null ? undefined : a.annualFeeCents,
         costYearlyCents: cost?.kind === "known" ? cost.amount.perYearCents : null,
         plan,
+        statedPackageCents: pkg?.yearlyCents ?? null,
       });
+      const options =
+        entityScope === "business" || a.bank === undefined
+          ? []
+          : packagesOfBank(a.bank, entries).flatMap((e) => {
+              const fee = yearlyFee(e);
+              return fee?.billed === undefined
+                ? []
+                : [
+                    {
+                      id: e.id,
+                      label: c.setup.packageOption(
+                        e.product,
+                        euro(locale, fee.billed.cents),
+                        fee.billed.period,
+                      ),
+                    },
+                  ];
+            });
       const k = held.cashback ?? h?.k;
       own.push({
         key: a.key,
@@ -1054,6 +1092,15 @@ export default function Optimalisatie({
         ratePct: rateOf.get(a.key)?.ratePct ?? null,
         rateSource: rateOf.get(a.key)?.source ?? "unknown",
         conditions: cost?.kind === "known" ? cost.conditions : null,
+        ...(options.length === 0 || a.bank === undefined
+          ? {}
+          : {
+              packagePick: {
+                bank: a.bank,
+                options,
+                ...(pkg !== null && cost?.kind !== "known" ? { selectedId: pkg.id } : {}),
+              },
+            }),
       });
     }
     const savings: SavingsPick | null =
@@ -1154,6 +1201,7 @@ export default function Optimalisatie({
     cardAdvice,
     cardRoles,
     statedRows,
+    stated,
     linked,
     cashbackUpgrade,
     cashbackNet,
@@ -1673,6 +1721,8 @@ export default function Optimalisatie({
                   feeIncluded: c.setup.feeIncluded,
                   feeCardIncludedNote: c.setup.feeCardIncludedNote,
                   feeIncludedSource: c.setup.feeIncludedSource,
+                  packagePlaceholder: c.setup.packagePlaceholder,
+                  packageOf: c.setup.packageOf,
                   feeEditLabel: c.setup.feeEditLabel,
                   feeUnknownEditDetail: c.setup.feeUnknownEditDetail,
                 }}
@@ -1680,6 +1730,7 @@ export default function Optimalisatie({
                 {...(onSaveStatedCard ? { onIdentify: focusIdentify } : {})}
                 {...(onRateCommit ? { onRateCommit } : {})}
                 {...(onSaveCardFee ? { onFeeCommit: onSaveCardFee } : {})}
+                {...(onPickPackage ? { onPickPackage } : {})}
               />
               {setup.lines.length > 0 && (
                 <p className="cell-sub" data-testid="plan-card-not-checked">

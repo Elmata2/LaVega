@@ -161,6 +161,9 @@ export type OptimalisatieCopy = {
     feeCardIncludedNote: string;
     feePackageUnknown: string;
     feePackageUnknownDetail: (name: string) => string;
+    packagePlaceholder: string;
+    packageOf: (bank: string) => string;
+    packageOption: (product: string, price: string, period: "maand" | "jaar") => string;
     feeSetByYou: string;
     feeIncludedSource: string;
     feeEditLabel: (name: string) => string;
@@ -498,7 +501,11 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     feeCardIncludedNote: "pas inbegrepen",
     feePackageUnknown: "Pas inbegrepen · pakketprijs onbekend",
     feePackageUnknownDetail: (name) =>
-      `De pas van ${name} zit in het betaalpakket van je bank. De prijs van dat pakket is niet bekend. Klik om de rekening bij Rekeningen aan te vullen.`,
+      `De pas van ${name} zit in het betaalpakket van je bank. Kies welk pakket je hebt:`,
+    packagePlaceholder: "Kies je pakket",
+    packageOf: (bank) => `Pakket van ${bank}`,
+    packageOption: (product, price, period) =>
+      `${product} · ${price} per ${period === "maand" ? "maand" : "jaar"}`,
     feeSetByYou: "door jou ingevuld",
     feeIncludedSource: "bron",
     feeEditLabel: (name) => `Jaarkosten van ${name} in euro`,
@@ -857,7 +864,11 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     feeCardIncludedNote: "card included",
     feePackageUnknown: "Card included · package price unknown",
     feePackageUnknownDetail: (name) =>
-      `The card of ${name} is part of your bank's package. The price of that package is not known. Click to complete the account under Accounts.`,
+      `The card of ${name} is part of your bank's package. Pick the package you have:`,
+    packagePlaceholder: "Pick your package",
+    packageOf: (bank) => `Package of ${bank}`,
+    packageOption: (product, price, period) =>
+      `${product} · ${price} per ${period === "maand" ? "month" : "year"}`,
     feeSetByYou: "entered by you",
     feeIncludedSource: "source",
     feeEditLabel: (name) => `Yearly fee of ${name} in euros`,

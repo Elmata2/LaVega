@@ -14,6 +14,8 @@ import { statedCardPlaceholders } from "./statedPlaceholders";
 export type StatedAnswers = {
   credit: readonly string[];
   debit: readonly string[];
+  /** Packages the person stated (`statedPackages`), by catalogue id. */
+  packages?: readonly string[];
   repayment: CardRepayment | null;
   balances: readonly CardBalance[];
   noCards: boolean;

@@ -8,6 +8,7 @@ import {
   accountCosts,
   accountLabel,
   accountType,
+  bankNameMatches,
   factEntry,
   factNumber,
   feeIncludedIn,
@@ -15,6 +16,7 @@ import {
   heldCashbackOf,
   isCovered,
   isSpendable,
+  issuerToBank,
   lastTermsCheckedForIssuer,
   normalizeComparisonText,
   productOf,
@@ -27,6 +29,7 @@ import {
   type RewardsBalance,
 } from "@lavega/core";
 import { OTHER_CARD } from "../intake/wizard/cardOptions";
+import { yearlyFee } from "./statedCards";
 
 type Provenance = NonNullable<HeldCardInput["provenance"]>;
 
@@ -210,21 +213,74 @@ function statedCashback(
   });
 }
 
+/** The current-account and package rows of a bank whose price the catalogue holds. */
+export function packagesOfBank(
+  bank: string | undefined,
+  entries: readonly CatalogueEntryLike[],
+): CatalogueEntryLike[] {
+  const own = bank?.trim() ?? "";
+  if (own === "") return [];
+  return entries.filter(
+    (e) =>
+      (e.kind === "betaalrekening" || e.kind === "betaalpakket") &&
+      yearlyFee(e) !== null &&
+      bankNameMatches(issuerToBank(e.issuer ?? ""), own),
+  );
+}
+
+/** The package the person stated for this account's bank, with its yearly price and source.
+ *  Exactly one stated package of the bank: then that is the account's package. Zero, two or
+ *  more: null, never a guess. */
+export function statedPackageOf(i: {
+  bank: string | undefined;
+  statedPackageIds: readonly string[];
+  entries: readonly CatalogueEntryLike[];
+}): { id: string; name: string; yearlyCents: number; sourceUrl: string } | null {
+  const ids = new Set(i.statedPackageIds);
+  const stated = packagesOfBank(i.bank, i.entries).filter((e) => ids.has(e.id));
+  const fee = stated.length === 1 ? yearlyFee(stated[0]!) : null;
+  return fee === null
+    ? null
+    : {
+        id: stated[0]!.id,
+        name: stated[0]!.product,
+        yearlyCents: fee.value,
+        sourceUrl: fee.sourceUrl,
+      };
+}
+
+/** The stated packages after the person picks `id` for `bank`: that bank's other packages
+ *  go, every other bank's stay. */
+export function withPickedPackage(
+  stated: readonly string[],
+  bank: string,
+  id: string,
+  entries: readonly CatalogueEntryLike[],
+): string[] {
+  const ofBank = new Set(packagesOfBank(bank, entries).map((e) => e.id));
+  return [...stated.filter((x) => x !== id && !ofBank.has(x)), id];
+}
+
 /** What a held payment account shows as its fee, foreign-payment surcharge and cashback,
  *  read from the plan's held card (`buildHeldCards`) so Optimalisatie and the plan agree.
- *  Fee: what the person typed, then the measured cost lane, then the catalogue. Cashback
- *  and fx come from the plan's card; a missing fact stays null, never a zero. */
+ *  Fee: what the person typed, then the measured cost lane, then the catalogue. A card
+ *  included in the bank's package has only the package price: the measured cost lane, else
+ *  the package the person stated (`statedPackageOf`). Cashback and fx come from the plan's
+ *  card; a missing fact stays null, never a zero. */
 export function ownCardFacts(i: {
   typedFeeCents: number | undefined;
   costYearlyCents: number | null;
   plan: HeldCardInput | undefined;
+  /** Yearly price of the package the person stated for this bank, when exactly one. */
+  statedPackageCents?: number | null;
 }): { feeYearlyCents: number | null; cashback: HeldCashback | null; fxFeePct: number | null } {
-  // A card included in its bank's package has no price of its own: only the measured cost
-  // lane speaks, never a typed or catalogue card fee (as `ownCardRows` reads it).
+  // A card included in its bank's package has no price of its own: only the package price
+  // speaks, never a typed or catalogue card fee (as `ownCardRows` reads it). A measured cost
+  // beats the stated package.
   const packaged = feeIncludedOfCard(i.plan?.catalogueId) !== null;
   return {
     feeYearlyCents: packaged
-      ? i.costYearlyCents
+      ? (i.costYearlyCents ?? i.statedPackageCents ?? null)
       : (i.typedFeeCents ?? i.costYearlyCents ?? i.plan?.fee?.amount.perYearCents ?? null),
     cashback: i.plan?.cashback ?? null,
     fxFeePct: i.plan?.fxFeePct ?? null,
