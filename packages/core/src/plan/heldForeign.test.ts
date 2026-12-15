@@ -8,6 +8,7 @@ const card = (cardKey: string, pct: number | null, o: Partial<ForeignCard> = {})
   conditional: false,
   disputed: false,
   foreignCents: 0,
+  unnamed: false,
   ...o,
 });
 /** 12 measured months: the window total is the yearly figure. */
@@ -185,7 +186,7 @@ describe("heldForeignAdvice", () => {
       main: { name: "Card b", pct: 1.4, conditional: false },
       unknownCount: 0,
       statedCount: 1,
-      blocker: { name: "Card u", pct: null, factPct: 1 },
+      blocker: { name: "Card u", pct: null, factPct: 1, unnamed: false },
       saving: null,
       spendOnDearer: false,
       mainAmongMeasured: false,
@@ -332,6 +333,7 @@ describe("heldForeignAdvice: main card among the cards with enough history", () 
     conditional: false,
     disputed: false,
     foreignCents: 0,
+    unnamed: false,
   });
   test("amongMeasured is carried to the result", () => {
     const r = heldForeignAdvice({
@@ -369,7 +371,7 @@ describe("heldForeignState: why there is no advice", () => {
     expect(run([card("a", null), card("b", 2)], "a")).toEqual({
       kind: "unknown",
       reason: "main-rate",
-      card: { name: "Card a", pct: null, factPct: null },
+      card: { name: "Card a", pct: null, factPct: null, unnamed: false },
     });
     expect(run([card("a", null), card("b", null)], null)).toEqual({
       kind: "unknown",
@@ -388,12 +390,12 @@ describe("heldForeignState: why there is no advice", () => {
     expect(run([card("a", 1.4), card("b", 0), card("c", null)], "gone")).toMatchObject({
       kind: "cheapest-only",
       unknownCount: 1,
-      blocker: { name: "Card c", pct: null, factPct: null },
+      blocker: { name: "Card c", pct: null, factPct: null, unnamed: false },
     });
     expect(run([card("a", 1.4), card("b", 0, { disputed: true })], null)).toEqual({
       kind: "unknown",
       reason: "disputed",
-      card: { name: "Card b", pct: 0, factPct: null },
+      card: { name: "Card b", pct: 0, factPct: null, unnamed: false },
     });
     expect(
       heldForeignAdvice({
@@ -409,7 +411,7 @@ describe("heldForeignState: why there is no advice", () => {
     expect(run(disputed, "a")).toEqual({
       kind: "unknown",
       reason: "disputed",
-      card: { name: "Card a", pct: 1, factPct: null },
+      card: { name: "Card a", pct: 1, factPct: null, unnamed: false },
     });
     // The first card matching the predicate is carried, with its learned fact.
     expect(
@@ -428,11 +430,22 @@ describe("heldForeignState: why there is no advice", () => {
       kind: "main-cheapest",
       unknownCount: 1,
       statedCount: 1,
-      blocker: { name: "Card b", pct: null, factPct: null },
+      blocker: { name: "Card b", pct: null, factPct: null, unnamed: false },
     });
     expect(run([card("a", 1), card("c", null, { factPct: 3 })], "a")).toMatchObject({
-      blocker: { name: "Card c", pct: null, factPct: 3 },
+      blocker: { name: "Card c", pct: null, factPct: 3, unnamed: false },
     });
+  });
+
+  test("the blocker carries whether the card is unnamed", () => {
+    const run = (unnamed: boolean) =>
+      heldForeignState({
+        cards: [card("a", 1), card("c", null, { unnamed })],
+        mainKey: "a",
+        measured: MEASURED,
+      });
+    expect(run(true)).toMatchObject({ blocker: { name: "Card c", unnamed: true } });
+    expect(run(false)).toMatchObject({ blocker: { name: "Card c", unnamed: false } });
   });
 
   test("an advice is wrapped, not changed", () => {

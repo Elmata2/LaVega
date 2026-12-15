@@ -266,7 +266,7 @@ test("abroad: a disputed card is named in the flag label", () => {
     rolesOf(a, {
       kind: "unknown",
       reason: "disputed",
-      card: { name: "Revolut Metal", pct: 2, factPct: 0.5 },
+      card: { name: "Revolut Metal", pct: 2, factPct: 0.5, unnamed: false },
     }),
   );
   expect(t(c, "plan-card-role-abroad-flag")).toContain("Opslag buitenland onbekend: Revolut Metal");

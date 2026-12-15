@@ -126,6 +126,14 @@ export function linkedDebitCards(i: {
   return linkOf;
 }
 
+/** The accounts with each linked debit account's stated card named (`statedCardId`), so
+ *  `buildHeldCards` resolves it to its catalogue row. */
+export const withLinkedDebitCards = (
+  accounts: readonly Account[],
+  link: ReadonlyMap<string, string>,
+): Account[] =>
+  accounts.map((a) => (link.has(a.key) ? { ...a, statedCardId: link.get(a.key)! } : a));
+
 /** Every card of the person once. Where a figure has a source here, the card is one of:
  *  - a row of the plan's own card figures (a connected account, or a stated credit card
  *    the engine holds): the figure is the one the advice reads;

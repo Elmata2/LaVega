@@ -8,7 +8,7 @@ import catalogueFile from "../../../../docs/catalog/catalog.json";
 import type { CatalogueEntryLike } from "../catalogRates.js";
 import cardCases from "./__fixtures__/cardCases.json";
 import { cardSpendBasis, FEE_CONDITIONS } from "./cardAdvice.js";
-import { CARDS_CALC_IDS, computeCards, netForCard } from "./cards.js";
+import { CARDS_CALC_IDS, computeCards, netForCard, STATED_CARD_PREFIX } from "./cards.js";
 import { buildFactSheet } from "./factsheet.js";
 import { emptyPlanPreferences } from "./preferences.js";
 import { AS_OF, planInput } from "./testkit.js";
@@ -1756,20 +1756,30 @@ describe("heldForeign: own cards for foreign-currency spend", () => {
     expect(rolesOf([fxCard("MAIN", null), fxCard("B", 1)], { MAIN: 3000 })).toEqual({
       kind: "unknown",
       reason: "surcharge",
-      card: { name: "MAIN", pct: null, factPct: null },
+      card: { name: "MAIN", pct: null, factPct: null, unnamed: false },
     });
     expect(rolesOf([fxCard("ING", 2), fxCard("U", null)], { ING: 3000 })).toEqual({
       kind: "unknown",
       reason: "surcharge",
-      card: { name: "U", pct: null, factPct: null },
+      card: { name: "U", pct: null, factPct: null, unnamed: false },
     });
     expect(
       rolesOf([fxCard("MAIN", 1.4), fxCard("B", 0.5), fxCard("U", null)], { MAIN: 3000 }),
     ).toEqual({
       kind: "unknown",
       reason: "surcharge",
-      card: { name: "U", pct: null, factPct: null },
+      card: { name: "U", pct: null, factPct: null, unnamed: false },
     });
+  });
+
+  test("abroad role: the blocker is unnamed only for an account card nobody named", () => {
+    const blocker = (o: Partial<HeldCardInput>) => {
+      const r = rolesOf([fxCard("ING", 2), fxCard("U", null, o)], { ING: 3000 });
+      return r.kind === "unknown" && r.reason === "surcharge" ? r.card?.unnamed : undefined;
+    };
+    expect(blocker({ unnamed: true })).toBe(true);
+    expect(blocker({})).toBe(false);
+    expect(blocker({ accountKey: `${STATED_CARD_PREFIX}x` })).toBe(false);
   });
 
   describe("main card chosen by the user", () => {

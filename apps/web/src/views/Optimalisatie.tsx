@@ -76,7 +76,7 @@ import { abroadFlagFor, cardAdviceCopy } from "../copy/cardAdvice.js";
 import { planFmt } from "../copy/plan/shared.js";
 import { planShellCopy } from "../copy/plan/index.js";
 import { buildHeldCards, catalogueIdByAccount, ownCardFacts } from "../plan/heldCards";
-import { linkedDebitCards } from "../plan/ownCards";
+import { linkedDebitCards, withLinkedDebitCards } from "../plan/ownCards";
 import { statedHeldRows, type StatedAnswers } from "../plan/optimalisatieStated";
 import Button from "../components/ui/Button.js";
 import CardLink from "../components/ui/CardLink.js";
@@ -985,9 +985,7 @@ export default function Optimalisatie({
     // One resolver for a held card's catalogue facts: the plan's own (`buildHeldCards`).
     const planOf = new Map(
       buildHeldCards({
-        accounts: accounts.map((a) =>
-          linked.has(a.key) ? { ...a, statedCardId: linked.get(a.key)! } : a,
-        ),
+        accounts: withLinkedDebitCards(accounts, linked),
         facts,
         entries,
         rewards: [],
