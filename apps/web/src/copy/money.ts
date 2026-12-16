@@ -576,9 +576,6 @@ type BtwCopy = {
 };
 
 type BankLinkCopy = {
-  zakelijk: string;
-  particulier: string;
-  typeRekeningAria: string;
   ofKoppelJeBankDirect: string;
   ververs: string;
   laden: string;
@@ -892,7 +889,7 @@ const nl: MoneyCopy = {
     consentBefore: "Alleen de ",
     consentStrong: "tegenpartij + omschrijving",
     consentAfter:
-      " en de richting (in/uit) van je onbekende transacties gaan via onze server naar Mistral. Je bedragen, saldi, rekeningnummers en datums gaan nooit als apart veld mee. Uit de tekst halen we vooraf IBANs, e-mailadressen, datums met een jaar (zoals 01-08-2026), bedragen met € of EUR ervoor, bedragen met twee decimalen en getallen van vier of meer cijfers; hele bedragen zonder decimalen (zoals 45), datums in woorden en datums zonder jaar blijven staan. Je bekijkt en bevestigt elk voorstel voordat er iets verandert.",
+      " en de richting (in/uit) van je onbekende transacties gaan via onze server naar Mistral. Je bedragen, saldi, rekeningnummers en datums gaan nooit als apart veld mee. Uit de tekst halen we vooraf IBANs, e-mailadressen, datums met een jaar (zoals 01-08-2026), bedragen met € of EUR ervoor, bedragen met twee decimalen en alle losse getallen (zoals 45 of 12); alleen woorden, zoals een winkelnaam of een maand, blijven staan. Je bekijkt en bevestigt elk voorstel voordat er iets verandert.",
     aanzettenEnCategoriseren: "Aanzetten en categoriseren",
     annuleer: "Annuleer",
     bezigMetCategoriseren: "Bezig met categoriseren…",
@@ -1358,9 +1355,6 @@ const nl: MoneyCopy = {
     },
   },
   bankLink: {
-    zakelijk: "Zakelijk",
-    particulier: "Particulier",
-    typeRekeningAria: "Type rekening",
     ofKoppelJeBankDirect: "Of koppel je bank direct",
     ververs: "Ververs bankgegevens",
     laden: "Laden…",
@@ -1615,7 +1609,7 @@ const en: MoneyCopy = {
     consentBefore: "Only the ",
     consentStrong: "counterparty + description",
     consentAfter:
-      " and the direction (in/out) of your uncategorised transactions go to Mistral through our server. Your amounts, balances, account numbers and dates are never sent as a separate field. Beforehand we strip IBANs, e-mail addresses, dates with a year (such as 01-08-2026), amounts with € or EUR in front, amounts with two decimals and numbers of four or more digits from the text; whole amounts without decimals (such as 45), dates written in words and dates without a year stay in. You review and confirm every suggestion before anything changes.",
+      " and the direction (in/out) of your uncategorised transactions go to Mistral through our server. Your amounts, balances, account numbers and dates are never sent as a separate field. Beforehand we strip IBANs, e-mail addresses, dates with a year (such as 01-08-2026), amounts with € or EUR in front, amounts with two decimals and every standalone number (such as 45 or 12) from the text; only words, such as a shop name or a month, stay in. You review and confirm every suggestion before anything changes.",
     aanzettenEnCategoriseren: "Turn on and categorise",
     annuleer: "Cancel",
     bezigMetCategoriseren: "Categorising…",
@@ -2076,9 +2070,6 @@ const en: MoneyCopy = {
     },
   },
   bankLink: {
-    zakelijk: "Business",
-    particulier: "Personal",
-    typeRekeningAria: "Account type",
     ofKoppelJeBankDirect: "Or link your bank directly",
     ververs: "Refresh bank data",
     laden: "Loading…",

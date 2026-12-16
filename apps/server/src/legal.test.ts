@@ -303,7 +303,7 @@ test("unlinking removes the number, but conversations stay until the user delete
 test("the categorise bullet says exactly what redactForAi removes and what is sent (A4)", async () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text).toContain(
-    "Transacties categoriseren — de tegenpartij en de omschrijving van een transactie, en of het geld erbij kwam of eraf ging, nadat een filter er IBANs, e-mailadressen, datums met een jaar (zoals 01-08-2026), bedragen met € of EUR ervoor, bedragen met twee decimalen en getallen van vier of meer cijfers uit heeft gehaald. Hele bedragen zonder decimalen (zoals 45), datums in woorden (zoals 14 juli) en datums zonder jaar (zoals 14-07) blijven staan. Het bedrag zelf, je datum, je saldo en je rekeningnummer sturen we niet mee.",
+    "Transacties categoriseren — de tegenpartij en de omschrijving van een transactie, en of het geld erbij kwam of eraf ging, nadat een filter er IBANs, e-mailadressen, datums met een jaar (zoals 01-08-2026), bedragen met € of EUR ervoor, bedragen met twee decimalen en alle losse getallen (zoals 45 of 12) uit heeft gehaald. Alleen woorden, zoals een winkelnaam of een maand, blijven staan. Het bedrag zelf, je datum, je saldo en je rekeningnummer sturen we niet mee.",
   );
   expect(text).not.toMatch(/filter dat IBANs, bedragen en datums er vooraf uit haalt/);
   const { redactForAi } = await import("@lavega/core");
@@ -406,9 +406,9 @@ test("#348 Banktoegang names the stored bank link, what is encrypted and what is
   expect(text).not.toContain("zodra je ververst");
 });
 
-test("#348 no sentence claims a hard 181-day limit or deletion on refresh", () => {
+test("#348 the 181-day ceiling is stated (Annex 3), but no deletion on refresh is claimed", () => {
   const text = plain();
-  expect(text).not.toContain("181");
+  expect(text).toContain("hoogstens 181 dagen");
   // #417: retention is scheduled, not a side effect of the user coming back.
   expect(text).not.toContain("niet op een vast tijdstip");
   expect(text).not.toContain("at a fixed time");
@@ -452,8 +452,7 @@ test("#348 turning the daily message off does not delete the bank link (nl and e
 });
 
 test("#348 the bank link is in the Derden row, the server-role sentence and the lists of what is stored", () => {
-  const row =
-    /<tr><td><strong>Enable Banking<\/strong><\/td>[\s\S]*?<\/tr>/.exec(privacyHtml)?.[0] ?? "";
+  const row = /<tr><td><strong>Enable Banking<\/strong>[\s\S]*?<\/tr>/.exec(privacyHtml)?.[0] ?? "";
   expect(row).toContain("bankkoppeling");
   const text = plain();
   expect(text).not.toContain("kortstondige sessietokens");
@@ -563,7 +562,7 @@ test("#348 the sent-keys list: encrypted, used 30 days, deleted by the daily swe
 });
 
 test("#348 the update date moved and the DRAFT marker is still in the source", () => {
-  expect(privacyHtml).toContain("2026-12-02");
+  expect(privacyHtml).toContain("2026-12-16");
   const source = readFileSync(new URL("./legal.ts", import.meta.url), "utf8");
   expect(source).toContain("// DRAFT: owner legal review pending");
 });
@@ -620,8 +619,41 @@ test("#348 the English text does not say the server data is deleted in full", ()
 test("#348 the policy names Alexander Steunenberg Consulting as controller and LaVega as the product", () => {
   const text = plain();
   expect(text).toContain(
-    "LaVega is de naam van het product. Alexander Steunenberg Consulting is de verwerkingsverantwoordelijke",
+    "LaVega is de naam van het product. Alexander Steunenberg Consulting (KvK 97080330, Schietbaanlaan 5A-02, 3021 LA Rotterdam) is de verwerkingsverantwoordelijke",
   );
   expect(text).not.toContain("LaVega is de verwerkingsverantwoordelijke");
   expect(text).not.toContain("NOG INVULLEN");
+});
+
+test("EB production: operator, 181 days, processors and Annex 3 limits are on the page", () => {
+  const text = plain();
+  for (const needle of [
+    "KvK 97080330",
+    "Schietbaanlaan 5A-02, 3021 LA Rotterdam",
+    "181 dagen",
+    "Resend",
+    "WhatsApp",
+    "Mistral",
+    "Enable Banking",
+    "bewaart de server niet",
+    "at most 181 days",
+    "back-up van die kluis",
+    "nooit meer dan vier keer per dag",
+    "reclame of kredietbeoordeling",
+    "alleen op onze instructie",
+    "ook de sessie bij Enable Banking te beëindigen",
+  ]) {
+    expect(text).toContain(needle);
+  }
+  expect(text).not.toContain("kortstondige");
+  expect(privacyHtml).toContain("2026-12-16");
+});
+
+test("EB production: the terms say consumers in the Netherlands, personal accounts, read-only", () => {
+  const text = termsHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(text).toContain("consumenten in Nederland");
+  expect(text).toContain("privérekeningen");
+  expect(text).toContain("alleen-lezen");
+  expect(text).toContain("KvK 97080330");
+  expect(text).not.toContain("kortstondige");
 });

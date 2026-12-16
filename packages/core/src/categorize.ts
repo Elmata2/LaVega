@@ -244,6 +244,21 @@ export function redactForAi(text: string): string {
     .trim();
 }
 
+/** Annex 3 promise: no amounts reach the AI. Removes every standalone number
+ *  (any digit group, with or without decimals) and a leftover currency sign.
+ *  Letters glued to digits ("H2O", "A4") stay; "7-Eleven" loses its 7. Pure. */
+export function stripStandaloneNumbers(text: string): string {
+  const code = "(?:EUR|USD|GBP|CHF|JPY|CAD|AUD|SEK|NOK|DKK|PLN)";
+  const num = "\\d+(?:[.,]\\d+)*";
+  return text
+    .replace(new RegExp(`(?<![\\p{L}\\p{N}])${num}\\s?${code}(?![\\p{L}\\p{N}])`, "giu"), " ")
+    .replace(new RegExp(`(?<![\\p{L}\\p{N}])${code}\\s?${num}(?![\\p{L}\\p{N}])`, "giu"), " ")
+    .replace(/(?<![\p{L}\p{N}])\d+(?:[.,]\d+)*(?![\p{L}\p{N}])/gu, " ")
+    .replace(/[€$£]|\bEUR\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** One transaction as it may leave the browser: id, redacted text, direction.
  *  Nothing else — no amount, no balance, no account key, no date field. */
 export type AiCategorizeItem = { id: string; text: string; sign: "in" | "out" };
@@ -258,7 +273,10 @@ export type AiCategorizeItem = { id: string; text: string; sign: "in" | "out" };
 export function aiCategorizeItems(txs: Tx[]): AiCategorizeItem[] {
   const items: AiCategorizeItem[] = [];
   for (const t of txs) {
-    const text = redactForAi(`${t.counterparty} ${t.description}`).slice(0, 200);
+    const text = stripStandaloneNumbers(redactForAi(`${t.counterparty} ${t.description}`)).slice(
+      0,
+      200,
+    );
     if (!/[A-Za-z]/.test(text)) continue;
     items.push({ id: t.id, text, sign: t.amount >= 0 ? "in" : "out" });
   }

@@ -13,6 +13,7 @@ import {
   scrubPersonalValuesDeep,
   scrubIdentifiers,
   aiCategorizeItems,
+  stripStandaloneNumbers,
   foreignCode,
   unknownReason,
   unknownBreakdown,
@@ -525,4 +526,30 @@ describe("scrubIdentifiers", () => {
       "factuur 123456789 van Albert Heijn",
     );
   });
+});
+
+test("Annex 3: standalone numbers and amounts never reach the AI payload", () => {
+  const items = aiCategorizeItems([
+    abroad("t1", "Albert Heijn 45", "pinbetaling € 12 en 7,5 EUR 3"),
+    abroad("t2", "Spotify", "H2O A4 7"),
+  ]);
+  expect(items[0].text).toBe("Albert Heijn pinbetaling en");
+  expect(items[1].text).toBe("Spotify H2O A4");
+  expect(stripStandaloneNumbers("Jumbo 45 € 12 EUR 3,50")).toBe("Jumbo");
+});
+
+test("stripStandaloneNumbers removes amounts glued to a currency code or sign, both orders", () => {
+  for (const amount of [
+    "12eur",
+    "1234.56EUR",
+    "12,50EUR",
+    "EUR12",
+    "usd45",
+    "45€",
+    "€45",
+    "12 EUR",
+  ]) {
+    expect(stripStandaloneNumbers(`Shop ${amount} thanks`), amount).toBe("Shop thanks");
+  }
+  expect(stripStandaloneNumbers("Shop H2O A4 thanks")).toBe("Shop H2O A4 thanks");
 });

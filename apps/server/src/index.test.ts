@@ -60,7 +60,6 @@ test("GET /api/eb/status reports configured:false and applicationId:null when no
     privateKey: null,
     privateKeyFile: null,
     redirectUrl: "http://localhost:8787/api/eb/callback",
-    psuType: "business",
     keySource: "missing",
     keyShape: { kind: "none", length: 0 },
   });
@@ -81,7 +80,6 @@ test("GET /api/eb/status masks the applicationId when configured", async () => {
     privateKey: null,
     privateKeyFile: "./key.pem",
     redirectUrl: "http://localhost:8787/api/eb/callback",
-    psuType: "business",
     keySource: "file",
     keyShape: { kind: "none", length: 0 },
   });

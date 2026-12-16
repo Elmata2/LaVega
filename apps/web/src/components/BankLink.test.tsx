@@ -71,20 +71,7 @@ function click(el: Element) {
   });
 }
 
-test("the Particulier | Zakelijk toggle sits on its own row, with the refresh row's gap above the connect button", async () => {
-  const m = mockFetch([{ name: "ING", country: "NL" }]);
-  try {
-    await render();
-    const row = container!.querySelector<HTMLElement>(".scope-switch")!.parentElement!;
-    expect(row.tagName).toBe("DIV");
-    expect(row.style.marginBottom).toBe("var(--sp-3)");
-    expect(row.contains(byText("button", "Koppel je bank"))).toBe(false);
-  } finally {
-    m.restore();
-  }
-});
-
-test("initial load fetches the bank list with psu_type=personal, the default", async () => {
+test("initial load fetches the bank list with psu_type=personal", async () => {
   const mock = mockFetch([{ name: "ING", country: "NL" }]);
   try {
     await render();
@@ -92,80 +79,6 @@ test("initial load fetches the bank list with psu_type=personal, the default", a
     await flush();
     expect(mock.calls).toHaveLength(1);
     expect(mock.calls[0].url).toContain("psu_type=personal");
-  } finally {
-    mock.restore();
-  }
-});
-
-test("Particulier is pressed by default and listed before Zakelijk", async () => {
-  const m = mockFetch([{ name: "ING", country: "NL" }]);
-  try {
-    await render();
-    const buttons = [...container!.querySelectorAll<HTMLElement>(".scope-switch button")];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Particulier", "Zakelijk"]);
-    expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
-  } finally {
-    m.restore();
-  }
-});
-
-test("clicking Zakelijk refetches the bank list with psu_type=business", async () => {
-  const mock = mockFetch([{ name: "ING", country: "NL" }]);
-  try {
-    await render();
-    click(byText("button", "Koppel je bank"));
-    await flush();
-    click(byText("button", "Zakelijk"));
-    await flush();
-    expect(mock.calls).toHaveLength(2);
-    expect(mock.calls[1].url).toContain("psu_type=business");
-  } finally {
-    mock.restore();
-  }
-});
-
-test("a failed refetch after switching type clears the stale list instead of leaving it connectable", async () => {
-  const original = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = (async () => {
-    calls += 1;
-    if (calls === 1) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ aspsps: [{ name: "ING", country: "NL" }] }),
-      } as unknown as Response;
-    }
-    return { ok: false, status: 500, json: async () => ({ error: "boom" }) } as unknown as Response;
-  }) as unknown as typeof fetch;
-  try {
-    await render();
-    click(byText("button", "Koppel je bank"));
-    await flush();
-    expect(() => byText("button", "Autoriseer")).not.toThrow();
-    click(byText("button", "Zakelijk"));
-    await flush();
-    expect(() => byText("button", "Autoriseer")).toThrow();
-    expect(() => byText("button", "Koppel je bank")).not.toThrow();
-  } finally {
-    globalThis.fetch = original;
-  }
-});
-
-test("connecting a bank after switching to Zakelijk sends psuType business", async () => {
-  const mock = mockFetch([{ name: "ING", country: "NL" }]);
-  try {
-    await render();
-    click(byText("button", "Koppel je bank"));
-    await flush();
-    click(byText("button", "Zakelijk"));
-    await flush();
-    click(byText("button", "Autoriseer"));
-    await flush();
-    const auth = mock.calls.find((c) => c.url.includes("/api/eb/auth"));
-    expect(auth).toBeDefined();
-    const body = JSON.parse(auth!.init!.body as string);
-    expect(body).toEqual({ name: "ING", country: "NL", psuType: "business" });
   } finally {
     mock.restore();
   }
@@ -212,7 +125,7 @@ for (const badUrl of BAD_AUTH_URLS) {
   });
 }
 
-test("connecting a bank without touching the toggle sends psuType personal", async () => {
+test("connecting a bank sends no account type: the server always uses personal", async () => {
   const mock = mockFetch([{ name: "ING", country: "NL" }]);
   try {
     await render();
@@ -221,12 +134,19 @@ test("connecting a bank without touching the toggle sends psuType personal", asy
     click(byText("button", "Autoriseer"));
     await flush();
     const auth = mock.calls.find((c) => c.url.includes("/api/eb/auth"));
-    expect(JSON.parse(auth!.init!.body as string)).toEqual({
-      name: "ING",
-      country: "NL",
-      psuType: "personal",
-    });
+    expect(JSON.parse(auth!.init!.body as string)).toEqual({ name: "ING", country: "NL" });
   } finally {
     mock.restore();
+  }
+});
+
+test("there is no business option or account-type toggle", async () => {
+  const m = mockFetch([{ name: "ING", country: "NL" }]);
+  try {
+    await render();
+    expect(container!.querySelector(".scope-switch")).toBeNull();
+    expect(container!.textContent).not.toContain("Zakelijk");
+  } finally {
+    m.restore();
   }
 });

@@ -18,7 +18,6 @@ type ImportProps = {
   onRefreshBank: () => void;
   /** Passed on to BankLink: runs just before the redirect to the bank. */
   onBeforeBankRedirect?: () => void | Promise<void>;
-  bankDefaultPsuType?: "business" | "personal";
 };
 
 export default function Import({
@@ -28,7 +27,6 @@ export default function Import({
   problems,
   onRefreshBank,
   onBeforeBankRedirect,
-  bankDefaultPsuType,
 }: ImportProps) {
   const [locale] = useAppLocale();
   const c = shellCopy[locale];
@@ -71,7 +69,6 @@ export default function Import({
         busy={busy}
         onRefresh={onRefreshBank}
         {...(onBeforeBankRedirect ? { onBeforeRedirect: onBeforeBankRedirect } : {})}
-        {...(bankDefaultPsuType ? { defaultPsuType: bankDefaultPsuType } : {})}
       />
     </Card>
   );

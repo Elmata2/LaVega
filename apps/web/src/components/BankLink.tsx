@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE, apiErrorMessageIn } from "../api";
 import { useAppLocale } from "../appLocale";
 import { moneyCopy } from "../copy/money";
@@ -10,9 +10,6 @@ import StatusLine from "./ui/StatusLine.js";
  * The return trip (?eb=<session>) is handled in App. Read-only: no payments. */
 
 type Aspsp = { name: string; country: string; logo?: string };
-type PsuType = "business" | "personal";
-
-const PSU_TYPE_ORDER: PsuType[] = ["personal", "business"];
 
 /** `https:` with a host, and nothing else.
  *
@@ -36,7 +33,6 @@ export default function BankLink({
   busy,
   onRefresh,
   onBeforeRedirect,
-  defaultPsuType = "personal",
   compact = false,
 }: {
   busy: boolean;
@@ -46,18 +42,12 @@ export default function BankLink({
    *  place here, so the return trip can resume. A throw cancels the redirect
    *  and shows as the usual bank-link error. */
   onBeforeRedirect?: () => void | Promise<void>;
-  defaultPsuType?: PsuType;
-  /** The intake wizard's last step: no heading, refresh row, account-type
-   *  switch (always personal) or vendor name. */
+  /** The intake wizard's last step: no heading, refresh row or vendor name.
+   *  Personal accounts in the Netherlands only; the server enforces both. */
   compact?: boolean;
 }) {
   const [locale] = useAppLocale();
   const c = moneyCopy[locale];
-  const psuTypeLabels: Record<PsuType, string> = {
-    business: c.bankLink.zakelijk,
-    personal: c.bankLink.particulier,
-  };
-  const [psuType, setPsuType] = useState<PsuType>(compact ? "personal" : defaultPsuType);
   const [aspsps, setAspsps] = useState<Aspsp[] | null>(null);
   const [selected, setSelected] = useState("");
   const [loading, setLoading] = useState(false);
@@ -73,45 +63,33 @@ export default function BankLink({
     };
   }, []);
 
-  const loadBanks = useCallback(
-    async (type: PsuType) => {
-      loadAbortRef.current?.abort();
-      const controller = new AbortController();
-      loadAbortRef.current = controller;
-      setLoading(true);
-      setError("");
-      try {
-        const res = await fetch(`${API_BASE}/api/eb/aspsps?country=NL&psu_type=${type}`, {
-          signal: controller.signal,
-        });
-        if (!mountedRef.current || controller.signal.aborted) return;
-        if (!res.ok) {
-          setError(await apiErrorMessageIn(locale, res));
-          return;
-        }
-        const data = await res.json();
-        if (!mountedRef.current || controller.signal.aborted) return;
-        setAspsps(data.aspsps || []);
-        if (data.aspsps?.length) setSelected(data.aspsps[0].name);
-      } catch (e) {
-        if (!mountedRef.current || controller.signal.aborted) return;
-        setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        if (loadAbortRef.current === controller) loadAbortRef.current = null;
-        if (mountedRef.current && !controller.signal.aborted) setLoading(false);
+  const loadBanks = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${API_BASE}/api/eb/aspsps?country=NL&psu_type=personal`, {
+        signal: controller.signal,
+      });
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (!res.ok) {
+        setError(await apiErrorMessageIn(locale, res));
+        return;
       }
-    },
-    [locale],
-  );
-
-  function pickPsuType(type: PsuType) {
-    setPsuType(type);
-    if (aspsps !== null) {
-      setAspsps(null);
-      setSelected("");
-      void loadBanks(type);
+      const data = await res.json();
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setAspsps(data.aspsps || []);
+      if (data.aspsps?.length) setSelected(data.aspsps[0].name);
+    } catch (e) {
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (loadAbortRef.current === controller) loadAbortRef.current = null;
+      if (mountedRef.current && !controller.signal.aborted) setLoading(false);
     }
-  }
+  }, [locale]);
 
   async function connect() {
     if (connectBusyRef.current) return;
@@ -124,7 +102,7 @@ export default function BankLink({
       const res = await fetch(`${API_BASE}/api/eb/auth`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: bank.name, country: bank.country, psuType }),
+        body: JSON.stringify({ name: bank.name, country: bank.country }),
       });
       if (!mountedRef.current) return;
       if (!res.ok) {
@@ -182,29 +160,8 @@ export default function BankLink({
           </Button>
         </div>
       )}
-      {!compact && (
-        // The switch is inline-flex; without its own row the connect button lands beside it.
-        <div style={{ marginBottom: "var(--sp-3)" }}>
-          <div className="scope-switch" role="group" aria-label={c.bankLink.typeRekeningAria}>
-            {PSU_TYPE_ORDER.map((t, i) => (
-              <Fragment key={t}>
-                {i > 0 && <span className="scope-rule" aria-hidden="true" />}
-                <button
-                  type="button"
-                  className={`scope-option${psuType === t ? " scope-on" : ""}`}
-                  aria-pressed={psuType === t}
-                  disabled={busy || loading}
-                  onClick={() => pickPsuType(t)}
-                >
-                  {psuTypeLabels[t]}
-                </button>
-              </Fragment>
-            ))}
-          </div>
-        </div>
-      )}
       {aspsps === null ? (
-        <Button disabled={busy || loading} onClick={() => void loadBanks(psuType)}>
+        <Button disabled={busy || loading} onClick={() => void loadBanks()}>
           {loading
             ? c.bankLink.laden
             : compact

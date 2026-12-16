@@ -36,10 +36,7 @@ test("the consent copy names exactly those removals and exceptions, in both lang
     "datums met een jaar",
     "bedragen met € of EUR ervoor",
     "bedragen met twee decimalen",
-    "getallen van vier of meer cijfers",
-    "hele bedragen zonder decimalen",
-    "datums in woorden",
-    "datums zonder jaar",
+    "alle losse getallen",
   ])
     expect(nl, part).toContain(part);
   const en = moneyCopy.en.transacties.consentAfter;
@@ -49,10 +46,7 @@ test("the consent copy names exactly those removals and exceptions, in both lang
     "dates with a year",
     "amounts with € or EUR in front",
     "amounts with two decimals",
-    "numbers of four or more digits",
-    "whole amounts without decimals",
-    "dates written in words",
-    "dates without a year",
+    "every standalone number",
   ])
     expect(en, part).toContain(part);
   // The old promise that every amount and date is stripped was not true.

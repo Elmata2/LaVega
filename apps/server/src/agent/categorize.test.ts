@@ -200,3 +200,10 @@ test("categorizeTransactions calls onUsage once with the completion's token coun
   expect(onUsage).toHaveBeenCalledTimes(1);
   expect(onUsage).toHaveBeenCalledWith({ inputTokens: 12, outputTokens: 34 });
 });
+
+test("sanitizeCategorizeInput removes standalone numbers and amounts (Annex 3)", () => {
+  const input = sanitizeCategorizeInput({
+    items: [{ id: "t1", text: "Albert Heijn 45 betaald € 12", sign: "out" }],
+  });
+  expect(input.items[0].text).toBe("Albert Heijn betaald [BEDRAG]");
+});

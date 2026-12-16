@@ -1,4 +1,10 @@
-import { AGENTS, CATEGORY_OPTIONS, scrubPersonalValues, type LearnedFact } from "@lavega/core";
+import {
+  AGENTS,
+  CATEGORY_OPTIONS,
+  scrubPersonalValues,
+  stripStandaloneNumbers,
+  type LearnedFact,
+} from "@lavega/core";
 import { loadAgentPrompt } from "./prompts.js";
 import { factsBlock } from "./facts.js";
 import { createMistralProvider } from "./mistral.js";
@@ -40,7 +46,11 @@ export function sanitizeCategorizeInput(raw: unknown): { items: CategorizeItem[]
     if (typeof id !== "string" || typeof text !== "string") continue;
     if (text.length > MAX_TEXT)
       throw new ValidationError("categorize-text-too-long", "tekst te lang");
-    items.push({ id, text: scrubPersonalValues(text), sign: o.sign === "in" ? "in" : "out" });
+    items.push({
+      id,
+      text: stripStandaloneNumbers(scrubPersonalValues(text)),
+      sign: o.sign === "in" ? "in" : "out",
+    });
   }
   if (items.length === 0)
     throw new ValidationError("categorize-no-valid-items", "geen geldige items");

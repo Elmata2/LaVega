@@ -1,7 +1,13 @@
 import type { Hono } from "hono";
 import { erasePersonalData, eraseUserData, type ErasureReport } from "@lavega/database";
-import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
+import {
+  createEbFlowRepository,
+  credentialsArePerTenant,
+  requireRuntimeDatabase,
+} from "@lavega/database";
 import { investingTenantId } from "./auth.js";
+import { endBankSessions, liveBankSessionIds } from "./eb-routes.js";
+import { loadConfig } from "./config.js";
 
 export type AccountRouteDependencies = {
   tenantId: (request: Request) => Promise<string | null>;
@@ -87,7 +93,32 @@ export function accountRouteDependencies(): AccountRouteDependencies | null {
   if (!credentialsArePerTenant()) return null;
   return {
     tenantId: investingTenantId,
-    erase: (tenantId) => eraseUserData(requireRuntimeDatabase(), tenantId),
-    resetPersonal: (tenantId) => erasePersonalData(requireRuntimeDatabase(), tenantId),
+    erase: (tenantId) =>
+      eraseThenEndBankSessions(tenantId, () => eraseUserData(requireRuntimeDatabase(), tenantId)),
+    resetPersonal: (tenantId) =>
+      eraseThenEndBankSessions(tenantId, () =>
+        erasePersonalData(requireRuntimeDatabase(), tenantId),
+      ),
   };
+}
+
+/** Erase first, then end the user's bank sessions at Enable Banking (billing
+ *  counts accounts in active sessions). The ids are listed BEFORE the rows go.
+ *  The erasure never waits on, or fails because of, Enable Banking: ending is
+ *  best effort with a short timeout and never throws. */
+export async function eraseThenEndBankSessions(
+  tenantId: string,
+  erase: () => Promise<ErasureReport>,
+  deps: {
+    listIds: (tenantId: string) => Promise<string[]>;
+    end: (ids: string[]) => Promise<void>;
+  } = {
+    listIds: (id) => liveBankSessionIds(createEbFlowRepository(requireRuntimeDatabase()), id),
+    end: (ids) => endBankSessions(loadConfig(), ids),
+  },
+): Promise<ErasureReport> {
+  const ids = await deps.listIds(tenantId).catch(() => [] as string[]);
+  const report = await erase();
+  await deps.end(ids).catch(() => undefined);
+  return report;
 }
