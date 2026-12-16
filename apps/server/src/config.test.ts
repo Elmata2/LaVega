@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,7 +25,6 @@ test("a VUL-IN placeholder applicationId is treated as not configured", () => {
       applicationId: "VUL-IN-app-id-uit-control-panel",
       privateKeyFile: "./VUL-IN-app-id.pem",
       redirectUrl: "http://localhost:8787/api/eb/callback",
-      psuType: "business",
     }),
   );
   try {
@@ -51,7 +50,6 @@ test("a real config is reported as configured, with defaults filled in when abse
     expect(config.applicationId).toBe("abcd1234efgh5678");
     expect(config.privateKeyFile).toBeNull();
     expect(config.redirectUrl).toBe("http://localhost:8787/api/eb/callback");
-    expect(config.psuType).toBe("business");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -117,28 +115,6 @@ test("loadBudgetConfig: a non-numeric or non-positive value falls back to the de
     else process.env.AI_DAILY_BUDGET_CENTS = prevDay;
     if (prevMonth === undefined) delete process.env.AI_MONTHLY_BUDGET_CENTS;
     else process.env.AI_MONTHLY_BUDGET_CENTS = prevMonth;
-  }
-});
-
-test("a misspelt psuType falls back to business instead of reaching Enable Banking", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "lavega-server-config-"));
-  const configPath = path.join(dir, "config.json");
-  writeFileSync(
-    configPath,
-    JSON.stringify({ applicationId: "abcd1234efgh5678", psuType: "corporate" }),
-  );
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  try {
-    expect(loadConfig(configPath).psuType).toBe("business");
-    expect(warn).toHaveBeenCalledOnce();
-    writeFileSync(
-      configPath,
-      JSON.stringify({ applicationId: "abcd1234efgh5678", psuType: "personal" }),
-    );
-    expect(loadConfig(configPath).psuType).toBe("personal");
-  } finally {
-    warn.mockRestore();
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -12,18 +12,6 @@ export const DEFAULT_PORT = 8787;
 
 const PLACEHOLDER = "VUL-IN";
 const DEFAULT_REDIRECT_URL = `http://localhost:${DEFAULT_PORT}/api/eb/callback`;
-export type PsuType = "business" | "personal";
-const DEFAULT_PSU_TYPE: PsuType = "business";
-
-/** EB_PSU_TYPE is the default for callers that do not choose; the bank picker
- *  sends one explicitly. A misspelt value falls back to the default with a
- *  warning instead of reaching Enable Banking as garbage. */
-function psuTypeSetting(raw: string | undefined): PsuType {
-  if (raw === undefined || raw === "") return DEFAULT_PSU_TYPE;
-  if (raw === "business" || raw === "personal") return raw;
-  console.warn(`EB_PSU_TYPE "${raw}" is not business or personal; using ${DEFAULT_PSU_TYPE}`);
-  return DEFAULT_PSU_TYPE;
-}
 
 export interface EbConfig {
   configured: boolean;
@@ -33,7 +21,6 @@ export interface EbConfig {
   /** Path to a PEM file (config.json / EB_PRIVATE_KEY_FILE), if provided. */
   privateKeyFile: string | null;
   redirectUrl: string;
-  psuType: PsuType;
   /** Where the signing key comes from; "missing" means every EB call will fail. */
   keySource: "env" | "env-not-pem" | "file" | "missing";
   /** What the pasted EB_PRIVATE_KEY looks like, never its content: enough to
@@ -64,7 +51,6 @@ interface RawEbConfig {
   privateKey?: string;
   privateKeyFile?: string;
   redirectUrl?: string;
-  psuType?: string;
 }
 
 /** Read + parse JSON, falling back on any error (missing file, bad JSON, ...). */
@@ -82,7 +68,7 @@ function readJSON<T>(filePath: string, fallback: T): T {
  * placeholder simply reports `configured: false`.
  *
  * Env: EB_APPLICATION_ID, EB_PRIVATE_KEY (inline PEM — literal `\n` is
- * un-escaped), EB_PRIVATE_KEY_FILE, EB_REDIRECT_URL, EB_PSU_TYPE.
+ * un-escaped), EB_PRIVATE_KEY_FILE, EB_REDIRECT_URL.
  */
 /** The PEM as an operator may have pasted it into a dashboard: with literal
  *  `\n` for line breaks, or base64-encoded as a whole file. Anything without a
@@ -143,7 +129,6 @@ export function loadConfig(configPath: string = DEFAULT_CONFIG_PATH): EbConfig {
     privateKey,
     privateKeyFile,
     redirectUrl: process.env.EB_REDIRECT_URL ?? raw?.redirectUrl ?? DEFAULT_REDIRECT_URL,
-    psuType: psuTypeSetting(process.env.EB_PSU_TYPE ?? raw?.psuType),
   };
 }
 
@@ -200,7 +185,7 @@ function budgetCentsSetting(raw: string | undefined, fallback: number): number {
 }
 
 /** Daily/monthly caps on AI spend, in euro cents. A missing env var is the
- *  expected default case (same spirit as psuTypeSetting), so this never warns. */
+ *  expected default case, so this never warns. */
 export function loadBudgetConfig(): { dayCents: number; monthCents: number } {
   return {
     dayCents: budgetCentsSetting(process.env.AI_DAILY_BUDGET_CENTS, DEFAULT_DAY_BUDGET_CENTS),

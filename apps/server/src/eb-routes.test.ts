@@ -25,6 +25,7 @@ const {
   PENDING_TTL_MS,
   SESSION_TTL_MS,
   CONSENT_DAYS,
+  endUserBankSessions,
   EB_REFRESH_PER_MINUTE,
   INITIAL_SYNC_DAYS,
   REFRESH_SYNC_DAYS,
@@ -150,7 +151,6 @@ beforeEach(() => {
     privateKey: "key",
     privateKeyFile: null,
     redirectUrl: "http://localhost:8787/api/eb/callback",
-    psuType: "business",
     keySource: "env",
     keyShape: { kind: "pem", length: 10 },
   });
@@ -348,35 +348,63 @@ test("a country that is not two letters never reaches the Enable Banking URL (L2
   expect(ebMock).not.toHaveBeenCalled();
 });
 
-test("aspsps with psu_type=personal in the query overrides the configured default", async () => {
-  ebMock.mockResolvedValueOnce({ aspsps: [] });
-  await app.request("/api/eb/aspsps?country=NL&psu_type=personal");
-  expect(ebMock.mock.calls[0]![2]).toBe("/aspsps?country=NL&psu_type=personal");
+test("aspsps always asks Enable Banking for personal accounts, whatever the query says", async () => {
+  for (const q of ["", "&psu_type=business", "&psu_type=corporate"]) {
+    ebMock.mockReset();
+    ebMock.mockResolvedValueOnce({ aspsps: [] });
+    await app.request(`/api/eb/aspsps?country=NL${q}`);
+    expect(ebMock.mock.calls[0]![2]).toBe("/aspsps?country=NL&psu_type=personal");
+  }
 });
 
-test("aspsps with no psu_type in the query falls back to the configured default", async () => {
-  ebMock.mockResolvedValueOnce({ aspsps: [] });
-  await app.request("/api/eb/aspsps?country=NL");
-  expect(ebMock.mock.calls[0]![2]).toBe("/aspsps?country=NL&psu_type=business");
-});
-
-test("aspsps with an invalid psu_type in the query is rejected before the bank call", async () => {
-  const res = await app.request("/api/eb/aspsps?country=NL&psu_type=corporate");
-  expect(res.status).toBe(400);
-  expect(await res.json()).toEqual({ error: "Ongeldig type rekening." });
-  expect(ebMock).not.toHaveBeenCalled();
-});
-
-test("auth with psuType personal in the body overrides the configured default", async () => {
+test("auth forces personal even when the body asks for business", async () => {
   ebMock.mockResolvedValueOnce({ aspsps: [] });
   ebMock.mockResolvedValueOnce({ url: "https://bank.example/authorize" });
   await app.request("/api/eb/auth", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "ING", country: "NL", psuType: "personal" }),
+    body: JSON.stringify({ name: "ING", country: "NL", psuType: "business" }),
   });
+  expect(ebMock.mock.calls[0]![2]).toBe("/aspsps?country=NL&psu_type=personal");
   const sent = ebMock.mock.calls[1]![3] as { psu_type: string };
   expect(sent.psu_type).toBe("personal");
+});
+
+test("only the Netherlands is accepted: another valid country code gets 400", async () => {
+  for (const country of ["BE", "DE", "fr"]) {
+    const list = await app.request(`/api/eb/aspsps?country=${country}`);
+    expect(list.status).toBe(400);
+    const start = await app.request("/api/eb/auth", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "ING", country }),
+    });
+    expect(start.status).toBe(400);
+  }
+  expect(ebMock).not.toHaveBeenCalled();
+});
+
+test("a missing country means NL", async () => {
+  ebMock.mockResolvedValueOnce({ aspsps: [] });
+  const res = await app.request("/api/eb/aspsps");
+  expect(res.status).toBe(200);
+  expect(ebMock.mock.calls[0]![2]).toBe("/aspsps?country=NL&psu_type=personal");
+});
+
+test("the consent asked for is 180 days and the row outlives it by one day", async () => {
+  expect(CONSENT_DAYS).toBe(180);
+  expect(SESSION_TTL_MS).toBe(181 * 86_400_000);
+  ebMock.mockResolvedValueOnce({ aspsps: [] });
+  ebMock.mockResolvedValueOnce({ url: "https://bank.example/authorize" });
+  await app.request("/api/eb/auth", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "ING", country: "NL" }),
+  });
+  const sent = ebMock.mock.calls[1]![3] as { access: { valid_until: string } };
+  const days = (Date.parse(sent.access.valid_until) - Date.now()) / 86_400_000;
+  expect(days).toBeGreaterThan(179.9);
+  expect(days).toBeLessThanOrEqual(180);
 });
 
 /* ══════ VERVERSEN ════════════════════════════════════════════════════════════
@@ -384,7 +412,7 @@ test("auth with psuType personal in the body overrides the configured default", 
  * "Enable Banking ververst niet — mijn saldo is van het moment dat ik koppelde."
  * Twee oorzaken, allebei hier: de sessie werd WEGGEGOOID zodra de eerste fetch
  * slaagde ("one-shot: data delivered"), en de rij leefde sowieso maar een uur
- * terwijl de toestemming 89 dagen geldt. Er viel dus niets te verversen MET. */
+ * terwijl de toestemming 180 dagen geldt. Er viel dus niets te verversen MET. */
 
 /** Connect a bank and leave the session standing, as the callback does. */
 async function connect(sessionId: string, aspsp: string, validUntil?: string) {
@@ -424,7 +452,7 @@ test("a session survives being read, so the same bank can be read again", async 
 });
 
 test("the consent window, not an hour, is what bounds a connection", () => {
-  // 89 dagen toestemming; de rij mag daar niet vóór verdwijnen.
+  // 180 dagen toestemming; de rij mag daar niet vóór verdwijnen.
   expect(SESSION_TTL_MS).toBeGreaterThan(CONSENT_DAYS * 24 * 60 * 60 * 1000);
 });
 
@@ -499,6 +527,7 @@ test("refresh reads a bank once, and drops a duplicate row left from before supe
     payload: { ...live.payload, accounts: [{ uid: "sess-old-acc" }] },
     createdAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
   });
+  ebMock.mockResolvedValueOnce({}); // DELETE /sessions/sess-old at Enable Banking
   mockOneAccountFetch("100");
   ebMock.mockRejectedValueOnce(new EnableBankingApiError(400, "Enable Banking 400: session"));
   const res = await app.request("/api/eb/refresh", { method: "POST" });
@@ -510,7 +539,7 @@ test("refresh reads a bank once, and drops a duplicate row left from before supe
   expect(body.refreshed.map((r) => r.aspsp)).toEqual(["ING"]);
   expect(body.failed).toEqual([]);
   expect(body.expired).toEqual([]);
-  expect(ebMock).toHaveBeenCalledTimes(2); // balances + transactions, one session
+  expect(ebMock).toHaveBeenCalledTimes(3); // end old session, then balances + transactions
   expect([...sessions.keys()]).toEqual(["sess-new"]);
 });
 
@@ -635,7 +664,7 @@ test("refresh is rate limited, because it spends the bank's quota on every press
   expect(EB_REFRESH_PER_MINUTE).toBeGreaterThanOrEqual(3);
 });
 
-/* Consent length: the bank's own maximum, capped at 180 days, else 89. */
+/* Consent length: the bank's own maximum, capped at 180 days, else 180. */
 const DAY = 86_400_000;
 async function authFor(aspsps: unknown[], name = "ING") {
   ebMock.mockResolvedValueOnce({ aspsps });
@@ -654,7 +683,7 @@ async function authFor(aspsps: unknown[], name = "ING") {
   return { sent, days: (Date.parse(sent.access.valid_until) - before) / DAY };
 }
 
-test("consentDaysFor caps at 180 days and falls back to 89", async () => {
+test("consentDaysFor caps at 180 days and falls back to 180", async () => {
   const { consentDaysFor } = await import("./eb-routes.js");
   expect(consentDaysFor({ maximum_consent_validity: 15_552_000 })).toBe(180);
   expect(consentDaysFor({ maximum_consent_validity: 31_536_000 })).toBe(180);
@@ -671,13 +700,13 @@ test("auth asks for the bank's stated maximum consent (180 days)", async () => {
   expect(days).toBeLessThan(180.1);
 });
 
-test("auth asks for 89 days when the bank states no maximum", async () => {
+test("auth asks for 180 days when the bank states no maximum", async () => {
   const { days } = await authFor([{ name: "ING" }]);
-  expect(days).toBeGreaterThan(88.9);
-  expect(days).toBeLessThan(89.1);
+  expect(days).toBeGreaterThan(179.9);
+  expect(days).toBeLessThan(180.1);
 });
 
-test("auth still connects, with 89 days, when the bank-list lookup fails", async () => {
+test("auth still connects, with 180 days, when the bank-list lookup fails", async () => {
   ebMock.mockRejectedValueOnce(new Error("aspsps down"));
   ebMock.mockResolvedValueOnce({ url: "https://bank.example/authorize" });
   const res = await app.request("/api/eb/auth", {
@@ -687,7 +716,7 @@ test("auth still connects, with 89 days, when the bank-list lookup fails", async
   });
   expect(res.status).toBe(200);
   const sent = ebMock.mock.calls[1]![3] as { access: { valid_until: string } };
-  expect((Date.parse(sent.access.valid_until) - Date.now()) / DAY).toBeLessThan(89.1);
+  expect((Date.parse(sent.access.valid_until) - Date.now()) / DAY).toBeLessThan(180.1);
 });
 
 test("the callback stores the validUntil the bank granted", async () => {
@@ -703,13 +732,13 @@ test("the callback stores the validUntil the bank granted", async () => {
   expect(sessions.get("sess-180")!.payload.validUntil).toBe(sent.access.valid_until);
 });
 
-test("the callback falls back to 89 days when the bank echoes no validity", async () => {
+test("the callback falls back to 180 days when the bank echoes no validity", async () => {
   const state = await issueState();
-  ebMock.mockResolvedValueOnce({ session_id: "sess-89", accounts: [], aspsp: { name: "ING" } });
+  ebMock.mockResolvedValueOnce({ session_id: "sess-180", accounts: [], aspsp: { name: "ING" } });
   await app.request(`/api/eb/callback?code=c&state=${state}`);
-  const days = (Date.parse(sessions.get("sess-89")!.payload.validUntil!) - Date.now()) / DAY;
-  expect(days).toBeGreaterThan(88.9);
-  expect(days).toBeLessThan(89.1);
+  const days = (Date.parse(sessions.get("sess-180")!.payload.validUntil!) - Date.now()) / DAY;
+  expect(days).toBeGreaterThan(179.9);
+  expect(days).toBeLessThan(180.1);
 });
 
 test("the callback ignores an echoed validUntil in the past or beyond 180 days", async () => {
@@ -727,8 +756,8 @@ test("the callback ignores an echoed validUntil in the past or beyond 180 days",
     });
     await app.request(`/api/eb/callback?code=c&state=${state}`);
     const days = (Date.parse(sessions.get(id)!.payload.validUntil!) - Date.now()) / DAY;
-    expect(days).toBeGreaterThan(88.9);
-    expect(days).toBeLessThan(89.1);
+    expect(days).toBeGreaterThan(179.9);
+    expect(days).toBeLessThan(180.1);
   }
 });
 
@@ -921,4 +950,158 @@ test("accounts prunes expired or 401/403-rejected sessions and returns 404", asy
   const revokedRes = await app.request("/api/eb/accounts?session_id=sess-revoked");
   expect(revokedRes.status).toBe(404);
   expect(sessions.has("sess-revoked")).toBe(false);
+});
+
+/* ══════ SESSIES BEEINDIGEN BIJ ENABLE BANKING ═══════════════════════════════
+ * Facturering telt unieke rekeningen in actieve sessies, dus een sessie die we
+ * laten vallen moet ook bij de bank dicht. Best effort. */
+
+const deleteCalls = () => ebMock.mock.calls.filter((call) => call[1] === "DELETE");
+
+test("reconnecting the same bank ends the old session at Enable Banking", async () => {
+  await connect("sess-old", "ING");
+  await connect("sess-new", "ING");
+  expect(sessions.has("sess-old")).toBe(false);
+  expect(sessions.has("sess-new")).toBe(true);
+  // connect() resets the mock after each callback, so assert on a fresh run.
+  ebMock.mockReset();
+  ebMock.mockResolvedValueOnce({ aspsps: [] });
+  ebMock.mockResolvedValueOnce({ url: "https://bank.example/authorize" });
+  const state = await (async () => {
+    const res = await app.request("/api/eb/auth", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "ING", country: "NL" }),
+    });
+    expect(res.status).toBe(200);
+    return (ebMock.mock.calls[1]![3] as { state: string }).state;
+  })();
+  ebMock.mockResolvedValueOnce({
+    session_id: "sess-newer",
+    accounts: [{ uid: "a" }],
+    aspsp: { name: "ING" },
+  });
+  ebMock.mockResolvedValue({});
+  const res = await app.request(`/api/eb/callback?code=c&state=${state}`);
+  expect(res.status).toBe(302);
+  expect(res.headers.get("location")).toContain("eb=sess-newer");
+  expect(deleteCalls().map((c) => c[2])).toEqual(["/sessions/sess-new"]);
+});
+
+test("a failing DELETE at Enable Banking does not break the reconnect", async () => {
+  await connect("sess-old", "ING");
+  ebMock.mockReset();
+  ebMock.mockResolvedValueOnce({ aspsps: [] });
+  ebMock.mockResolvedValueOnce({ url: "https://bank.example/authorize" });
+  await app.request("/api/eb/auth", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "ING", country: "NL" }),
+  });
+  const state = (ebMock.mock.calls[1]![3] as { state: string }).state;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  ebMock.mockResolvedValueOnce({
+    session_id: "sess-new",
+    accounts: [{ uid: "a" }],
+    aspsp: { name: "ING" },
+  });
+  ebMock.mockRejectedValueOnce(Object.assign(new Error("Enable Banking 404"), { status: 404 }));
+  const res = await app.request(`/api/eb/callback?code=c&state=${state}`);
+  expect(res.headers.get("location")).toContain("eb=sess-new");
+  expect(sessions.has("sess-new")).toBe(true);
+  expect(sessions.has("sess-old")).toBe(false);
+  expect(warn).toHaveBeenCalledWith("eb session end failed", { status: 404 });
+  warn.mockRestore();
+});
+
+test("refresh ends a superseded duplicate at Enable Banking but not a lapsed consent", async () => {
+  await connect("sess-a", "ING");
+  await connect("sess-b", "ING", new Date(Date.now() + 86_400_000).toISOString());
+  // Put the older row back next to the newer one, as rows stored before the
+  // callback kept one row per bank still are.
+  sessions.set("sess-a", {
+    userId: "user-123",
+    payload: { accounts: [{ uid: "a" }], aspsp: "ING" },
+    createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  sessions.set("sess-lapsed", {
+    userId: "user-123",
+    payload: {
+      accounts: [{ uid: "l" }],
+      aspsp: "bunq",
+      validUntil: new Date(Date.now() - 1000).toISOString(),
+    },
+    createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  ebMock.mockImplementation(async (_cfg: unknown, method: string, path: string) =>
+    method === "DELETE" ? {} : path.endsWith("/balances") ? { balances: [] } : { transactions: [] },
+  );
+  const res = await app.request("/api/eb/refresh", { method: "POST" });
+  expect(res.status).toBe(200);
+  expect(sessions.has("sess-a")).toBe(false);
+  expect(sessions.has("sess-lapsed")).toBe(false);
+  expect(deleteCalls().map((c) => c[2])).toEqual(["/sessions/sess-a"]);
+});
+
+test("a consent the bank already rejected is not ended again", async () => {
+  await connect("sess-1", "ING");
+  ebMock.mockRejectedValueOnce(Object.assign(new Error("Enable Banking 401"), { status: 401 }));
+  const res = await app.request("/api/eb/accounts?session_id=sess-1");
+  expect(res.status).toBe(404);
+  expect(sessions.has("sess-1")).toBe(false);
+  expect(deleteCalls()).toEqual([]);
+});
+
+test("endUserBankSessions ends each consent-live session and skips lapsed ones", async () => {
+  await connect("sess-1", "ING");
+  await connect("sess-2", "bunq");
+  sessions.set("sess-3", {
+    userId: "user-123",
+    payload: {
+      accounts: [],
+      aspsp: "Rabobank",
+      validUntil: new Date(Date.now() - 1000).toISOString(),
+    },
+    createdAt: new Date().toISOString(),
+  });
+  ebMock.mockResolvedValue({});
+  await endUserBankSessions(store, "user-123", loadConfigMock());
+  expect(
+    deleteCalls()
+      .map((c) => c[2])
+      .sort(),
+  ).toEqual(["/sessions/sess-1", "/sessions/sess-2"]);
+});
+
+test("endUserBankSessions never throws, even when Enable Banking and the store fail", async () => {
+  await connect("sess-1", "ING");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  ebMock.mockRejectedValue(new Error("down"));
+  await expect(endUserBankSessions(store, "user-123", loadConfigMock())).resolves.toBeUndefined();
+  const failing = { listSessions: async () => Promise.reject(new Error("db")) };
+  await expect(endUserBankSessions(failing, "user-123", loadConfigMock())).resolves.toBeUndefined();
+  warn.mockRestore();
+});
+
+test("session ends use a short timeout so they cannot hold up the user", async () => {
+  await connect("sess-old", "ING");
+  ebMock.mockReset();
+  ebMock.mockResolvedValueOnce({ aspsps: [] });
+  ebMock.mockResolvedValueOnce({ url: "https://bank.example/authorize" });
+  await app.request("/api/eb/auth", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "ING", country: "NL" }),
+  });
+  const state = (ebMock.mock.calls[1]![3] as { state: string }).state;
+  ebMock.mockResolvedValueOnce({
+    session_id: "sess-new",
+    accounts: [{ uid: "a" }],
+    aspsp: { name: "ING" },
+  });
+  ebMock.mockResolvedValue({});
+  await app.request(`/api/eb/callback?code=c&state=${state}`);
+  const del = deleteCalls();
+  expect(del).toHaveLength(1);
+  expect(del[0]![5]).toEqual({ timeoutMs: 3000 });
 });

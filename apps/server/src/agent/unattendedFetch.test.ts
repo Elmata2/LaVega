@@ -17,7 +17,6 @@ const config = {
   privateKey,
   privateKeyFile: null,
   redirectUrl: "http://localhost/cb",
-  psuType: "personal",
   keySource: "env",
   keyShape: { kind: "pem", length: 10 },
 } as EbConfig;

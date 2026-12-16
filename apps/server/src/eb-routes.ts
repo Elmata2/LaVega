@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { amsterdamDay } from "@lavega/core";
 import { createRateLimiter, clientIp, rateLimitKey, type RateLimiter } from "./agent/rateLimit.js";
 import type { Hono } from "hono";
-import { loadConfig, type EbConfig, type PsuType } from "./config.js";
+import { loadConfig, type EbConfig } from "./config.js";
 import { createEbFlowRepository } from "@lavega/database";
 import { runtimeDatabase } from "@lavega/database";
 import { investingTenantId } from "./auth.js";
@@ -91,7 +91,7 @@ export const PENDING_TTL_MS = 15 * 60 * 1000;
 /** How long a connection stays usable here.
  *
  *  WAS ONE HOUR, AND THAT WAS THE WHOLE "MY BALANCE NEVER UPDATES" BUG. The
- *  consent we ask the bank for lasts 89 days (`validUntil(89)` below), but the
+ *  consent we ask the bank for lasts up to 180 days (`validUntil(consentDays)` below), but the
  *  row holding the session was swept after an hour and — worse — deleted
  *  outright the moment the first fetch succeeded. So there was never anything
  *  to refresh WITH: the balance a user saw was frozen at the minute they
@@ -102,8 +102,8 @@ export const PENDING_TTL_MS = 15 * 60 * 1000;
  *  vanishing and the app saying nothing at all. */
 export const MAX_CONSENT_DAYS = 180;
 export const SESSION_TTL_MS = (MAX_CONSENT_DAYS + 1) * 86_400_000;
-/** Fallback consent length when the bank states no maximum. */
-export const CONSENT_DAYS = 89;
+/** Consent length when the bank states no maximum: the legal ceiling. */
+export const CONSENT_DAYS = 180;
 
 /** Consent length to ask for: the bank's own `maximum_consent_validity`
  *  (seconds, from GET /aspsps) capped at 180 days, else CONSENT_DAYS. */
@@ -133,7 +133,7 @@ function clientConfig(cfg: EbConfig): EbClientConfig {
   };
 }
 
-/** The echoed `valid_until`, only if it lies in [now, now + 180 d]; else 89 days. */
+/** The echoed `valid_until`, only if it lies in [now, now + 180 d]; else CONSENT_DAYS. */
 function grantedValidUntil(echoed: string | undefined): string {
   const ms = Date.parse(echoed ?? "");
   const now = Date.now();
@@ -213,16 +213,93 @@ export type EbRouteDependencies = {
   tenantId: (request: Request) => Promise<string | null>;
 };
 
-/** ISO 3166-1 alpha-2 or nothing: the value is interpolated into the Enable
- *  Banking URL, and `.toUpperCase()` alone let `&` and `#` through (L2). */
+/** LaVega serves consumers in the Netherlands only (Enable Banking agreement,
+ *  Annex 3). Missing means NL; anything else is refused. The value is also
+ *  interpolated into the Enable Banking URL, so nothing but the literal "NL"
+ *  may pass. */
 function countryCode(raw: string | undefined): string | null {
   const country = (raw || "NL").toUpperCase();
-  return /^[A-Z]{2}$/.test(country) ? country : null;
+  return country === "NL" ? country : null;
 }
 
-function psuTypeParam(raw: string | undefined, fallback: PsuType): PsuType | null {
-  if (!raw) return fallback;
-  return raw === "business" || raw === "personal" ? raw : null;
+/** Personal accounts only. The client no longer sends a type; a stale client
+ *  that still sends one is ignored, not obeyed. */
+const PSU_TYPE = "personal";
+
+/** How long an Enable Banking session-end may take. It is housekeeping: it must
+ *  never hold up a user, a redirect or an erasure. */
+export const END_SESSION_TIMEOUT_MS = 3000;
+
+/** End sessions at Enable Banking (`DELETE /sessions/{id}`), in parallel, each
+ *  with a short timeout. Billing counts unique accounts in active sessions, so
+ *  a session we stop using must not stay open there. Best effort: a failure
+ *  (404 for an already gone session, a timeout, a bank outage) never throws.
+ *  Only the status is logged, no ids. Awaited on purpose: detached work can be
+ *  frozen with the instance on a serverless host (see agent/budget.ts), and the
+ *  timeout already bounds the wait. */
+export async function endBankSessions(
+  cfg: EbConfig,
+  sessionIds: readonly string[],
+  client: typeof eb = eb,
+): Promise<void> {
+  if (!cfg.configured || sessionIds.length === 0) return;
+  await Promise.allSettled(
+    sessionIds
+      .filter((id) => id)
+      .map(async (id) => {
+        try {
+          await client(
+            clientConfig(cfg),
+            "DELETE",
+            `/sessions/${encodeURIComponent(id)}`,
+            undefined,
+            undefined,
+            { timeoutMs: END_SESSION_TIMEOUT_MS },
+          );
+        } catch (e) {
+          const status = (e as { status?: unknown } | null)?.status;
+          console.warn("eb session end failed", {
+            status: typeof status === "number" ? status : null,
+          });
+        }
+      }),
+  );
+}
+
+export async function endBankSession(
+  cfg: EbConfig,
+  sessionId: string,
+  client: typeof eb = eb,
+): Promise<void> {
+  await endBankSessions(cfg, [sessionId], client);
+}
+
+/** Ids of one user's consent-live sessions: the ones still open at Enable
+ *  Banking. Sessions past their consent end are gone at the bank. Never
+ *  throws; a failed listing gives []. Call this BEFORE deleting the rows. */
+export async function liveBankSessionIds(
+  store: Pick<EbFlowStore, "listSessions">,
+  userId: string,
+): Promise<string[]> {
+  try {
+    const now = Date.now();
+    return (await store.listSessions(userId, SESSION_TTL_MS))
+      .filter((entry) => consentLive(entry.payload, entry.createdAt, now))
+      .map((entry) => entry.sessionId);
+  } catch (e) {
+    console.warn("eb session list skipped", e instanceof Error ? e.name : "error");
+    return [];
+  }
+}
+
+/** List, then end, every consent-live session of one user. Never throws. */
+export async function endUserBankSessions(
+  store: Pick<EbFlowStore, "listSessions">,
+  userId: string,
+  cfg: EbConfig = loadConfig(),
+): Promise<void> {
+  if (!cfg.configured) return;
+  await endBankSessions(cfg, await liveBankSessionIds(store, userId));
 }
 
 export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): void {
@@ -236,13 +313,11 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
       return c.json({ error: "Enable Banking is nog niet geconfigureerd op de server." }, 503);
     const country = countryCode(c.req.query("country"));
     if (!country) return c.json({ error: "Ongeldige landcode." }, 400);
-    const psuType = psuTypeParam(c.req.query("psu_type"), cfg.psuType);
-    if (!psuType) return c.json({ error: "Ongeldig type rekening." }, 400);
     try {
       const data = (await eb(
         clientConfig(cfg),
         "GET",
-        `/aspsps?country=${country}&psu_type=${psuType}`,
+        `/aspsps?country=${country}&psu_type=${PSU_TYPE}`,
       )) as {
         aspsps?: Array<{ name?: string; country?: string; logo?: string }>;
       };
@@ -279,14 +354,11 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
     const body = (await c.req.json().catch(() => ({}))) as {
       name?: string;
       country?: string;
-      psuType?: string;
     };
     const name = body.name;
     const country = countryCode(body.country);
     if (!name) return c.json({ error: "Kies een bank (name ontbreekt)." }, 400);
     if (!country) return c.json({ error: "Ongeldige landcode." }, 400);
-    const psuType = psuTypeParam(body.psuType, cfg.psuType);
-    if (!psuType) return c.json({ error: "Ongeldig type rekening." }, 400);
     const state = randomUUID();
     /* The bank's stated maximum, looked up by name. A failed lookup must not
      * stop a connection: it falls back to the conservative default. */
@@ -295,7 +367,7 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
       const list = (await eb(
         clientConfig(cfg),
         "GET",
-        `/aspsps?country=${country}&psu_type=${psuType}`,
+        `/aspsps?country=${country}&psu_type=${PSU_TYPE}`,
       )) as { aspsps?: Array<{ name?: string; maximum_consent_validity?: number }> };
       consentDays = consentDaysFor(
         list.aspsps?.find((a) => a.name?.trim().toLowerCase() === name.trim().toLowerCase()),
@@ -309,7 +381,7 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
         aspsp: { name, country },
         state,
         redirect_url: cfg.redirectUrl,
-        psu_type: psuType,
+        psu_type: PSU_TYPE,
       })) as { url?: string };
       if (!data.url)
         return c.json({ error: "Geen autorisatie-URL ontvangen van Enable Banking." }, 502);
@@ -367,6 +439,24 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
         aspsp: aspspName,
         validUntil: grantedValidUntil(data.access?.valid_until),
       };
+      /* Same bank, older row: the new consent replaces it. The old session is
+       * still open at Enable Banking, so it is ended there once ours is stored. */
+      const normalizedBank = aspspName.trim().toLowerCase();
+      const replacedIds: string[] = [];
+      if (normalizedBank) {
+        try {
+          for (const old of await store.listSessions(authorised.userId, SESSION_TTL_MS)) {
+            if (
+              old.sessionId !== data.session_id &&
+              old.payload.aspsp.trim().toLowerCase() === normalizedBank
+            ) {
+              replacedIds.push(old.sessionId);
+            }
+          }
+        } catch {
+          // Housekeeping only; the new session is stored below regardless.
+        }
+      }
       if (store.replaceSession) {
         await store.replaceSession(
           authorised.userId,
@@ -389,6 +479,7 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
           }
         }
       }
+      await endBankSessions(cfg, replacedIds);
       return c.redirect(`/?eb=${encodeURIComponent(data.session_id)}`);
     } catch (e) {
       return c.redirect(`/?eb_error=${encodeURIComponent(ebFailure("callback", e))}`);
@@ -481,10 +572,13 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
       }
       liveSessions.push(entry);
     }
+    const endedAtBank: string[] = [];
     for (const superseded of supersededSessions(liveSessions)) {
       await store.deleteSession(userId, superseded.sessionId);
+      endedAtBank.push(superseded.sessionId);
       liveSessions.splice(liveSessions.indexOf(superseded), 1);
     }
+    await endBankSessions(cfg, endedAtBank);
 
     if (liveSessions.length > 0) {
       const today = amsterdamDay(new Date(now));
