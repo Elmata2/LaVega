@@ -4,7 +4,7 @@
     "4a4aa66efa4c5415ba37c03ecb4031de872f8b6e4a492ff2a0a70e054c13131e": {
       "key": "4a4aa66efa4c5415ba37c03ecb4031de872f8b6e4a492ff2a0a70e054c13131e",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -64,7 +64,7 @@
     "aab45ee251f7ba6b635dc8f6328686464438f5e1246034455735157bd27f538a": {
       "key": "aab45ee251f7ba6b635dc8f6328686464438f5e1246034455735157bd27f538a",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -124,7 +124,7 @@
     "cafa90b6f46a96ea7df98062deca02d78a2d73f3a25b8382f618d344bf4c9b08": {
       "key": "cafa90b6f46a96ea7df98062deca02d78a2d73f3a25b8382f618d344bf4c9b08",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -163,20 +163,20 @@
     },
     "637b3cbed8e6d9a689992acf2235247982403ad817d8c8dfbb1c9fd1743f8acd": {
       "key": "637b3cbed8e6d9a689992acf2235247982403ad817d8c8dfbb1c9fd1743f8acd",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
-          "fxFeePct": 1.4,
-          "conditions": "geldt voor betalen met de ASN Betaalpas in het buitenland in vreemde valuta; bij betalen in euro wordt € 0 gerekend",
+          "conditions": "geldt voor betalen met een betaalpas in het buitenland in vreemde valuta, voor ASN Bankrekening, ASN Basisbankrekening, ASN Studentenrekening en ASN Jongerenpakket; de Tarievenwijzer vermeldt hierbij geen maximum of drempel",
           "conditionsKnown": true,
-          "quote": "z in vreemde valuta 1,4% van het betaalde bedrag",
-          "section": "Betalen met een betaalpas in het buitenland",
+          "capsExpressedElsewhere": true,
           "documentKind": "tariff-schedule",
           "documentScope": null,
-          "capsExpressedElsewhere": true,
+          "fxFeePct": 1.4,
+          "quote": "in vreemde valuta 1,4% van het betaalde bedrag",
+          "section": "Betalen met een betaalpas in het buitenland",
           "unconditionalBasis": null
         }
       }
@@ -184,7 +184,7 @@
     "261d5a7c28c22c7d332eeb119920e8ef5b8b8a3eb3fda98da94526716ca39e99": {
       "key": "261d5a7c28c22c7d332eeb119920e8ef5b8b8a3eb3fda98da94526716ca39e99",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -203,14 +203,14 @@
     },
     "ff9c4a3f3bb16c47ada5236b8caf9bc83d6b9bc3ceaba7ea167b8ec7f1c11b12": {
       "key": "ff9c4a3f3bb16c47ada5236b8caf9bc83d6b9bc3ceaba7ea167b8ec7f1c11b12",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2,
-          "conditions": "in vreemde valuta — betalen met een creditcard in een andere geldsoort dan de euro (transacties niet in euro); op deze regel staat geen maximum, drempel of staffel vermeld",
+          "conditions": "in vreemde valuta (onder 'Betalen met een creditcard'); de regel vermeldt geen cap, drempel of maximum",
           "conditionsKnown": true,
           "quote": "in vreemde valuta                                                                                  2% wisselkoersopslag",
           "section": "Betalen met een creditcard",
@@ -223,19 +223,19 @@
     },
     "f37b4a28c4f042ae90f869f34c3ace0136cf32390949b446540657613eb8766e": {
       "key": "f37b4a28c4f042ae90f869f34c3ace0136cf32390949b446540657613eb8766e",
-      "at": "2026-11-23",
-      "lastUsed": "2026-11-29",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2,
-          "conditions": "Betalingen en geldopnames in vreemde valuta",
+          "conditions": "Betalingen en geldopnames in vreemde valuta worden door Mastercard omgerekend naar euro’s op basis van de Wisselkoers.",
           "conditionsKnown": true,
           "quote": "De opslag is 2%.",
           "section": "Artikel 13. Vreemde valuta, transactiekosten en overige kosten.",
           "documentKind": "terms",
-          "documentScope": null,
+          "documentScope": "ABN AMRO en ABN AMRO Mees Pierson",
           "capsExpressedElsewhere": true,
           "unconditionalBasis": null
         }
@@ -244,7 +244,7 @@
     "906d64209131663f58c1edc0a855a6d7eeb3f717f5b2373d7f074abf9225ff96": {
       "key": "906d64209131663f58c1edc0a855a6d7eeb3f717f5b2373d7f074abf9225ff96",
       "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -672,7 +672,7 @@
     "2292f1d41c31ede0060a5d5f66004680ac4a82c21c92779312b46cb103c62e60": {
       "key": "2292f1d41c31ede0060a5d5f66004680ac4a82c21c92779312b46cb103c62e60",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -691,19 +691,19 @@
     },
     "2b69fa3f7e1a3eaa3a643b6cfb1e8f9835c0067541df3498e264a9f2d47ca635": {
       "key": "2b69fa3f7e1a3eaa3a643b6cfb1e8f9835c0067541df3498e264a9f2d47ca635",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Overeenkomst voor American Express Consumenten Kaarthouders; transactie in vreemde valuta (transacties die niet in euro zijn uitgevoerd); geen wisselkoersopslag wanneer een derde partij de transactie vóór indiening in euro's omzet ('zullen wij geen wisselkoersopslag in rekening brengen')",
+          "conditions": "Geldt voor transacties in vreemde valuta (transacties die niet in euro zijn uitgevoerd), berekend als wisselkoersopslag op het omgewisselde bedrag in euro; geen wisselkoersopslag wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie vóór indiening in euro's heeft omgezet.",
           "conditionsKnown": true,
-          "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro.                                       2,5%",
+          "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro. 2,5%",
           "section": "2.6. Transactie in vreemde valuta",
           "documentKind": "terms",
-          "documentScope": "American Express Consumenten Kaarthouders",
+          "documentScope": "American Express Consumenten Kaarthouders (Overeenkomst voor de American Express Consumenten Kaarthouders – per maart 2022)",
           "capsExpressedElsewhere": true,
           "unconditionalBasis": null
         }
@@ -711,28 +711,28 @@
     },
     "95a005be69c5d65d0e89b4f7ad45df67c2d6025bf3a5ddec3575a62db3a1dbc7": {
       "key": "95a005be69c5d65d0e89b4f7ad45df67c2d6025bf3a5ddec3575a62db3a1dbc7",
-      "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
-      "model": "mistral-medium-latest",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro",
+          "conditions": "Geldt voor \"transacties die niet in euro zijn uitgevoerd\" (wisselkoersopslag op het omgewisselde bedrag in euro); geen wisselkoersopslag wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro's omzet voordat deze aan ons wordt voorgelegd — \"zullen wij geen wisselkoersopslag in rekening brengen\".",
           "conditionsKnown": true,
-          "quote": "2.6. Transactie in vreemde valuta\n     Wisselkoersopslag op het omgewisselde bedrag in euro.                                       2,5%",
+          "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro. 2,5%",
           "section": "2.6. Transactie in vreemde valuta",
           "documentKind": "terms",
-          "documentScope": null,
-          "capsExpressedElsewhere": false,
-          "unconditionalBasis": "stated"
+          "documentScope": "American Express Consumenten Kaarthouders (Overeenkomst voor de American Express Consumenten Kaarthouders – per maart 2022)",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
         }
       }
     },
     "84dfafc938a21352a17d609d49f626410a3bcad31a496e628b9e47faed3949f4": {
       "key": "84dfafc938a21352a17d609d49f626410a3bcad31a496e628b9e47faed3949f4",
       "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -751,60 +751,60 @@
     },
     "63e9db2f2e3fa2b9d5b777ff84a6c2c16d58e75845638627062309facb3c78bb": {
       "key": "63e9db2f2e3fa2b9d5b777ff84a6c2c16d58e75845638627062309facb3c78bb",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Geldt voor transacties die niet in euro zijn uitgevoerd; geen wisselkoersopslag wanneer een derde partij de transactie vóór indiening in euro's omzet (\"zullen wij geen wisselkoersopslag in rekening brengen\").",
+          "conditions": "Overeenkomst voor de American Express Consumenten Kaarthouders; transactie in vreemde valuta — geldt voor transacties die niet in euro zijn uitgevoerd; geen wisselkoersopslag wanneer een derde partij de transactie in euro's omzet voordat deze aan ons wordt voorgelegd.",
           "conditionsKnown": true,
           "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro. 2,5%",
           "section": "2.6. Transactie in vreemde valuta",
           "documentKind": "terms",
-          "documentScope": "Overeenkomst voor de American Express Consumenten Kaarthouders – per maart 2022",
-          "capsExpressedElsewhere": true,
+          "documentScope": "American Express Consumenten Kaarthouders",
+          "capsExpressedElsewhere": false,
           "unconditionalBasis": null
         }
       }
     },
     "0bd00521bc98e93ed8be51eb7a8c6a176f39ff01380ed99e5a1605611fdf3390": {
       "key": "0bd00521bc98e93ed8be51eb7a8c6a176f39ff01380ed99e5a1605611fdf3390",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-medium-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Wisselkoersopslag op het omgewisselde bedrag in euro",
+          "conditions": "geldt voor transacties die niet in euro zijn uitgevoerd",
           "conditionsKnown": true,
-          "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro.                                       2,5%",
+          "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro.\t\t\t\t\t\t\t\t2,5%",
           "section": "2.6. Transactie in vreemde valuta",
           "documentKind": "terms",
           "documentScope": null,
           "capsExpressedElsewhere": false,
-          "unconditionalBasis": "stated"
+          "unconditionalBasis": null
         }
       }
     },
     "cd2cc6a2be81a073cdc6b38e31a2938b437e7b87c3c9e4b4f71bac9ae5d500d6": {
       "key": "cd2cc6a2be81a073cdc6b38e31a2938b437e7b87c3c9e4b4f71bac9ae5d500d6",
-      "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Geldt voor transacties die niet in euro zijn uitgevoerd ('de wisselkoersopslag voor transacties die niet in euro zijn uitgevoerd'); geen wisselkoersopslag wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro's omzet voordat deze aan ons wordt voorgelegd ('zullen wij geen wisselkoersopslag in rekening brengen')",
+          "conditions": "Geldt voor transacties die niet in euro zijn uitgevoerd; er wordt geen wisselkoersopslag in rekening gebracht wanneer een derde partij de transactie in euro's omzet voordat deze aan ons wordt voorgelegd (zie 6.15).",
           "conditionsKnown": true,
           "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro. 2,5%",
           "section": "2.6. Transactie in vreemde valuta",
           "documentKind": "terms",
-          "documentScope": "Overeenkomst voor de American Express Consumenten Kaarthouders – per maart 2022",
-          "capsExpressedElsewhere": true,
+          "documentScope": "Overeenkomst voor de American Express Consumenten Kaarthouders (per maart 2022)",
+          "capsExpressedElsewhere": false,
           "unconditionalBasis": null
         }
       }
@@ -812,7 +812,7 @@
     "fe83208cd117a4cd0d5b507927f8c4a4162bd8e0b630294bfb8c444f7e6a2ec0": {
       "key": "fe83208cd117a4cd0d5b507927f8c4a4162bd8e0b630294bfb8c444f7e6a2ec0",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -831,19 +831,19 @@
     },
     "2eacd918a9f2fcf9eedd798590541c0bfc3dc6bfbe391cc17a3f03b7807553fc": {
       "key": "2eacd918a9f2fcf9eedd798590541c0bfc3dc6bfbe391cc17a3f03b7807553fc",
-      "at": "2026-11-23",
-      "lastUsed": "2026-12-06",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Overeenkomst voor de American Express Business Card per 15 maart 2023; wisselkoersopslag voor transacties die niet in Euro zijn uitgevoerd; geen wisselkoersopslag wanneer een derde partij de transactie reeds in euro's heeft omgezet voordat deze aan ons wordt voorgelegd",
+          "conditions": "Wisselkoersopslag geldt voor transacties die niet in Euro zijn uitgevoerd; er wordt geen wisselkoersopslag in rekening gebracht wanneer een derde partij (bijvoorbeeld het kaartaccepterende bedrijf) de transactie in euro's omzet voordat deze aan ons wordt voorgelegd. Scope van dit document: Overeenkomst voor de American Express Business Card – per 15 maart 2023.",
           "conditionsKnown": true,
           "quote": "Wisselkoersopslag op het omgewisselde bedrag in euro.         2,5%",
           "section": "2.7. Transactie in vreemde valuta",
           "documentKind": "terms",
-          "documentScope": "OVEREENKOMST VOOR DE AMERICAN EXPRESS BUSINESS CARD – PER 15 MAART 2023",
+          "documentScope": "American Express Business Card",
           "capsExpressedElsewhere": false,
           "unconditionalBasis": null
         }
@@ -852,7 +852,7 @@
     "128f2fa7e9f069d523fa2f1c00e166d6502e7c3539c3a101ee9b574107ad0b31": {
       "key": "128f2fa7e9f069d523fa2f1c00e166d6502e7c3539c3a101ee9b574107ad0b31",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -872,7 +872,7 @@
     "aa0a2f89e88eb8e6cfd746c284074e2abbea86e197430f97e16019b5e513053f": {
       "key": "aa0a2f89e88eb8e6cfd746c284074e2abbea86e197430f97e16019b5e513053f",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -892,7 +892,7 @@
     "ce08b485cb127417fd7ceb9f5a5dc61d0496b12f7d2dc3e7198ac5014d90a9bc": {
       "key": "ce08b485cb127417fd7ceb9f5a5dc61d0496b12f7d2dc3e7198ac5014d90a9bc",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -932,7 +932,7 @@
     "96d99ce593032fde3949b039c380741ae7220c4f0e8a068705a33123fd72d73f": {
       "key": "96d99ce593032fde3949b039c380741ae7220c4f0e8a068705a33123fd72d73f",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -991,17 +991,17 @@
     },
     "73cc3af2a42256ae4d29245d8f6c9aac2e12e47b391a1481dfb5ac22de6918e4": {
       "key": "73cc3af2a42256ae4d29245d8f6c9aac2e12e47b391a1481dfb5ac22de6918e4",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "geldt wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro; geen wisselkoersopslag indien een derde de Transactie vóór indiening bij ons in euro's heeft omgerekend (deze wordt dan bij ons in euro's ingediend)",
+          "conditions": "wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro; indien Transacties worden omgerekend door derden voordat zij aan ons worden verstrekt, zullen we geen wisselkoersopslag in rekening brengen",
           "conditionsKnown": true,
           "quote": "Deze koers wordt de “American Express-wisselkoers” genoemd en wordt vermeerderd met een wisselkoersopslag van 2,5%.",
-          "section": "11. Transacties in vreemde valuta",
+          "section": "11.  Transacties in vreemde valuta",
           "documentKind": "terms",
           "documentScope": "AMERICAN EXPRESS CORPORATE CARD",
           "capsExpressedElsewhere": true,
@@ -1011,17 +1011,17 @@
     },
     "b3b8a38c429ae384e1d1fec061a20b72f90704107f2edb65eb90d6b8c80a312b": {
       "key": "b3b8a38c429ae384e1d1fec061a20b72f90704107f2edb65eb90d6b8c80a312b",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "Van toepassing wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro; geen wisselkoersopslag indien een derde de Transactie vóór indiening in euro's omzet, omdat de Transactie dan bij ons in euro's wordt ingediend",
+          "conditions": "Geldt wanneer een bij ons ingediende Transactie in een andere valuta dan de euro plaatsvindt of als we een creditering ontvangen in een andere valuta dan de euro; geen wisselkoersopslag indien een derde (bijvoorbeeld het Kaartaccepterend Bedrijf) de Transactie vóór indiening in euro's omzet, aangezien deze dan bij ons in euro's wordt ingediend",
           "conditionsKnown": true,
           "quote": "Deze koers wordt de “American Express-wisselkoers” genoemd en wordt vermeerderd met een wisselkoersopslag van 2,5%.",
-          "section": "11. Transacties in vreemde valuta",
+          "section": "11.  Transacties in vreemde valuta",
           "documentKind": "terms",
           "documentScope": "KLM AMERICAN EXPRESS CORPORATE CARD",
           "capsExpressedElsewhere": true,
@@ -1052,7 +1052,7 @@
     "8ade5e758f45c60646f75cac372154b498f28f835997d87e3e970a94f79b43a6": {
       "key": "8ade5e758f45c60646f75cac372154b498f28f835997d87e3e970a94f79b43a6",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1111,20 +1111,20 @@
     },
     "69fc5ed80d244bcbef3e228a58187792868d1ce815dce7bdb3c3ee79033f60d6": {
       "key": "69fc5ed80d244bcbef3e228a58187792868d1ce815dce7bdb3c3ee79033f60d6",
-      "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
-          "conditions": "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's op basis van de Wisselkoers; de opslagcomponent daarop is 2,5% en er geldt geen cap of drempel voor",
-          "conditionsKnown": true,
-          "capsExpressedElsewhere": false,
-          "documentKind": "terms",
-          "documentScope": "Visa Worldcard Business",
           "fxFeePct": 2.5,
-          "quote": "De opslagcomponent in de Wisselkoers is 2,5%.",
+          "conditions": "geldt voor transacties in vreemde valuta: \"Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro’s\" — de opslagcomponent in de Wisselkoers wordt toegepast op de omrekening naar euro’s van elke such transactie",
+          "conditionsKnown": true,
+          "quote": "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro’s. De omrekening naar euro’s gebeurt op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt. De opslagcomponent in de Wisselkoers is 2,5%.",
           "section": "Artikel 15 - Regels voor Transacties",
+          "documentKind": "terms",
+          "documentScope": "Visa Worldcard Business (VISA-66-NL-07/2026 AV Visa Worldcard Business)",
+          "capsExpressedElsewhere": true,
           "unconditionalBasis": null
         }
       }
@@ -1132,7 +1132,7 @@
     "ce1b6c3196665d30beed848556fb2b9c7daa44567ea3ca65f3e9d0ffa074bd07": {
       "key": "ce1b6c3196665d30beed848556fb2b9c7daa44567ea3ca65f3e9d0ffa074bd07",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1151,16 +1151,16 @@
     },
     "c77bf548640da28374f14cb4560ec23b0ca83825e685e0be5803a2e6c5b1d1e2": {
       "key": "c77bf548640da28374f14cb4560ec23b0ca83825e685e0be5803a2e6c5b1d1e2",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2.5,
-          "conditions": "geldt voor transacties in vreemde valuta die in euro's worden afgerekend: 'Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro's'",
+          "conditions": "geldt voor transacties in vreemde valuta: \"Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro’s\" op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt; geen cap of drempel vermeld voor deze opslagcomponent",
           "conditionsKnown": true,
-          "quote": "De opslagcomponent in de Wisselkoers is 2,5%.",
+          "quote": "Transacties in vreemde valuta worden tussen het Bedrijf en ICS afgerekend in euro’s. De omrekening naar euro’s gebeurt op basis van de Wisselkoers op de dag en tijd waarop de Transactie bij ICS wordt verwerkt. De opslagcomponent in de Wisselkoers is 2,5%.",
           "section": "Artikel 15 - Regels voor Transacties",
           "documentKind": "terms",
           "documentScope": "ICS Mastercard Corporate",
@@ -1172,7 +1172,7 @@
     "f8131c558bec305d586788f8738e231f9e40f3f661faab21d49439da42e7e470": {
       "key": "f8131c558bec305d586788f8738e231f9e40f3f661faab21d49439da42e7e470",
       "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1212,7 +1212,7 @@
     "040f5b2d53ea189e494d9c142a6729c7cc3a27c8f3435d9624d180840f67fea3": {
       "key": "040f5b2d53ea189e494d9c142a6729c7cc3a27c8f3435d9624d180840f67fea3",
       "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1251,19 +1251,19 @@
     },
     "9513ab92ec2deb2c9c32cee5211ca36cee3b17f1ca01d87a0b8217461ad7a2a3": {
       "key": "9513ab92ec2deb2c9c32cee5211ca36cee3b17f1ca01d87a0b8217461ad7a2a3",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2,
-          "conditions": "the respective foreign transaction (FX) fees depend on the day of the week of the transaction: FX Fees on Weekdays EEA/UK/CH: 0.2% ROW: 2% FX Fees on Weekends EEA/UK/CH: 0.7% ROW: 2.5%",
+          "conditions": "the respective foreign transaction (FX) fees depend on the day of the week of the transaction: FX Fees on Weekdays EEA/UK/CH: 0.2% ROW: 2%; FX Fees on Weekends EEA/UK/CH: 0.7% ROW: 2.5% (reported figure 2% is the weekday ROW payment rate; cash ATM withdrawals are a separate fee)",
           "conditionsKnown": true,
           "quote": "Yes, the respective foreign transaction (FX) fees depend on the day of the week of the transaction: FX Fees on Weekdays EEA/UK/CH: 0.2% ROW: 2% FX Fees on Weekends EEA/UK/CH: 0.7% ROW: 2.5%",
           "section": "Are there any foreign transaction fees?",
           "documentKind": "marketing",
-          "documentScope": null,
+          "documentScope": "Nexo Card",
           "capsExpressedElsewhere": true,
           "unconditionalBasis": null
         }
@@ -1285,7 +1285,7 @@
     "eea03975e4ea9ad9e83d2f818fc34d60ca3a612eeafd7870c32c687bbc600719": {
       "key": "eea03975e4ea9ad9e83d2f818fc34d60ca3a612eeafd7870c32c687bbc600719",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1305,7 +1305,7 @@
     "3009b185022419a6d175ea2a84e5603eb90b5166ab415c059bfbb684b7e84880": {
       "key": "3009b185022419a6d175ea2a84e5603eb90b5166ab415c059bfbb684b7e84880",
       "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1325,7 +1325,7 @@
     "bc6d1a63f2d9dd1d2ffa197e335a2850d3269d8b10f4524962e68a639bb3796e": {
       "key": "bc6d1a63f2d9dd1d2ffa197e335a2850d3269d8b10f4524962e68a639bb3796e",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-06",
+      "lastUsed": "2026-12-20",
       "model": "mistral-medium-latest",
       "reply": {
         "kind": "tool",
@@ -1621,8 +1621,8 @@
     },
     "3f628e6a141b97cdd70ca2aa00b2f9f66d7549ca496dfad8c0fa7086d58baada": {
       "key": "3f628e6a141b97cdd70ca2aa00b2f9f66d7549ca496dfad8c0fa7086d58baada",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1630,7 +1630,7 @@
           "standardPct": 1.5,
           "promoPct": null,
           "promoUntil": null,
-          "conditions": "Dit is de rente op jaarbasis. Een variabele rente kan op ieder moment veranderen. Wijzigt de rente? Dan ontvangt u een e-mail van ons en een bericht in de beveiligde mailbox bij uw Internet Spaarrekening. Geen minimuminleg en geen kosten. Spaar zo veel u wilt.",
+          "conditions": "Dit is de rente op jaarbasis. Een variabele rente kan op ieder moment veranderen. Geen minimuminleg en geen kosten. Uw spaargeld is altijd vrij opneembaar.",
           "conditionsKnown": true,
           "freeWithdrawal": true,
           "quote": "De actuele spaarrente is 1,50%",
@@ -1698,7 +1698,7 @@
     "60efa91623fe987199e9c126cf77bb879b8cf493be02f49bdc68c80cc442de40": {
       "key": "60efa91623fe987199e9c126cf77bb879b8cf493be02f49bdc68c80cc442de40",
       "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1782,8 +1782,8 @@
     },
     "e5e0dfe4dabd49b2560f2d508ec920aa6953202eec90a8823b78ae1b5a68a18a": {
       "key": "e5e0dfe4dabd49b2560f2d508ec920aa6953202eec90a8823b78ae1b5a68a18a",
-      "at": "2026-11-23",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1791,10 +1791,10 @@
           "standardPct": 1.3,
           "promoPct": null,
           "promoUntil": null,
-          "conditions": "Saldoklasse 0 - € 25.000: 1,30%; € 25.000 - € 100.000: 1,20%; saldo boven € 100.000: 1,00%. Voor alle rentes hierboven geldt: variabele rente over je positieve saldo op jaarbasis vanaf 23 oktober 2025. Rentewijzigingen voorbehouden.",
+          "conditions": "Saldoklasse 0 - € 25.000: 1,30%; € 25.000 - € 100.000: 1,20%; Saldo boven € 100.000: 1,00%. Voor alle rentes hierboven geldt: variabele rente over je positieve saldo op jaarbasis vanaf 23 oktober 2025. Rente % vanaf 18 november 2025. Rentewijzigingen voorbehouden.",
           "conditionsKnown": true,
           "freeWithdrawal": null,
-          "quote": "SNS Internet Sparen \n 1,30% \n 1,20% \n 1,00% \n \n \n \n \nVoor alle rentes hierboven geldt: variabele rente over je positieve saldo op jaarbasis vanaf 23 oktober 2025. Rentewijzigingen voorbehouden.",
+          "quote": "SNS Internet Sparen 1,30% 1,20% 1,00%",
           "documentScope": null
         }
       }
@@ -1816,7 +1816,7 @@
     "5a6f050f40bd6bb9395baacf1faf80e9adca79feaa3ac6cb5d54939fe3d449c9": {
       "key": "5a6f050f40bd6bb9395baacf1faf80e9adca79feaa3ac6cb5d54939fe3d449c9",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -1944,19 +1944,19 @@
     },
     "cb67516a6c883b2d905ee970090fa16a58ec7a454ce122bdc2f0d7c1b2132bd9": {
       "key": "cb67516a6c883b2d905ee970090fa16a58ec7a454ce122bdc2f0d7c1b2132bd9",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2,
-          "conditions": "geldt voor 'Betalingen in vreemde valuta' met de Knab Creditcard (betalingen die niet in euro zijn uitgevoerd); geen cap of drempel vermeld op deze regel",
+          "conditions": "geldt voor betalingen in vreemde valuta",
           "conditionsKnown": true,
           "quote": "Betalingen in vreemde valuta 2% koersopslag",
           "section": "Knab Creditcard",
           "documentKind": "tariff-schedule",
-          "documentScope": "Particulier (het particuliere aanbod van Knab)",
+          "documentScope": "Particulier",
           "capsExpressedElsewhere": true,
           "unconditionalBasis": null
         }
@@ -1965,7 +1965,7 @@
     "3808c4aa2cc25087254711f10a687dcab9650f472f7624aba30d5b307fe6f202": {
       "key": "3808c4aa2cc25087254711f10a687dcab9650f472f7624aba30d5b307fe6f202",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2175,14 +2175,14 @@
     },
     "8e7416105c92948f3a23a4c2835224ea760f349159b38b3eded9d43f74f9b10d": {
       "key": "8e7416105c92948f3a23a4c2835224ea760f349159b38b3eded9d43f74f9b10d",
-      "at": "2026-11-29",
-      "lastUsed": "2026-12-06",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2,
-          "conditions": "geldt voor betalingen en geldopnames in vreemde valuta, die worden omgerekend naar euro’s op basis van de Wisselkoers die Visa vaststelt voor Visa Cards (Visa Classic Card is een Visa Card)",
+          "conditions": "Betalingen en geldopnames in vreemde valuta (omgerekend naar euro's op basis van de Wisselkoers)",
           "conditionsKnown": true,
           "quote": "De opslag is 2%.",
           "section": "Artikel 13. Vreemde valuta, transactiekosten en overige kosten",
@@ -2360,7 +2360,7 @@
     "44778b01be64ebedf2890b48b636de7bd635d4c85592757752a9b9eebe7fae09": {
       "key": "44778b01be64ebedf2890b48b636de7bd635d4c85592757752a9b9eebe7fae09",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2473,8 +2473,8 @@
     },
     "692e25bb8a265e0495ecaaf8ddb4a3b2913f913e4eccc340960bb5c1595184c1": {
       "key": "692e25bb8a265e0495ecaaf8ddb4a3b2913f913e4eccc340960bb5c1595184c1",
-      "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2524,7 +2524,7 @@
     "849d62ca132c8051dd7a8de76a7dbcf8b32e892cc2f62f1442a313bf0cf5c743": {
       "key": "849d62ca132c8051dd7a8de76a7dbcf8b32e892cc2f62f1442a313bf0cf5c743",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2537,7 +2537,7 @@
     "1e9d01963df531461fecb646f6e04df32e18e177ea7d112c086026c34aafb34c": {
       "key": "1e9d01963df531461fecb646f6e04df32e18e177ea7d112c086026c34aafb34c",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2548,8 +2548,8 @@
     },
     "f21c9aabd45c5c9e412b07b762bf832161bfc6ed53ab9d578cd98142b1581580": {
       "key": "f21c9aabd45c5c9e412b07b762bf832161bfc6ed53ab9d578cd98142b1581580",
-      "at": "2026-11-29",
-      "lastUsed": "2026-12-06",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2561,7 +2561,7 @@
     "e4ad65a030fc3422a8b354c1aefeb870ec5abe941a868dd592b48953353fcfc1": {
       "key": "e4ad65a030fc3422a8b354c1aefeb870ec5abe941a868dd592b48953353fcfc1",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2613,7 +2613,7 @@
     "0c3ff35cffa4c254d2e8b1ceedca6283939aad8494f5ccf1334917f39ac1f922": {
       "key": "0c3ff35cffa4c254d2e8b1ceedca6283939aad8494f5ccf1334917f39ac1f922",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2664,8 +2664,8 @@
     },
     "432c77eb07a8f09877fc8d7d4eed9647c1cf5776ce57753bfac18debba6c9c91": {
       "key": "432c77eb07a8f09877fc8d7d4eed9647c1cf5776ce57753bfac18debba6c9c91",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2704,7 +2704,7 @@
     "d2d5ca048e78f3326662e506205dc36ea2346a8802405157502a94bbd387d437": {
       "key": "d2d5ca048e78f3326662e506205dc36ea2346a8802405157502a94bbd387d437",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2717,7 +2717,7 @@
     "2eacd4377e743f9372f1cc1fd2cb00b0fa953a5e46e3e5e89b9867259d62254c": {
       "key": "2eacd4377e743f9372f1cc1fd2cb00b0fa953a5e46e3e5e89b9867259d62254c",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2730,7 +2730,7 @@
     "e83b6227ae9dac570ea855e898210f43547b4e589e21396a2739c3e58a22e99a": {
       "key": "e83b6227ae9dac570ea855e898210f43547b4e589e21396a2739c3e58a22e99a",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2967,7 +2967,7 @@
     "fec4f4fdc3fa71750b5deed5ae1a28b5f5ed906af40c060a8cdcc126a63b5e2d": {
       "key": "fec4f4fdc3fa71750b5deed5ae1a28b5f5ed906af40c060a8cdcc126a63b5e2d",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -2979,8 +2979,8 @@
     },
     "ab85f86c69854853b9bd9e8460bb6f86463a1f949a9eea72c3b58b68ac294847": {
       "key": "ab85f86c69854853b9bd9e8460bb6f86463a1f949a9eea72c3b58b68ac294847",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3019,7 +3019,7 @@
     "a402d04d87f71a8f1d69d28aa2d73e3b267e061a72386a4e858bd018ccd72f3c": {
       "key": "a402d04d87f71a8f1d69d28aa2d73e3b267e061a72386a4e858bd018ccd72f3c",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3031,8 +3031,8 @@
     },
     "1d1dca5ddbe47ec33f65954810e1efe4c4705b9ff25515f6217bce171fcf6df7": {
       "key": "1d1dca5ddbe47ec33f65954810e1efe4c4705b9ff25515f6217bce171fcf6df7",
-      "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3044,8 +3044,8 @@
     },
     "69a7a4cdd7e17d6c007b179f10cab1131fe2c6c950bf1ec65119ec1969fb28b2": {
       "key": "69a7a4cdd7e17d6c007b179f10cab1131fe2c6c950bf1ec65119ec1969fb28b2",
-      "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3058,7 +3058,7 @@
     "0c501f1549a3ece0352236d4ea27641b0a35fd21fdb6bd4dae0864292b97e92d": {
       "key": "0c501f1549a3ece0352236d4ea27641b0a35fd21fdb6bd4dae0864292b97e92d",
       "at": "2026-11-29",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3190,8 +3190,8 @@
     },
     "ff92c2fccdd79307ff52741fe69a1aa1f3662dc235cbf903242dd5ccbf5d5c9c": {
       "key": "ff92c2fccdd79307ff52741fe69a1aa1f3662dc235cbf903242dd5ccbf5d5c9c",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-06",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3204,7 +3204,7 @@
     "c0d032d2f81d5f3530c304b3ba9961cd094b77ba0bc50ee8462184088afc69f1": {
       "key": "c0d032d2f81d5f3530c304b3ba9961cd094b77ba0bc50ee8462184088afc69f1",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-06",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3242,16 +3242,16 @@
     },
     "4694a411b74a05d92c2d3d415356aa8577ad122289ea82faaeb493d1e247af6a": {
       "key": "4694a411b74a05d92c2d3d415356aa8577ad122289ea82faaeb493d1e247af6a",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 0,
-          "conditions": "Applies to all card transactions / payments with the 212 Card, even if the purchase is in a currency the customer doesn't hold; the 0.15% FX fee applies only when the customer manually converts money in the app and does not apply to card payments. Other fees may apply.",
+          "conditions": "All card transactions have 0% FX fee, even if the purchase is in a currency the customer doesn't hold; the 0.15% FX fee applies only when the customer manually converts money in the app and does not apply to card payments.",
           "conditionsKnown": true,
-          "quote": "There is no FX fee when paying with the 212 Card. All card transactions have 0% FX fee, even if the purchase is in a currency the customer doesn't hold. Other fees may apply.",
+          "quote": "All card transactions have 0% FX fee, even if the purchase is in a currency the customer doesn't hold.",
           "section": "Can I pay in different currencies using the 212 Card?",
           "documentKind": "other",
           "documentScope": "212 Card",
@@ -3327,8 +3327,8 @@
     },
     "2b959d86eef0e74b3a27cedbef6bba24d196bc7b4fb357d6c161331598d9d2b6": {
       "key": "2b959d86eef0e74b3a27cedbef6bba24d196bc7b4fb357d6c161331598d9d2b6",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3336,7 +3336,7 @@
           "standardPct": 1.9,
           "promoPct": null,
           "promoUntil": null,
-          "conditions": "(Geldig vanaf 1 december 2026); Rente variabel (effectief op jaarbasis). Geen staffels, promotie, noticeperiode of opnamebeperking vermeld voor dit product.",
+          "conditions": "Rente variabel (effectief op jaarbasis); Geldig vanaf 1 december 2026",
           "conditionsKnown": true,
           "freeWithdrawal": null,
           "quote": "Anadolubank Alfa Slimmer Sparen (Geldig vanaf 1 december 2026) 1.90 % Rente variabel (effectief op jaarbasis)",
@@ -3385,8 +3385,8 @@
     },
     "d70a173e623d776f4cc65a08527d21da100ecd4fa56cce7738f0e270431a05b8": {
       "key": "d70a173e623d776f4cc65a08527d21da100ecd4fa56cce7738f0e270431a05b8",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3394,7 +3394,7 @@
           "standardPct": 1.85,
           "promoPct": 3.25,
           "promoUntil": null,
-          "conditions": "Actierente voor nieuwe klanten: \"Profiteer als nieuwe klant nu tijdelijk van de actierente van 3,25% bij het openen van een spaarrekening\" (geen einddatum vermeld; \"nu tijdelijk\"). Verder \"*nominaal op jaarbasis\". Geen rentebanden voor de flexibele rente vermeld.",
+          "conditions": "Actierente voor nieuwe klanten: \"Profiteer als nieuwe klant nu tijdelijk van de actierente van 3,25% bij het openen van een spaarrekening\" — geen einddatum vermeld in het document (\"nu tijdelijk\"); geen rente-einddatum. Verder: \"*nominaal op jaarbasis\". Voor de flexibele rente worden geen staffels/banden vermeld; de 3,20%–3,50% horen bij Deposito Sparen, niet bij Flexibel Sparen.",
           "conditionsKnown": true,
           "freeWithdrawal": null,
           "quote": "Actuele rentetarieven bij Ayvens Bank* Huidige flexibele rente 1,85%",
@@ -3457,7 +3457,7 @@
     "503a6911492eeeb0f4e6559a29747f15fd3737ed99caad5fd845793694a56fff": {
       "key": "503a6911492eeeb0f4e6559a29747f15fd3737ed99caad5fd845793694a56fff",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3546,8 +3546,8 @@
     },
     "5ef5c3c6ae7c36fa80d309c34bdaca86398d2533fea01915cd0e147f6659c6d3": {
       "key": "5ef5c3c6ae7c36fa80d309c34bdaca86398d2533fea01915cd0e147f6659c6d3",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-06",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3555,10 +3555,10 @@
           "standardPct": 1.6,
           "promoPct": null,
           "promoUntil": null,
-          "conditions": "Variabele rente, banded by bedrag: €0 t/m €10.000 = 1,60%; Boven €10.000 t/m €20.000 = 1,50%; Boven €20.000 t/m €100.000 = 1,40%; Boven €100.000 t/m € 5 miljoen = 1,30%; Boven € 5 miljoen = 0,00%. \"Deze rentes kunnen veranderen.\"",
+          "conditions": "Variabele rente (deze rentes kunnen veranderen): €0 t/m €10.000 = 1,60%; Boven €10.000 t/m €20.000 = 1,50%; Boven €20.000 t/m €100.000 = 1,40%; Boven €100.000 t/m € 5 miljoen = 1,30%; Boven € 5 miljoen = 0,00%.",
           "conditionsKnown": true,
           "freeWithdrawal": null,
-          "quote": "Rabo SpaarRekening\n\n### Variabele rente\n\n| Bedrag | Huidige rente |\n| --- | --- |\n| €0 t/m €10.000 | 1,60% |",
+          "quote": "| €0 t/m €10.000 | 1,60% |",
           "documentScope": null
         }
       }
@@ -3566,7 +3566,7 @@
     "29d751cfc949b9bf92abdd770ef290881835f8ce8cb77160ed205fafc1bcfe86": {
       "key": "29d751cfc949b9bf92abdd770ef290881835f8ce8cb77160ed205fafc1bcfe86",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3589,8 +3589,8 @@
     },
     "2ebf3ec7da08fd51b9da24b13b408b334b921d1bf311c84e4439433a5e56dc08": {
       "key": "2ebf3ec7da08fd51b9da24b13b408b334b921d1bf311c84e4439433a5e56dc08",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3663,8 +3663,8 @@
     },
     "028434676d2ee03b1ea772902d67ec823898f9fc0ec503a05e7e7f4f3944b009": {
       "key": "028434676d2ee03b1ea772902d67ec823898f9fc0ec503a05e7e7f4f3944b009",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3689,8 +3689,8 @@
     },
     "4fccc4e9e3c1446aff52d25a6205c777b69e7ab9bab3f0b24ad1e61806587018": {
       "key": "4fccc4e9e3c1446aff52d25a6205c777b69e7ab9bab3f0b24ad1e61806587018",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3715,8 +3715,8 @@
     },
     "76a049521434d9a92c328124e55ac2a2827193cb603bf458722c95c2f3e98f60": {
       "key": "76a049521434d9a92c328124e55ac2a2827193cb603bf458722c95c2f3e98f60",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3729,7 +3729,7 @@
     "744b21d160affb17f94ddc1d42d6c01f1f02d3be1c581d2fa049373f1f452d95": {
       "key": "744b21d160affb17f94ddc1d42d6c01f1f02d3be1c581d2fa049373f1f452d95",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3741,8 +3741,8 @@
     },
     "769225380dea54cf050da8bd6937e129cf08dbb83d6ac057d8438e16507b553d": {
       "key": "769225380dea54cf050da8bd6937e129cf08dbb83d6ac057d8438e16507b553d",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3755,7 +3755,7 @@
     "95e81e462ffca295e911bb7779e2a66f2353c6acb6b1174d6ac359d5c0a569a0": {
       "key": "95e81e462ffca295e911bb7779e2a66f2353c6acb6b1174d6ac359d5c0a569a0",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3940,7 +3940,7 @@
     "1c05d23f2a26298aa9cef1dd8fbced1bb4ee19ca12ff72f76b9682197558055a": {
       "key": "1c05d23f2a26298aa9cef1dd8fbced1bb4ee19ca12ff72f76b9682197558055a",
       "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3952,8 +3952,8 @@
     },
     "fa33d290f2f45443aad59fbab7bf276310ca41134adaf8c2a559b9dd9c37d3b7": {
       "key": "fa33d290f2f45443aad59fbab7bf276310ca41134adaf8c2a559b9dd9c37d3b7",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3965,8 +3965,8 @@
     },
     "b73958de64985a3ebdae2b3a44cd62c7875064eca7efcbf68607724caff7d1d0": {
       "key": "b73958de64985a3ebdae2b3a44cd62c7875064eca7efcbf68607724caff7d1d0",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -3978,8 +3978,8 @@
     },
     "be6374c14ddf8ba9de736f89b30fed44d1d7716096e5e4c513d9857835bf45b1": {
       "key": "be6374c14ddf8ba9de736f89b30fed44d1d7716096e5e4c513d9857835bf45b1",
-      "at": "2026-12-06",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4083,7 +4083,7 @@
     "a81221ce8e139ce85a897cb674738501ee4ca920b420577b68021df02179f80a": {
       "key": "a81221ce8e139ce85a897cb674738501ee4ca920b420577b68021df02179f80a",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4103,7 +4103,7 @@
     "a41f88be757ce41c00254d89d848dc177a266fb6ee2fbd72450fb414667ab818": {
       "key": "a41f88be757ce41c00254d89d848dc177a266fb6ee2fbd72450fb414667ab818",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4123,7 +4123,7 @@
     "6667622ea4cd61a223e4c841ed3f7f5e1e77bc5d6db32d1331bc478a2b600d08": {
       "key": "6667622ea4cd61a223e4c841ed3f7f5e1e77bc5d6db32d1331bc478a2b600d08",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4142,17 +4142,17 @@
     },
     "f32d096f17ab2d9b72d1f9e1abcf51b3fceeeb346f540c6e3dc67a1d71520408": {
       "key": "f32d096f17ab2d9b72d1f9e1abcf51b3fceeeb346f540c6e3dc67a1d71520408",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "fxFeePct": 2,
-          "conditions": "Rabo Comfort; betalen met een creditcard in vreemde valuta [RaboCard, Rabo GoldCard]",
+          "conditions": "geldt voor betalen met een creditcard in vreemde valuta [RaboCard, Rabo GoldCard]",
           "conditionsKnown": true,
-          "quote": "€ 0,00 + 2,0% opslag",
-          "section": "Betalen met een creditcard",
+          "quote": "    Betalen met een creditcard\n    In vreemde valuta\n    [RaboCard, Rabo GoldCard]                                                   € 0,00 + 2,0% opslag",
+          "section": "Kaarten en contanten",
           "documentKind": "tariff-schedule",
           "documentScope": "Rabo Comfort",
           "capsExpressedElsewhere": true,
@@ -4196,7 +4196,7 @@
     "e13feed276980b3b0459b3fcae63aa27fba02898d0c689ebc52f475fc6f5ee40": {
       "key": "e13feed276980b3b0459b3fcae63aa27fba02898d0c689ebc52f475fc6f5ee40",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4353,14 +4353,14 @@
     },
     "0e3321e6f97f33c4251d212f812ab2322507aa894a0d307cb97823a99ca90d0a": {
       "key": "0e3321e6f97f33c4251d212f812ab2322507aa894a0d307cb97823a99ca90d0a",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
         "input": {
           "status": "still_stated",
-          "quote": "Are there any foreign transaction fees? Yes, the respective foreign transaction (FX) fees depend on the day of the week of the transaction: FX Fees on Weekdays EEA/UK/CH: 0.2% ROW: 2% FX Fees on Weekends EEA/UK/CH: 0.7% ROW: 2.5%"
+          "quote": "FX Fees on Weekdays EEA/UK/CH: 0.2% ROW: 2% FX Fees on Weekends EEA/UK/CH: 0.7% ROW: 2.5%"
         }
       }
     },
@@ -4419,8 +4419,8 @@
     },
     "53182cf5684e27b3c0ce92db3b75a7eb127003782903517b5176c027438cb34e": {
       "key": "53182cf5684e27b3c0ce92db3b75a7eb127003782903517b5176c027438cb34e",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4428,10 +4428,10 @@
           "standardPct": 1.65,
           "promoPct": null,
           "promoUntil": null,
-          "conditions": "Wij vergoeden over jouw saldo op de NIBC Spaarrekening een variabele rente. Spaarrekening (vrij opneembaar).",
+          "conditions": "Wij vergoeden over jouw saldo op de NIBC Spaarrekening een variabele rente. Spaarrekening (vrij opneembaar). Bij het berekenen van de rente gaan wij uit van het werkelijk aantal dagen per maand en 365 dagen per jaar. In een schrikkeljaar zijn dit er 366. Geen rente staffels of promotievoorwaarden voor de Spaarrekening vermeld.",
           "conditionsKnown": true,
           "freeWithdrawal": true,
-          "quote": "ing\n 1,65%",
+          "quote": "ing \n 1,65%",
           "documentScope": null
         }
       }
@@ -4477,7 +4477,7 @@
     "70f1075531a9254f5dc0ed3567dff5990a0b5428a67ed7e483238552ea216a83": {
       "key": "70f1075531a9254f5dc0ed3567dff5990a0b5428a67ed7e483238552ea216a83",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4580,7 +4580,7 @@
     "c48906492c44d0f8d2557906bf1bfcab6ebe2823d324a25fcfad9d08b904ea4c": {
       "key": "c48906492c44d0f8d2557906bf1bfcab6ebe2823d324a25fcfad9d08b904ea4c",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4689,7 +4689,7 @@
     "ad73cb6900eecc377eeebebb2888439d62977e907794c8e8dae5e695ec4ab803": {
       "key": "ad73cb6900eecc377eeebebb2888439d62977e907794c8e8dae5e695ec4ab803",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4701,8 +4701,8 @@
     },
     "ebb9dbafda649811fe05ff64429306fffbfeedeb821a1b68698b4e75a3a77efd": {
       "key": "ebb9dbafda649811fe05ff64429306fffbfeedeb821a1b68698b4e75a3a77efd",
-      "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4728,7 +4728,7 @@
     "895355edab5de7c9977e123c7d0d3da2446f1cf9e6563a45f8a27de9632d500d": {
       "key": "895355edab5de7c9977e123c7d0d3da2446f1cf9e6563a45f8a27de9632d500d",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4741,7 +4741,7 @@
     "a4afe8a89a9fc8338d9bdb9e3f0e3dfa8286e60ddf2ae33eec06534dbb2465db": {
       "key": "a4afe8a89a9fc8338d9bdb9e3f0e3dfa8286e60ddf2ae33eec06534dbb2465db",
       "at": "2026-12-13",
-      "lastUsed": "2026-12-13",
+      "lastUsed": "2026-12-20",
       "model": "mistral-large-latest",
       "reply": {
         "kind": "tool",
@@ -4761,6 +4761,1081 @@
         "input": {
           "status": "still_stated",
           "quote": "Toename van kosten zorgt ervoor dat we de jaarbijdrage van de Mastercard Black vanaf 1 juli 2025 verhogen van €&nbsp;204 naar €&nbsp;225, en bij de Extra Card van €&nbsp;124 naar €&nbsp;135."
+        }
+      }
+    },
+    "0c026245bffd277e4460f4ed6e28edd6393b46ac640d4d435598ae68d9eb18ed": {
+      "key": "0c026245bffd277e4460f4ed6e28edd6393b46ac640d4d435598ae68d9eb18ed",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 1.4,
+          "conditions": "particulieren; betalen met de Betaalpas in het buitenland: \"In vreemde valuta\"; voetnoot 1: \"ING berekent een koersopslag op alle transacties in vreemde valuta\" — geen maximum voor de Betaalpas stated",
+          "conditionsKnown": true,
+          "quote": "• In vreemde valuta                                                              1,40 % koersopslag1",
+          "section": "Met een Betaalpas in het buitenland",
+          "documentKind": "tariff-schedule",
+          "documentScope": "particulieren",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "3944104c93d874a24f39fadd45b1192d285e58914972d798fa298b7d0b2ca5a6": {
+      "key": "3944104c93d874a24f39fadd45b1192d285e58914972d798fa298b7d0b2ca5a6",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "ABN AMRO en ABN AMRO Mees Pierson; geldt voor Betalingen en geldopnames in vreemde valuta die door Mastercard naar euro’s worden omgerekend op basis van de Wisselkoers (artikel 13.1); artikel 13.1 vermeldt voor deze opslag geen maximum, drempel of vrijgesteld bedrag.",
+          "conditionsKnown": true,
+          "quote": "De opslag is 2%.",
+          "section": "Artikel 13. Vreemde valuta, transactiekosten en overige kosten.",
+          "documentKind": "terms",
+          "documentScope": "ABN AMRO en ABN AMRO Mees Pierson",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "5059b082644555018c504f905bed894b2e3a6c45c61abe3a51289f5b8efa2e4e": {
+      "key": "5059b082644555018c504f905bed894b2e3a6c45c61abe3a51289f5b8efa2e4e",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 0.5,
+          "conditions": "Kaartbetaling (vreemde valuta), bunq Core: De werkelijke Mastercard wisselkoers en 0,5% valutaschommelingenpreventie",
+          "conditionsKnown": true,
+          "quote": "wisselkoers en 0,5%",
+          "section": "Kaartbetaling",
+          "documentKind": "tariff-schedule",
+          "documentScope": null,
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "9b6a347a84ea8a25cea53e0964677290d298f1f128d4f0bd7c225648a4b15449": {
+      "key": "9b6a347a84ea8a25cea53e0964677290d298f1f128d4f0bd7c225648a4b15449",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 0.5,
+          "conditions": "bunq Pro — Kaartbetaling (vreemde valuta): de werkelijke Mastercard wisselkoers en 0,5% valutaschommelingenpreventie; transacties die worden uitgevoerd in andere valuta dan euro.",
+          "conditionsKnown": true,
+          "quote": "wisselkoers en 0,5%",
+          "section": "Kaartbetaling",
+          "documentKind": "tariff-schedule",
+          "documentScope": "Personal en Business",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "0bce2490af1cd41e81b9d5a957ff9a70e5b9bd2592c1f6db63cedb4ffccab784": {
+      "key": "0bce2490af1cd41e81b9d5a957ff9a70e5b9bd2592c1f6db63cedb4ffccab784",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 2.51,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "Rate depends on the chosen term (table \"Term | Gross annual interest rate\"); since December 15, 2026 at 21:00 CET you can lock in up to 2.51% a year — table row \"24 months | 2.51%\". Term Deposits opened before December 15, 2026 at 21:00 CET keep the rate locked in until they end (previous table: 3 months 1.76%, 6 months 1.86%, …). \"Minimum deposit: €1,000\"; \"Maximum per Term Deposit: €100,000\"; \"Total maximum across all Term Deposits: €100,000\" — the combined total of Term Deposit accounts can't exceed €100,000. \"Once you start the term, you can't add more money to that Term Deposit.\" At the end of the term, interest is paid out and the Term Deposit automatically closes. Early termination via account settings incurs a \"Term Deposit Cancellation Penalty fee\"; the penalty is waived within 14 days of opening, or in special circumstances (Death, Disability, Unemployment, Debt restructuring, Voluntary debt settlement) with evidence. Eligibility: 18 years or older and a verified Personal account with an available bunq plan. Term Deposit interest counts toward total savings interest up to €100,000 total (e.g. €80,000 in a Term Deposit + €40,000 in a regular Savings Account → regular savings interest only on the remaining €20,000 of the limit; the final €20,000 earns no interest).",
+          "conditionsKnown": true,
+          "freeWithdrawal": false,
+          "quote": "Since December 15, 2026 at 21:00 CET, you can lock in up to **2.51%** a year, up from 2.11%.",
+          "documentScope": "bunq Termijndeposito (Term Deposits)"
+        }
+      }
+    },
+    "496254e366b0c711eb0095e21d1192e7f4547595604cedb9c234a71fb5c21ac0": {
+      "key": "496254e366b0c711eb0095e21d1192e7f4547595604cedb9c234a71fb5c21ac0",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 1,
+          "conditions": "Triodos Internet Betaalrekening; betalen met een betaalpas in vreemde valuta",
+          "conditionsKnown": true,
+          "quote": "1% over het betaalde bedrag",
+          "section": "Kaarten en contanten",
+          "documentKind": "tariff-schedule",
+          "documentScope": "Triodos Internet Betaalrekening",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "df122fdab68becddc329222c2f8cc5ffdd253409e157bb883a322d5591cbf919": {
+      "key": "df122fdab68becddc329222c2f8cc5ffdd253409e157bb883a322d5591cbf919",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "not_on_page"
+        }
+      }
+    },
+    "5ef1be49f0ecba566b693e8c68ca4817125c5aa5d2ebac89afc6fc2c59056e64": {
+      "key": "5ef1be49f0ecba566b693e8c68ca4817125c5aa5d2ebac89afc6fc2c59056e64",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "     Kaartbetaling          De werkelijke            De werkelijke            De werkelijke            n.v.t.         De werkelijke            De werkelijke            De werkelijke\n     (vreemde valuta)       Mastercard               Mastercard               Mastercard                              Mastercard               Mastercard               Mastercard\n                            wisselkoers en 0,5%      wisselkoers en 0,5%      wisselkoers en 0,5%                     wisselkoers en 0,5%      wisselkoers en 0,5%      wisselkoers en 0,5%"
+        }
+      }
+    },
+    "0eabfdac644b1b9ea0496d2f976b924c2fe5738352a5efc9d4fb9213c349cb4c": {
+      "key": "0eabfdac644b1b9ea0496d2f976b924c2fe5738352a5efc9d4fb9213c349cb4c",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "     Kaartbetaling          De werkelijke            De werkelijke            De werkelijke            n.v.t.         De werkelijke            De werkelijke            De werkelijke\n     (vreemde valuta)       Mastercard               Mastercard               Mastercard                              Mastercard               Mastercard               Mastercard\n                            wisselkoers en 0,5%      wisselkoers en 0,5%      wisselkoers en 0,5%                     wisselkoers en 0,5%      wisselkoers en 0,5%      wisselkoers en 0,5%"
+        }
+      }
+    },
+    "35902ff8d719a1613abc62067f5bc8551cc561356f7cbb9688eb4eda9ca3d48b": {
+      "key": "35902ff8d719a1613abc62067f5bc8551cc561356f7cbb9688eb4eda9ca3d48b",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 0.3,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "N26 Instant Savings account interest rates are based on your main N26 plan: from 11/06/2025 onwards, 0.30% p.a. for Standard and Smart, 0.50% p.a. for N26 Go, and 1.50% p.a. for Metal (before taxes). Please note that rates per plan can be changed by N26 over time. Interest is calculated daily and paid out monthly, and is only earned on funds held in your Instant Savings account. Available at no extra cost in the N26 app in Estonia, Finland, Greece, Ireland, Latvia, Lithuania, Luxembourg, the Netherlands, Portugal, Slovakia, and Slovenia. Withholding taxes may apply for customers who are residents of Germany, in which case N26 will withhold taxes on paid interest. Money in bank accounts — including N26 Instant Savings — is protected up to €100,000 by the German Deposit Guarantee Scheme.",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "N26 Instant Savings account interest rates are based on your main N26 plan: from 11/06/2025 onwards, 0.30% p.a. for Standard and Smart, 0.50% p.a. for N26 Go, and 1.50% p.a. for Metal (before taxes).",
+          "documentScope": "N26 Instant Savings"
+        }
+      }
+    },
+    "2ecab2f526af6d2c7554a56ff09111de57c3a73dc05fa2ad961b60f1f795ce91": {
+      "key": "2ecab2f526af6d2c7554a56ff09111de57c3a73dc05fa2ad961b60f1f795ce91",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 2.63,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "Variable annual return, not a guaranteed deposit rate: \"The variable annual return rate shown (2.63%) is presented net of fees and reflects information provided by the fund manager, Fidelity International, as of 18/11/2026. This rate is subject to change on a daily basis based on market conditions.\" \"All investments carry a risk of capital loss. A flexible cash fund is not a guaranteed investment, and a total loss of your investment is possible at any time. The risk of loss of principal is borne entirely by the investor. Investing in a flexible cash fund differs from an investment in deposits.\" Proceeds from this sale may take up to 2 business days to reach your account. T&Cs apply.",
+          "conditionsKnown": true,
+          "freeWithdrawal": false,
+          "quote": "The variable annual return rate shown (2.63%) is presented net of fees and reflects information provided by the fund manager, Fidelity International, as of 18/11/2026. This rate is subject to change on a daily basis based on market conditions.",
+          "documentScope": "N26 Metal"
+        }
+      }
+    },
+    "2a8cb1312c9c1ec34c684fff9716ad4d14f75f1b8c0be7d96324ab917b7c3555": {
+      "key": "2a8cb1312c9c1ec34c684fff9716ad4d14f75f1b8c0be7d96324ab917b7c3555",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "conditions": "Variable rates are based on 7 day performance as of 10/11/2026. Growth is not guaranteed and your money is at risk if governments default or interest rates go negative. Capital at risk, growth not guaranteed. For EUR: The annual fee is 0,26% and includes what you pay Wise (0,16%). You can transfer up to €120,000 each day from Interest currencies; any amount over €120,000 adds a processing time of up to 2 working days. In certain circumstances we might need to temporarily limit the amount of money you can withdraw, send or spend each day, but you'd still always be able to get full access to your money within 2 working days. If your money is in a Jar, you'll need to move it to a balance if you want to spend it. Interest is offered through Wise Assets Europe AS, authorised and regulated as an investment firm by the Estonian Financial Supervision Authority. (The same page lists USD at 3,66%.)",
+          "conditionsKnown": true,
+          "documentScope": "Wise Rente / Interest (wise.com/nl/interest/)",
+          "freeWithdrawal": false,
+          "promoPct": null,
+          "promoUntil": null,
+          "quote": "###### EUR\n\n##### 2,32%",
+          "standardPct": 2.32
+        }
+      }
+    },
+    "72cb466f96acd73eefe8ce588ee3ae172c13a30bd8cf12be8a055a3f76d28a70": {
+      "key": "72cb466f96acd73eefe8ce588ee3ae172c13a30bd8cf12be8a055a3f76d28a70",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Je profiteert direct van de leidende Visa-wisselkoersen bij uitgaven in het buitenland. We rekenen geen valutawisselvergoedingen."
+        }
+      }
+    },
+    "3e1d565aa92404f475002aa4c1cd14b7f24b0ce60deca26f2ef93c138348d635": {
+      "key": "3e1d565aa92404f475002aa4c1cd14b7f24b0ce60deca26f2ef93c138348d635",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 4,
+          "promoPct": 4,
+          "promoUntil": "tot 01.03.2027",
+          "conditions": "De aanbieding van 4 % per jaar geldt uitsluitend voor nieuwe klanten op het cash-saldo tot € 20.000 tot 01.03.2027, algemene voorwaarden zijn van toepassing. Dagelijks berekend. Maandelijks uitbetaald. Volledige flexibiliteit om op elk moment op te nemen. Als klant van het Nederlandse bijkantoor met een Nederlandse IBAN ontvang je de volledige ECB-rente op je saldo — zonder limiet. Saldo wordt aangehouden op een omnibus trustrekening bij gerenommeerde partnerbanken; deze gelden vallen onder het depositogarantiestelsel van de betreffende partnerbank, tot €100.000 per klant.",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "Activeer 4 % rente op kassaldo's tot € 20.000 voor nieuwe klanten. Tot 01.03.2027. Dagelijks berekend. Maandelijks uitbetaald. Volledige flexibiliteit om op elk moment op te nemen.",
+          "documentScope": "Trade Republic: 4 % per jaar over je saldo"
+        }
+      }
+    },
+    "3230d1447ced091da791557898da053df5295bc6621d6458266a8d4430c8b10d": {
+      "key": "3230d1447ced091da791557898da053df5295bc6621d6458266a8d4430c8b10d",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "Visa World Card",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "872930bae5b243ac576f21675c84ea02e2d169f6e229653bf1cdd4d912e8ada0": {
+      "key": "872930bae5b243ac576f21675c84ea02e2d169f6e229653bf1cdd4d912e8ada0",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "World Card Platinum",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "dd79aceb9677cf548dc764e3759d7dd9b546d923806f33259d8c14ccabcb8fe9": {
+      "key": "dd79aceb9677cf548dc764e3759d7dd9b546d923806f33259d8c14ccabcb8fe9",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "Visa World Card Panda",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "82aba587e1774f94466530387ec64e92ac373ca66c96a008b7a4f46b85a80328": {
+      "key": "82aba587e1774f94466530387ec64e92ac373ca66c96a008b7a4f46b85a80328",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "Mastercard Classic",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "c6a39ec65d4fcc8405da4bb34eb77203553345d104168ca3ece602861d199c50": {
+      "key": "c6a39ec65d4fcc8405da4bb34eb77203553345d104168ca3ece602861d199c50",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "Mastercard Gold",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "71688a21b49b86f82fe3714ec4498d8ef8fc15728241641c2280e722079ce3ae": {
+      "key": "71688a21b49b86f82fe3714ec4498d8ef8fc15728241641c2280e722079ce3ae",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "Mastercard Black",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "ba387a19f0530ea0e058eb28f546a92554e7ef58beda2e732b7a564003df9298": {
+      "key": "ba387a19f0530ea0e058eb28f546a92554e7ef58beda2e732b7a564003df9298",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "voor EU landen zonder euro en voor landen buiten EU",
+          "conditionsKnown": true,
+          "quote": "Koersopslag: 2% voor EU landen zonder euro en voor landen buiten EU",
+          "section": "Overige kosten",
+          "documentKind": "marketing",
+          "documentScope": "ANWB Visa Silver Card",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "e0fe98744dba87861a42d35345117081a930aa0ec1fa69d31b910ce6d727cb69": {
+      "key": "e0fe98744dba87861a42d35345117081a930aa0ec1fa69d31b910ce6d727cb69",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 1,
+          "conditions": "Variable spread may apply when spending, FX fees apply, and third-party fees may apply at ATMs. See Pricing for details.",
+          "conditionsKnown": true,
+          "quote": "FX Fees 1% ² 0%, $2.50 per foreign ATM withdrawal 3%, $2.50 per foreign ATM withdrawal",
+          "section": "Compare Krak Debit Card with others",
+          "documentKind": "marketing",
+          "documentScope": "Krak Debit Card",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "278a9f3b3c5ac2df536a592cc43dfdfa4e838413241e72e7c1c3eda11ab75b04": {
+      "key": "278a9f3b3c5ac2df536a592cc43dfdfa4e838413241e72e7c1c3eda11ab75b04",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 2.4,
+          "promoPct": 3.1,
+          "promoUntil": "gedurende 6 maanden",
+          "conditions": "*Promotionele rente voor nieuwe klanten gedurende 6 maanden op de eerste € 250.000. Boven dat bedrag en daarna op het hele bedrag basisrente, momenteel 2,40%. Variabele rente. Maandelijkse rentebetaling. Er wordt rente uitgekeerd op bedragen tot en met € 1.000.000 per rekening; op het bedrag boven deze limiet wordt geen rente uitgekeerd. Geen kosten.",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "*Promotionele rente voor nieuwe klanten gedurende 6 maanden op de eerste € 250.000. Boven dat bedrag en daarna op het hele bedrag basisrente, momenteel 2,40 %",
+          "documentScope": "Spaarrekening"
+        }
+      }
+    },
+    "61b4acf01f0694a6aa6a8a0a0c524e66f1c0b43473cb398728bb5db892b644ec": {
+      "key": "61b4acf01f0694a6aa6a8a0a0c524e66f1c0b43473cb398728bb5db892b644ec",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "changed",
+          "quote": "*Promotionele rente voor nieuwe klanten gedurende 6 maanden op de eerste € 250.000. Boven dat bedrag en daarna op het hele bedrag basisrente, momenteel 2,40 %",
+          "newValue": 2.4
+        }
+      }
+    },
+    "83cf63d8e05dca19c85159244d0930ad3c2f61dd2b872aa07ec4f399bd5c3d4d": {
+      "key": "83cf63d8e05dca19c85159244d0930ad3c2f61dd2b872aa07ec4f399bd5c3d4d",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.85,
+          "promoPct": 3,
+          "promoUntil": "6 maanden lang geldig",
+          "conditions": "S@veOnlinerekening: > €0 1,85%; Welkomstactie alleen voor nieuwe klanten, 6 maanden lang geldig t/m €50.000 3,00%; > €50.000 1,85%; DHB Bank behoudt zich het recht voor om over saldi boven de € 500.000 een afwijkende rente te vergoeden.",
+          "conditionsKnown": true,
+          "freeWithdrawal": null,
+          "quote": "S@veOnlinerekening &gt; €0 1,85% 14.07.2026",
+          "documentScope": null
+        }
+      }
+    },
+    "7b319d2fc563f4623c4a602b8961872780b419ec3f8fc05c1159922e001bc69f": {
+      "key": "7b319d2fc563f4623c4a602b8961872780b419ec3f8fc05c1159922e001bc69f",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 2.6,
+          "promoPct": 2.85,
+          "promoUntil": "in januari",
+          "conditions": "Variabele rente, onder andere gebaseerd op marktrentes. 2,60% p.j. op onbeperkt tegoed; geen minimale inleg, altijd beschikbaar en toegankelijk in de app; beschikbaarheid 24/7 realtime; rente wordt dagelijks berekend en maandelijks uitbetaald. Promotie: \"Meer rente in januari: 2,85% p.j.* (variabel) over een onbeperkt saldo.\" Depositogarantie: met PRIME+ tot 5 × € 100.000 via spreiding over Scalable en vier partnerbanken; zonder PRIME+ tot € 100.000 per bank of gekwalificeerde geldmarktfondsen (UCITS), ook mogelijk als enige bewaarmethode.",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "Rente 2,60% p.j.* op onbeperkt tegoed",
+          "documentScope": "Scalable Overnight account"
+        }
+      }
+    },
+    "19c8683625270e3b9954c573b2480f1f348820c3daac8adce208b34f842640fd": {
+      "key": "19c8683625270e3b9954c573b2480f1f348820c3daac8adce208b34f842640fd",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 1,
+          "conditions": "on purchases in a currency other than USD (non-USD); applies on every membership (Lite, Pro, Max); network fees may also apply",
+          "conditionsKnown": true,
+          "quote": "On every membership, card purchases carry a **0.5% Tria fee**, plus a **1% Visa foreign exchange fee** on purchases in a currency other than USD (network fees may also apply).",
+          "section": "Choosing Your Membership",
+          "documentKind": "other",
+          "documentScope": null,
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "f36717ee45d40ef07ecef59c206f304932a4cd22d4a138a577b8f178b8bd1144": {
+      "key": "f36717ee45d40ef07ecef59c206f304932a4cd22d4a138a577b8f178b8bd1144",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 2.25,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "De rente is van toepassing op het saldo t/m € 300.000. Voor saldi boven € 300.000 is de rente 0,00%. Iedere maand ontvang je de rente op je Open Spaarrekening.",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "Ontvang 2,25%* rente op je spaarsaldo t/m € 300.000.",
+          "documentScope": "Open Spaarrekening: 2,25% rente!"
+        }
+      }
+    },
+    "1dd0100a9c92a4e041c8167f4f154cc5f8859110c79b949ac4405d802354d77f": {
+      "key": "1dd0100a9c92a4e041c8167f4f154cc5f8859110c79b949ac4405d802354d77f",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.8,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "voor bestaande klanten; Minimale inleg is €2.000,- of tegenwaarde €2.000,- in US Dollar, Turkse Lira en Britse Pond.",
+          "conditionsKnown": true,
+          "freeWithdrawal": null,
+          "quote": "Geldig per 7 juli 2025\nEuro-Plus Spaarrekening 1,80% effectief op jaarbasis (voor bestaande klanten)",
+          "documentScope": null
+        }
+      }
+    },
+    "db0f901818c4a12b82ef51a77cac29882b0bb46267c11fe98767d565b182c031": {
+      "key": "db0f901818c4a12b82ef51a77cac29882b0bb46267c11fe98767d565b182c031",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.7,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "Onderstaande rentes zijn variabele rentes op jaarbasis. rentewijzigingen voorbehouden. Bij Internetsparen is de rente variabel. Dit betekent dat de rente kan wijzigen tijdens de looptijd. Elk deel van het saldo op je internetspaarrekening heeft een eigen rentepercentage. Deze delen noemen we 'saldoklassen'. Saldoklassen: € 0,- tot en met € 10.000,- 1,70%; Boven € 10.000,- tot en met € 25.000,- 1,55%; Boven € 25.000,- tot en met € 100.000,- 1,45%; Boven € 100.000,- 1,30%. De saldoklassen en rentes gelden per internetspaarrekening en niet per persoon. Je kunt maximaal twee internetspaarrekeningen bij ons hebben.",
+          "conditionsKnown": true,
+          "freeWithdrawal": null,
+          "quote": "Huidige saldoklasse Huidige rente € 0,- tot en met € 10.000,- 1,70% Boven € 10.000,- tot en met € 25.000,- 1,55% Boven € 25.000,- tot en met € 100.000,- 1,45% Boven € 100.000,- 1,30%",
+          "documentScope": null
+        }
+      }
+    },
+    "49e1d30ccd93836a563c16b2aff3ecefefdaf84334c70d22d1694dd7fa1bdf05": {
+      "key": "49e1d30ccd93836a563c16b2aff3ecefefdaf84334c70d22d1694dd7fa1bdf05",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.35,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "Saldoklassen voor Direct Sparen: € 0 tot en met € 500.000: 1,35% (basisrente 1,35%, bonusrente n.v.t.); € 500.000 tot en met € 1.000.000: 1,45% (basisrente 1,45%, bonusrente n.v.t.); vanaf € 1.000.000: 0,00%. De rentes gelden vanaf 11 december 2026. Alle genoemde rentes zijn op jaarbasis.",
+          "conditionsKnown": true,
+          "freeWithdrawal": null,
+          "quote": "Direct Sparen € 0 tot en met € 500.000 1,35% 1,35% n.v.t.",
+          "documentScope": null
+        }
+      }
+    },
+    "a90b452bc5dbbb8f352a9706f731cb0b2acd9a90537723674933e304efbb4ba9": {
+      "key": "a90b452bc5dbbb8f352a9706f731cb0b2acd9a90537723674933e304efbb4ba9",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.25,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "De rente bedraagt 1,25% bij een saldo tot en met € 10.000. Vanaf €10.000 tot en met € 25.000 ontvang je 1,10% en vanaf € 25.000 tot en met € 100.000 ontvang je 1,00%. Op het saldo daarboven ontvang je 1,00% rente (sinds 01-11-2026, wijzigingen voorbehouden). Je kunt zo vaak als je wilt geld storten en opnemen. Het openen en aanhouden van Internet Sparen is gratis. Groeit je vermogen boven de € 500.000? Neem dan contact op met Triodos Bank Private Banking via 030 693 6505.",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "De rente bedraagt 1,25%bij een saldo tot en met € 10.000. Vanaf €10.000 tot en met€ 25.000 ontvang je 1,10%en vanaf € 25.000 tot en met € 100.000 ontvang je 1,00%. Op het saldo daarboven ontvang je 1,00% rente (sinds 01-11-2026, wijzigingen voorbehouden).*",
+          "documentScope": null
+        }
+      }
+    },
+    "5551558b295b9dadbf1db60f2de7369895929b34f48c5b45c8ca6abe9b3843c7": {
+      "key": "5551558b295b9dadbf1db60f2de7369895929b34f48c5b45c8ca6abe9b3843c7",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.3,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "Geen verplichtingen: storten en opnemen wanneer u wilt; De rente is variabel en kan dus elk moment verhoogd of verlaagd worden; De rente wordt maandelijks bijgeschreven; Brand New Day heeft de mogelijkheid om een negatief rentepercentage te hanteren of om het saldo op de rekening in verschillende categorieën (qua saldo) in te delen en voor iedere categorie een ander rentepercentage te hanteren. Momenteel is dat echter niet het geval. Bijzonderheden: huidige rente per 07-05-2025",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "Variabele rente: 1,30% per jaar",
+          "documentScope": null
+        }
+      }
+    },
+    "540751e6c42d9ba2121b4cb7915507b3aee7b9848304822f163b70e9b4e25190": {
+      "key": "540751e6c42d9ba2121b4cb7915507b3aee7b9848304822f163b70e9b4e25190",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "standardPct": 1.5,
+          "promoPct": null,
+          "promoUntil": null,
+          "conditions": "Saldo 1 tot 1.000.000 EUR; Minimumbedrag: € 1 Maximumbedrag: € 1.000.000 Dagelijks opvraagbaar. (De 3,10% actierente met asterisk staat op de Welkom Spaarrekening, niet op de Nexent Bank Spaarrekening.)",
+          "conditionsKnown": true,
+          "freeWithdrawal": true,
+          "quote": "Nexent Bank Spaarrekening 1 tot 1.000.000 EUR 1,50 % p.j.",
+          "documentScope": "Renteoverzicht Nexent Bank Spaarrekening"
+        }
+      }
+    },
+    "bcb0ccb04589fc28a6dd54e8498ec6858cc354972e4fe2cba8e19e0578a2184b": {
+      "key": "bcb0ccb04589fc28a6dd54e8498ec6858cc354972e4fe2cba8e19e0578a2184b",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "changed",
+          "quote": "Nexent Bank Spaarrekening 1 tot 1.000.000 EUR 1,50 % p.j.",
+          "newValue": 1.5
+        }
+      }
+    },
+    "c8f13b1be13c8ead7e1db0797aae0af595169c6c8643979a9ed8e8cdf34867e0": {
+      "key": "c8f13b1be13c8ead7e1db0797aae0af595169c6c8643979a9ed8e8cdf34867e0",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "fxFeePct": 2,
+          "conditions": "particulieren; non-euro transacties (alle transacties in vreemde valuta); voor ING Creditcard More vermeldt dit overzicht geen drempel of maximum",
+          "conditionsKnown": true,
+          "quote": "ING                       ING Creditcard More        ING Creditcard More\nCreditcards               2,00%                      2,00%\nKoersopslag non-euro",
+          "section": "Betaalpakketten",
+          "documentKind": "tariff-schedule",
+          "documentScope": "ING betaalproducten particulieren",
+          "capsExpressedElsewhere": true,
+          "unconditionalBasis": null
+        }
+      }
+    },
+    "6bec91e28d101122453a63d0fb5d9120cfade72c36e11997284d183ddc53b83d": {
+      "key": "6bec91e28d101122453a63d0fb5d9120cfade72c36e11997284d183ddc53b83d",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Bij gebruik van de ING Studenten Creditcard More, ING Creditcard Extra of ING Creditcard Max (per kaartcontract dat uit meerdere ING Creditcard Extra kan bestaan) wordt geen koersopslag van 2% over de Mastercard koers in rekening gebracht over niet-Euro transacties (combinatie van geldopnames en betalingen) tot het aangegeven maximum per creditcardperiode."
+        }
+      }
+    },
+    "4e3c54eed5ea219744458fe8a5df8e73438bef427fd8dba839bae2d1a0c41db3": {
+      "key": "4e3c54eed5ea219744458fe8a5df8e73438bef427fd8dba839bae2d1a0c41db3",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "3145fff9cb1def0b12fe8ebd74616fca09d3a7b5fb40c5992f1b45aa39eae7aa": {
+      "key": "3145fff9cb1def0b12fe8ebd74616fca09d3a7b5fb40c5992f1b45aa39eae7aa",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Aanbieden van een betaalpas\n1e betaalpas zonder BasisPakket Betalen                   Per maand                       € 1,50"
+        }
+      }
+    },
+    "5e01065804c3566a4232389ca093001d77ae0cdac195a308b0fca13a92c9d3a9": {
+      "key": "5e01065804c3566a4232389ca093001d77ae0cdac195a308b0fca13a92c9d3a9",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "1a48435b7e6fe06c90480fd061728d88cbf8ba6bd5b518de1a27345625aff97b": {
+      "key": "1a48435b7e6fe06c90480fd061728d88cbf8ba6bd5b518de1a27345625aff97b",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "0fd28855f792ae1c050ea529b1ae18ca13633613a3155ca0e1302883f2b4b26d": {
+      "key": "0fd28855f792ae1c050ea529b1ae18ca13633613a3155ca0e1302883f2b4b26d",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "38abf3dcf799cffe969eff5cfd46b2f7696a701782b9325b99492b946d01c0d1": {
+      "key": "38abf3dcf799cffe969eff5cfd46b2f7696a701782b9325b99492b946d01c0d1",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "ASN Creditcard € 37,50 per jaar"
+        }
+      }
+    },
+    "d3a3fc0a0b683ec7474220ba3a082d4225ceb3fb1fbea57da342a0b195c996fe": {
+      "key": "d3a3fc0a0b683ec7474220ba3a082d4225ceb3fb1fbea57da342a0b195c996fe",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "d8f944200d99aedc64a47498a6dd7ad2259bf7e6f084d1c4988145d250841d5b": {
+      "key": "d8f944200d99aedc64a47498a6dd7ad2259bf7e6f084d1c4988145d250841d5b",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "30896b57115305504db3af25d894c97091357beb7be7738194c972027951be4e": {
+      "key": "30896b57115305504db3af25d894c97091357beb7be7738194c972027951be4e",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "5244e6d663a580757b45eee268d833dbcf5be22b1b7013aa1b5d4cd1d3d07096": {
+      "key": "5244e6d663a580757b45eee268d833dbcf5be22b1b7013aa1b5d4cd1d3d07096",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Spaar 1 punt per 1 uitgegeven euro"
+        }
+      }
+    },
+    "cc2036896a180f1c6b3a510b5385591ced62320a7d4374db9b481db29db3bc1a": {
+      "key": "cc2036896a180f1c6b3a510b5385591ced62320a7d4374db9b481db29db3bc1a",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Met de Silver Card spaart u 0,8 Miles per euro."
+        }
+      }
+    },
+    "010e2877a0d611621b22ae20a63109a707107b163c017a6a2ebc139a73edb138": {
+      "key": "010e2877a0d611621b22ae20a63109a707107b163c017a6a2ebc139a73edb138",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-medium-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "7b227f7939c00fef62b2fede5ee00f057b90e0066237f49dfcb4905fe94b8724": {
+      "key": "7b227f7939c00fef62b2fede5ee00f057b90e0066237f49dfcb4905fe94b8724",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "d1579d0d18031b4c0e9d8b7580f8992cf84e9fb546cdf715611b70fe5a516c39": {
+      "key": "d1579d0d18031b4c0e9d8b7580f8992cf84e9fb546cdf715611b70fe5a516c39",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "95b7b3d08b7c541b906e45c898eecab31929996f6826b97515c93270917f9a41": {
+      "key": "95b7b3d08b7c541b906e45c898eecab31929996f6826b97515c93270917f9a41",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Visa World Card Platinum € 175 per jaar"
+        }
+      }
+    },
+    "4880b8b8f0a5f5fc827a26ffacd1fd73db7bb9811bbe5c32aca5c70192227299": {
+      "key": "4880b8b8f0a5f5fc827a26ffacd1fd73db7bb9811bbe5c32aca5c70192227299",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "add96213f751af56a54757bbee2a301ef521a28750b06bf5ae882d281e58854f": {
+      "key": "add96213f751af56a54757bbee2a301ef521a28750b06bf5ae882d281e58854f",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "15594c43aac422757a49d47edc028ba48f232465f5ec3d228ddaf7319969b00c": {
+      "key": "15594c43aac422757a49d47edc028ba48f232465f5ec3d228ddaf7319969b00c",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "e9f7415fae8fa13e83ebc9667c9b412f38882955dfce6b3cd217339e8392ddf5": {
+      "key": "e9f7415fae8fa13e83ebc9667c9b412f38882955dfce6b3cd217339e8392ddf5",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Waarom wordt de jaarbijdrage voor de Mastercard Classic € 38,95?"
+        }
+      }
+    },
+    "705c7da6d51fa8c271e2c99ba6f3aeca420e3d2fcbfb17400e69248cf87a9d29": {
+      "key": "705c7da6d51fa8c271e2c99ba6f3aeca420e3d2fcbfb17400e69248cf87a9d29",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Voor de ANWB Visa Classic Card betaal je een jaarbijdrage van € 31,70."
+        }
+      }
+    },
+    "8772cf16c9ffe0e4506e79b8b3305cfd97edcca5d8b2a8ef7890970fe60dcf00": {
+      "key": "8772cf16c9ffe0e4506e79b8b3305cfd97edcca5d8b2a8ef7890970fe60dcf00",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "73a0656b043b990f61bb1c18f85c59ae98d222c58f6eddcd96e2dfad0d39cbfb": {
+      "key": "73a0656b043b990f61bb1c18f85c59ae98d222c58f6eddcd96e2dfad0d39cbfb",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Voor de ANWB Visa Silver Card betaal je een jaarbijdrage van € 41,70."
+        }
+      }
+    },
+    "fff3f615ba976bd199a24e28433776f0bd9603e604cb55eb3a047755c55a7fd5": {
+      "key": "fff3f615ba976bd199a24e28433776f0bd9603e604cb55eb3a047755c55a7fd5",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "f6f71024b14b7b1bb7916834cd0552a0e1db8d3789275b43bee321f5689bb3fa": {
+      "key": "f6f71024b14b7b1bb7916834cd0552a0e1db8d3789275b43bee321f5689bb3fa",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Voor de ANWB Visa Gold Card betaal je een jaarbijdrage van € 53,70. Het eerste jaar ontvang je 50% korting op de jaarbijdrage en betaal je € 26,85"
+        }
+      }
+    },
+    "043f189eff61b9f457da91f988c9d82f955ef823dca7ee4b32063e9a001cc812": {
+      "key": "043f189eff61b9f457da91f988c9d82f955ef823dca7ee4b32063e9a001cc812",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "8481577f4b478b0f0ec53cb94d89e53d2a7c40539220c8a1da815072aa6d00ee": {
+      "key": "8481577f4b478b0f0ec53cb94d89e53d2a7c40539220c8a1da815072aa6d00ee",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "fe8e0a11d27f1b851dac020431d24caab9873296480ce51d5e83037b21cd4ac0": {
+      "key": "fe8e0a11d27f1b851dac020431d24caab9873296480ce51d5e83037b21cd4ac0",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Toename van kosten zorgt ervoor dat we de jaarbijdrage van de Mastercard Black vanaf 1 juli 2025 verhogen van €&nbsp;204 naar €&nbsp;225, en bij de Extra Card van €&nbsp;124 naar €&nbsp;135."
+        }
+      }
+    },
+    "d273a9151a4ffcb21190177a6d95c2a4f4c69535ddebcb27a20ff9319caa0003": {
+      "key": "d273a9151a4ffcb21190177a6d95c2a4f4c69535ddebcb27a20ff9319caa0003",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "none_stated"
+        }
+      }
+    },
+    "d72365aa64086aab29ac40d663400f478ed2bf2db499ed30025a32591ef27b6d": {
+      "key": "d72365aa64086aab29ac40d663400f478ed2bf2db499ed30025a32591ef27b6d",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Betaalpakketten            ING Go                 ING More               ING Extra                ING Max\n\n Kosten per maand           € 4,00                 € 7,00                 € 15,99                  € 44,99"
+        }
+      }
+    },
+    "3dfa164ae984801879762aec2dcb37f400178146be2c1e5e329e7ecc3c6a2b66": {
+      "key": "3dfa164ae984801879762aec2dcb37f400178146be2c1e5e329e7ecc3c6a2b66",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Betaalpakketten            ING Go                 ING More               ING Extra                ING Max\n\n Kosten per maand           € 4,00                 € 7,00                 € 15,99                  € 44,99"
+        }
+      }
+    },
+    "3591b62d038355a0be76ff4be1db7f3cf26501ad7bdd7791e1765e970772bd17": {
+      "key": "3591b62d038355a0be76ff4be1db7f3cf26501ad7bdd7791e1765e970772bd17",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Betaalpakketten            ING Go                 ING More               ING Extra                ING Max\n\n Kosten per maand           € 4,00                 € 7,00                 € 15,99                  € 44,99"
+        }
+      }
+    },
+    "722ad069fb576e4163130f913ecb7615dd36e92b81ba9bdad605e50b2971039f": {
+      "key": "722ad069fb576e4163130f913ecb7615dd36e92b81ba9bdad605e50b2971039f",
+      "at": "2026-12-20",
+      "lastUsed": "2026-12-20",
+      "model": "mistral-large-latest",
+      "reply": {
+        "kind": "tool",
+        "input": {
+          "status": "still_stated",
+          "quote": "Betaalpakketten            ING Go                 ING More               ING Extra                ING Max\n\n Kosten per maand           € 4,00                 € 7,00                 € 15,99                  € 44,99"
         }
       }
     }
