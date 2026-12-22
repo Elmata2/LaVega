@@ -10,9 +10,15 @@ import {
   type AgentSettings,
 } from "@lavega/database";
 import { isRecord } from "@lavega/core";
-import { credentialsArePerTenant, requireRuntimeDatabase } from "@lavega/database";
+import {
+  credentialsArePerTenant,
+  recentWhatsappInbound,
+  requireRuntimeDatabase,
+  type WhatsappInboundEvent,
+} from "@lavega/database";
 import { consentLive, SESSION_TTL_MS, type EbSession } from "./eb-routes.js";
-import { investingTenantId } from "./auth.js";
+import { investingTenantId, verifiedSession } from "./auth.js";
+import { isOwnerEmail } from "./owner.js";
 import { CONSENT_VERSION } from "./instinctConsent.js";
 import { isWhatsappLinkExpired } from "./whatsapp/channel.js";
 import { maskPhone } from "./whatsapp/linking.js";
@@ -45,6 +51,10 @@ export type InstinctRouteDependencies = {
   now?: () => Date;
   /** Defaults to assertAgentConfig; runs per request, never at boot. */
   assertConfig?: () => void;
+  /** The session's verified email, for the owner-only diagnostics. Absent = those routes are 404. */
+  sessionEmail?: (request: Request) => Promise<string | null>;
+  /** Newest WhatsApp webhook outcomes (migration 0046). */
+  recentInbound?: () => Promise<WhatsappInboundEvent[]>;
 };
 
 type Obj = Record<string, unknown>;
@@ -312,6 +322,26 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
     }),
   );
 
+  /* Owner-only: why an inbound WhatsApp message did or did not link. Outcome words
+   * only, no personal data. Behind the session guard; anyone else sees a 404. */
+  app.get("/api/agent/whatsapp/inbound", async (c) => {
+    const tenantId = await deps.tenantId(c.req.raw);
+    if (!tenantId) return c.json(unauthorised, 401);
+    const email = deps.sessionEmail ? await deps.sessionEmail(c.req.raw) : null;
+    if (!isOwnerEmail(email) || !deps.recentInbound)
+      return c.json({ problems: ["Not found"] }, 404);
+    try {
+      return c.json({ events: await deps.recentInbound() });
+    } catch (error) {
+      // Undefined function / table: migration 0046 is not applied yet.
+      const missing = ["42883", "42P01"].includes((error as { code?: string })?.code ?? "");
+      return c.json(
+        { problems: [missing ? "Inbound log is not set up" : "Inbound log unavailable"] },
+        missing ? 503 : 500,
+      );
+    }
+  });
+
   app.get("/api/agent/whatsapp", (c) =>
     withAgent(c, async (repo) => {
       if (!isWhatsappChannelConfigured()) return whatsappUnavailable(c);
@@ -392,6 +422,11 @@ export function instinctRouteDependencies(): InstinctRouteDependencies | null {
   // Config is checked per request (503), so a missing key never stops the server.
   return {
     tenantId: investingTenantId,
+    sessionEmail: async (request) => {
+      const session = await verifiedSession(request);
+      return session?.user?.emailVerified === true ? (session.user.email ?? null) : null;
+    },
+    recentInbound: () => recentWhatsappInbound(requireRuntimeDatabase()),
     repository: (tenantId) => createAgentRepository(requireRuntimeDatabase(), tenantId),
     bankConnected: async (tenantId) => {
       const sessions = await createEbFlowRepository(

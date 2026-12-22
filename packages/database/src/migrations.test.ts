@@ -86,7 +86,7 @@ test("lavega_runtime is granted select, insert, update, delete on every table in
     const writeOnce =
       key === "personal.agent_events" || key === "personal.agent_push_subscriptions";
     // Only agent_consume_link_code (SECURITY DEFINER) touches it; runtime has no grant (0041).
-    if (key === "personal.agent_link_attempts") {
+    if (key === "personal.agent_link_attempts" || key === "personal.whatsapp_inbound_events") {
       expect(privileges).toEqual([]);
       continue;
     }
@@ -130,6 +130,7 @@ test("every personal/investing table outside the explicit non-tenant allowlist r
     "personal.agent_link_attempts",
     "personal.eb_pending_auth",
     "personal.rate_limit_buckets",
+    "personal.whatsapp_inbound_events", // webhook outcomes, no user known (0046)
   ]);
   // Legacy rows written before 0013 carry NULL user_id; table still enforces forced RLS (0025).
   const NULLABLE_LEGACY_USER_ID = new Set(["personal.ai_usage"]);

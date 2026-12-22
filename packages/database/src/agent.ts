@@ -807,3 +807,110 @@ export async function consumeLinkCode(
     throw error;
   }
 }
+
+/**
+ * Outcomes of an inbound WhatsApp webhook POST (migration 0046). A fixed set of
+ * words: the table never holds a number, text, code or user id.
+ */
+export const WHATSAPP_INBOUND_OUTCOMES = [
+  "no_secret",
+  "body_too_large",
+  "bad_signature",
+  "invalid_json",
+  "no_message",
+  "message_ignored",
+  "not_a_code",
+  "rate_limited",
+  "code_rejected",
+  "unknown_or_used_code",
+  "expired_code",
+  "agent_off",
+  "throttled",
+  "phone_taken",
+  "linked",
+  "reply_sent",
+  "reply_failed",
+  "reply_skipped_no_client",
+  "link_expired",
+  "button_ignored",
+  "message_stored",
+  "message_not_stored",
+  "error",
+] as const;
+export type WhatsappInboundOutcome = (typeof WHATSAPP_INBOUND_OUTCOMES)[number];
+
+export type WhatsappInboundEvent = { at: string; outcome: string; detail: string | null };
+
+/** Error names and Meta message types only; anything else is dropped, never stored. */
+const SAFE_DETAIL = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const hasLongDigitRun = (v: string) => /\d{4}/.test(v);
+/** `Name.db.<SQLSTATE>`: the SQLSTATE is exactly 5 chars and exempt from the digit rule; the name is not. */
+function isSafeDetail(detail: string): boolean {
+  const state = /^(.*)\.db\.([0-9A-Z]{5})$/.exec(detail);
+  const head = state ? state[1]! : detail;
+  return SAFE_DETAIL.test(head) && !hasLongDigitRun(head);
+}
+
+/**
+ * Best effort: never throws, so a failed insert cannot change a webhook answer.
+ * Old rows (over 7 days) are removed by the same call.
+ */
+export async function recordWhatsappInbound(
+  db: Database,
+  outcome: WhatsappInboundOutcome,
+  detail?: string | null,
+): Promise<void> {
+  try {
+    await db.http.query("SELECT personal.whatsapp_inbound_record($1::text, $2::text)", [
+      outcome,
+      detail && isSafeDetail(detail) ? detail : null,
+    ]);
+  } catch {
+    // Diagnostics must never break the webhook.
+  }
+}
+
+export async function recentWhatsappInbound(db: Database): Promise<WhatsappInboundEvent[]> {
+  const result = await db.http.query(
+    "SELECT at, outcome, detail FROM personal.whatsapp_inbound_recent()",
+  );
+  return result.rows.map((r) => ({
+    at: r.at instanceof Date ? r.at.toISOString() : new Date(String(r.at)).toISOString(),
+    outcome: String(r.outcome),
+    detail: r.detail === null || r.detail === undefined ? null : String(r.detail),
+  }));
+}
+
+export type LinkCodeDiagnosis =
+  | "throttled"
+  | "expired_code"
+  | "agent_off"
+  | "unknown_or_used_code"
+  | "live_code";
+
+/**
+ * Read-only reason a link code would be refused (migration 0046). Call it before
+ * consumeLinkCode; null when the diagnosis itself fails. Takes hashes, stores nothing.
+ */
+export async function diagnoseLinkCode(
+  db: Database,
+  codeHash: string,
+  hash: string,
+): Promise<LinkCodeDiagnosis | null> {
+  try {
+    const result = await db.http.query(
+      "SELECT personal.agent_link_code_diagnosis($1::text, $2::text) AS why",
+      [codeHash, hash],
+    );
+    const why = result.rows[0]?.why;
+    return why === "throttled" ||
+      why === "expired_code" ||
+      why === "agent_off" ||
+      why === "unknown_or_used_code" ||
+      why === "live_code"
+      ? why
+      : null;
+  } catch {
+    return null;
+  }
+}
