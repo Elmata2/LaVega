@@ -2719,7 +2719,15 @@
           "checkedAt": "2026-12-20",
           "conditions": "*Promotionele rente voor nieuwe klanten gedurende 6 maanden op de eerste € 250.000. Boven dat bedrag en daarna op het hele bedrag basisrente, momenteel 2,40%. Variabele rente. Maandelijkse rentebetaling. Er wordt rente uitgekeerd op bedragen tot en met € 1.000.000 per rekening; op het bedrag boven deze limiet wordt geen rente uitgekeerd. Geen kosten. Actierente 3,1% gedurende 6 maanden, daarna 2,4%.",
           "conditionsKnown": true,
-          "confirmedAt": "2026-12-20"
+          "confirmedAt": "2026-12-20",
+          "promo": {
+            "rate": 3.1,
+            "conditions": "Actierente 3,1% gedurende 6 maanden voor nieuwe klanten op de eerste € 250.000, daarna 2,40%.",
+            "endDate": null,
+            "durationMonths": 6,
+            "capAmount": 250000,
+            "newCustomersOnly": true
+          }
         }
       }
     },
