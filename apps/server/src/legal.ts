@@ -13,7 +13,7 @@ import { CONSENT_TEXT_EN, CONSENT_TEXT_NL } from "./instinctConsent.js";
  * nothing checked — the AI features, the invoice mail pipeline and the waitlist
  * all shipped while the page still said the server only did two things. */
 
-const CONTACT_EMAIL = "alexander.steunenberg@gmail.com";
+export const CONTACT_EMAIL = "alexander.steunenberg@gmail.com";
 const UPDATED = "2026-12-16";
 
 function page(title: string, bodyHtml: string): string {

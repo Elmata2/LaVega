@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   consumeLinkCode,
+  diagnoseLinkCode,
   createAgentRepository,
   encryptBlob,
   LINK_CODE_ALPHABET,
@@ -12,7 +13,7 @@ import {
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
 import { whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
-import type { Inbound } from "./webhook.js";
+import type { Inbound, ReportOutcome } from "./webhook.js";
 
 /* Linking by code: the user sends the code shown in settings to LaVega's number.
  * This is the only thing an unknown number can do, so it is the only thing that
@@ -43,6 +44,8 @@ export type LinkingDeps = {
   chatterLimiter?: RateLimiter;
   now?: () => number;
   locale?: (userId: string) => Promise<"nl" | "en">;
+  /** Diagnostics (migration 0046): outcome words only, never the number, text or code. */
+  report?: ReportOutcome;
 };
 
 export async function handleUnlinked(
@@ -56,20 +59,40 @@ export async function handleUnlinked(
   const code = inbound.text.trim();
   if (!CODE.test(code)) {
     (deps.chatterLimiter ?? chatterLimiter)(hash);
+    await deps.report?.("not_a_code");
     return "ignored";
   }
-  if (!(deps.limiter ?? sharedLimiter)(hash)) return "ignored";
+  if (!(deps.limiter ?? sharedLimiter)(hash)) {
+    await deps.report?.("rate_limited");
+    return "ignored";
+  }
 
-  const result = await consumeLinkCode(db, linkCodeHash(code), hash, encryptBlob(e164));
-  if (!result.ok) return "ignored";
+  const codeHash = linkCodeHash(code);
+  /* Before the consume: it deletes the code row, and the reason would be lost. */
+  const why = deps.report ? await diagnoseLinkCode(db, codeHash, hash) : null;
+  const result = await consumeLinkCode(db, codeHash, hash, encryptBlob(e164));
+  if (!result.ok) {
+    /* A used code and one that never existed look the same (the row is deleted on use). */
+    await deps.report?.(
+      result.reason === "phone-taken"
+        ? "phone_taken"
+        : why && why !== "live_code"
+          ? why
+          : "code_rejected",
+    );
+    return "ignored";
+  }
+  await deps.report?.("linked");
 
   const client = deps.client === undefined ? whatsappClientFromEnv() : deps.client;
+  if (!client) await deps.report?.("reply_skipped_no_client");
   if (client) {
     try {
       const locale = await (deps.locale ?? defaultLocale(db))(result.userId);
       const now = deps.now?.() ?? Date.now();
       /* The user messaged us a moment ago, so the window is open. */
       await client.sendText(inbound.from, WHATSAPP_COPY[locale].linked, inbound.at, now);
+      await deps.report?.("reply_sent");
       await createAgentRepository(db, result.userId)
         .appendEvent({
           id: randomUUID(),
@@ -78,8 +101,9 @@ export async function handleUnlinked(
           body: { text: WHATSAPP_COPY[locale].linked, meta: { direction: "out" } },
         })
         .catch(() => undefined);
-    } catch {
+    } catch (error) {
       // The link stands; a lost confirmation is not worth undoing it.
+      await deps.report?.("reply_failed", (error as Error)?.name);
     }
   }
   return "linked";

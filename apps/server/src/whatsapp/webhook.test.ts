@@ -136,6 +136,7 @@ test("an unknown sender gets 200 and its text goes to the unlinked handler only"
   expect(res.status).toBe(200);
   expect(deps.unlinked).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "text", text: "LV-ABC234", from: "31612345678" }),
+    expect.any(Function),
   );
   expect(repo.appendEvent).not.toHaveBeenCalled();
 });

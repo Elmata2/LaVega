@@ -3,9 +3,11 @@ import type { Hono } from "hono";
 import {
   createAgentRepository,
   phoneHash,
+  recordWhatsappInbound,
   userForPhone,
   type AgentRepository,
   type Database,
+  type WhatsappInboundOutcome,
 } from "@lavega/database";
 import { isRecord } from "@lavega/core";
 import { requireRuntimeDatabase } from "@lavega/database";
@@ -21,6 +23,7 @@ import { answerLinkedText } from "./reply.js";
  * logs a number, a text, a code, a hash or the body. */
 
 export const MAX_BODY_BYTES = 256 * 1024;
+export const RECORD_TIMEOUT_MS = 1000;
 const SIGNATURE_PREFIX = "sha256=";
 
 export function verifySignature(
@@ -82,12 +85,20 @@ export function parseInbound(payload: unknown): Inbound[] {
   return out;
 }
 
+/** Records one outcome (diagnostics, migration 0046). Never rejects; detail is an error name or a Meta message type. */
+export type ReportOutcome = (outcome: WhatsappInboundOutcome, detail?: string) => Promise<void>;
+
 export type WebhookDeps = {
   appSecret: () => string | undefined;
   verifyToken: () => string | undefined;
   lookup: (hash: string) => Promise<string | null>;
   repository: (userId: string) => AgentRepository;
-  unlinked: (inbound: Extract<Inbound, { kind: "text" }>) => Promise<"linked" | "ignored">;
+  unlinked: (
+    inbound: Extract<Inbound, { kind: "text" }>,
+    report?: ReportOutcome,
+  ) => Promise<"linked" | "ignored">;
+  /** Stores an outcome for the owner's diagnostics. Optional: absent = nothing is recorded. */
+  record?: (outcome: WhatsappInboundOutcome, detail?: string) => Promise<void>;
   /** Hook for a linked user's message once it is stored: the money-question answer (reply.ts). */
   onLinked?: (userId: string, inbound: Exclude<Inbound, { kind: "ignored" }>) => Promise<void>;
 };
@@ -100,7 +111,8 @@ export function whatsappWebhookDependencies(
     verifyToken: () => process.env.WHATSAPP_VERIFY_TOKEN?.trim() || undefined,
     lookup: (hash) => userForPhone(db(), hash),
     repository: (userId) => createAgentRepository(db(), userId),
-    unlinked: (inbound) => handleUnlinked(db(), inbound),
+    unlinked: (inbound, report) => handleUnlinked(db(), inbound, { report }),
+    record: (outcome, detail) => recordWhatsappInbound(db(), outcome, detail),
     /* Never throws: the inbound is stored and deduped by now, so a 500 would only
      * make Meta retry into a no-op. */
     onLinked: async (userId, inbound) => {
@@ -172,28 +184,61 @@ export function registerWhatsappWebhook(app: Hono, deps: WebhookDeps): void {
   });
 
   app.post("/api/whatsapp/webhook", async (c) => {
+    /* Best effort and bounded: a failed, throwing or slow recorder never changes the
+     * answer or delays it by more than RECORD_TIMEOUT_MS. */
+    const report: ReportOutcome = async (outcome, detail) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.resolve(deps.record?.(outcome, detail)).catch(() => undefined),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, RECORD_TIMEOUT_MS);
+          }),
+        ]);
+      } catch {
+        // Diagnostics must never break the webhook.
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const secret = deps.appSecret();
-    if (!secret) return c.body(null, 401);
-    const bytes = await readCapped(c.req.raw);
-    if (bytes === null) return c.body(null, 413);
-    if (!verifySignature(bytes, c.req.header("x-hub-signature-256") ?? null, secret))
+    if (!secret) {
+      await report("no_secret");
       return c.body(null, 401);
+    }
+    const bytes = await readCapped(c.req.raw);
+    if (bytes === null) {
+      await report("body_too_large");
+      return c.body(null, 413);
+    }
+    if (!verifySignature(bytes, c.req.header("x-hub-signature-256") ?? null, secret)) {
+      await report("bad_signature");
+      return c.body(null, 401);
+    }
 
     let payload: unknown;
     try {
       payload = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
+      await report("invalid_json");
       return c.body(null, 200);
     }
     /* A database failure answers 500 so Meta retries: the wa:<wamid> dedupe key and
      * the single-use code make a retry safe. Everything the sender caused stays 200. */
     let failed = false;
-    for (const inbound of parseInbound(payload)) {
-      if (inbound.kind === "ignored") continue;
+    const inbounds = parseInbound(payload);
+    // A status callback (delivered, read) carries no message at all.
+    if (inbounds.length === 0) await report("no_message");
+    for (const inbound of inbounds) {
+      if (inbound.kind === "ignored") {
+        await report("message_ignored");
+        continue;
+      }
       try {
-        await handle(deps, inbound);
+        await handle(deps, inbound, report);
       } catch (error) {
         failed = true;
+        await report("error", errorKind(error));
         // Kind only: never the message, the number or the error text.
         console.log(
           JSON.stringify({ event: "whatsapp.inbound_failed", kind: (error as Error)?.name }),
@@ -204,20 +249,37 @@ export function registerWhatsappWebhook(app: Hono, deps: WebhookDeps): void {
   });
 }
 
+/** Error name plus a fixed category (a SQLSTATE or "config"); never the message text. */
+export function errorKind(error: unknown): string {
+  const name = (error as Error)?.name ?? "Error";
+  const code = (error as { code?: unknown })?.code;
+  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return `${name}.db.${code}`;
+  const message = (error as Error)?.message;
+  if (
+    typeof message === "string" &&
+    /AGENT_DEDUPE_HMAC_KEY|AGENT_PHONE_HMAC_KEY|LAVEGA_ENCRYPTION_KEY/.test(message)
+  )
+    return `${name}.config`;
+  return name;
+}
+
 async function handle(
   deps: WebhookDeps,
   inbound: Exclude<Inbound, { kind: "ignored" }>,
+  report: ReportOutcome,
 ): Promise<void> {
   const userId = await deps.lookup(phoneHash(toE164(inbound.from)));
   if (!userId) {
-    if (inbound.kind === "text") await deps.unlinked(inbound);
+    if (inbound.kind === "text") await deps.unlinked(inbound, report);
+    else await report("message_ignored", inbound.kind);
     return;
   }
   const repo = deps.repository(userId);
   const link = typeof repo.getLink === "function" ? await repo.getLink() : null;
   if (link && isWhatsappLinkExpired(link, inbound.at)) {
     await repo.unlink();
-    if (inbound.kind === "text") await deps.unlinked(inbound);
+    await report("link_expired");
+    if (inbound.kind === "text") await deps.unlinked(inbound, report);
     return;
   }
   /* Touch first: if it fails nothing is stored, so Meta's retry is not blocked by
@@ -226,7 +288,10 @@ async function handle(
   await repo.touchInbound(new Date(inbound.at).toISOString());
   const button = inbound.kind === "button" ? parseApprovalButton(inbound.buttonId) : null;
   // A button that is not approve:<caseId> or reject:<caseId> is not stored and not answered.
-  if (inbound.kind === "button" && !button) return;
+  if (inbound.kind === "button" && !button) {
+    await report("button_ignored");
+    return;
+  }
   const stored = await repo.appendEvent({
     id: randomUUID(),
     channel: "whatsapp",
@@ -240,6 +305,10 @@ async function handle(
     dedupeKey: `wa:${inbound.wamid}`,
   });
   /* "skipped" = the agent is off or its settings are gone: nothing is answered. */
-  if (stored !== "stored") return;
+  if (stored !== "stored") {
+    await report("message_not_stored", stored);
+    return;
+  }
+  await report("message_stored");
   await deps.onLinked?.(userId, inbound);
 }
