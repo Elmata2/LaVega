@@ -11,7 +11,7 @@ import {
   type Database,
 } from "@lavega/database";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
-import { whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
+import { WhatsAppSendError, whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
 import type { Inbound, ReportOutcome } from "./webhook.js";
 
@@ -103,11 +103,19 @@ export async function handleUnlinked(
         .catch(() => undefined);
     } catch (error) {
       // The link stands; a lost confirmation is not worth undoing it.
-      await deps.report?.("reply_failed", (error as Error)?.name);
+      await deps.report?.("reply_failed", sendFailureDetail(error));
     }
   }
   return "linked";
 }
+
+/* Meta's HTTP status and error code tell a bad token (401, code 190) from a recipient outside
+ * the test number's allow-list (code 131030) without the host's logs. Only those two numbers
+ * from WhatsAppSendError are kept, never the response body. */
+const sendFailureDetail = (error: unknown) =>
+  error instanceof WhatsAppSendError
+    ? `${error.name}.meta.${error.status}${error.code === undefined ? "" : `.${error.code}`}`
+    : (error as Error)?.name;
 
 const defaultLocale = (db: Database) => async (userId: string) => {
   try {
