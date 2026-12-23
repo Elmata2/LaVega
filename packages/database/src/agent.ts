@@ -844,10 +844,11 @@ export type WhatsappInboundEvent = { at: string; outcome: string; detail: string
 /** Error names and Meta message types only; anything else is dropped, never stored. */
 const SAFE_DETAIL = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const hasLongDigitRun = (v: string) => /\d{4}/.test(v);
-/** `Name.db.<SQLSTATE>`: the SQLSTATE is exactly 5 chars and exempt from the digit rule; the name is not. */
+/** `Name.db.<SQLSTATE>` (exactly 5 chars) and `Name.meta.<HTTP status>[.<Meta error code>]` (3 digits,
+ * then at most 6, shorter than any phone number) are exempt from the digit rule; the name is not. */
 function isSafeDetail(detail: string): boolean {
-  const state = /^(.*)\.db\.([0-9A-Z]{5})$/.exec(detail);
-  const head = state ? state[1]! : detail;
+  const suffix = /^(.*)\.(?:db\.[0-9A-Z]{5}|meta\.\d{3}(?:\.\d{1,6})?)$/.exec(detail);
+  const head = suffix ? suffix[1]! : detail;
   return SAFE_DETAIL.test(head) && !hasLongDigitRun(head);
 }
 

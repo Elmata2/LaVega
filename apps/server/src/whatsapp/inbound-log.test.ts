@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createRateLimiter } from "../agent/rateLimit.js";
 import { registerInstinctRoutes } from "../instinct-routes.js";
 import { isOwnerEmail } from "../owner.js";
-import type { WhatsAppClient } from "./client.js";
+import { WhatsAppSendError, type WhatsAppClient } from "./client.js";
 import { handleUnlinked } from "./linking.js";
 import {
   errorKind,
@@ -316,6 +316,41 @@ test("a failing confirmation records reply_failed with the error name", async ()
   ]);
 });
 
+test("a failed Meta send records its status and error code, never the body", async () => {
+  await clearLog();
+  const user = randomUUID();
+  const userRepo = createAgentRepository(db, user);
+  await userRepo.putSettings({
+    enabled: true,
+    channels: ["feed"],
+    sendHour: 8,
+    locale: "nl",
+    email: null,
+    consentVersion: "x",
+    consentedAt: "2026-11-10T00:00:00.000Z",
+  });
+  const made = await userRepo.createLinkCode();
+  if (made === "skipped") throw new Error("setup");
+  const app = await realApp(
+    vi.fn(async () => {
+      throw new WhatsAppSendError(401, 190);
+    }),
+  );
+  const body = payload([textMsg("wamid.fail", made.code, "31611111111")]);
+  await app.request("/api/whatsapp/webhook", {
+    method: "POST",
+    headers: { "x-hub-signature-256": sign(body) },
+    body,
+  });
+  const rows = await asSuperuser<{ outcome: string; detail: string | null }>(
+    "SELECT outcome, detail FROM personal.whatsapp_inbound_events ORDER BY id",
+  );
+  expect(rows.map((r) => [r.outcome, r.detail])).toEqual([
+    ["linked", null],
+    ["reply_failed", "WhatsAppSendError.meta.401.190"],
+  ]);
+});
+
 test("link refusals are told apart: not_a_code, unknown, expired, agent_off, throttled, rate_limited", async () => {
   await clearLog();
   await asSuperuser("DELETE FROM personal.agent_link_attempts");
@@ -455,7 +490,7 @@ test("a detail that is not an error name or message type is dropped", async () =
   expect(rows.map((r) => r.detail)).toEqual([null, "TypeError", null]);
 });
 
-test("a SQLSTATE detail is kept even with a long digit run; a long-digit or digits-only name is dropped", async () => {
+test("a SQLSTATE or Meta status/code detail is kept even with a long digit run; a long-digit or digits-only name is dropped", async () => {
   await clearLog();
   for (const d of [
     "Error.db.08006",
@@ -464,6 +499,11 @@ test("a SQLSTATE detail is kept even with a long digit run; a long-digit or digi
     "Error31612345678",
     "31612345678.db.08006",
     "Error.db.0800",
+    "WhatsAppSendError.meta.400.131030",
+    "WhatsAppSendError.meta.500",
+    "WhatsAppSendError.meta.400.31612345678",
+    "WhatsAppSendError.meta.4001.190",
+    "WhatsAppSendError.meta.400.1234567",
   ])
     await recordWhatsappInbound(db, "error", d);
   const rows = await recentWhatsappInbound(db);
@@ -471,6 +511,11 @@ test("a SQLSTATE detail is kept even with a long digit run; a long-digit or digi
     "Error.db.08006",
     "Error.db.53300",
     "Error.db.23505",
+    null,
+    null,
+    null,
+    "WhatsAppSendError.meta.400.131030",
+    "WhatsAppSendError.meta.500",
     null,
     null,
     null,
