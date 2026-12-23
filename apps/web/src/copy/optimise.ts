@@ -139,7 +139,21 @@ export type OptimalisatieCopy = {
     netPerYear: (amount: string) => string;
     abroadSaving: (amount: string) => string;
     abroadUnknown: string;
-    lineLabels: { pay: string; points: string; abroad: string; save: string; total: string };
+    lineLabels: {
+      bank: string;
+      pay: string;
+      points: string;
+      abroad: string;
+      save: string;
+      total: string;
+    };
+    /** The Bank line: a package at the same bank, a move to another bank, nothing cheaper, unknown. */
+    bankChange: (product: string) => string;
+    bankSwitch: (product: string) => string;
+    bankKeep: string;
+    bankUnknown: string;
+    bankSwitchFlag: { label: string; detail: string };
+    bankUnknownFlag: { label: string; detail: (bank: string) => string };
     basisMeasured: (months: number, atLeast: boolean) => string;
     basisStated: string;
     cashbackWord: (pct: string) => string;
@@ -458,11 +472,26 @@ const optimalisatieCopy_nl: OptimalisatieCopy = {
     abroadSaving: (a) => `bespaart ${a} per jaar`,
     abroadUnknown: "Kaart voor het buitenland",
     lineLabels: {
+      bank: "Bank",
       pay: "Betalen",
       points: "Punten",
       abroad: "Buitenland",
       save: "Sparen",
       total: "Totaal",
+    },
+    bankChange: (product) => `Zet je pakket om naar ${product}.`,
+    bankSwitch: (product) => `Stap over naar ${product}.`,
+    bankKeep: "Geen pakket scheelt genoeg om over te stappen.",
+    bankUnknown: "Welk pakket heb je?",
+    bankSwitchFlag: {
+      label: "Overstapservice",
+      detail:
+        "Overstappen kost een paar uur. Kijk of je nieuwe bank meedoet aan de Overstapservice; die zet je vaste betalingen over.",
+    },
+    bankUnknownFlag: {
+      label: "Pakket onbekend",
+      detail: (bank) =>
+        `LaVega weet niet welk pakket je bij ${bank} hebt. Kies het, dan vergelijken we.`,
     },
     basisMeasured: (n, atLeast) =>
       atLeast
@@ -816,7 +845,28 @@ const optimalisatieCopy_en: OptimalisatieCopy = {
     netPerYear: (a) => `${a} net a year`,
     abroadSaving: (a) => `saves ${a} a year`,
     abroadUnknown: "Card for abroad",
-    lineLabels: { pay: "Pay", points: "Points", abroad: "Abroad", save: "Save", total: "Total" },
+    lineLabels: {
+      bank: "Bank",
+      pay: "Pay",
+      points: "Points",
+      abroad: "Abroad",
+      save: "Save",
+      total: "Total",
+    },
+    bankChange: (product) => `Switch your package to ${product}.`,
+    bankSwitch: (product) => `Move to ${product}.`,
+    bankKeep: "No package saves enough to be worth switching.",
+    bankUnknown: "Which package do you have?",
+    bankSwitchFlag: {
+      label: "Overstapservice",
+      detail:
+        "Switching takes a few hours. Check whether your new bank takes part in the Overstapservice, which moves your regular payments.",
+    },
+    bankUnknownFlag: {
+      label: "Package unknown",
+      detail: (bank) =>
+        `LaVega does not know which package you have at ${bank}. Pick it and we compare.`,
+    },
     basisMeasured: (n, atLeast) =>
       atLeast
         ? `Measured over ${n} full months, not all accounts counted`

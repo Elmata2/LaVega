@@ -742,3 +742,174 @@ describe("miles as their own Punten row", () => {
     expect(miles(c)).toBeNull();
   });
 });
+
+describe("the Bank line", () => {
+  const pkg = (id: string, product: string, perMonth: number) =>
+    ({
+      id,
+      product,
+      issuer: "Alfa",
+      kind: "betaalpakket",
+      fields: {
+        accountFee: {
+          value: perMonth,
+          period: "maand",
+          route: "provider-pdf",
+          sourceUrl: `https://example.test/${id}`,
+          checkedAt: "2026-06-15",
+          conditions: "Prijs voor een betaalrekening op 1 naam.",
+          conditionsKnown: true,
+        },
+      },
+    }) as unknown as CatalogueEntryLike;
+  const ALFA = [pkg("alfa-plus", "Alfa Plus", 10), pkg("alfa-basis", "Alfa Basis", 2)];
+  const alfa = [acc({ key: "alfa", bank: "Alfa", name: "Alfa Plus", balance: 500 })];
+
+  test("a cheaper package at the same bank is the Bank line, with its yearly figure", () => {
+    const c = mount({
+      accounts: alfa,
+      own: ownAccounts(alfa),
+      entries: ALFA,
+      txs: [],
+      cardAdvice: null,
+    });
+    expect(text(c, "setup-line-bank")).toContain("Alfa Basis");
+    expect(text(c, "setup-line-bank-figure")).toContain(money(9600));
+  });
+
+  test("an unknown package asks which one, and picking saves it for that bank", () => {
+    const saved: [string, string][] = [];
+    const ing = [acc({ key: "ing", bank: "ING", name: "Betaalrekening", balance: 500 })];
+    const c = mount({
+      accounts: ing,
+      own: ownAccounts(ing),
+      entries: CATALOGUE_ENTRIES,
+      txs: [],
+      cardAdvice: null,
+      onPickPackage: async (bank, id) => {
+        saved.push([bank, id]);
+      },
+    });
+    expect(c.querySelector('[data-testid="setup-line-bank-flag"]')).not.toBeNull();
+    const pick = c.querySelector<HTMLSelectElement>('[data-testid="setup-line-bank-package"]')!;
+    expect(pick.getAttribute("aria-label")).toBe("Pakket van ING");
+    const id = [...pick.options].find((o) => o.value !== "")!.value;
+    act(() => {
+      pick.value = id;
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(saved).toEqual([["ING", id]]);
+  });
+
+  test("a stated package prices the Bank line: the cheapest one is kept, a pricier one is switched", () => {
+    const ing = [acc({ key: "ing", bank: "ING", name: "Betaalrekening", balance: 500 })];
+    const run = (id: string) =>
+      mount({
+        accounts: ing,
+        own: ownAccounts(ing),
+        entries: CATALOGUE_ENTRIES,
+        txs: [],
+        cardAdvice: null,
+        stated: { credit: [], debit: [], packages: [id] } as never,
+      });
+    const go = run("ing-go");
+    expect(go.querySelector('[data-testid="setup-line-bank-flag"]')).toBeNull();
+    expect(text(go, "setup-line-bank")).not.toContain("Welk pakket heb je?");
+    expect(text(go, "setup-line-bank")).toContain("Geen pakket scheelt genoeg om over te stappen.");
+    act(() => root!.unmount());
+    el!.remove();
+    const more = run("ing-more");
+    expect(text(more, "setup-line-bank")).toContain("Zet je pakket om naar ING Go.");
+    expect(text(more, "setup-line-bank-figure")).toContain("bespaart " + money(3600) + " per jaar");
+  });
+
+  const stateIng = (accounts: Account[], id: string) =>
+    mount({
+      accounts,
+      own: ownAccounts(accounts),
+      entries: CATALOGUE_ENTRIES,
+      txs: [],
+      cardAdvice: null,
+      stated: { credit: [], debit: [], packages: [id] } as never,
+    });
+
+  test("a Bank line with no card advice still shows the verdict sentence under it", () => {
+    const ing = [
+      acc({ key: "ing", bank: "ING", name: "Betaalrekening", balance: 20_000, interestRate: 9 }),
+    ];
+    const c = mount({
+      accounts: ing,
+      own: ownAccounts(ing),
+      entries: CATALOGUE_ENTRIES,
+      cardAdvice: null,
+      stated: { credit: [], debit: [], packages: ["ing-go"] } as never,
+    });
+    expect(text(c, "setup-line-bank")).toContain("Geen pakket scheelt genoeg om over te stappen.");
+    expect(text(c, "setup-recommendation")).toBe("Geen betere opstelling gevonden.");
+  });
+
+  test("a bank change alone shows no verdict sentence under it", () => {
+    const ing = [acc({ key: "ing", bank: "ING", name: "ING More", balance: 0 })];
+    const c = mount({
+      accounts: ing,
+      own: ownAccounts(ing),
+      entries: CATALOGUE_ENTRIES,
+      txs: [],
+      cardAdvice: null,
+    });
+    expect(text(c, "setup-line-bank")).toContain("Zet je pakket om naar ING Go.");
+    expect(text(c, "setup-line-bank-figure")).toContain(money(3600));
+    expect(c.querySelector('[data-testid="setup-recommendation"]')).toBeNull();
+  });
+
+  test("a stated package prices a payment account that was marked not-a-credit-card", () => {
+    const ing = [
+      acc({
+        key: "ing",
+        bank: "ING",
+        name: "Betaalrekening",
+        balance: 500,
+        statedCardId: "not-credit",
+      }),
+    ];
+    const c = stateIng(ing, "ing-more");
+    expect(text(c, "setup-line-bank")).toContain("Zet je pakket om naar ING Go.");
+  });
+
+  test("a stated package does not overrule a package the account name already gives", () => {
+    const ing = [acc({ key: "ing", bank: "ING", name: "ING More", balance: 500 })];
+    const c = stateIng(ing, "ing-go");
+    expect(text(c, "setup-line-bank")).toContain("Zet je pakket om naar ING Go.");
+  });
+
+  test("a Rabobank account with a generic name gets the picker, and a stated Rabo package resolves", () => {
+    const rabo = [acc({ key: "rabo", bank: "Rabobank", name: "Betaalrekening", balance: 500 })];
+    const c = mount({
+      accounts: rabo,
+      own: ownAccounts(rabo),
+      entries: CATALOGUE_ENTRIES,
+      txs: [],
+      cardAdvice: null,
+      onPickPackage: async () => {},
+    });
+    const pick = c.querySelector<HTMLSelectElement>('[data-testid="setup-line-bank-package"]')!;
+    expect(pick).not.toBeNull();
+    expect([...pick.options].some((o) => o.value === "rabo-comfort")).toBe(true);
+    act(() => root!.unmount());
+    el!.remove();
+    const stated = stateIng(rabo, "rabo-comfort");
+    expect(text(stated, "setup-line-bank")).not.toContain("Welk pakket heb je?");
+  });
+
+  test("business scope has no Bank line", () => {
+    const c = mount({
+      accounts: alfa,
+      own: ownAccounts(alfa),
+      entries: ALFA,
+      txs: [],
+      cardAdvice: null,
+      entityScope: "business",
+    });
+    expect(c.querySelector('[data-testid="setup-line-bank"]')).toBeNull();
+  });
+});

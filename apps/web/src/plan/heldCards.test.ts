@@ -28,6 +28,7 @@ import {
   buildHeldCards,
   heldCatalogueIds,
   ownCardFacts,
+  packagesOfBank,
   statedHeldCard,
   statedPackageOf,
   withPickedPackage,
@@ -1089,5 +1090,30 @@ describe("a package the person stated prices the account's included card", () =>
     expect(
       withPickedPackage(["ing-go", "abn-basispakket-betalen"], "ING", "ing-student", entries),
     ).toEqual(["abn-basispakket-betalen", "ing-student"]);
+  });
+});
+
+describe("packagesOfBank matches the bank the way accountCosts does", () => {
+  test("Rabobank finds the Rabo packages and a stated Rabo package resolves", () => {
+    const ids = packagesOfBank("Rabobank", CATALOGUE_ENTRIES).map((e) => e.id);
+    expect(ids).toContain("rabo-comfort");
+    expect(
+      statedPackageOf({
+        bank: "Rabobank",
+        statedPackageIds: ["rabo-comfort"],
+        entries: CATALOGUE_ENTRIES,
+      })?.id,
+    ).toBe("rabo-comfort");
+  });
+
+  test("the personal picker leaves out business-scope packages", () => {
+    for (const bank of ["bunq", "N26", "ING", "Rabobank"]) {
+      const rows = packagesOfBank(bank, CATALOGUE_ENTRIES);
+      expect(rows.length, bank).toBeGreaterThan(0);
+      expect(
+        rows.filter((e) => e.scope === "business").map((e) => e.id),
+        bank,
+      ).toEqual([]);
+    }
   });
 });

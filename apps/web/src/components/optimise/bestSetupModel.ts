@@ -13,6 +13,7 @@ import {
   type NetBenefit,
   type TransferResult,
 } from "@lavega/core";
+import type { BankPick } from "./bankPick.js";
 import { feeIncludedOfCard } from "../../plan/heldCards.js";
 import type { CardNetwork } from "../ui/CardArt.js";
 import type { OptimalisatieCopy } from "../../copy/optimise.js";
@@ -230,6 +231,8 @@ export type SetupInput = {
   savings: SavingsPick | null;
   offer: OfferPick | null;
   routing: RoutingPick | null;
+  /** The Bank line: the payment accounts' package advice; null when no payment account counts. */
+  bank: BankPick | null;
   /** The flag for an abroad role that names no card (`roles.abroad.kind === "unknown"`); the
    *  caller picks it from the card-advice copy, so the model needs no second copy module. */
   abroadFlag: { label: string; detail: string } | null;
@@ -239,7 +242,7 @@ export type SetupInput = {
 
 const MR_PROGRAMME = "American Express Membership Rewards";
 
-export type SetupRole = "pay" | "abroad" | "save";
+export type SetupRole = "bank" | "pay" | "abroad" | "save";
 export type SetupMiles = {
   points: number;
   cardId: string;
@@ -256,6 +259,8 @@ export type SetupLine = {
   figure: string | null;
   /** A flag in place of, or next to, the figure. */
   flag: { label: string; detail: string } | null;
+  /** The bank's packages to pick from, on a Bank line that asks which package it is. */
+  packagePick?: PackagePick;
 };
 export type SetupBasis =
   | { kind: "measured"; months: number; atLeast: boolean }
@@ -263,7 +268,7 @@ export type SetupBasis =
   | null;
 
 export type BestSetup = {
-  /** At most one line per role, in the order pay, abroad, save. */
+  /** At most one line per role, in the order bank, pay, abroad, save. */
   lines: SetupLine[];
   /** A Membership Rewards card: what its yearly points become at each partner. Its own row
    *  after Betalen; it never carries a figure and never counts in the total. */
@@ -638,6 +643,30 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   let paid = false;
   let gainParts: { gains: Part[]; cost: Cost[] } = { gains: [], cost: [] };
   let gainEstimated = false;
+
+  // The bank role comes first: the cheapest package or bank for the payment accounts.
+  const bk = i.bank;
+  if (bk?.kind === "change") {
+    lines.push({
+      role: "bank",
+      text: bk.scope === "otherBank" ? s.bankSwitch(bk.toProduct) : s.bankChange(bk.toProduct),
+      figure: s.abroadSaving(fmt.eur(bk.savingPerYearCents)),
+      flag: bk.scope === "otherBank" ? s.bankSwitchFlag : null,
+    });
+    gainParts.gains.push(bk.savingPerYearCents);
+    gainParts.cost.push(0);
+  } else if (bk?.kind === "keep") {
+    lines.push({ role: "bank", text: s.bankKeep, figure: null, flag: null });
+  } else if (bk?.kind === "unknown") {
+    lines.push({
+      role: "bank",
+      text: s.bankUnknown,
+      figure: null,
+      flag: { label: s.bankUnknownFlag.label, detail: s.bankUnknownFlag.detail(bk.bank) },
+      ...(bk.packagePick === undefined ? {} : { packagePick: bk.packagePick }),
+    });
+  }
+
   const v = advice?.verdict;
   let payCardId: string | null = null;
   // The engine's answer changes with what a Membership Rewards point is worth (see Jouw plan):
@@ -910,7 +939,10 @@ export function buildBestSetup(i: SetupInput): BestSetup {
   let gain: string | null = null;
   // A flag-only line (abroad card unknown) is no recommendation: it neither opens the gain
   // line nor makes "nothing better found" untrue.
-  const recommended = lines.filter((l) => l.flag === null || l.figure !== null);
+  // A keep is an answer, but not a recommendation: it opens no gain line.
+  const recommended = lines.filter(
+    (l) => (l.flag === null || l.figure !== null) && !(l.role === "bank" && l.figure === null),
+  );
   if (gainParts.gains.length > 0 && recommended.length > 0) {
     const costs = gainParts.cost;
     const floor = costs.reduce<number>(
