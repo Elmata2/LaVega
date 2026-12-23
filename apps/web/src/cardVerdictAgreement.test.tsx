@@ -807,7 +807,8 @@ describe("one spend basis on Jouw plan and Optimalisatie", () => {
     expect(advice.verdict.kind).toBe("keep");
     // The card is only stated: nothing says he pays with it, so the line is an instruction,
     // never "Blijf betalen" (the shared pay role: inUse is not true).
-    expect(s.setup.sentence).toBe("Betaal met ING creditcard.");
+    // The ING account has no known package, so the Bank line precedes the pay line.
+    expect(s.setup.sentence).toBe("Welk pakket heb je? Pakket onbekend Betaal met ING creditcard.");
     expect(s.setup.sentence).not.toMatch(NO_OFFER);
     expect(s.offerColumn).toBeNull();
   });

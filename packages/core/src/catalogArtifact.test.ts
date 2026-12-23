@@ -294,3 +294,85 @@ test("notes is a non-empty string wherever it is present", () => {
     }
   }
 });
+
+test("exactly these consumer package rows are not open to any adult", () => {
+  // Assert by id set: a future sweep row with a student or age limit shows up as
+  // a diff here instead of silently entering the bank-switch advice.
+  const fees = accountFees(catalog.entries).filter((f) => f.group === "betaalrekening");
+  const limited = fees
+    .filter((f) => !f.openToAnyAdult)
+    .map((f) => f.productId)
+    .sort();
+  expect(limited).toEqual(
+    [
+      "ing-student",
+      "ing-jongerenrekening",
+      "ing-kinderrekening",
+      "abn-studenten-pakket",
+      "abn-jongerengroeirekening",
+      "rabo-jongerenrekening",
+      "sns-jongerenpakket",
+      "sns-studentenrekening",
+      "asn-studentenrekening",
+      "asn-jongerenpakket",
+      "rabo-free",
+      "knab-gezamenlijke-rekening",
+      "regiobank-jongwijs",
+      "regiobank-studentenrekening",
+      "triodos-betaalrekening-18-22",
+      "triodos-betaalrekening-23-25",
+      "triodos-betaalrekening-enof",
+    ].sort(),
+  );
+  // Nooit een advies: bijrekeningen en wettelijke basisrekeningen, zakelijke
+  // producten (alleen particulier in deze slice), en oudere Rabo-pakketten.
+  const neverAdvised = [
+    "rabo-vreemde-valutarekening",
+    "abn-vreemde-valuta-rekening",
+    "asn-basisbankrekening",
+    "sns-eu-betaalrekening",
+    ...catalog.entries.filter((e) => e.scope === "business").map((e) => e.id),
+    "rabo-directpakket",
+    "rabo-basispakket",
+    "rabo-totaalpakket",
+  ];
+  expect(accountFees(catalog.entries).filter((f) => f.business).length).toBeGreaterThanOrEqual(8);
+  for (const id of ["rabo-directpakket", "rabo-basispakket", "rabo-totaalpakket"]) {
+    expect(
+      accountFees(catalog.entries).find((f) => f.productId === id)?.openToNewCustomers,
+      id,
+    ).toBe(false);
+  }
+  // Every advisable consumer package as holder, not only the priciest: no pick is ever a
+  // never-advised id.
+  const holders = fees;
+  expect(holders.length).toBeGreaterThan(10);
+  for (const h of holders) {
+    const holder: Account = {
+      key: "acc-1",
+      iban: "NL01TEST0000000001",
+      name: h.product,
+      bank: h.issuer,
+      entity: "prive",
+      currency: "EUR",
+      balance: 1000,
+      statedCardId: h.productId,
+    };
+    // The picks are always the cheapest rows, so peel them off one by one: every row that
+    // could ever be advised then shows up as a pick.
+    let pool = catalog.entries;
+    for (let step = 0; step < 200; step++) {
+      const [row] = accountCosts([holder], pool).rows;
+      expect(row.cost.kind, h.productId).toBe("known");
+      const picks = [row.cheaperAtProvider, row.cheaperElsewhere].flatMap((p) =>
+        p === null ? [] : [p.fee.productId],
+      );
+      if (picks.length === 0) break;
+      for (const id of picks) expect(neverAdvised, `${h.productId} -> ${id}`).not.toContain(id);
+      pool = pool.filter((e) => !picks.includes(e.id));
+    }
+  }
+  expect(fees.find((f) => f.productId === "triodos-betaalrekening-26plus")?.openToAnyAdult).toBe(
+    true,
+  );
+});

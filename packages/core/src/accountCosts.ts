@@ -134,6 +134,8 @@ export type AccountFeeEntryLike = {
   product: string;
   issuer?: string;
   kind?: string;
+  /** "business" voor zakelijke producten; ontbreekt of iets anders is particulier. */
+  scope?: string;
   fields?: Record<string, unknown>;
 };
 
@@ -165,6 +167,13 @@ export type ProductFee = {
    *  `PRICE_NEEDS_ANOTHER_PRODUCT`. Het blijft een echte prijs voor wie het
    *  product heeft; het is alleen nooit een besparing voor wie het niet heeft. */
   pricedOnItsOwn: boolean;
+  /** false als product of voorwaarde een leeftijds-, student- of gezamenlijke
+   *  grens noemt (zie `NOT_FOR_ANY_ADULT`). Zulke producten worden nooit
+   *  aangeraden zolang we de leeftijd van de lezer niet kennen. */
+  openToAnyAdult: boolean;
+  /** true voor een zakelijk product. Het blijft de prijs van een zakelijke
+   *  rekening, maar is in deze slice nooit een advies aan een particulier. */
+  business: boolean;
   route: CatalogRoute | null;
   sourceUrl: string;
   /** De datum die het BRONDOCUMENT noemt. */
@@ -234,7 +243,7 @@ export function readAccountFee(entry: AccountFeeEntryLike): AccountFeeValue | nu
  *  klanten". Dat blijft een echte prijs voor wie het pakket heeft, en het is
  *  nooit een tip voor wie het niet heeft. */
 const CLOSED_TO_NEW =
-  /niet meer te openen|niet meer aan te vragen|niet meer verkrijgbaar|gesloten voor nieuwe klanten|alleen voor bestaande klanten/i;
+  /niet meer te openen|niet meer aan te vragen|niet meer verkrijgbaar|gesloten voor nieuwe klanten|alleen voor bestaande klanten|ouder pakket/i;
 
 /** Is dit product niet meer te krijgen, volgens zijn eigen prijsvoorwaarden? Eén
  *  lezer voor elk scherm dat aanbiedt: de kaartvergelijking, de kassa en de
@@ -273,10 +282,49 @@ export function closedToNewCustomers(entry: AccountFeeEntryLike): boolean {
  *  Bewust NIET op "inbegrepen": bunq schrijft "3 rekeningen inbegrepen", en dat
  *  gaat over wat er in dit product zit, niet over een product dat je erbij moet
  *  kopen. En bewust niet op "alleen voor": dat is een leeftijds- of
- *  lidmaatschapsgrens ("Alleen voor rekeninghouders van 18 tot 30 jaar"), en zo'n
- *  product mag juist wél worden aangeraden — met de voorwaarde erbij. */
+ *  lidmaatschapsgrens ("Alleen voor rekeninghouders van 18 tot 30 jaar"). Die
+ *  hoort hier niet thuis, maar wordt apart afgevangen door `openToAnyAdult`:
+ *  zolang we de leeftijd van de lezer niet vragen (slice 3) mag zo'n product
+ *  NIET worden aangeraden. */
 const PRICE_NEEDS_ANOTHER_PRODUCT =
   /\balleen (binnen|bij|via|aan te vragen met) (het|een|de)\b|\bprijs geldt bij\b|\bbovenop de\b/i;
+
+/** Student-, jongeren-, kinder- en leeftijdsbandproducten, plus "en/of" (een
+ *  gezamenlijke rekening). Dit gaat over de PRODUCTNAAM. Gecontroleerd tegen de
+ *  echte catalogus op 22 december 2026: 14 treffers op de consumentenpakketten,
+ *  allemaal student, jongeren, kind, leeftijdsband of en/of; Triodos "vanaf 26
+ *  jaar" valt er bewust buiten. */
+const NOT_FOR_ANY_ADULT =
+  /\b(student\w*|jongwijs\w*|gezamenlijk\w*|jongeren\w*|jeugd\w*|kinder\w*|jonger dan \d+|\d{1,2}\s*(tot en met|tot|t\/m|-)\s*\d{1,2}\s*jaar|tot \d{1,2} jaar)|\ben\/of\b/i;
+
+/** In de VOORWAARDEN alleen een leeftijdsband. Het hele patroon hierboven slaat
+ *  daar op de verkeerde rijen aan: de ING-voorwaarde "Tweede rekeninghouder bij
+ *  een en/of-rekening kost € 1,20 extra" staat bij Go, More, Extra en Max, en
+ *  ABN AMRO's losse betaalrekening noemt het Studenten Pakket alleen om uit te
+ *  sluiten dat je dat hebt. */
+const AGE_BAND_IN_CONDITIONS =
+  /\b(\d{1,2}\s*(tot en met|tot|t\/m|-)\s*\d{1,2}\s*jaar|tot \d{1,2} jaar|jonger dan \d+)/i;
+
+/** Producten die je niet als hoofdrekening kiest. Een rekening in vreemde valuta
+ *  is een bijrekening naast je betaalrekening; de basisbankrekening (ASN) en de
+ *  EU-betaalrekening (SNS) zijn wettelijke basisrekeningen voor wie elders
+ *  geweigerd wordt. Zo'n rij is nooit "een goedkoper pakket", hoe laag het
+ *  bedrag ook is. */
+const NOT_A_MAIN_ACCOUNT_CHOICE =
+  /vreemde\s*valuta|basisbankrekening|basisbetaalrekening|\bEU betaalrekening\b/i;
+
+/** A side, statutory or business product: kept next to a main account, never switched away from. */
+export function isSideProduct(fee: Pick<ProductFee, "business" | "product">): boolean {
+  return fee.business || NOT_A_MAIN_ACCOUNT_CHOICE.test(fee.product);
+}
+
+/** Kan elke volwassene dit product nemen? Zie `NOT_FOR_ANY_ADULT`. */
+function isOpenToAnyAdult(product: string, conditions: string | null): boolean {
+  return (
+    !NOT_FOR_ANY_ADULT.test(product) &&
+    (conditions === null || !AGE_BAND_IN_CONDITIONS.test(conditions))
+  );
+}
 
 /** Is dit bedrag de prijs van dit product op zichzelf? Zie hierboven. */
 function isPricedOnItsOwn(product: string, conditions: string | null): boolean {
@@ -324,6 +372,8 @@ export function accountFees(entries: readonly AccountFeeEntryLike[]): ProductFee
       conditions: v.conditions,
       openToNewCustomers: !closedToNewCustomers(e),
       pricedOnItsOwn: isPricedOnItsOwn(e.product, v.conditions),
+      openToAnyAdult: isOpenToAnyAdult(e.product, v.conditions),
+      business: e.scope === "business",
       route: v.route,
       sourceUrl: v.sourceUrl,
       asOf: v.checkedAt,
@@ -438,15 +488,22 @@ export function productFeesById(entries: readonly AccountFeeEntryLike[]): Map<st
  *  paar wel, "Rabo Standaard" tegen "Rabobank" niet. Nooit een losse substring:
  *  "Trading 212" bevat "ing", en dat heeft eerder al een ING-tarief op een
  *  Trading 212-saldo geplakt. */
-function namesSameProvider(fee: ProductFee, bank: string): boolean {
+export function productNamesProvider(
+  row: { issuer?: string | null; product: string },
+  bank: string,
+): boolean {
   if (normalizeWords(bank).length === 0) return false;
-  if (fee.issuer && bankNameMatches(fee.issuer, bank)) return true;
+  if (row.issuer && bankNameMatches(row.issuer, bank)) return true;
   let run = "";
-  for (const w of normalizeWords(fee.product)) {
+  for (const w of normalizeWords(row.product)) {
     run = run === "" ? w : `${run} ${w}`;
     if (bankNameMatches(run, bank)) return true;
   }
   return false;
+}
+
+function namesSameProvider(fee: ProductFee, bank: string): boolean {
+  return productNamesProvider(fee, bank);
 }
 
 function containsSequence(hay: readonly string[], needle: readonly string[]): boolean {
@@ -488,7 +545,7 @@ export function accountNamesProduct(account: Account, fee: ProductFee): boolean 
  *  "onbekend" printen bij iets waar we niet eens naar gezocht hebben is ruis. Dat
  *  het scherm alleen naar betaalrekeningen en creditcards kijkt, zegt het er
  *  zelf bij. */
-function accountGroup(a: Account): FeeGroup | null {
+export function accountGroup(a: Account): FeeGroup | null {
   const t = accountType(a);
   if (t === "Creditcard") return "creditcard";
   if (t === "Betaalrekening") return "betaalrekening";
@@ -573,6 +630,12 @@ export type AccountCostReport = {
  *  komma erin. De rentemodule hanteert om dezelfde reden MARGIN_PCT. */
 export const MIN_SAVING_PER_YEAR_CENTS = 1200;
 
+/** ONDER DIT BEDRAG IS VAN BANK WISSELEN GEEN TIP. Wisselen is werk (rekening
+ *  openen, incasso's overzetten), dus € 50 per jaar is de drempel waarboven dat
+ *  werk loont. Hetzelfde bedrag geldt als MINIMALE meerwaarde boven de stap bij
+ *  de eigen bank. */
+export const MIN_SWITCH_BANK_SAVING_PER_YEAR_CENTS = 5000;
+
 function cheapest(
   pool: readonly ProductFee[],
   currentPerYearCents: number,
@@ -625,7 +688,13 @@ export function accountCosts(
       cheaperElsewhere: null,
     };
 
-    if (cost.kind === "known") {
+    // A side, statutory or business product is kept next to a main account: it gets no
+    // "switch it" advice.
+    const heldFees =
+      cost.kind !== "known" ? [] : cost.matchedBy === "product-name" ? [cost.fee] : cost.agreeing;
+    const heldIsSide = heldFees.some(isSideProduct);
+
+    if (cost.kind === "known" && !heldIsSide) {
       // Nooit het product aanraden dat hij al heeft, en nooit een product dat
       // niet meer te openen is.
       const held = new Set(
@@ -635,21 +704,29 @@ export function accountCosts(
       );
       const pool = fees.filter(
         (f) =>
-          f.group === group && f.openToNewCustomers && f.pricedOnItsOwn && !held.has(f.productId),
+          f.group === group &&
+          f.openToNewCustomers &&
+          f.pricedOnItsOwn &&
+          f.openToAnyAdult &&
+          !f.business &&
+          !NOT_A_MAIN_ACCOUNT_CHOICE.test(f.product) &&
+          !held.has(f.productId),
       );
       const here = pool.filter((f) => namesSameProvider(f, bank));
       const elsewhere = pool.filter((f) => !namesSameProvider(f, bank));
       row.cheaperAtProvider = cheapest(here, cost.amount.perYearCents);
       const away = cheapest(elsewhere, cost.amount.perYearCents);
-      // Van bank wisselen voor hetzelfde bedrag is geen besparing, het is werk.
-      // Een tweede regel die net zoveel oplevert als de eerste leest bovendien
-      // als twee adviezen waar er maar één is.
+      // Van bank wisselen is werk: alleen als het zelf minstens de drempel
+      // oplevert én de drempel méér dan de stap bij de eigen bank. Een tweede
+      // regel die net zoveel oplevert als de eerste leest bovendien als twee
+      // adviezen waar er maar één is.
       row.cheaperElsewhere =
         away !== null &&
-        row.cheaperAtProvider !== null &&
-        away.savingPerYearCents <= row.cheaperAtProvider.savingPerYearCents
-          ? null
-          : away;
+        away.savingPerYearCents >= MIN_SWITCH_BANK_SAVING_PER_YEAR_CENTS &&
+        away.savingPerYearCents >=
+          (row.cheaperAtProvider?.savingPerYearCents ?? 0) + MIN_SWITCH_BANK_SAVING_PER_YEAR_CENTS
+          ? away
+          : null;
     }
 
     rows.push(row);

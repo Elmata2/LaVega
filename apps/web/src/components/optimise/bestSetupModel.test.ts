@@ -29,6 +29,7 @@ import {
   type SetupInput,
 } from "./bestSetupModel.js";
 import type { TileFormat } from "./cardTileModel.js";
+import type { BankPick } from "./bankPick.js";
 
 const copy = optimiseCopy.nl.optimalisatie;
 const fmt: TileFormat = {
@@ -110,6 +111,7 @@ const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   savings: null,
   offer: null,
   routing: null,
+  bank: null,
   abroadFlag,
   payCaveatFlag,
   ...over,
@@ -1677,5 +1679,120 @@ describe("miles as their own row", () => {
       options: advice.options.map((o) => ({ ...o, pointsEarned: null })),
     };
     expect(payLine(nulled)!.miles).toBeUndefined();
+  });
+});
+
+describe("bank line", () => {
+  const change = (over: Partial<Extract<BankPick, { kind: "change" }>> = {}): BankPick => ({
+    kind: "change",
+    scope: "sameBank",
+    fromName: "Alfa Plus",
+    toProduct: "Alfa Basis",
+    savingPerYearCents: 7200,
+    ...over,
+  });
+  const s = copy.setup;
+
+  test("bank line comes first", () => {
+    const advice = computeCardAdvice({
+      ...adviceInput,
+      catalogue: [card("held", 0, 0, 1), card("other", 100)],
+    });
+    const roles: CardRoles = {
+      ...rolesFor(advice)!,
+      abroad: { kind: "product", name: "ING", pct: 0.5, conditional: false, savingCents: null },
+    };
+    const interest = analyzeInterest(
+      [account({ balance: 10_000 })],
+      [],
+      [rate("ING", 1), rate("Bunq", 2.5)],
+      "2026-10-27",
+      undefined,
+      new Map(),
+    );
+    const savings: SavingsPick = {
+      bank: interest.best!.bank,
+      product: interest.best!.product,
+      keptPct: 2.5,
+      movedBalanceCents: 1_000_000,
+      ownInterestMovedCents: 10_000,
+      extraPerYearCents: interest.totalExtraPerYearCents,
+      net: { kind: "net", netCents: 15_000, costCents: 0 } as never,
+      ownRateEstimated: false,
+      conditions: null,
+      sourceUrl: null,
+      asOf: null,
+      heldKey: null,
+    };
+    const setup = buildBestSetup(input({ advice, roles, savings, own: [], bank: change() }));
+    expect(setup.lines.map((l) => l.role)).toEqual(["bank", "pay", "abroad", "save"]);
+  });
+
+  test("a bank saving and a pay gain add up in Totaal", () => {
+    const advice = computeCardAdvice(adviceInput);
+    if (advice.verdict.kind !== "switch") throw new Error("fixture must switch");
+    const gain = advice.verdict.gainCents;
+    expect(advice.verdict.parts.pointsCents).toBe(0);
+    const withBank = buildBestSetup(input({ advice, bank: change({ savingPerYearCents: 7200 }) }));
+    expect(withBank.gain).toBe(s.gainLine("+" + fmt.eur(gain + 7200), "exact"));
+    const without = buildBestSetup(input({ advice }));
+    expect(without.gain).toBe(s.gainLine("+" + fmt.eur(gain), "exact"));
+  });
+
+  test("bank change adds to the total", () => {
+    const setup = buildBestSetup(input({ bank: change() }));
+    expect(setup.lines).toEqual([
+      {
+        role: "bank",
+        text: s.bankChange("Alfa Basis"),
+        figure: s.abroadSaving(fmt.eur(7200)),
+        flag: null,
+      },
+    ]);
+    expect(setup.gain).toBe(s.gainLine("+" + fmt.eur(7200), "exact"));
+  });
+
+  test("a same-bank change carries no flag", () => {
+    const line = buildBestSetup(input({ bank: change() })).lines[0]!;
+    expect(line.flag).toBeNull();
+  });
+
+  test("the keep and Overstapservice copy is the agreed text", () => {
+    expect(copy.setup.bankKeep).toBe("Geen pakket scheelt genoeg om over te stappen.");
+    expect(copy.setup.bankSwitchFlag.detail).toBe(
+      "Overstappen kost een paar uur. Kijk of je nieuwe bank meedoet aan de Overstapservice; die zet je vaste betalingen over.",
+    );
+    const en = optimiseCopy.en.optimalisatie.setup;
+    expect(en.bankKeep).toBe("No package saves enough to be worth switching.");
+    expect(en.bankSwitchFlag.detail).toBe(
+      "Switching takes a few hours. Check whether your new bank takes part in the Overstapservice, which moves your regular payments.",
+    );
+  });
+
+  test("keep has no figure", () => {
+    const setup = buildBestSetup(input({ bank: { kind: "keep", name: "Alfa Plus" } }));
+    expect(setup.lines).toEqual([{ role: "bank", text: s.bankKeep, figure: null, flag: null }]);
+    expect(setup.gain).toBeNull();
+  });
+
+  test("unknown asks which package and carries the picker", () => {
+    const packagePick = { bank: "Alfa", options: [{ id: "alfa-plus", label: "Alfa Plus" }] };
+    const line = buildBestSetup(input({ bank: { kind: "unknown", bank: "Alfa", packagePick } }))
+      .lines[0]!;
+    expect(line).toEqual({
+      role: "bank",
+      text: s.bankUnknown,
+      figure: null,
+      flag: { label: s.bankUnknownFlag.label, detail: s.bankUnknownFlag.detail("Alfa") },
+      packagePick,
+    });
+  });
+
+  test("other-bank move carries the Overstapservice flag", () => {
+    const line = buildBestSetup(
+      input({ bank: change({ scope: "otherBank", toProduct: "Beta Free" }) }),
+    ).lines[0]!;
+    expect(line.text).toBe(s.bankSwitch("Beta Free"));
+    expect(line.flag).toEqual(s.bankSwitchFlag);
   });
 });

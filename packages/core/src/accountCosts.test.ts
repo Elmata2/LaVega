@@ -7,6 +7,8 @@ import {
   accountFees,
   hasCostsToShow,
   MIN_SAVING_PER_YEAR_CENTS,
+  MIN_SWITCH_BANK_SAVING_PER_YEAR_CENTS,
+  accountGroup,
   readAccountFee,
   feeCostOverMonths,
   FEE_PERIOD_MONTHS,
@@ -291,14 +293,20 @@ describe("waar het loont", () => {
   const catalogue = [ING_GO, ING_MORE, ING_STUDENT, ING_BASISPAKKET, ICS_VISA_WORLD_CARD];
 
   test("een goedkoper pakket bij dezelfde bank, met het verschil per jaar en de VOORWAARDE erbij", () => {
-    const { rows } = accountCosts([account({ name: "ING Go", bank: "ING" })], catalogue);
+    const { rows } = accountCosts([account({ name: "ING More", bank: "ING" })], catalogue);
     const alt = rows[0].cheaperAtProvider;
-    expect(alt?.fee.productId).toBe("ing-student");
-    expect(alt?.savingPerYearCents).toBe(4800);
-    // Zonder de voorwaarde is dit advies dat voor de meeste lezers niet werkt:
-    // gratis is het alleen tussen 18 en 30.
+    expect(alt?.fee.productId).toBe("ing-go");
+    expect(alt?.savingPerYearCents).toBe(3600);
+    // Zonder de voorwaarde zou de lezer het bedrag zonder context krijgen.
     expect(alt?.conditional).toBe(true);
-    expect(alt?.fee.conditions).toContain("18 tot 30 jaar");
+    expect(alt?.fee.conditions).toContain("op 1 naam");
+  });
+
+  test("een leeftijdsproduct (ING Student, 18 tot 30 jaar) wordt niet aangeraden", () => {
+    // Was: ING Student was het advies voor een ING Go-houder. Zolang we de
+    // leeftijd van de lezer niet kennen is dat advies voor de meesten onwaar.
+    const { rows } = accountCosts([account({ name: "ING Go", bank: "ING" })], catalogue);
+    expect(rows[0].cheaperAtProvider).toBeNull();
   });
 
   test("een pakket dat je niet meer kunt openen wordt nooit aangeraden", () => {
@@ -306,7 +314,7 @@ describe("waar het loont", () => {
     // niet komen — omgekeerd wél: een ING More-houder zou er anders heen gestuurd
     // worden terwijl het pakket voor nieuwe klanten niet bestaat.
     const { rows } = accountCosts([account({ name: "ING More", bank: "ING" })], catalogue);
-    expect(rows[0].cheaperAtProvider?.fee.productId).toBe("ing-student");
+    expect(rows[0].cheaperAtProvider?.fee.productId).toBe("ing-go");
     expect(rows[0].cheaperAtProvider?.fee.productId).not.toBe("ing-basispakket");
     expect(
       accountFees(catalogue).find((f) => f.productId === "ing-basispakket")?.openToNewCustomers,
@@ -329,22 +337,36 @@ describe("waar het loont", () => {
   });
 
   test("een andere aanbieder telt apart van dezelfde bank", () => {
-    // ING More € 7,00 p/m = € 84 per jaar. Bij ING zelf is Go € 36 goedkoper,
-    // bunq Free scheelt de hele € 84 — dus allebei, elk met hun eigen bedrag.
-    const zonderStudent = [ING_GO, ING_MORE, BUNQ_FREE];
-    const { rows } = accountCosts([account({ name: "ING More", bank: "ING" })], zonderStudent);
-    expect(rows[0].cheaperAtProvider?.fee.productId).toBe("ing-go");
-    expect(rows[0].cheaperAtProvider?.savingPerYearCents).toBe(3600);
+    // ING More € 7,00 p/m = € 84 per jaar. Bij ING zelf is een pakket van € 70
+    // per jaar € 14 goedkoper, bunq Free scheelt de hele € 84 — dus allebei, elk
+    // met hun eigen bedrag (en bunq scheelt € 50 méér dan de eigen bank).
+    const ingLite = entry({
+      id: "ing-lite",
+      product: "ING Lite",
+      fee: { value: 70, period: "jaar", conditions: null },
+    });
+    const { rows } = accountCosts(
+      [account({ name: "ING More", bank: "ING" })],
+      [ING_MORE, ingLite, BUNQ_FREE],
+    );
+    expect(rows[0].cheaperAtProvider?.fee.productId).toBe("ing-lite");
+    expect(rows[0].cheaperAtProvider?.savingPerYearCents).toBe(1400);
     expect(rows[0].cheaperElsewhere?.fee.productId).toBe("bunq-free");
     expect(rows[0].cheaperElsewhere?.savingPerYearCents).toBe(8400);
   });
 
   test("van bank wisselen voor hetzelfde bedrag is geen tweede tip", () => {
-    // Met ING Student erbij levert de eigen bank net zoveel op als bunq. Twee
-    // regels met hetzelfde bedrag lezen als twee adviezen waar er maar één is.
+    // Met een gratis ING-pakket erbij levert de eigen bank net zoveel op als
+    // bunq. Twee regels met hetzelfde bedrag lezen als twee adviezen waar er
+    // maar één is.
+    const ingGratis = entry({
+      id: "ing-gratis",
+      product: "ING Gratis",
+      fee: { value: 0, conditions: null },
+    });
     const { rows } = accountCosts(
       [account({ name: "ING More", bank: "ING" })],
-      [...catalogue, BUNQ_FREE],
+      [...catalogue, ingGratis, BUNQ_FREE],
     );
     expect(rows[0].cheaperAtProvider?.savingPerYearCents).toBe(8400);
     expect(rows[0].cheaperElsewhere).toBeNull();
@@ -422,12 +444,14 @@ describe("de co-branded kaarten", () => {
       kind: "betaalpakket",
       fee: { value: 3.45 },
     });
+    // Was Rabo Free (18 tot en met 24 jaar); een leeftijdsproduct wordt niet meer
+    // aangeraden, dus hier een verzonnen pakket zonder grens.
     const raboFree = entry({
-      id: "rabo-free",
-      product: "Rabo Free",
+      id: "rabo-basis",
+      product: "Rabo Basis",
       issuer: "Coöperatieve Rabobank U.A.",
       kind: "betaalpakket",
-      fee: { value: 0, conditions: "Bedoeld voor rekeninghouders van 18 tot en met 24 jaar." },
+      fee: { value: 0 },
     });
     const { rows } = accountCosts(
       [account({ bank: "Rabobank", name: "Rabo Standaard" })],
@@ -437,7 +461,7 @@ describe("de co-branded kaarten", () => {
     expect(cost.kind).toBe("known");
     if (cost.kind !== "known") throw new Error("onbereikbaar");
     expect(cost.amount.cents).toBe(345);
-    expect(rows[0].cheaperAtProvider?.fee.productId).toBe("rabo-free");
+    expect(rows[0].cheaperAtProvider?.fee.productId).toBe("rabo-basis");
   });
 
   test("'Trading 212' bevat 'ing' en is geen ING-rekening", () => {
@@ -820,4 +844,157 @@ describe("de ANWB-kaarten dragen het lidmaatschap in hun voorwaarden", () => {
       }
     }
   });
+});
+
+describe("van bank wisselen: drempel en wie er in aanmerking komt", () => {
+  const yearly = (value: number) => ({ value, period: "jaar", conditions: null });
+  const current = (value: number) => entry({ id: "ing-go", product: "ING Go", fee: yearly(value) });
+  const other = (id: string, product: string, issuer: string, value: number, extra = {}) =>
+    entry({ id, product, issuer, kind: "betaalpakket", fee: { ...yearly(value), ...extra } });
+  const run = (catalogue: AccountFeeEntryLike[]) =>
+    accountCosts([account({ name: "ING Go", bank: "ING" })], catalogue).rows[0];
+
+  test("elsewhere below EUR 50 is not advised", () => {
+    const row = run([current(60), other("xbank-basis", "Xbank Basis", "Xbank N.V.", 20)]);
+    expect(row.cheaperElsewhere).toBeNull();
+  });
+
+  test("elsewhere from EUR 50 is advised", () => {
+    const row = run([current(80), other("xbank-basis", "Xbank Basis", "Xbank N.V.", 0)]);
+    expect(row.cheaperElsewhere?.savingPerYearCents).toBe(8000);
+  });
+
+  test("elsewhere needs EUR 50 more than the same-bank step", () => {
+    const row = run([
+      current(80),
+      entry({ id: "ing-lite", product: "ING Lite", fee: yearly(40) }),
+      other("xbank-basis", "Xbank Basis", "Xbank N.V.", 25),
+    ]);
+    expect(row.cheaperAtProvider?.savingPerYearCents).toBe(4000);
+    expect(row.cheaperElsewhere).toBeNull();
+  });
+
+  test("student and youth products are never advised", () => {
+    const row = run([
+      current(80),
+      other("xbank-student", "Xbank Studentenrekening", "Xbank N.V.", 0),
+      other("ybank-jong", "Ybank Basis", "Ybank N.V.", 0, {
+        conditions: "Alleen voor jongeren van 18 tot 25 jaar.",
+      }),
+      other("zbank-basis", "Zbank Basis", "Zbank N.V.", 10),
+    ]);
+    expect(row.cheaperElsewhere?.fee.productId).toBe("zbank-basis");
+    expect(row.cheaperElsewhere?.savingPerYearCents).toBe(7000);
+  });
+
+  test("en/of products are never advised", () => {
+    const row = run([
+      current(80),
+      other("xbank-samen", "Xbank Rekening (en/of rekening)", "Xbank N.V.", 0),
+    ]);
+    expect(row.cheaperElsewhere).toBeNull();
+  });
+
+  test("the EUR 50 switch threshold is exact", () => {
+    const ok = run([current(80), other("xbank-basis", "Xbank Basis", "Xbank N.V.", 30)]);
+    expect(ok.cheaperElsewhere?.savingPerYearCents).toBe(5000);
+    const no = run([current(80), other("xbank-basis", "Xbank Basis", "Xbank N.V.", 30.01)]);
+    expect(no.cheaperElsewhere).toBeNull();
+  });
+
+  test("the margin over the same-bank step is exact", () => {
+    const same = entry({ id: "ing-lite", product: "ING Lite", fee: yearly(60) });
+    // same-bank saving 4000; elsewhere 9000 = 4000 + 5000 is advised, 8999 is not
+    const ok = run([current(100), same, other("xbank-basis", "Xbank Basis", "Xbank N.V.", 10)]);
+    expect(ok.cheaperAtProvider?.savingPerYearCents).toBe(4000);
+    expect(ok.cheaperElsewhere?.savingPerYearCents).toBe(9000);
+    const no = run([current(100), same, other("xbank-basis", "Xbank Basis", "Xbank N.V.", 10.01)]);
+    expect(no.cheaperElsewhere).toBeNull();
+  });
+
+  test("age bands with 'tot en met', joint accounts and foreign-currency side accounts are never advised", () => {
+    const row = run([
+      current(80),
+      other("a", "Xbank Free", "Xbank N.V.", 0, {
+        conditions: "Bedoeld voor rekeninghouders van 18 tot en met 24 jaar.",
+      }),
+      other("b", "Ybank Gezamenlijke rekening", "Ybank N.V.", 0),
+      other("c", "Zbank Vreemde valutarekening", "Zbank N.V.", 0),
+    ]);
+    expect(row.cheaperElsewhere).toBeNull();
+    expect(row.cheaperAtProvider).toBeNull();
+  });
+
+  test("business products and statutory basic accounts are never advised to a private holder", () => {
+    const biz = entry({
+      id: "xbank-business",
+      product: "Xbank Business",
+      issuer: "Xbank N.V.",
+      kind: "betaalpakket",
+      fee: yearly(0),
+    });
+    const row = run([
+      current(80),
+      { ...biz, scope: "business" },
+      other("ybank-basis", "Ybank Basisbankrekening", "Ybank N.V.", 0),
+      other("zbank-eu", "Zbank EU Betaalrekening", "Zbank N.V.", 0),
+      other("wbank-oud", "Wbank Pakket", "Wbank N.V.", 0, {
+        conditions: "Ouder pakket uit de tarievenlijst.",
+      }),
+    ]);
+    expect(row.cheaperElsewhere).toBeNull();
+    expect(row.cheaperAtProvider).toBeNull();
+    // De zakelijke prijs blijft wel uitleesbaar.
+    expect(accountFees([{ ...biz, scope: "business" }])[0].business).toBe(true);
+  });
+
+  test("a held vreemde-valuta account gets no cheaper option", () => {
+    const vv = other("ing-vreemde-valuta", "ING Vreemde Valuta Rekening", "ING Bank N.V.", 120);
+    const rows = accountCosts(
+      [account({ name: "ING Vreemde Valuta Rekening", bank: "ING" })],
+      [
+        vv,
+        other("xbank-free", "Xbank Free", "Xbank N.V.", 0),
+        other("ing-basis", "ING Basis", "ING Bank N.V.", 10),
+      ],
+    ).rows;
+    expect(rows[0].cost.kind).toBe("known");
+    expect(rows[0].cheaperAtProvider).toBeNull();
+    expect(rows[0].cheaperElsewhere).toBeNull();
+  });
+
+  test("a held business product gets no cheaper option", () => {
+    const biz = {
+      ...other("ing-zakelijk", "ING Zakelijk Plus", "ING Bank N.V.", 240),
+      scope: "business",
+    };
+    const rows = accountCosts(
+      [account({ name: "ING Zakelijk Plus", bank: "ING" })],
+      [biz, other("xbank-free", "Xbank Free", "Xbank N.V.", 0)],
+    ).rows;
+    expect(rows[0].cost.kind).toBe("known");
+    expect(rows[0].cheaperAtProvider).toBeNull();
+    expect(rows[0].cheaperElsewhere).toBeNull();
+  });
+
+  test("a neobank is a full candidate", () => {
+    const row = run([current(80), other("bunq-free", "bunq Free", "bunq B.V.", 0)]);
+    expect(row.cheaperElsewhere?.fee.productId).toBe("bunq-free");
+  });
+
+  test("openToAnyAdult flags the limit in product name or conditions", () => {
+    const flags = Object.fromEntries(
+      accountFees([
+        other("a", "Xbank Studentenrekening", "Xbank N.V.", 0),
+        other("b", "Xbank Basis", "Xbank N.V.", 0, { conditions: "Van 18 t/m 24 jaar." }),
+        other("c", "Xbank Plus", "Xbank N.V.", 0, { conditions: "Vanaf 26 jaar." }),
+      ]).map((f) => [f.productId, f.openToAnyAdult]),
+    );
+    expect(flags).toEqual({ a: false, b: false, c: true });
+  });
+});
+
+test("switch threshold and accountGroup are exported", () => {
+  expect(MIN_SWITCH_BANK_SAVING_PER_YEAR_CENTS).toBe(5000);
+  expect(accountGroup(account({ name: "ING Go" }))).toBe("betaalrekening");
 });

@@ -8,7 +8,6 @@ import {
   accountCosts,
   accountLabel,
   accountType,
-  bankNameMatches,
   factEntry,
   factNumber,
   feeIncludedIn,
@@ -16,9 +15,9 @@ import {
   heldCashbackOf,
   isCovered,
   isSpendable,
-  issuerToBank,
   lastTermsCheckedForIssuer,
   normalizeComparisonText,
+  productNamesProvider,
   productOf,
   type Account,
   type CatalogueEntryLike,
@@ -224,7 +223,8 @@ export function packagesOfBank(
     (e) =>
       (e.kind === "betaalrekening" || e.kind === "betaalpakket") &&
       yearlyFee(e) !== null &&
-      bankNameMatches(issuerToBank(e.issuer ?? ""), own),
+      e.scope !== "business" &&
+      productNamesProvider(e, own),
   );
 }
 

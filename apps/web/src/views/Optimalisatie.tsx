@@ -21,6 +21,8 @@ import {
   planRateRange,
   merchantTallies,
   accountCosts,
+  accountGroup,
+  hasStatedCatalogueCard,
   accountLabel,
   accountNamesProduct,
   accountReturns,
@@ -99,9 +101,11 @@ import {
   type CardAccountRef,
   type OfferPick,
   type OwnProduct,
+  type PackagePick,
   type SavingsPick,
   type SetupMiles,
 } from "../components/optimise/bestSetupModel.js";
+import { bankPickOf } from "../components/optimise/bankPick.js";
 import type { TileFormat } from "../components/optimise/cardTileModel.js";
 import { nextChargeDate } from "../components/optimise/subscriptionRows.js";
 
@@ -932,6 +936,33 @@ export default function Optimalisatie({
      product in de vergelijking. */
   const costs = useMemo(() => accountCosts(accounts, entries), [accounts, entries]);
   const costRows = costs.rows;
+  /* The Bank line prices a payment account by the package the person stated for its bank: the
+     stated package id is the account's stated catalogue id, which `accountCosts` reads as a known
+     product. The card columns keep `costs` as it is. */
+  const bankCostRows = useMemo(
+    () =>
+      entityScope === "business"
+        ? []
+        : accountCosts(
+            accounts.map((a) => {
+              if (
+                accountGroup(a) !== "betaalrekening" ||
+                !a.bank ||
+                hasStatedCatalogueCard(a) ||
+                costRows.some((r) => r.account.key === a.key && r.cost.kind === "known")
+              )
+                return a;
+              const pkg = statedPackageOf({
+                bank: a.bank,
+                statedPackageIds: stated?.packages ?? [],
+                entries,
+              });
+              return pkg === null ? a : { ...a, statedCardId: pkg.id };
+            }),
+            entries,
+          ).rows,
+    [accounts, entries, stated, entityScope, costRows],
+  );
 
   /* ── WAT DE AANGERADEN CASHBACKKAART ZELF KOST ────────────────────────────
    *
@@ -1015,6 +1046,37 @@ export default function Optimalisatie({
           entries,
         )
       : null;
+    // The bank's own packages to pick from, with the stated one preselected while the account's
+    // cost is not known by other means. Used by the card column and the Bank line.
+    const packagePickFor = (bank: string, costKnown: boolean): PackagePick | undefined => {
+      if (entityScope === "business") return undefined;
+      const options = packagesOfBank(bank, entries).flatMap((e) => {
+        const fee = yearlyFee(e);
+        return fee?.billed === undefined
+          ? []
+          : [
+              {
+                id: e.id,
+                label: c.setup.packageOption(
+                  e.product,
+                  euro(locale, fee.billed.cents),
+                  fee.billed.period,
+                ),
+              },
+            ];
+      });
+      if (options.length === 0) return undefined;
+      const pkg = statedPackageOf({
+        bank,
+        statedPackageIds: stated?.packages ?? [],
+        entries,
+      });
+      return {
+        bank,
+        options,
+        ...(pkg !== null && !costKnown ? { selectedId: pkg.id } : {}),
+      };
+    };
     for (const a of accounts) {
       /* Every account that pays or earns gets a column, whatever its balance or
          whether spend was measured (see `comparisonRole`). A credit card the
@@ -1059,24 +1121,8 @@ export default function Optimalisatie({
         plan,
         statedPackageCents: pkg?.yearlyCents ?? null,
       });
-      const options =
-        entityScope === "business" || a.bank === undefined
-          ? []
-          : packagesOfBank(a.bank, entries).flatMap((e) => {
-              const fee = yearlyFee(e);
-              return fee?.billed === undefined
-                ? []
-                : [
-                    {
-                      id: e.id,
-                      label: c.setup.packageOption(
-                        e.product,
-                        euro(locale, fee.billed.cents),
-                        fee.billed.period,
-                      ),
-                    },
-                  ];
-            });
+      const pick =
+        a.bank === undefined ? undefined : packagePickFor(a.bank, cost?.kind === "known");
       const k = held.cashback ?? h?.k;
       own.push({
         key: a.key,
@@ -1093,15 +1139,7 @@ export default function Optimalisatie({
         ratePct: rateOf.get(a.key)?.ratePct ?? null,
         rateSource: rateOf.get(a.key)?.source ?? "unknown",
         conditions: cost?.kind === "known" ? cost.conditions : null,
-        ...(options.length === 0 || a.bank === undefined
-          ? {}
-          : {
-              packagePick: {
-                bank: a.bank,
-                options,
-                ...(pkg !== null && cost?.kind !== "known" ? { selectedId: pkg.id } : {}),
-              },
-            }),
+        ...(pick === undefined ? {} : { packagePick: pick }),
       });
     }
     const savings: SavingsPick | null =
@@ -1176,6 +1214,14 @@ export default function Optimalisatie({
       })),
       savings,
       offer,
+      bank:
+        entityScope === "business"
+          ? null
+          : bankPickOf(
+              bankCostRows,
+              (b) => packagePickFor(b, false),
+              new Set(cardAccounts.map((x) => x.key)),
+            ),
       routing: r0 === undefined ? null : { toKey: r0.to.key, toBank: r0.to.bank, toPct: r0.toPct },
       abroadFlag:
         showCardAdvice && cardRoles?.abroad.kind === "unknown"
@@ -1198,6 +1244,7 @@ export default function Optimalisatie({
     keptBest,
     heldCashback,
     costRows,
+    bankCostRows,
     showCardAdvice,
     cardAdvice,
     cardRoles,
@@ -1639,14 +1686,7 @@ export default function Optimalisatie({
             </p>
           ) : (
             <>
-              {setup.lines.length === 0 ? (
-                <p
-                  className="m-0 mb-[var(--sp-4)] font-body text-[1.25rem] text-ink"
-                  data-testid="setup-recommendation"
-                >
-                  {setup.notEnoughData ? c.setup.notEnoughData : c.setup.none}
-                </p>
-              ) : (
+              {setup.lines.length > 0 && (
                 <dl
                   className="m-0 mb-[var(--sp-4)] grid grid-cols-[auto_1fr_auto] items-baseline gap-x-[var(--sp-4)] gap-y-[var(--sp-2)] font-body text-ink"
                   data-testid="setup-lines"
@@ -1662,6 +1702,25 @@ export default function Optimalisatie({
                               {" "}
                               <IssueFlag {...l.flag} data-testid={`setup-line-${l.role}-flag`} />
                             </>
+                          )}
+                          {l.packagePick !== undefined && onPickPackage !== undefined && (
+                            <select
+                              data-testid={`setup-line-${l.role}-package`}
+                              aria-label={c.setup.packageOf(l.packagePick.bank)}
+                              className="block mt-1 max-w-full text-[0.8rem]"
+                              value={l.packagePick.selectedId ?? ""}
+                              onChange={(e) => {
+                                const id = e.target.value;
+                                if (id !== "") void onPickPackage(l.packagePick!.bank, id);
+                              }}
+                            >
+                              <option value="">{c.setup.packagePlaceholder}</option>
+                              {l.packagePick.options.map((o) => (
+                                <option key={o.id} value={o.id}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
                           )}
                         </dd>
                         <dd
@@ -1697,6 +1756,15 @@ export default function Optimalisatie({
                     </div>
                   )}
                 </dl>
+              )}
+              {/* No card or savings advice: the verdict sentence still shows, under a Bank line that recommends nothing. */}
+              {setup.lines.every((l) => l.role === "bank" && l.figure === null) && (
+                <p
+                  className="m-0 mb-[var(--sp-4)] font-body text-[1.25rem] text-ink"
+                  data-testid="setup-recommendation"
+                >
+                  {setup.notEnoughData ? c.setup.notEnoughData : c.setup.none}
+                </p>
               )}
               {setup.basis !== null && (
                 <p className="cell-sub" data-testid="setup-basis">
