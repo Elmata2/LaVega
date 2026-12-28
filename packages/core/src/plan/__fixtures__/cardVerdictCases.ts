@@ -97,7 +97,7 @@ const STEP_B_CASES: CardVerdictCase[] = [
         creditAccount("BIZ", "Business Gold", "American Express"),
         creditAccount("ICS", "ICS Mastercard Classic", "ICS"),
       ],
-      txs: [...spendOn("BIZ", 50_000, FULL_YEAR), ...spendOn("ICS", 50_000, FULL_YEAR)],
+      txs: [...spendOn("BIZ", 130_000, FULL_YEAR), ...spendOn("ICS", 130_000, FULL_YEAR)],
       heldCards: [
         held("BIZ", "American Express Business Gold Card", "american-express-business-gold-card"),
         held("ICS", "ICS Mastercard Classic", "ics-mastercard-classic"),
@@ -106,12 +106,13 @@ const STEP_B_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 5695,
+      gainCents: 5455,
       referenceOnly: true,
       basis: "history",
       heldIds: ["american-express-business-gold-card", "ics-mastercard-classic"],
-      // Blue is ahead on Membership Rewards points at the 0,3 cent reference only; its costs
-      // alone are under EUR 50 ahead: a keep, and no unprompted offer.
+      // 31.200 euro a year: Green, 31.200 points x 0,3 cent = 9.360 - 7.800 = 1.560 against the
+      // ICS card's -3.895, is 5.455 ahead on Membership Rewards points at the reference only; no
+      // card's costs alone are EUR 50 ahead: a keep, and no unprompted offer.
       offer: null,
     },
   },
@@ -123,12 +124,14 @@ const STEP_B_CASES: CardVerdictCase[] = [
       heldCards: [held("ING", "ING Platinumcard", "ing-platinumcard")],
     }),
     expect: {
-      verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
-      gainCents: 7020,
+      // Blue -1.800 (1.800 points value - 3.600 fee) against the Platinumcard's -5.220: 3.420,
+      // under EUR 50.
+      verdictKind: "keep",
+      bestCardId: null,
+      gainCents: 3420,
       basis: "history",
       heldIds: ["ing-platinumcard"],
-      offer: { name: "American Express Blue Card", yearlyGainCents: 7020 },
+      offer: null,
     },
   },
   {
@@ -142,9 +145,10 @@ const STEP_B_CASES: CardVerdictCase[] = [
     }),
     expect: {
       verdictKind: "points-break-even",
-      bestCardId: "american-express-blue-card",
+      bestCardId: "abn-amro-creditcard",
       gainCents: null,
-      costDiffCents: 19_800,
+      // 19.800 minus ABN AMRO's 3.060.
+      costDiffCents: 16_740,
       basis: "history",
       heldIds: ["flying-blue-american-express-gold-card"],
       offer: null,
@@ -157,13 +161,15 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     name: "ICS Mastercard Classic holder",
     input: build({
       accounts: [creditAccount("ICS", "ICS Mastercard Classic", "ICS")],
-      txs: spendOn("ICS", 100_000, FULL_YEAR),
+      txs: spendOn("ICS", 260_000, FULL_YEAR),
       heldCards: [held("ICS", "ICS Mastercard Classic", "ics-mastercard-classic")],
     }),
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 5695,
+      // 31.200 euro a year: Green 9.360 points value - 7.800 fee = 1.560, minus -3.895: 5.455,
+      // on reference points only.
+      gainCents: 5455,
       referenceOnly: true,
       basis: "history",
       heldIds: ["ics-mastercard-classic"],
@@ -180,7 +186,7 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 4200,
+      gainCents: 600,
       basis: "history",
       heldIds: ["ing-creditcard"],
       offer: null,
@@ -196,31 +202,32 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "switch",
       bestCardId: "american-express-blue-card",
-      gainCents: 22200,
+      gainCents: 18600,
       basis: "history",
       heldIds: ["american-express-gold-card"],
       // 12.000 euro a year: the Green Card earns the same points for 16.200 less, and overtakes
-      // Blue above 0,3 + (1.800 + 4.200) / 6.000 = 1,3 cent a point (under the 3 cent cap): the
+      // Blue above 0,3 + (-1.800 + 4.200) / 6.000 = 0,7 cent a point (under the 3 cent cap): the
       // scan has two answers, so no unprompted offer.
       offer: null,
     },
   },
   {
-    name: "American Express Gold holder, 3.000 a year: one answer up to 3 cent, offer as on master",
+    name: "American Express Gold holder, 300 a year: one answer up to 3 cent, offer as on master",
     input: build({
       accounts: [creditAccount("AMEX", "American Express Gold Card", "American Express")],
-      txs: spendOn("AMEX", 25_000, FULL_YEAR),
+      txs: spendOn("AMEX", 2_500, FULL_YEAR),
       heldCards: [held("AMEX", "American Express Gold Card", "american-express-gold-card")],
     }),
     expect: {
       verdictKind: "switch",
-      bestCardId: "american-express-blue-card",
-      gainCents: 23550,
+      bestCardId: "abn-amro-creditcard",
+      // ABN AMRO -3.060 against Gold's -23.910 (90 points value - 24.000 fee).
+      gainCents: 20850,
       basis: "history",
       heldIds: ["american-express-gold-card"],
-      // 3.000 euro a year: Green overtakes Blue only above 0,3 + 7.350 / 1.500 = 5,2 cent a point,
-      // above the 3 cent scan cap: no scan, so the offer goes out as on master.
-      offer: { name: "American Express Blue Card", yearlyGainCents: 23550 },
+      // 300 euro a year: Blue passes ABN AMRO only above 1.080 / 300 = 3,6 cent a point, above the
+      // 3 cent scan cap: no scan, so the offer goes out as on master.
+      offer: { name: "ABN AMRO creditcard", yearlyGainCents: 20850 },
     },
   },
   {
@@ -233,10 +240,10 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "switch",
       bestCardId: "american-express-blue-card",
-      gainCents: 21300,
+      gainCents: 17700,
       basis: "history",
       heldIds: ["american-express-gold-card"],
-      // 18.000 euro a year: Green overtakes Blue above 0,3 + 5.100 / 9.000 = 0,87 cent a point, under
+      // 18.000 euro a year: Green overtakes Blue above 0,3 + 1.500 / 9.000 = 0,47 cent a point, under
       // the 3 cent cap: the scan has two answers and there is no unprompted offer.
       offer: null,
     },
@@ -272,8 +279,7 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 6095,
-      referenceOnly: true,
+      gainCents: 2495,
       basis: "history",
       heldIds: ["ics-visa-world-card"],
       offer: null,
@@ -294,8 +300,7 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 6095,
-      referenceOnly: true,
+      gainCents: 2495,
       basis: "history",
       heldIds: ["ics-visa-world-card"],
       offer: null,
@@ -384,7 +389,7 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 4200,
+      gainCents: 600,
       basis: "history",
       heldIds: ["ics-visa-world-card", "ing-creditcard"],
       offer: null,
@@ -489,7 +494,7 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "switch",
       bestCardId: "american-express-blue-card",
-      gainCents: 22200,
+      gainCents: 18600,
       basis: "history",
       heldIds: ["american-express-gold-card"],
       offer: null,
@@ -509,8 +514,7 @@ export const CARD_VERDICT_CASES: CardVerdictCase[] = [
     expect: {
       verdictKind: "keep",
       bestCardId: null,
-      gainCents: 5695,
-      referenceOnly: true,
+      gainCents: 2095,
       basis: "stated",
       heldIds: ["ics-mastercard-classic"],
       offer: null,

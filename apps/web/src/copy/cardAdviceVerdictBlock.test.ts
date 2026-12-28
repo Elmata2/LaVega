@@ -77,9 +77,9 @@ test("the switch sentence names the card and the gain, for a held card and for n
   const a = advise("ics-mastercard-black", 20_000, 0.1);
   expect(a.verdict.kind).toBe("switch");
   expect(cardAdviceCopy.nl.verdictBlock.switch(a, planFmt("nl"))).toBe(
-    "Stap over op American Express Blue Card: ongeveer €245 per jaar meer dan ICS Mastercard Black.",
+    "Stap over op American Express Blue Card: ongeveer €209 per jaar meer dan ICS Mastercard Black.",
   );
   expect(cardAdviceCopy.en.verdictBlock.switch(a, planFmt("en"))).toBe(
-    "Switch to American Express Blue Card: about €245 a year more than ICS Mastercard Black.",
+    "Switch to American Express Blue Card: about €209 a year more than ICS Mastercard Black.",
   );
 });

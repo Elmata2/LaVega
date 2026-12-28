@@ -176,9 +176,14 @@ describe("cardOfferOf", () => {
 
   it("real catalogue: held Amex Gold gets the master offer when no field applies, none when the keep or alternative field applies (mutation: drop the floor guard)", () => {
     const entries = (catalog as unknown as { entries: CatalogueEntryLike[] }).entries;
-    const offerFor = (held: string, euro = 3_000) => {
+    const offerFor = (held: string, euro = 3_000, foreign = 0) => {
       const advice = computeCardAdvice({
-        spend: { windowCents: euro * 100, months: 12, foreignCents: 0, excludedForeignCount: 0 },
+        spend: {
+          windowCents: euro * 100,
+          months: 12,
+          foreignCents: Math.round(euro * 100 * foreign),
+          excludedForeignCount: 0,
+        },
         catalogue: entries,
         heldIds: [held],
         hasOtherCard: false,
@@ -198,20 +203,25 @@ describe("cardOfferOf", () => {
         ),
       };
     };
-    // 3.000 euro: Blue stays the answer at every value up to 3 cent: no scan, the offer of
-    // master stays (Blue, 23.550 cents).
-    expect(offerFor("american-express-gold-card")).toMatchObject({
+    // 300 euro: ABN AMRO (-3.060) stays the answer at every value up to 3 cent: no scan, so the
+    // offer goes out: 90 points value - 24.000 fee = -23.910, gain 20.850 cents.
+    expect(offerFor("american-express-gold-card", 300)).toMatchObject({
       kind: "switch",
-      offer: { name: "American Express Blue Card", yearlyGainCents: 23_550 },
+      offer: { name: "ABN AMRO creditcard", yearlyGainCents: 20_850 },
     });
-    // 12.000, 18.000 and 52.000 euro: the Green Card overtakes Blue above 1,3 / 0,87 / 0,3 cent
-    // a point: a scan, so no offer. Green held at 18.000: switch to Blue, then keep Green above
-    // 0,87: a scan too.
-    for (const eur of [12_000, 18_000, 52_000])
+    // 3.000 euro: ABN AMRO, then Blue above 0,36 cent a point: a scan, so no offer. 12.000 and
+    // 18.000: the Green Card overtakes Blue above 0,7 / 0,47 cent. Green held at 18.000, half
+    // foreign: switch to bunq, then keep Green above 0,89: a scan too.
+    for (const eur of [3_000, 12_000, 18_000])
       expect(offerFor("american-express-gold-card", eur)).toEqual({ kind: "switch", offer: null });
-    expect(offerFor("american-express-green-card", 18_000)).toEqual({
+    expect(offerFor("american-express-green-card", 18_000, 0.5)).toEqual({
       kind: "switch",
       offer: null,
+    });
+    // 52.000: the Green Card is the answer at every value (same points as Gold): the 16.200
+    // fee saving is offered.
+    expect(offerFor("american-express-gold-card", 52_000)).toMatchObject({
+      offer: { name: "American Express Green Card", yearlyGainCents: 16_200 },
     });
     expect(offerFor("american-express-blue-card")).toEqual({ kind: "keep", offer: null });
   });
@@ -245,15 +255,16 @@ describe("cardOfferOf", () => {
         ),
       };
     };
-    // Amex Blue is ahead by EUR 54,95, of which EUR 36,95 in costs: the plan calls it fine.
+    // Amex Blue is ahead by EUR 53,50, of which EUR 23,50 in costs: the plan calls it fine.
+    expect(at("ics-visa-world-card-gold", 20_000)).toEqual({ kind: "keep", offer: null });
     expect(at("ics-visa-world-card", 12_000, 0.1)).toEqual({ kind: "keep", offer: null });
     expect(at("ics-visa-world-card", 30_000)).toEqual({ kind: "keep", offer: null });
     expect(at("bunq-creditcard", 12_000, 0.1)).toEqual({ kind: "keep", offer: null });
     expect(at("ing-creditcard", 12_000, 0.1)).toEqual({ kind: "keep", offer: null });
-    // EUR 215 in costs: offered, at the full gain.
+    // EUR 179 in costs: offered, at the full gain.
     expect(at("ics-mastercard-black", 20_000, 0.1)).toMatchObject({
       kind: "switch",
-      offer: { name: "American Express Blue Card", yearlyGainCents: 24_500 },
+      offer: { name: "American Express Blue Card", yearlyGainCents: 20_900 },
     });
     // The Green Card is ahead on points alone, but a plain card saves EUR 85,07 in cash.
     expect(at("ics-visa-world-card", 60_000, 0.1)).toMatchObject({

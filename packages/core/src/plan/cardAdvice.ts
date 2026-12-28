@@ -203,12 +203,6 @@ const ANWB_MEMBERSHIP: FeeCondition = {
 };
 
 export const FEE_CONDITIONS: Readonly<Record<string, FeeCondition>> = {
-  // "Bij een minimale besteding van EUR 3.000 per jaar. Anders kost de kaart EUR 35 per jaar."
-  "american-express-blue-card": {
-    kind: "min-spend",
-    thresholdCents: 300_000,
-    otherwiseCents: 3_500,
-  },
   // "Bovenop de EUR 3,45 per maand van Rabo Standaard."
   "rabobank-creditcard": { kind: "package", name: "Rabo Standaard", packageId: "rabo-standaard" },
   "rabo-goldcard": { kind: "package", name: "Rabo Standaard", packageId: "rabo-standaard" },
@@ -341,7 +335,7 @@ export function heldPackagesOf(i: {
 }
 
 /** True when the card's base fee is not what the card costs and the set does not say
- *  otherwise: a minimum-spend fee, or a bunq card whose rate needs a plan that is not
+ *  otherwise: a bunq card whose rate needs a plan that is not
  *  held. The screens that show a held card's own fee (the own-cards table, the upper
  *  "Jouw kaarten" block) read this, so they agree with each other and with the advice
  *  list: unknown, never the lower base figure. */
@@ -350,7 +344,6 @@ export function feeNeedsOtherProduct(
   packages: ReadonlyMap<string, PackageSource>,
 ): boolean {
   const cond = FEE_CONDITIONS[cardId];
-  if (cond?.kind === "min-spend") return true;
   return (
     cond?.kind === "package" &&
     cond.forRate !== undefined &&
@@ -360,7 +353,6 @@ export function feeNeedsOtherProduct(
 
 /** What the fee condition did to this card's yearly fee, for the screen. */
 export type FeeNote =
-  | { kind: "min-spend"; thresholdCents: number; otherwiseCents: number; met: boolean }
   | {
       kind: "package";
       name: string;
@@ -765,16 +757,7 @@ function optionFor(
     );
     feeCents = base;
     const cond = FEE_CONDITIONS[e.id];
-    if (cond?.kind === "min-spend") {
-      const met = annualCents >= cond.thresholdCents;
-      feeCents = met ? base : cond.otherwiseCents;
-      feeNote = {
-        kind: "min-spend",
-        thresholdCents: cond.thresholdCents,
-        otherwiseCents: cond.otherwiseCents,
-        met,
-      };
-    } else if (cond?.kind === "package") {
+    if (cond?.kind === "package") {
       // A package the user already pays (through this card or another held card on
       // the same package) is a cost he has anyway: only a new package is added.
       // The price comes from the package's own catalogue row, under the same

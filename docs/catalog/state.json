@@ -1726,7 +1726,7 @@
       "issuer": "Monavate Limited (UK, FCA EMI, FRN 901097) with Gnosis Pay Co Ltd — Visa debit",
       "kind": "crypto",
       "termsUrl": "https://www.zeal.app/",
-      "availableToNL": true,
+      "availableToNL": false,
       "httpStatus": "200",
       "readable": "yes",
       "route": "fetch",

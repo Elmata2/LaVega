@@ -265,7 +265,7 @@ function proratedCost(cost: HoldingCost, months: number): HoldingCost {
  *  that gate stops a card they would have to OPEN from looking cheaper than it
  *  is. A held card's fee is a cost they pay, and the comparison and the stated
  *  block already read it that way, so every candidate here reads it ungated.
- *  Except a fee the comparison itself changes: a minimum-spend fee, or a fee
+ *  Except a fee the comparison itself changes: a fee
  *  that adds a plan price (`FEE_CONDITIONS`). The base fee is then not what the
  *  card costs, so it stays unknown here, never a lower figure. */
 const NO_PACKAGES: ReadonlyMap<string, PackageSource> = new Map();

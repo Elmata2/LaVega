@@ -61,7 +61,8 @@ const rolesOf = (accounts: ReturnType<typeof acct>[], txs: ReturnType<typeof mkT
 const ICS = { name: "ICS Mastercard Classic", bank: "ICS", type: "Creditcard" };
 
 test("one ICS Mastercard Classic and no foreign spend: the keep rests on a point's value (referenceOnly): the card is named with a caveat, and no abroad role", () => {
-  const f = computeCardsOf([acct("ICS", ICS)], spendOn("ICS", 100_000));
+  // EUR 31.200: Green 9.360 points value - 7.800 fee = 1.560, 5.455 ahead of ICS's -3.895.
+  const f = computeCardsOf([acct("ICS", ICS)], spendOn("ICS", 260_000));
   expect(f.advice.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
   expect(f.roles.pay).toMatchObject({
     kind: "product",

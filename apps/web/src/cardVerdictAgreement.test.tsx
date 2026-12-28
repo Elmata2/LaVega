@@ -225,16 +225,16 @@ type Case = {
 
 const CASES: Case[] = [
   {
-    name: "a switch: Amex Gold holder at 250 a month, crossover above the cap",
-    input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR, 250), storeWith({})),
+    name: "a switch: Amex Gold holder at 25 a month, crossover above the cap",
+    input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR, 25), storeWith({})),
     kind: "switch",
-    card: "American Express Blue Card",
-    euro: "236",
+    card: "ABN AMRO creditcard",
+    euro: "209",
     basis: "history",
     debt: false,
     identify: false,
-    // 3.000 euro a year: the Green Card beats Blue only above 0,3 + 7.350 / 1.500 = 5,2 cent a
-    // point, ABOVE the 3 cent cap: no field, a firm switch, and the offer goes out as on master.
+    // 300 euro a year: ABN AMRO (-30,60) beats Gold (-239,10); Blue passes it only above 3,6 cent
+    // a point, ABOVE the 3 cent cap: no field, a firm switch, and the offer goes out as on master.
     offer: true,
   },
   {
@@ -242,12 +242,12 @@ const CASES: Case[] = [
     input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR), storeWith({})),
     kind: "switch",
     card: "American Express Blue Card",
-    euro: "222",
+    euro: "186",
     basis: "history",
     debt: false,
     identify: false,
     // 1.000 euro a month = 12.000 a year: the Green Card (same points, 16.200 cheaper) beats Blue
-    // above 0,3 + 6.000 / 6.000 = 1,3 cent a point, under the scan cap: the scan has two answers, no offer.
+    // above 0,3 + 2.400 / 6.000 = 0,7 cent a point, under the scan cap: the scan has two answers, no offer.
     offer: false,
   },
   {
@@ -255,11 +255,11 @@ const CASES: Case[] = [
     input: inputOf([GOLD], spendOn("AMEX", FULL_YEAR, 1500), storeWith({})),
     kind: "switch",
     card: "American Express Blue Card",
-    euro: "213",
+    euro: "177",
     basis: "history",
     debt: false,
     identify: false,
-    // 18.000 euro a year: Green beats Blue above 0,3 + 5.100 / 9.000 = 0,87 cent a point, under
+    // 18.000 euro a year: Green beats Blue above 0,3 + 1.500 / 9.000 = 0,47 cent a point, under
     // the scan cap: the scan has two answers, no unprompted offer.
     offer: false,
   },
@@ -305,7 +305,7 @@ const CASES: Case[] = [
     ),
     kind: "switch",
     card: "American Express Blue Card",
-    euro: "222",
+    euro: "186",
     basis: "history",
     debt: true,
     identify: false,
@@ -337,10 +337,10 @@ const CASES: Case[] = [
         foreignSpend: stated("never"),
       }),
     ),
-    // Blue is ahead by EUR 57, EUR 39 of it in costs: good enough, Blue as the one option line.
+    // Blue is ahead by EUR 21, EUR 3 of it in costs: good enough, Blue as the one option line.
     kind: "keep",
     card: "American Express Blue Card",
-    euro: "57",
+    euro: "21",
     basis: "stated",
     debt: false,
     identify: false,
@@ -353,10 +353,10 @@ const CASES: Case[] = [
       [...spendOn("BIZ", FULL_YEAR, 500), ...spendOn("ICS", FULL_YEAR, 500)],
       storeWith({}),
     ),
-    // Blue is ahead by EUR 57, EUR 39 of it in costs: good enough, Blue as the one option line.
+    // Blue is ahead by EUR 21, EUR 3 of it in costs: good enough, Blue as the one option line.
     kind: "keep",
     card: "American Express Blue Card",
-    euro: "57",
+    euro: "21",
     basis: "history",
     debt: false,
     identify: false,
@@ -376,13 +376,14 @@ const CASES: Case[] = [
   {
     name: "ING Platinumcard holder: no points figure, still a verdict",
     input: inputOf([ING_PLATINUM], spendOn("ING", FULL_YEAR), storeWith({})),
-    kind: "switch",
+    // Blue is ahead by EUR 34, under EUR 50: keep, Blue as the one option line.
+    kind: "keep",
     card: "American Express Blue Card",
-    euro: "70",
+    euro: "34",
     basis: "history",
     debt: false,
     identify: false,
-    offer: true,
+    offer: false,
   },
   {
     name: "ICS Classic is the main card, an ING current account is cheaper abroad: both roles on both screens",
@@ -412,8 +413,8 @@ const CASES: Case[] = [
     name: "Flying Blue Gold holder: points not valued, break-even on both screens, no offer",
     input: inputOf([FLYING_BLUE], spendOn("FB", FULL_YEAR), storeWith({})),
     kind: "points-break-even",
-    card: "American Express Blue Card",
-    euro: "198",
+    card: "ABN AMRO creditcard",
+    euro: "167",
     basis: "history",
     debt: false,
     identify: false,
@@ -836,10 +837,13 @@ describe("one spend basis on Jouw plan and Optimalisatie", () => {
   });
 
   test("case 5 control: stated card, stated spend, no accounts: the plan is as before and the tip is absent", async () => {
-    const s = await surfaces(inputOf([], [], stated1500()));
+    // EUR 36.000: Green 10.800 points value - 7.800 fee = 3.000, 5.400 ahead of ING's -2.400 on
+    // reference points only.
+    const range = stated({ spend: { lowCents: 300_000, highCents: 300_000 } });
+    const s = await surfaces(inputOf([], [], stated1500({ statedRanges: range })));
     const advice = s.plan.sections.cards.figures.advice;
     expect(advice.basis).toBe("stated");
-    expect(advice.spend.annualCents).toBe(1_800_000);
+    expect(advice.spend.annualCents).toBe(3_600_000);
     expect(advice.verdict.kind).toBe("keep");
     // The keep rests on what a point is worth (referenceOnly): the shared pay role is a flag,
     // so both screens name the card with the point-value flag, and never "Blijf betalen" for a

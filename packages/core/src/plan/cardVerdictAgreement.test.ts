@@ -6,9 +6,9 @@ import { computePlan } from "./compute.js";
 /* One engine, one verdict. Each case runs `computePlan` once; the card verdict
  * and the Instinct offer are read from that single result. The expected figures
  * are pinned literals, checked by hand against the committed catalogue (e.g. ICS
- * Mastercard Classic -> American Express Blue Card: the Blue Card costs 0 and earns
- * 0,5 point per euro: 12.000 euro x 0,5 = 6.000 points x 0,3 cent = 1.800 cents;
- * the ICS card costs 3.895 cents a year; gain 1.800 + 3.895 = 5.695). */
+ * Mastercard Classic -> American Express Blue Card at 12.000 euro: the Blue Card costs
+ * 3.600 cents a year and earns 0,5 point per euro: 6.000 points x 0,3 cent = 1.800 cents;
+ * the ICS card costs 3.895 cents a year; gain 1.800 - 3.600 + 3.895 = 2.095). */
 
 describe("the card verdict and the Instinct offer come from one plan", () => {
   test.each(CARD_VERDICT_CASES.map((c) => [c.name, c] as const))("%s", (_name, c) => {

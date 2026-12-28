@@ -1449,9 +1449,9 @@ describe("a held card's fee is read as a cost the person pays (C2)", () => {
     expect(checked).toBeGreaterThan(20);
     expect(compared).toBeGreaterThan(10);
   });
-  test("a held card whose fee depends on a condition is not stated as its base fee (bunq, Amex Blue)", () => {
+  test("a held card whose fee depends on a condition is not stated as its base fee (bunq)", () => {
     const REAL = (catalogueFile as unknown as { entries: CatalogueEntryLike[] }).entries;
-    for (const id of ["bunq-creditcard", "american-express-blue-card"]) {
+    for (const id of ["bunq-creditcard"]) {
       const e = REAL.find((x) => x.id === id)!;
       const f = accountFees([e])[0] ?? null;
       expect(f, id).not.toBeNull();
