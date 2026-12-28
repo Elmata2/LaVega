@@ -259,7 +259,9 @@ test("the package question is the action when a package price is in a figure, an
 });
 
 test("with another action first, the package question stays under the comparison heading, asked once", () => {
-  const advice = real(["ics-visa-world-card"], 12_000, 0.1);
+  // EUR 26.000: Blue 13.000 points x 0,3 cent = 3.900 - 3.600 = 300, 5.088 ahead of bunq's
+  // -4.788 (the plan price), of which only 1.188 in costs.
+  const advice = real(["bunq-creditcard"], 26_000, 0);
   expect(advice.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
   const packages = { picked: [], onSave: vi.fn(async () => {}) };
   expect(verdictAction(advice, { packages, redemptionPrograms: [MR] }, "nl")).toBe(

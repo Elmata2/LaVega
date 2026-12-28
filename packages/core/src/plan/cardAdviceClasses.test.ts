@@ -248,8 +248,9 @@ describe("D3 (ii): ING points have no cash value and never block", () => {
 
   test("an ING holder keeps a firm verdict: switch with a gain figure, no 'points not valued' state", () => {
     // The only better cards win on Amex points at the reference value: keep, said so, and no
-    // "points not valued" state.
-    const a = advise(["ing-creditcard"], 18_000);
+    // "points not valued" state. EUR 36.000: Green 36.000 points x 0,3 cent = 10.800 - 7.800 fee
+    // = 3.000 against ING's -2.400, 5.400 ahead on points alone.
+    const a = advise(["ing-creditcard"], 36_000);
     expect(a.verdict).toMatchObject({ kind: "keep", referenceOnly: true });
     expect(a.verdict).not.toHaveProperty("pointsNotValued");
     expect(a.heldUnvalued).toBeUndefined();
@@ -264,11 +265,11 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
     expect(v.kind).toBe("points-break-even");
     if (v.kind !== "points-break-even") return;
     expect("gainCents" in v).toBe(false);
-    // fee 16,50 a month = 198 euro; the Amex Blue Card costs nothing at this spend.
-    expect(v.best.cardId).toBe("american-express-blue-card");
-    expect(v.costDiffCents).toBe(19_800);
+    // fee 16,50 a month = 198 euro; the cheapest card is ABN AMRO's 12 x 2,55 = 30,60.
+    expect(v.best.cardId).toBe("abn-amro-creditcard");
+    expect(v.costDiffCents).toBe(16_740);
     expect(v.pointsPerYear).toBe(18_000);
-    expect(v.breakEvenCentsPerPoint).toBeCloseTo(1.1, 10);
+    expect(v.breakEvenCentsPerPoint).toBeCloseTo(0.93, 10);
     // The difference is cost-only: the alternative's own reference-valued points are left out.
     const alt = v.best;
     expect(v.costDiffCents).toBe(alt.netCents! - (alt.pointsValueCents ?? 0) - -19_800);
@@ -280,7 +281,8 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
   ])(
     "%s: points a year = spend x rate and break-even = cost difference / points (mutation: divide by euros)",
     (id, rate) => {
-      const a = advise([id], 18_000);
+      // 10% foreign: without it the Silver card (7.500) is only 4.440 above the cheapest card.
+      const a = advise([id], 18_000, { foreignShare: 0.1 });
       const v = a.verdict;
       if (v.kind !== "points-break-even") throw new Error(`got ${v.kind}`);
       expect(v.pointsPerYear).toBe(Math.round(18_000 * rate));
@@ -301,7 +303,7 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
   });
 
   test("the verdict also holds while the Flying Blue card is the held card among several", () => {
-    const a = advise([FB_SILVER, "ics-mastercard-black"], 18_000);
+    const a = advise([FB_SILVER, "ics-mastercard-black"], 18_000, { foreignShare: 0.1 });
     expect(a.baseline).toMatchObject({ cardId: FB_SILVER });
     expect(a.verdict.kind).toBe("points-break-even");
     expect(a.heldUnvalued).toEqual([FB_SILVER]);
@@ -309,7 +311,7 @@ describe("D3 (iii): a held card with real but unverified points never gets a fir
 
   test("a cost difference under EUR 50 is no break-even: the entry card keeps", () => {
     const a = advise([FB_ENTRY], 18_000);
-    expect(a.verdict).toMatchObject({ kind: "keep", pointsNotValued: true, gainCents: 3_600 });
+    expect(a.verdict).toMatchObject({ kind: "keep", pointsNotValued: true, gainCents: 540 });
   });
 
   test("baseline not in class iii, another held card is: the normal verdict stands and the result says so", () => {
@@ -458,15 +460,15 @@ describe("D4: the scan says where the engine's own decision changes with the val
 
   // The four failures the reviewers reported, by name. Each one is one run of the check above
   // plus the segments pinned by hand.
-  test("blue, 12.000 euro, half of it foreign: bunq, then keep Blue above 0,37, then Green above 2,13", () => {
+  test("blue, 12.000 euro, half of it foreign: bunq, then keep Blue above 0,97, then Green above 1,53", () => {
     const a = advise([A + "blue-card"], 12_000, { foreignShare: 0.5 });
     expect(a.pointsScan?.map(segKey)).toEqual([
       "switch:bunq-creditcard",
       `keep:${A}blue-card`,
       `switch:${A}green-card`,
     ]);
-    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.36875, 3);
-    expect(a.pointsScan![2]!.fromCentsPerPoint).toBeCloseTo(2.1333, 3);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.96875, 3);
+    expect(a.pointsScan![2]!.fromCentsPerPoint).toBeCloseTo(1.5333, 3);
     expect(checkCell([A + "blue-card"], 12_000, 0.5)).toBe(1);
   });
 
@@ -492,18 +494,21 @@ describe("D4: the scan says where the engine's own decision changes with the val
     expect(checkCell([A + "gold-card"], 120_000, 0.5)).toBe(1);
   });
 
-  test("gold, 18.000 euro, no foreign spend: Blue, then Green above 0,87 (hand: 0,3 + (2.700 + 2.400) / 9.000)", () => {
-    // Blue net 2.700 on 9.000 points, Green net -2.400 on 18.000 points: they cross at
-    // 0,3 + (2.700 + 2.400) / (18.000 - 9.000) = 0,8667 cent.
+  test("gold, 18.000 euro, no foreign spend: Blue, then Green above 0,47 (hand: 0,3 + (-900 + 2.400) / 9.000)", () => {
+    // Blue net -900 on 9.000 points, Green net -2.400 on 18.000 points: they cross at
+    // 0,3 + (-900 + 2.400) / (18.000 - 9.000) = 0,4667 cent.
     const a = advise([A + "gold-card"], 18_000);
     expect(a.pointsScan?.map(segKey)).toEqual([`switch:${A}blue-card`, `switch:${A}green-card`]);
-    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.8667, 3);
-    expect(a.pointsScan![1]!.afterCentsPerPoint).toBeLessThan(0.8667);
+    expect(a.pointsScan![1]!.fromCentsPerPoint).toBeCloseTo(0.4667, 3);
+    expect(a.pointsScan![1]!.afterCentsPerPoint).toBeLessThan(0.4667);
     expect(checkCell([A + "gold-card"], 18_000, 0)).toBe(1);
   });
 
-  test("the answer does not depend on the point value: no field (gold, 3.000 euro: Blue all the way)", () => {
-    expect(advise([A + "gold-card"], 3_000).pointsScan).toBeUndefined();
+  test("the answer does not depend on the point value: no field (gold, 300 euro: ABN AMRO all the way)", () => {
+    // At the 3 cent cap Blue is 150 points x 3 = 450 - 3.600 = -3.150, still under ABN's -3.060.
+    const a = advise([A + "gold-card"], 300);
+    expect(a.verdict).toMatchObject({ kind: "switch", best: { cardId: "abn-amro-creditcard" } });
+    expect(a.pointsScan).toBeUndefined();
   });
 
   test("the user's own redemption examples: no field", () => {
@@ -522,11 +527,15 @@ describe("D4: the scan says where the engine's own decision changes with the val
     expect(a.pointsScan).toBeUndefined();
   });
 
-  test("Gold and a Flying Blue card held: the unvalued Flying Blue card is the baseline at first (open), then Gold's points make the switch to Blue the answer", () => {
+  test("Gold and a Flying Blue card held: the unvalued Flying Blue card is the baseline at first (open), then Gold's points make the switch to Blue, and above 2,8 to Green, the answer", () => {
     const held = [A + "gold-card", FB_GOLD];
     const a = advise(held, 3_000);
     expect(a.verdict.kind).toBe("points-break-even");
-    expect(a.pointsScan?.map(segKey)).toEqual(["open:points-break-even", `switch:${A}blue-card`]);
+    expect(a.pointsScan?.map(segKey)).toEqual([
+      "open:points-break-even",
+      `switch:${A}blue-card`,
+      `switch:${A}green-card`,
+    ]);
     expect(checkCell(held, 3_000, 0)).toBe(1);
   });
 
@@ -535,7 +544,7 @@ describe("D4: the scan says where the engine's own decision changes with the val
     expect(a.verdict).toMatchObject({
       kind: "switch",
       best: { cardId: `${A}blue-card` },
-      gainCents: 21_300,
+      gainCents: 17_700,
     });
   });
 });

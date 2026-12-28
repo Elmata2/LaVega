@@ -3,8 +3,8 @@
  * Bron: docs/catalog/catalog.json (generatedAt 2026-12-27).
  * Gemaakt door apps/extension/scripts/bundle-catalog.ts.
  *
- * 84 producten waarmee je kunt afrekenen. Daarvan:
- *   18 met een GEMETEN cashback-cijfer,
+ * 82 producten waarmee je kunt afrekenen. Daarvan:
+ *   17 met een GEMETEN cashback-cijfer,
  *   36 met de aangenomen nul (mayAssumeNoCashback),
  *   64 met een puntencijfer,
  *   43 met kaartkosten inclusief periode (maand of jaar),
@@ -608,13 +608,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: null,
     centsPerPoint: null,
     fee: {
-      value: 28,
+      value: 31,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260415102754id_/https://www.icscards.nl/ics-info/faq-jaarbijdrage-verhoging-knab",
-      checkedAt: "2025-11-01",
+      sourceUrl: "https://www.knab.nl/particulier/betalen/creditcard",
+      checkedAt: "2026-12-28",
       conditions:
-        "PRIJSSTIJGING AL AANGEKONDIGD: dezelfde URL toont vandaag (24 augustus 2026) de volgende ronde — 'de jaarbijdrage van uw Knab Creditcard vanaf 1 november 2026' met 'Waarom wordt de jaarbijdrage voor de Knab Creditcard € 31?' en 'Ook de jaarbijdrage voor uw Extra Card wijzigt van € 28 in € 31'. Die zin bevestigt tegelijk dat € 28 het bedrag is dat vandaag geldt. Vanaf 1 november 2026 is het € 31 per jaar, ook voor een Extra Card. Alleen aan te vragen bij een Knab bankpakket (de eigen productpagina is gekopt 'Creditcard aanvragen bij je bankpakket'), dus bovenop de € 6,00 per maand van de Knab Privérekening of € 7,00 van de Gezamenlijke rekening. De kaart is een ICS-product: het Informatiedocument van Knab (01-10-2025) zet bij 'Aanbieden van een creditcard' de tekst 'Dienst niet beschikbaar' met de voetnoot dat alle kosten aan ICS worden betaald en 'daarom staan die kosten niet in dit overzicht'. Koersopslag 2%, geldopname 4% van het opgenomen bedrag (knab.nl/tarieven, Tarieven per 18-02-2026).",
+        '"Knab Creditcard (Mastercard) € 31 per jaar". Alleen aan te vragen bij een Knab bankpakket, dus bovenop de € 6,00 per maand van de Knab Privérekening of € 7,00 van de Gezamenlijke rekening.',
     },
   },
   {
@@ -1233,13 +1232,11 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: "american express membership rewards",
     centsPerPoint: 0.3,
     fee: {
-      value: 0,
-      period: "jaar",
-      sourceUrl:
-        "https://www.americanexpress.com/content/dam/amex/nl-nl/bedrijf/legaal/website-regels-en-voorschriften/FEE_CONS_V7_240704_NL.pdf",
-      checkedAt: "2024-07-04",
-      conditions:
-        '"Overzicht Kaartlidmaatschapsbijdragen", rij "The Blue Card € 0 per jaar" met voetnoot 1: "Bij een minimale besteding van € 3.000 per jaar. Anders kost de kaart € 35 per jaar." De nul geldt dus alleen bij een minimale besteding van € 3.000 per jaar; wie die niet haalt betaalt € 35 per jaar. Inclusief 2 extra kaarten, daarna € 15 per jaar per extra kaart.',
+      value: 3,
+      period: "maand",
+      sourceUrl: "https://www.americanexpress.com/nl-nl/creditcard/blue-card/",
+      checkedAt: "2026-12-28",
+      conditions: '"Kosten: € 3,00 per maand". Inclusief 2 extra kaarten.',
     },
   },
   {
@@ -1759,13 +1756,11 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: null,
     centsPerPoint: null,
     fee: {
-      value: 57.95,
+      value: 59.5,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260415092101id_/https://www.icscards.nl/info/visa-world-card-gold-jaarbijdrage-extra-card",
-      checkedAt: "2025-04-01",
-      conditions:
-        'Tabel op de wijzigingspagina van de Extra Card: kolommen "Huidige jaarbijdrage" en "Vanaf 1 april 2025", rij "Hoofd Card" € 57,95 in allebei; alleen de Extra Card gaat van € 5 naar € 15. Per 15 september 2026 gaat de jaarbijdrage naar € 59,50 — de aparte ICS-pagina daarover staat live en noemt dat bedrag. De pagina met de tabel geeft live een 404, dus gelezen is de Wayback-kopie van 15 april 2026.',
+      sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/visa-world-card-gold",
+      checkedAt: "2026-12-28",
+      conditions: '"Uw Card-bijdrage is € 59,50 per jaar."',
     },
   },
   {
@@ -1905,13 +1900,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     programId: null,
     centsPerPoint: null,
     fee: {
-      value: 45,
+      value: 46.5,
       period: "jaar",
-      sourceUrl:
-        "http://web.archive.org/web/20260210001645id_/https://www.icscards.nl/info/ics-mastercard-gold-jaarbijdrage",
-      checkedAt: "2025-04-01",
+      sourceUrl: "https://www.icscards.nl/creditcard-aanvragen/mastercard-gold",
+      checkedAt: "2026-12-28",
       conditions:
-        '"... de jaarbijdrage van uw Mastercard Gold vanaf 1 april 2025", met "Gewijzigde jaarbijdrages Mastercard Gold Hoofd Card: € 42,95 naar € 45". Een Extra Card kost € 15 per jaar. Per 15 september 2026 gaat de jaarbijdrage naar € 46,50: dezelfde URL is live inmiddels herschreven naar dat nieuwe bedrag, en daarom is hier de Wayback-kopie van 10 februari 2026 gelezen. Dat de € 45 vandaag nog geldt staat op icscards.nl/creditcards-vergelijken-mastercard.',
+        '"Uw jaarbijdrage is € 46,50 per jaar. Voor een Extra Card voor een partner of gezinslid betaalt u € 15 per jaar."',
     },
   },
   {
@@ -2229,12 +2223,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Effective 1 October 2026, Ruby tier: non-EUR purchases and ATM transactions within the EU & UK 0.2%; outside the EU & UK no fee up to EUR 400 per calendar month, 2.0% thereafter (until 30 September 2026 Ruby falls under "Other Card Tiers: No fee")',
     },
     cashbackPct: {
-      value: 2,
+      value: 1.5,
       sourceUrl:
         "https://help.crypto.com/en/articles/2742447-crypto-com-prepaid-card-rewards-benefits",
-      checkedAt: "2026-01-01",
+      checkedAt: "2026-12-28",
       conditions:
-        "The two values are the table's two rate columns, headed 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025' and 'Spending Reward Rate After Year 1 1 Jan 2026 onwards'. For Plus both read 2%, so 2% is the ongoing rate with no legacy first-year uplift. The same 2% appears on crypto.com/nl/cards for Ruby Steel. CAP: the article's other table reads 'Level Up Plan Monthly Spending Cap Eligible for Rewards (USD or the equivalent amount in other fiat currencies) Basic (previously Midnight) N/A Plus (previously Ruby) Prepaid Card: $1,250' — spend above $1,250 per calendar month earns nothing, resetting 00:00:00 UTC on the first of the month. TIER GATE: requires an active Level Up Plus subscription — crypto.com/nl/cards prices Ruby Steel at '€3.99/month or €39.90 yearly (16% off) or €450 12-month CRO staking' — and 'You will be downgraded to the Basic plan if you unlock or unstake your CRO after the holding period, or if you cancel your subscription and your current billing cycle has ended.' PAID IN CRO, not euro, credited to the Token Wallet after each eligible purchase; certain merchant categories, channels and countries are excluded.",
+        "Rate table: 'Plus (previously Ruby) 1.5%'. CAP: 'Monthly Spending Cap Eligible for Rewards' is $750 for Plus; spend above $750 per calendar month earns nothing. TIER GATE: requires an active Level Up Plus subscription or a 12-month CRO stake. Paid in CRO to the Token Wallet, not euro. Certain merchant categories, channels and countries are excluded.",
     },
     cashbackAssumed: false,
     pointsPerEuro: null,
@@ -2256,12 +2250,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         'Jade / Indigo tier, effective 1 October 2026: 0.2% applies to non-EUR purchases within the EU &amp; UK; outside the EU &amp; UK there is "No fee up to EUR 800 per calendar month, 2.0% thereafter". Until 30 September 2026 Jade/Indigo fall under "Other Card Tiers: No fee".',
     },
     cashbackPct: {
-      value: 3,
+      value: 2.5,
       sourceUrl:
         "https://help.crypto.com/en/articles/2742447-crypto-com-prepaid-card-rewards-benefits",
-      checkedAt: "2026-01-01",
+      checkedAt: "2026-12-28",
       conditions:
-        "WATCH THE TWO COLUMNS: 3.5% is the first column, 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025' — a legacy first-year uplift for cards issued between 6 November 2024 and 1 September 2025. 3% is the second column, 'Spending Reward Rate After Year 1 1 Jan 2026 onwards', and is the ongoing rate; crypto.com/nl/cards independently shows 3% for Jade Green / Royal Indigo. CAP: 'Pro (previously Jade/Indigo) Prepaid Card: $2,500' monthly spend eligible for rewards; crypto.com/nl/cards gives the same cap as '$75' of monthly rewards. TIER GATE: Level Up Pro, priced on crypto.com/nl/cards at '€24.99/month or €249.90 yearly (16% off) or €4,500 12-month CRO staking'; unstaking or cancelling downgrades you to Basic. Paid in CRO to the Token Wallet, not euro.",
+        "Rate table: 'Pro (previously Jade/Indigo) 2.5%'. CAP: 'Monthly Spending Cap Eligible for Rewards' is $1,500 for Pro; spend above $1,500 per calendar month earns nothing. TIER GATE: requires an active Level Up Pro subscription or a 12-month CRO stake. Paid in CRO to the Token Wallet, not euro. Certain merchant categories, channels and countries are excluded.",
     },
     cashbackAssumed: false,
     pointsPerEuro: null,
@@ -2283,12 +2277,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "THE VALUE IS WRITTEN IN WORDS: 'Other Card Tiers: No fee'. The numerals inside the quote (0.2%, 2.0%, 400, 800) belong to the OTHER tiers and must not be attached to this card — they are quoted precisely because the enumeration is what proves 'Other Card Tiers' means Icy White / Rose Gold / Obsidian. Value 0 is the reading of 'No fee'. WHY THIS TIER IS THE RESIDUAL: the article's own tier table names the tiers as 'Basic (previously Midnight)', 'Plus (previously Ruby)', 'Pro (previously Jade/Indigo)', 'Private (previously Icy/Rose/Obsidian)'. The Effective-1-October-2026 list enumerates Midnight, Ruby, and Jade/Indigo individually and sweeps the rest into 'Other Card Tiers: No fee' — so Private is the no-fee tier. BOTH REGIMES AGREE: the earlier block, 'Foreign Transaction Fee (Till 30 September 2026): Midnight: All non-EUR purchases and ATM transactions will be charged as follows / Other Card Tiers: No fee', also puts Private at no fee. So 0% holds before and after 1 October 2026. This POSITIVELY establishes there is no cap on FX for Private, because the same paragraph writes monthly FX allowances where they exist (EUR 400/month for Ruby, EUR 800/month for Jade/Indigo). SEPARATE CONDITIONS THAT DO BITE, from the same article: ATM is not free — 'ATM Withdrawal: 2% on amounts above the monthly free ATM limit', with the Free ATM limit (Monthly) at €800 for the Icy / Rose Card. Card Max Balance – All Card Tiers: €25,000. POS Purchase Limit – All Card Tiers: Daily €25,000 / Monthly €25,000 / Yearly €250,000. Inactivity €5 per month after 12 months (€6 from 1 October 2026). Document scope: 'Crypto.com Prepaid Visa Card Fees and Limits (Europe – for users with a residential address in Europe)'. Note the document's own caveat: 'This document is a translation of its English version. In case of conflict, the English version shall prevail.'",
     },
     cashbackPct: {
-      value: 4,
+      value: 3.5,
       sourceUrl:
         "https://help.crypto.com/en/articles/2742447-crypto-com-prepaid-card-rewards-benefits",
-      checkedAt: "2026-01-01",
+      checkedAt: "2026-12-28",
       conditions:
-        "Second column is the ongoing rate: 5% is 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025' (legacy), 4% is 'Spending Reward Rate After Year 1 1 Jan 2026 onwards'. crypto.com/nl/cards shows 4% for Icy White / Rose Gold. CAP: 'Private (previously Icy/Rose/Obsidian) Unlimited' monthly spend eligible for rewards. TIER GATE is severe: crypto.com/nl/cards prices Icy White / Rose Gold at '€45,000 12-month CRO staking' — there is no monthly-subscription route to this tier. Paid in CRO to the Token Wallet, not euro. Note also 'Starting 2 November 2025, non-staking card spending rewards of 1% for Icy/Rose Crypto.com cards and 2% for Obsidian prepaid cards issued before 6 November 2024 will no longer be available' — legacy holders who stopped staking now earn nothing.",
+        "Rate table: 'Private - US$50,000 (previously Icy/Rose) 3.5%'. CAP: 'Card rewards apply to first $3,000, 0.5% thereafter', per calendar month. TIER GATE: requires a 12-month CRO stake; there is no monthly subscription for this tier. Paid in CRO to the Token Wallet, not euro. Certain merchant categories, channels and countries are excluded.",
     },
     cashbackAssumed: false,
     pointsPerEuro: null,
@@ -2310,12 +2304,12 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
         "THE VALUE IS WRITTEN IN WORDS: 'Other Card Tiers: No fee'. The numerals in the quote belong to Midnight / Ruby / Jade / Indigo and must not be attached to Obsidian; they are quoted because the enumeration is what proves the residual. The article's tier table names 'Private (previously Icy/Rose/Obsidian)', and the fee list names Midnight, Ruby and Jade/Indigo individually, so Obsidian falls in 'Other Card Tiers'. BOTH REGIMES AGREE: the Till-30-September-2026 block also reads 'Midnight: All non-EUR purchases and ATM transactions will be charged as follows / Other Card Tiers: No fee'. No FX cap for this tier is positively established, because the same paragraph writes monthly FX allowances (EUR 400, EUR 800) where they exist. WHERE OBSIDIAN DIFFERS FROM ICY/ROSE: its Free ATM limit (Monthly) is €1,000 rather than €800 — above that, 'ATM Withdrawal: 2% on amounts above the monthly free ATM limit'. Shared limits: Card Max Balance – All Card Tiers €25,000; POS Purchase Limit – All Card Tiers daily €25,000 / monthly €25,000 / yearly €250,000; ATM withdrawal limit Daily €2,000, Monthly €10,000, Yearly €75,000. Scope: 'Crypto.com Prepaid Visa Card Fees and Limits (Europe – for users with a residential address in Europe)'; 'This document is a translation of its English version. In case of conflict, the English version shall prevail.'",
     },
     cashbackPct: {
-      value: 5,
+      value: 4.5,
       sourceUrl:
         "https://help.crypto.com/en/articles/2742447-crypto-com-prepaid-card-rewards-benefits",
-      checkedAt: "2026-01-01",
+      checkedAt: "2026-12-28",
       conditions:
-        "Second column is the ongoing rate: 6.5% is the legacy 'Spending Reward Rate in Year 1 1 Jan 2025 - 31 Dec 2025', 5% is 'Spending Reward Rate After Year 1 1 Jan 2026 onwards'. crypto.com/nl/cards shows 5% for Obsidian with rewards cap 'No limit'. TIER GATE: crypto.com/nl/cards prices Obsidian at '€450,000 12-month CRO staking'. Paid in CRO to the Token Wallet, not euro. The 'up to 5%' in the page title 'Crypto.com Visa Card: Earn Up to 5% back on your daily spending' is this tier and this tier only.",
+        "Rate table: 'Private - US$500,000 (previously Obsidian) 4.5%'. CAP: 'Card rewards apply to first $5,000, 1% thereafter', per calendar month. TIER GATE: requires a 12-month CRO stake; there is no monthly subscription for this tier. Paid in CRO to the Token Wallet, not euro. Certain merchant categories, channels and countries are excluded.",
     },
     cashbackAssumed: false,
     pointsPerEuro: null,
@@ -2356,11 +2350,11 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
     issuer: "Monavate UAB, Lithuania (EEA); Monavate Ltd in the UK — Mastercard debit",
     kind: "betaalpas",
     fxFeePct: {
-      value: 1,
+      value: 0,
       sourceUrl: "https://krak.app/pricing",
-      checkedAt: "2026-08-19",
+      checkedAt: "2026-12-28",
       conditions:
-        'Applies to US debit card customers ("Foreign Exchange (FX) for US debit card customers"), on debit card transactions, on top of the Visa exchange rate; under "Foreign Exchange (FX) for EEA debit card customers" and "for UK debit card customers" the page instead says "We don\'t charge FX fees when you spend in foreign currencies. We pass on the Mastercard exchange rate without markup."',
+        'Uitgesproken nul. EEA debit card customers: "We don’t charge FX fees when you spend in foreign currencies. We pass on the Mastercard exchange rate without markup."',
     },
     cashbackPct: null,
     cashbackAssumed: false,
@@ -2420,52 +2414,6 @@ export const CHECKOUT_CARDS: readonly CheckoutCard[] = [
       conditions:
         'Uitgesproken nul. Artikel 6.1 noemt de drie soorten kosten met naam in plaats van "geen kosten" te roepen: "Cards are free. Bleap charges no issuance, monthly, usage or exchange fees for Card activity." Artikel 6.2 zegt wat er WEL is: "Mastercard scheme fees, network FX rates, merchant surcharges, ATM operator fees and government taxes may apply and are your responsibility." De vorige versie van hetzelfde stuk (Updated: 25 May 2026) heeft clausule 6.1 woordelijk gelijk, dus dit is geen eenmalige formulering van een marketingtekst. DE BRON IS BEWUST NIET DE LANDINGSPAGINA: bleap.finance zegt daar "No fees (really!)" zonder datum en zonder eenheid, en die zin draagt geen van de vier eisen. De 1% cashback op deze rij komt uit een ander gedateerd stuk (help.bleap.finance), dus prijs en opbrengst leunen hier niet op dezelfde pagina.',
     },
-  },
-  {
-    id: "zeal-card-gnosis-pay-rails",
-    product: "Zeal Card (Gnosis Pay rails)",
-    issuer: "Monavate Limited (UK, FCA EMI, FRN 901097) with Gnosis Pay Co Ltd — Visa debit",
-    kind: "crypto",
-    fxFeePct: {
-      value: 0,
-      sourceUrl:
-        "https://help.gnosispay.com/hc/en-us/articles/39533569163284-Understanding-Your-Card-s-Fees-and-Limits",
-      checkedAt: "2026-08-12",
-      conditions:
-        "SCOPE — READ BEFORE SERVING. This document is GNOSIS PAY'S, and it talks about 'your Gnosis Pay Card' throughout. It never mentions Zeal. Zeal runs on Gnosis Pay rails but publishes nothing of its own (zeal.app has no fee page), so this is evidence about the rails, not proof that Zeal passes them through unmarked. See askUserInstead. On the rails themselves: no added FX fee, Visa's rate applied at purchase, and the issuer's own advice is 'When travelling, always select the local currency at payment terminals for better rates.' Spending is 1:1 against stablecoin ('a €10 purchase = 10 EURe'). ATM is NOT free past a small allowance: 'You can make up to 5 free ATM withdrawals per month or withdraw up to 200 EURe/GBPe/USDCe—whichever comes first' then '2% fee per additional withdrawal'; daily ATM cap 500, single 250. Daily spend cap 8,000, single transaction 5,000. Card replacement 4.99. No gas fees on card transactions.",
-    },
-    cashbackPct: null,
-    cashbackAssumed: false,
-    pointsPerEuro: null,
-    programId: null,
-    centsPerPoint: null,
-    fee: null,
-  },
-  {
-    id: "gnosis-pay-card-direct-consumer",
-    product: "Gnosis Pay Card (direct consumer)",
-    issuer: "Gnosis Pay Co Ltd / Monavate Limited",
-    kind: "crypto",
-    fxFeePct: {
-      value: 0,
-      sourceUrl:
-        "https://help.gnosispay.com/hc/en-us/articles/39533569163284-Understanding-Your-Card-s-Fees-and-Limits",
-      checkedAt: "2026-08-12",
-      conditions:
-        'Uitgesproken nul, in woorden en niet in cijfers: "No added fees from Gnosis Pay for currency conversions / Visa\'s exchange rate is applied automatically at the time of purchase." De nul is dus de eigen toeslag van de uitgever; de koers is die van Visa. Dezelfde bron waarschuwt zelf voor DCC: "When travelling, always select the local currency at payment terminals for better rates." Kaartbetalen is verder kosteloos en 1:1 in stablecoin ("No transaction fees when spending with your card"; "1:1 stablecoin usage — a €10 purchase = 10 EURe"). Geldopnames zijn een aparte post: tot 5 gratis opnames per maand óf tot 200 EURe/GBPe/USDCe, wat het eerst komt, daarna 2% per extra opname; een vervangende kaart 4,99. DIT IS HETZELFDE DOCUMENT DAT zeal-card-gnosis-pay-rails GEBRUIKT, maar dit is het product waar het over gaat: het stuk spreekt over "your Gnosis Pay Card" en noemt Zeal nergens. De afgeleide rij had het cijfer en de rij van het eigen product niet. BESCHIKBAARHEID: deze kaart is niet beschikbaar voor Nederland en gnosispay.com/card, /pricing en /personal geven alle drie 404; het tarief is aangetoond, de bereikbaarheid voor Nederland niet.',
-    },
-    cashbackPct: {
-      value: 0,
-      sourceUrl: "https://help.gnosispay.com/articles/3361262634",
-      checkedAt: "2026-10-01",
-      conditions:
-        "Gnosis Pay's GNO cashback programme ended; page read 2026-12-11. 'The GNO cashback programme ends on 30 September 2026. Your final payout arrives on 7 October 2026.' 'Your card keeps working until 20 December 2026, but spending after 30 September doesn't earn cashback.' 'Any cashback or rewards after that come from the partner app you move to, on their terms.' The card itself stops working on 20 December 2026. Uitgesproken nul: de provider zegt dat uitgaven na 30 september 2026 geen cashback opleveren.",
-    },
-    cashbackAssumed: false,
-    pointsPerEuro: null,
-    programId: null,
-    centsPerPoint: null,
-    fee: null,
   },
   {
     id: "bybit-card",

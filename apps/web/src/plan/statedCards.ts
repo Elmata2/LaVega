@@ -118,7 +118,7 @@ export function statedCardRows(
       id,
       name: picked === id ? entry.product : picked,
       kind: label,
-      // A fee the comparison changes (a minimum spend, a plan its rate needs) is not the
+      // A fee the comparison changes (a plan its rate needs) is not the
       // base fee: unknown here, as in the table, until the plan is known.
       yearlyFee: feeNeedsOtherProduct(id, packages) ? null : yearlyFee(entry),
       fxFeePct: sourced(entry, "fxFeePct"),

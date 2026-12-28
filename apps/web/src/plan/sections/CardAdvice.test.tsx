@@ -523,12 +523,12 @@ test("a keep verdict with a scan reads as one sentence (EN); without a scan it i
   expect(v).toMatch(/^At 0\.3 cent per point your card /);
   expect(v).not.toMatch(/: .*: /);
   document.body.innerHTML = "";
-  const plain = realAdvice(["american-express-gold-card"], 3_000, 0);
+  const plain = realAdvice(["american-express-gold-card"], 300, 0);
   expect(q(mount(plain), "plan-card-verdict")!.textContent!.startsWith("Switch to ")).toBe(true);
 });
 
 test("without a scan the headline keeps today's wording", () => {
-  const a = realAdvice(["american-express-gold-card"], 3_000, 0);
+  const a = realAdvice(["american-express-gold-card"], 300, 0);
   expect(a.pointsScan).toBeUndefined();
   const v = q(mount(a), "plan-card-verdict")!.textContent!;
   expect(v.startsWith("Stap over op ")).toBe(true);
@@ -636,26 +636,6 @@ test("a switch whose gain includes reference-valued points shows the reference f
   expect(
     q(c, "plan-card-verdict-lines")!.querySelector('[data-testid="plan-card-flag-reference"]'),
   ).not.toBeNull();
-});
-
-test("a minimum-spend fee explains itself and shows the source's own words", () => {
-  const entry = card("american-express-blue-card", 0);
-  (entry.fields as Record<string, { conditions: string | null }>)["accountFee"]!.conditions =
-    "Bij een minimale besteding van € 3.000 per jaar. Anders € 35.";
-  const c = mount(
-    computeCardAdvice({
-      ...base,
-      catalogue: [entry],
-      heldIds: [],
-      cardBalances: [],
-      rewards: [],
-      spend: { windowCents: 120_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
-    }),
-  );
-  const t = q(c, "plan-card-option")!.textContent!;
-  expect(t).toContain("Jaarkosten: €35,00");
-  expect(t).toContain("vanaf €3.000 per jaar");
-  expect(t).toContain("Bij een minimale besteding van € 3.000 per jaar");
 });
 
 test("not comparable without any named reason prints no empty parentheses, in NL and EN", () => {

@@ -962,7 +962,7 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * verschuift. Sinds issue #380 leest deze file dezelfde catalogus als de app
      * (docs/catalog/catalog.json, 29 november 2026) via dezelfde lezer.
      *
-     * 84 producten kunnen aan de kassa worden gebruikt. 18 daarvan hebben een
+     * 82 producten kunnen aan de kassa worden gebruikt. 17 daarvan hebben een
      * GEMETEN cashbackcijfer; de andere 36 krijgen de aangenomen nul van
      * mayAssumeNoCashback, net als in computeCardAdvice. 43 hebben kaartkosten
      * met een leesbare periode, en 38 hebben cashback én een prijs (de bunq
@@ -974,10 +974,12 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * erfde eindigde op 30 september 2026 en een eigen Zeal-cijfer is er niet;
      * de Gnosis Pay-kaart zelf heeft sindsdien een gemeten nul. Op 12
      * december 2026 kreeg de Revolut Standard-betaalpas een gemeten
-     * cashback 0: zijn beloning is RevPoints, geen cashback. */
-    expect(CHECKOUT_CARDS).toHaveLength(84);
-    expect(metCashback).toHaveLength(54);
-    expect(gemetenCashback).toHaveLength(18);
+     * cashback 0: zijn beloning is RevPoints, geen cashback. Op 28 december
+     * 2026 gingen de Zeal-kaart (app wordt afgebouwd) en de Gnosis Pay-kaart
+     * (werkt niet meer sinds 20 december 2026) uit de bundel. */
+    expect(CHECKOUT_CARDS).toHaveLength(82);
+    expect(metCashback).toHaveLength(53);
+    expect(gemetenCashback).toHaveLength(17);
     expect(metPrijs).toHaveLength(43);
     expect(metAllebei).toHaveLength(38);
   });
@@ -1115,7 +1117,9 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
      * prijstekst een echte beperking draagt die we niet in één woord kunnen
      * navertellen. Zie de test hierboven. "einddatum" viel weg op 11 december
      * 2026: alleen de Gnosis Pay-tekst ("active until 30 September 2026") gaf
-     * hem, en dat programma is afgelopen. */
+     * hem, en dat programma is afgelopen. "geen-plafond" viel weg op 28
+     * december 2026: de Private-niveaus van Crypto.com zijn niet meer
+     * onbeperkt. De lezer zelf herkent de vorm nog (onderaan getoetst). */
     const r = rankCheckout({
       cards: CHECKOUT_CARDS,
       heldIds: [],
@@ -1128,7 +1132,6 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       "bovenop",
       "drempel",
       "eenmalig",
-      "geen-plafond",
       "herzien",
       "in-token",
       "onbeoordeeld",
@@ -1138,6 +1141,10 @@ describe("de gebundelde catalogus, zoals hij meegaat naar de browser", () => {
       "uitsluitingen",
       "voorwaardelijke-nul",
     ]);
+    expect(leesVoorwaarden("Monthly rewards: Unlimited.", "cashback", 1, ASOF)).toContainEqual({
+      soort: "geen-plafond",
+      veld: "cashback",
+    });
   });
 });
 
@@ -1315,16 +1322,22 @@ describe("een herkomstnotitie is geen voorwaarde, en een voorwaarde is geen herk
     /* Dezelfde vorm aan het BEGIN van een tekst, met een hoofdletter-B. Dat is
      * een aparte regel in de vormherkenning en dus een aparte zin hier. */
     ["ander-tarief", "Bij een SNS Studentenrekening € 27,50 per jaar."],
-    ["drempel", "Bij een minimale besteding van € 3.000 per jaar."],
+    [
+      "drempel",
+      "Voorwaarden: een virtuele kaart vraagt minimaal USD 50 op de Nexo-rekening, een fysieke kaart meer dan USD 5.000 aan digitale activa en minstens Gold Loyalty Tier (verzending gratis).",
+    ],
     [
       "tijdelijk",
       "Het eerste jaar kosteloos zolang je een American Express consumentenkaart blijft gebruiken;",
     ],
-    ["aangekondigd", "Per 15 september 2026 gaat de jaarbijdrage naar € 59,50"],
+    [
+      "aangekondigd",
+      'ICS schrijft: "de jaarbijdrage van uw ANWB Creditcard vanaf 1 november 2026" en "De bijdrage wijzigt van € 29,95 in € 31,70 per jaar".',
+    ],
     ["extra-kosten", "Eenmalige kosten voor de fysieke kaart komen er wel:"],
     [
       "gesloten",
-      "de tekst 'Dienst niet beschikbaar' met de voetnoot dat alle kosten aan ICS worden betaald",
+      "Het ING Kostenoverzicht van 15 juni 2026 kent deze naam niet meer en zet op precies dezelfde twee bedragen 'ING Creditcard More € 2,00' en 'extra ING Creditcard More € 1,25'.",
     ],
     ["onzeker-product", "Vermoedelijk is dit dezelfde kaart onder een oude naam."],
     ["plafond-of-uitsluiting", "daglimiet € 400."],

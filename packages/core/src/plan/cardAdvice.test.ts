@@ -648,32 +648,6 @@ describe("review fixes", () => {
     expect(a.verdict.kind).toBe("unknown-baseline");
   });
 
-  test("M4: a minimum-spend fee is applied from the user's own spend", () => {
-    const cat = [
-      { ...entry("american-express-blue-card", { fee: [0, "jaar"], fx: 0, ppe: 0 }) },
-      entry("knab-like", { fee: [28, "jaar"], fx: 0, ppe: 0 }),
-    ];
-    const low = computeCardAdvice(
-      input({ catalogue: cat, spend: { ...SPEND, windowCents: 120_000, foreignCents: 0 } }),
-    ); // EUR 2.400 a year, under EUR 3.000
-    const blue = low.options.find((o) => o.cardId === "american-express-blue-card")!;
-    expect(blue.feeCents).toBe(3_500);
-    expect(blue.feeNote).toEqual({
-      kind: "min-spend",
-      thresholdCents: 300_000,
-      otherwiseCents: 3_500,
-      met: false,
-    });
-    expect(low.options[0]!.cardId).toBe("knab-like"); // EUR 28 beats EUR 35
-    const high = computeCardAdvice(
-      input({ catalogue: cat, spend: { ...SPEND, windowCents: 150_000, foreignCents: 0 } }),
-    ); // EUR 3.000 a year exactly
-    expect(high.options.find((o) => o.cardId === "american-express-blue-card")).toMatchObject({
-      feeCents: 0,
-      feeNote: { met: true },
-    });
-  });
-
   test("M4: a package the card needs is added for a card the user does not hold, not for one he holds", () => {
     const cat = [
       entry("rabobank-creditcard", { fee: [2, "maand"], fx: 0, ppe: 0 }),
@@ -926,7 +900,7 @@ describe("real catalogue", () => {
       ).toBeDefined();
   });
 
-  test("golden: the evidence example (Amex Blue +41,08, Gold -157,84) and the switch verdict", () => {
+  test("golden: the evidence example (Amex Blue +5,08, Gold -157,84) and the switch verdict", () => {
     // EUR 13.692,40 over 6 full months, all in euro: EUR 27.384,80 a year.
     const a = computeCardAdvice(
       input({
@@ -937,21 +911,13 @@ describe("real catalogue", () => {
     );
     const blue = a.options.find((o) => o.cardId === "american-express-blue-card")!;
     const gold = a.options.find((o) => o.cardId === "american-express-gold-card")!;
-    expect(blue.netCents).toBe(4_108);
+    // Blue: 13.692 points x 0,3 cent = 4.108, minus 12 x 3,00 = 3.600 fee: 508.
+    // Gold: 27.385 points x 0,3 cent = 8.216, minus 24.000 fee: -15.784.
+    expect(blue.netCents).toBe(508);
     expect(gold.netCents).toBe(-15_784);
-    expect(blue.feeNote).toMatchObject({ kind: "min-spend", met: true });
-    expect(a.verdict).toMatchObject({ kind: "switch", gainCents: 19_892 });
+    expect(blue.feeCents).toBe(3_600);
+    expect(a.verdict).toMatchObject({ kind: "switch", gainCents: 16_292 });
     expect(a.verdict.kind === "switch" && a.verdict.best.cardId).toBe("american-express-blue-card");
-  });
-
-  test("golden: the same user spending EUR 2.400 a year no longer gets Blue for free", () => {
-    const a = computeCardAdvice(
-      input({
-        catalogue: withMeasuredZeroCashback,
-        spend: { windowCents: 120_000, months: 6, foreignCents: 0, excludedForeignCount: 0 },
-      }),
-    );
-    expect(a.options.find((o) => o.cardId === "american-express-blue-card")!.feeCents).toBe(3_500);
   });
 
   test("switch: the parts add up to the gain, over the real catalogue", () => {
@@ -1814,9 +1780,11 @@ describe("verdict on the committed catalogue", () => {
     });
   };
 
-  test("ICS Visa World, EUR 12.000, 10% foreign: Amex Blue wins on points only, EUR 36,95 in costs: a keep", () => {
-    const v = at("ics-visa-world-card", 12_000, 0.1).verdict;
-    expect(v).toEqual({ kind: "keep", gainCents: 5_495, referenceOnly: true });
+  test("ICS Visa World Card Gold, EUR 20.000, no foreign: Amex Blue wins on points only, EUR 23,50 in costs: a keep", () => {
+    // Blue: 10.000 points x 0,3 cent = 3.000 - 3.600 fee = -600; the held card costs 5.950:
+    // 5.350 ahead, of which 2.350 in costs.
+    const v = at("ics-visa-world-card-gold", 20_000).verdict;
+    expect(v).toEqual({ kind: "keep", gainCents: 5_350, referenceOnly: true });
   });
 
   test("ICS Visa World at EUR 30.000 and bunq or ING at EUR 12.000: costs alone stay under EUR 50: keep", () => {
@@ -1837,7 +1805,8 @@ describe("verdict on the committed catalogue", () => {
 
   test("a cost gain over EUR 50 is a switch (ICS Mastercard Black)", () => {
     const v = at("ics-mastercard-black", 20_000, 0.1).verdict;
-    expect(v).toMatchObject({ kind: "switch", gainCents: 24_500 });
+    // fee 22.500 - 3.600 = 18.900, points 10.000 x 0,3 = 3.000, FX 2.000 x (2% - 2,5%) = -1.000.
+    expect(v).toMatchObject({ kind: "switch", gainCents: 20_900 });
     expect(v.kind === "switch" && v.parts.pointsCents).toBe(3_000);
   });
 });

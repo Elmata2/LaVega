@@ -66,19 +66,14 @@ test("a field the coverage check rejects is null, not a number", () => {
 test("a stated card whose fee the comparison changes is unknown here, not its base fee, until the plan is held", () => {
   const rows = (ids: string[], packages = new Map<string, "stated">()) =>
     statedCardRows(ids, [], none, labels, "x", packages);
-  // bunq: its rate needs a plan. Amex Blue: a minimum spend decides the fee.
-  for (const id of ["bunq-creditcard", "american-express-blue-card"])
-    expect(rows([id])[0]!.yearlyFee, id).toBeNull();
+  // bunq: its rate needs a plan.
+  expect(rows(["bunq-creditcard"])[0]!.yearlyFee).toBeNull();
   // a held bunq plan makes the card's own fee the known base fee (0)
   expect(rows(["bunq-creditcard"], new Map([["bunq-core", "stated"]]))[0]!.yearlyFee).toMatchObject(
     {
       value: 0,
     },
   );
-  // the minimum-spend fee stays unknown whatever the packages are
-  expect(
-    rows(["american-express-blue-card"], new Map([["bunq-core", "stated"]]))[0]!.yearlyFee,
-  ).toBeNull();
   // an ordinary package card (Rabo) shows its base fee, as the table does
   expect(rows(["rabobank-creditcard"])[0]!.yearlyFee).toMatchObject({ value: 2400 });
 });

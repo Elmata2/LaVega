@@ -12,8 +12,8 @@
     },
     {
       "key": "gnosis-pay-card-direct-consumer.cashbackPct",
-      "since": "2026-12-11",
-      "reason": "Set by hand to 0 on 2026-12-11: Gnosis Pay's cashback terms page says the GNO cashback programme ended on 30 September 2026 and later spending earns none. Older copies show the 1% to 4% ladder; a read of those is stale. Remove when a run reads 0 from the provider."
+      "since": "2026-12-28",
+      "reason": "Removed by hand on 2026-12-28: the card stopped working on 20 December 2026 and its cashback programme ended on 30 September 2026. No figure, so it is never offered. A read of the old 1% to 4% ladder is stale."
     },
     {
       "key": "zeal-card-gnosis-pay-rails.cashbackPct",
@@ -54,6 +54,26 @@
       "key": "bunq-free-business-betaalpas.fxFeePct",
       "since": "2026-12-14",
       "reason": "Decided 2026-12-14 (#476, owner): 1.5, the rate above bunq Free's €1.000 yearly cap (pricing PDF row 'Kaartbetaling (vreemde valuta)'). A read of 0.5 is the rate for the first €1.000 only. Remove if bunq drops the cap."
+    },
+    {
+      "key": "krak-card-kraken.fxFeePct",
+      "since": "2026-12-28",
+      "reason": "Set by hand to 0 on 2026-12-28: krak.app/pricing says EEA debit card customers pay no FX fee. 1% is the rate for US customers on the same page. Remove when a run reads the EEA zero."
+    },
+    {
+      "key": "american-express-blue-card.accountFee",
+      "since": "2026-12-28",
+      "reason": "Set by hand to € 3 per month on 2026-12-28, as the product page says. The 2024 fee PDF (FEE_CONS_V7_240704_NL) still shows € 0 with a minimum spend of € 3.000; a read of 0 is stale. Remove when that PDF is replaced or a run reads 3."
+    },
+    {
+      "key": "gnosis-pay-card-direct-consumer.fxFeePct",
+      "since": "2026-12-28",
+      "reason": "Removed by hand on 2026-12-28: the card stopped working on 20 December 2026. No figure, so it is never offered."
+    },
+    {
+      "key": "zeal-card-gnosis-pay-rails.fxFeePct",
+      "since": "2026-12-28",
+      "reason": "Removed by hand on 2026-12-28: Zeal was acquired by ether.fi and says \"The Zeal app is winding down. Please move your assets by 1 December 2026\". No figure, so it is never offered."
     }
   ]
 }
