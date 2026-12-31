@@ -18,6 +18,19 @@ test.each([
   ["welke bedrijven betaalde ik deze maand?", "persoonlijk"],
   ["Which company did I pay the most?", "persoonlijk"],
   ["Wat gaf ik uit, bv. gisteren?", "persoonlijk"],
+  ["wat gaf het bedrijf uit?", "zakelijk"],
+  ["en het bedrijf?", "zakelijk"],
+  ["wat gaf de zaak uit", "zakelijk"],
+  ["En de zaak?", "zakelijk"],
+  ["welk bedrijf schreef het meest af?", "persoonlijk"],
+  ["wat betaalde ik bij het bedrijf?", "persoonlijk"],
+  ["wat betaalde ik aan dat bedrijf?", "persoonlijk"],
+  ["wat is dit bedrijf?", "persoonlijk"],
+  ["wat betaalde ik aan de zaakwaarnemer?", "persoonlijk"],
+  ["wat kostte de bedrijfsarts?", "persoonlijk"],
+  ["hoeveel betaalde ik de bedrijfsartsen?", "persoonlijk"],
+  ["what did business class cost?", "persoonlijk"],
+  ["wat kostte mijn business-class ticket?", "persoonlijk"],
 ])("the scope of %s is %s", (question, scope) => {
   expect(moneyFor(question, [], [], none).scope).toBe(scope);
 });

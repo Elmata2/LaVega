@@ -4,9 +4,10 @@ import { MIRROR_ACCOUNT_PREFIX, type Account, type Tx, type VaultView } from "@l
 /* Which half of the money a WhatsApp question is about. */
 
 /* Matched without accents. A bare "bedrijf" or "company" is a payee ("bij welk bedrijf"):
- * only the user's own counts. */
+ * only the user's own counts, also as "het bedrijf" or "de zaak" (not after "bij" or "aan"). */
 const BUSINESS = [
-  /(?<!\p{L})(zakelijk\p{L}*|bedrijfs\p{L}+|business)(?!\p{L})/iu,
+  /(?<!\p{L})(zakelijk\p{L}*|bedrijfs(?!arts)\p{L}+|business(?![\s-]*class))(?!\p{L})/iu,
+  /(?<!\p{L})(?<!(?:bij|aan)\s+)(het\s+bedrijf|de\s+zaak)(?!\p{L})/iu,
   /(?<!\p{L})(mijn|ons|onze|my|our)\s+(eigen\s+|own\s+)?(bedrijf|bedrijven|company|companies)(?!\p{L})/iu,
   /(?<!\p{L})company(?:'s)?\s+(spending|expenses|costs|account|balance)(?!\p{L})/iu,
   /* "bv." followed by more text is "bijvoorbeeld", not a BV. */
