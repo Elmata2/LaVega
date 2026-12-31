@@ -28,6 +28,24 @@ import {
 
 export const UNATTENDED_DAYS = 90;
 
+const compactIban = (iban: string | undefined): string =>
+  (iban ?? "").replace(/\s+/g, "").toUpperCase();
+
+/** A transfer to another of the user's own accounts. Decided here because the mapped
+ *  transaction drops the counterparty IBAN when the bank also sends a name. Only the
+ *  category is set: the fields that make the transaction id stay as the app maps them. */
+function markOwnTransfer(
+  raw: EbTransaction,
+  tx: Omit<Tx, "id">,
+  accountIban: string,
+  ownIbans: ReadonlySet<string>,
+): Omit<Tx, "id"> {
+  const other = compactIban((tx.amount < 0 ? raw.creditor_account : raw.debtor_account)?.iban);
+  return other !== accountIban && ownIbans.has(other)
+    ? { ...tx, category: "Eigen overboeking" }
+    : tx;
+}
+
 export type BankState = {
   bank: string;
   state: "ok" | "expired" | "refused";
@@ -66,6 +84,13 @@ export async function fetchForAgent(
   const balances: { accountKey: string; cents: number }[] = [];
   const banks: BankState[] = [];
   let earliestOk = Infinity;
+  /* Every connected account, also at a bank that is expired or refuses today. */
+  const ownIbans = new Set(
+    userSessions
+      .flatMap(({ payload }) => payload.accounts as EbAccount[])
+      .map((a) => compactIban(a.account_id?.iban))
+      .filter(Boolean),
+  );
 
   for (const { sessionId, payload, createdAt } of userSessions) {
     if (deps.signal?.aborted) throw deps.signal.reason ?? new DOMException("Aborted", "AbortError");
@@ -94,10 +119,13 @@ export async function fetchForAgent(
           sBalances.push({ accountKey: account.key, cents: Math.round(balance * 100) });
         }
         const key = ebAccountKey(raw);
+        const iban = compactIban(raw.account_id?.iban);
         sTxs.push(
           ...assignTxIds(
             (item.transactions as EbTransaction[])
-              .map((t) => mapEbTransaction(t, key, account.currency))
+              .map((t) =>
+                markOwnTransfer(t, mapEbTransaction(t, key, account.currency), iban, ownIbans),
+              )
               .filter((t) => t.date !== ""),
           ),
         );

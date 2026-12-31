@@ -1,3 +1,5 @@
+import { assignTxIds } from "@lavega/core";
+import { mapEbTransaction } from "@lavega/adapters";
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, expect, test, vi } from "vitest";
 import type { EbConfig } from "../config.js";
@@ -105,6 +107,89 @@ test("the real client sends no header starting with psu- (case-insensitive)", as
     for (const name of Object.keys(headers))
       expect(name.toLowerCase().startsWith("psu-")).toBe(false);
   }
+});
+
+/* A transfer between the user's own accounts is known by the counterparty IBAN, which the
+ * mapped transaction drops when the bank also sends a name. */
+const OWN_P = "NL11INGB0000000011";
+const OWN_B = "NL55BUNQ0000000055";
+const OTHER = "NL99RABO0000000099";
+
+const move = (dir: "DBIT" | "CRDT", iban: string, name: string) => ({
+  transaction_amount: { amount: "500.00", currency: "EUR" },
+  credit_debit_indicator: dir,
+  booking_date: "2026-11-08",
+  remittance_information: ["storting"],
+  ...(dir === "DBIT"
+    ? { creditor: { name }, creditor_account: { iban } }
+    : { debtor: { name }, debtor_account: { iban } }),
+});
+
+test("marks transfers to the user's own accounts, both directions and across banks", async () => {
+  const raw: Record<string, ReturnType<typeof move>[]> = {
+    p: [
+      move("DBIT", "nl55 bunq 0000 0000 55", "Voorbeeld Holding BV"),
+      move("DBIT", OTHER, "Voorbeeld Holding BV"),
+      move("DBIT", OWN_P, "Kosten"),
+    ],
+    b: [
+      move("CRDT", OWN_P, "J Jansen"),
+      move("CRDT", OTHER, "J Jansen"),
+      /* The payer of money in is the debtor: an own IBAN as creditor says nothing. */
+      { ...move("CRDT", OTHER, "Klant"), creditor_account: { iban: OWN_P } },
+    ],
+  };
+  const client = vi.fn(async (_c: unknown, _m: string, path: string) =>
+    path.includes("/balances")
+      ? { balances: [] }
+      : { transactions: raw[path.includes("/p/") ? "p" : "b"] },
+  );
+  const sessions = [
+    session({ accounts: [{ uid: "p", account_id: { iban: OWN_P }, currency: "EUR" }] as never }),
+    {
+      ...session({
+        aspsp: "bunq",
+        accounts: [{ uid: "b", account_id: { iban: OWN_B }, currency: "EUR" }] as never,
+      }),
+      sessionId: "s2",
+    },
+  ];
+  const out = ok(await fetchForAgent(sessions, now, { eb: client as never, config }));
+  expect(out.txs.map((t) => t.category)).toEqual([
+    "Eigen overboeking",
+    "",
+    "",
+    "Eigen overboeking",
+    "",
+    "",
+  ]);
+  /* Only the category differs from the shared mapper: the app must see the same ids. */
+  const mapped = [
+    ...assignTxIds(raw.p!.map((t) => mapEbTransaction(t, OWN_P, "EUR"))),
+    ...assignTxIds(raw.b!.map((t) => mapEbTransaction(t, OWN_B, "EUR"))),
+  ];
+  expect(out.txs.map((t) => ({ ...t, category: "" }))).toEqual(mapped);
+  expect(out.txs.map((t) => t.counterparty + t.description).join()).not.toMatch(/NL\d/);
+});
+
+test("an own account at a bank with an expired consent still counts as own", async () => {
+  const client = vi.fn(async (_c: unknown, _m: string, path: string) =>
+    path.includes("/balances")
+      ? { balances: [] }
+      : { transactions: [move("DBIT", OWN_B, "Voorbeeld Holding BV")] },
+  );
+  const gone = session({
+    aspsp: "bunq",
+    validUntil: new Date(now - DAY).toISOString(),
+    accounts: [{ uid: "b", account_id: { iban: OWN_B }, currency: "EUR" }] as never,
+  });
+  const out = ok(
+    await fetchForAgent([session(), { ...gone, sessionId: "s2" }], now, {
+      eb: client as never,
+      config,
+    }),
+  );
+  expect(out.txs.map((t) => t.category)).toEqual(["Eigen overboeking"]);
 });
 
 function ok(out: Awaited<ReturnType<typeof fetchForAgent>>) {
