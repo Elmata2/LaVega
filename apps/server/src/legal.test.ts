@@ -169,14 +169,30 @@ test("the WhatsApp paragraph uses the same terms as the consent label, word for 
   expect(text).toContain(instinctCopy.en.whatsappAiConsent);
 });
 
-test("Mistral chooses and writes nothing that is sent; every figure is computed", () => {
+test("Mistral writes the WhatsApp answer and our code checks every amount", () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  expect(text).toContain("kiest een openingszin en een slotzin uit een vaste lijst");
-  expect(text).toContain("Mistral schrijft zelf niets dat naar jou wordt gestuurd");
-  expect(text).toContain("komt uit onze eigen berekening");
-  expect(text).not.toContain("laat de server alleen door");
-  expect(text).toContain("picks an opening and a closing sentence from a fixed list");
-  expect(text).toContain("Mistral writes nothing that is sent to you");
+  expect(text).toContain("Mistral schrijft het antwoord");
+  expect(text).toContain("controleert elk bedrag");
+  expect(text).toContain("Mistral writes the answer");
+  expect(text).toContain("checks every amount");
+  // The old selection path is gone, so nothing may describe it.
+  expect(text).not.toMatch(/welke berekening past|which calculation fits/);
+  expect(text).not.toMatch(/vaste lijst|fixed list of category|from a fixed list/);
+  expect(text).not.toMatch(/schrijft zelf niets|writes nothing that is sent/);
+});
+
+test("the policy says what WhatsApp keeps: the 24 hour copy and the memories (nl and en)", () => {
+  const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const needle of [
+    "Eén uitzondering: koppel je WhatsApp",
+    "De kopie van je transacties en saldi bewaren we hoogstens 24 uur",
+    "Wat LaVega onthoudt, bewaren we tot je het wist",
+    "we keep an encrypted copy of them for at most 24 hours",
+    "Memories are kept until you delete them",
+    "hoogstens de laatste 8 uit de afgelopen 24 uur",
+  ])
+    expect(text, needle).toContain(needle);
+  expect(text).not.toContain("does not store the transactions or balances.");
 });
 
 test("the policy says the messages themselves are stored and can name a payee, amount and date", () => {
@@ -195,10 +211,6 @@ test("the policy says the messages themselves are stored and can name a payee, a
   expect(text).toContain(
     "The daily read happens without you being there, within the consent you gave your bank.",
   );
-  expect(text).not.toContain("kiest een begroeting");
-  expect(text).toContain("openingszin en een slotzin");
-  // The Mistral facts are stated once in the WhatsApp bullet.
-  expect(text.split("gaan naar Mistral (EU) om te bepalen welke berekening past")).toHaveLength(2);
 });
 
 test("the policy names the investing AI path and what it sends (OpenRouter, TypeSafe)", () => {
@@ -250,29 +262,24 @@ test("the owner-review marker sits in the source, once", async () => {
   expect(src.match(/DRAFT: owner legal review pending \(Instinct phase 2\)/g)).toHaveLength(1);
 });
 
-/* W2: the WhatsApp paragraph says what the code does, no more. `scrubPersonalValues` removes
- * IBANs, e-mail addresses, Dutch phone numbers, BSNs and amounts written with a currency sign. */
+/* W2: the WhatsApp paragraph says what the code does, no more. The chat engine runs
+ * `scrubIdentifiers` on the question and the history: IBANs, e-mail addresses, Dutch phone
+ * numbers and BSNs go out, amounts stay. */
 test("the WhatsApp paragraph lists exactly what the question filter removes (W2)", async () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text).toContain(
-    "Eerst gaat er een filter overheen dat rekeningnummers (IBAN, van elk land), e-mailadressen, Nederlandse telefoonnummers (06…, 010… en +31), burgerservicenummers die de elfproef doorstaan en bedragen met € of EUR ervoor (zoals € 45) eruit haalt; een bedrag met het valutateken erachter, zoals 45 EUR of 45€, blijft staan",
+    "Eerst gaat er een filter over je vraag en de eerdere berichten dat rekeningnummers (IBAN, van elk land), e-mailadressen, Nederlandse telefoonnummers (06…, 010… en +31) en burgerservicenummers die de elfproef doorstaan eruit haalt; bedragen blijven staan",
   );
-  expect(text).not.toMatch(/telefoonnummers en bedragen eruit haalt/);
-  expect(text).not.toMatch(/bedragen die met € of EUR zijn geschreven/);
+  expect(text).not.toMatch(/bedragen met € of EUR ervoor \(zoals € 45\) eruit haalt/);
+  expect(text).not.toContain("amounts with € or EUR in front");
   // The filter in code really does what the text lists.
-  const { scrubPersonalValues } = await import("@lavega/core");
-  const out = scrubPersonalValues(
-    "NL91ABNA0417164300 a@b.nl 06 12345678 111222333 € 45,00 EUR 12 en 45 zonder teken",
-  );
+  const { scrubIdentifiers } = await import("@lavega/core");
+  const out = scrubIdentifiers("NL91ABNA0417164300 a@b.nl 06 12345678 111222333 € 45,00");
   expect(out).toContain("[IBAN]");
   expect(out).toContain("[EMAIL]");
   expect(out).toContain("[TEL]");
-  expect(out).toContain("[BEDRAG]");
-  expect(out).toContain("en 45 zonder teken");
-  // What the text says stays: a number written with the sign AFTER it, and a foreign number, stay.
-  expect(scrubPersonalValues("45 EUR en 45€ en +49 30 123456")).toBe(
-    "45 EUR en 45€ en +49 30 123456",
-  );
+  expect(out).toContain("[BSN]");
+  expect(out).toContain("€ 45,00");
   // The first import of the whole core package takes a few seconds on a loaded CI runner.
 }, 30_000);
 
@@ -351,7 +358,8 @@ test("the Mistral row and the legal-basis row name the assistant; the WhatsApp w
   expect(row).toContain("bij de assistent");
   expect(row).toContain(NEW_NAMES);
   expect(row).toContain("toestemming in de assistent");
-  expect(row).toContain("geen losse transacties of namen van tegenpartijen");
+  expect(row).toContain("bij vragen via WhatsApp je gefilterde vraag, de eerdere berichten");
+  expect(row).not.toContain("geen losse transacties");
   const basis = /<tr><td>AI-functies[^<]*<\/td>/.exec(privacyHtml)?.[0] ?? "";
   expect(basis).toContain("de assistent");
 });
@@ -502,7 +510,7 @@ test("#348 the opt-in sentence names only functions the code gates, and the pend
 
 test("#348 the English date and category-list sentence, and the English button labels", () => {
   const text = plain();
-  expect(text).toContain("today's date and our fixed list of category names are also sent");
+  expect(text).toContain("today's date is also sent");
   expect(text).toContain('"Delete server data"');
   expect(text).toContain('"Clear personal data"');
   expect(text).toContain("the Backup screen");
@@ -562,7 +570,7 @@ test("#348 the sent-keys list: encrypted, used 30 days, deleted by the daily swe
 });
 
 test("#348 the update date moved and the DRAFT marker is still in the source", () => {
-  expect(privacyHtml).toContain("2026-12-16");
+  expect(privacyHtml).toContain("2026-12-31");
   const source = readFileSync(new URL("./legal.ts", import.meta.url), "utf8");
   expect(source).toContain("// DRAFT: owner legal review pending");
 });
@@ -646,7 +654,7 @@ test("EB production: operator, 181 days, processors and Annex 3 limits are on th
     expect(text).toContain(needle);
   }
   expect(text).not.toContain("kortstondige");
-  expect(privacyHtml).toContain("2026-12-16");
+  expect(privacyHtml).toContain("2026-12-31");
 });
 
 test("EB production: the terms say consumers in the Netherlands, personal accounts, read-only", () => {

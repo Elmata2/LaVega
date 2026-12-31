@@ -10,9 +10,9 @@ import AgentSettings from "./AgentSettings";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const V = "2026-12-v5";
+const V = "2026-12-v6";
 const NL_CONSENT =
-  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Wel bewaren we je instellingen, een kopie van je categorieregels en naderende deadlines die je browser ons doorgeeft, en de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
+  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Koppel je WhatsApp, dan bewaren we die transacties en saldi versleuteld, hoogstens 24 uur, om je vragen te beantwoorden; anders bewaren we ze niet. Je vragen via WhatsApp en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums en namen van winkels en rekeningen, gaan naar Mistral (EU). Rekeningnummers sturen we niet mee. LaVega kan voorkeuren en doelen onthouden die je noemt; je kunt ze altijd bekijken en wissen. Wel bewaren we je instellingen, een kopie van je categorieregels en naderende deadlines die je browser ons doorgeeft, en de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
 const c = instinctCopy.nl;
 
 let root: Root | null = null;
@@ -556,6 +556,15 @@ test("outdated consent shows a re-consent prompt and saves with the current vers
   await click(button(c.reconsentButton));
   expect(api.putSettings).toHaveBeenCalledWith(expect.objectContaining({ consentVersion: V }));
   expect(container!.textContent).not.toContain(c.reconsentTitle);
+});
+
+test("a user who agreed to 2026-12-v5 sees the re-consent card with the new sentence", async () => {
+  await render(fakeApi(load({ settings: on({ consentVersion: "2026-12-v5" }) })));
+  expect(container!.textContent).toContain(c.reconsentTitle);
+  expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
+    NL_CONSENT,
+  );
+  expect(button(c.reconsentButton)!.disabled).toBe(true);
 });
 
 test("current consent shows no consent prompt, only Bewaar", async () => {

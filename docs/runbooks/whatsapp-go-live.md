@@ -7,7 +7,7 @@ Meta facts carry a source. "Confirm in the Meta console" means the official docs
 ## What the code does (so you know what you are switching on)
 
 - Link: the user asks for a code in the app (needs the WhatsApp AI consent box), sends the code to LaVega's number, the webhook matches it and stores the link.
-- Question: a linked user's text goes to `POST /api/whatsapp/webhook`. The signature is checked on the raw bytes, then consent version, the WhatsApp AI consent, a bank read (cap 3 a day), a Mistral tool choice, and a reply made only of computed facts.
+- Question: a linked user's text goes to `POST /api/whatsapp/webhook`. The signature is checked on the raw bytes, then consent version and the WhatsApp AI consent. Mistral writes the answer with the chat tools of the app, at most three rounds within 30 s; the bank is read only when a tool is first asked for (cap 3 a day). The model gets the question, the last 8 messages of the past 24 hours, the date and the tool results (amounts, balances, dates, names of shops, other counterparties and accounts; no account numbers). Every amount in the answer must come from a tool result of this question or from the question; advice is refused.
 - Daily message: the Vercel cron `0 7 * * *` UTC (08:00 Amsterdam in winter, 09:00 in summer) sends one approved template with 0 variables per linked user, in `nl` or `en`.
 - Nothing outside the 24 h window is sent except that template (`apps/server/src/whatsapp/client.ts`, `WindowClosedError`).
 - A link with no message from the user for 90 days is removed.
@@ -104,7 +104,7 @@ App Dashboard, WhatsApp, Configuration (or Use cases, Customize, Configuration).
 - Verify token: a random string you invent. It becomes `WHATSAPP_VERIFY_TOKEN`, same value in Vercel.
 - Subscribe to the field `messages`.
 - The endpoint must be public HTTPS with a valid certificate and the app must be Live. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint
-- Whether the WABA also needs a separate app subscription (`subscribed_apps`): not confirmed; confirm in the Meta console that a test message to the number reaches the webhook (see step 11).
+- Whether the WABA also needs a separate app subscription (`subscribed_apps`): not confirmed; confirm in the Meta console that a test message to the number reaches the webhook (see step 12).
 - This step comes after step 7 (Vercel variables, redeployed) because Meta calls the URL right away and the handshake only succeeds when `WHATSAPP_VERIFY_TOKEN` is set on the deployed environment.
 - Retries: Meta retries a non-200 answer over 7 days and may deliver duplicates; the code stores each message id once, so a retry is safe. The answer time limit is not confirmed in the docs.
 
@@ -122,25 +122,37 @@ Apply as the schema owner, a role with `BYPASSRLS` (0040 and 0041 refuse to run 
 
 ### 10. Legal gate (issue #348)
 
-Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2026-12-v5`. A WhatsApp link made under an older consent line must be unlinked and linked again: the user presses "Ontkoppel WhatsApp" and links again with the AI consent box. Users on an older consent version get a fixed "confirm the new consent" reply instead of an answer.
+Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2026-12-v6`. Linked users confirm the new text again in Meldingen (the existing re-consent card). Until they do, the daily message pauses and a question gets a fixed "confirm the new consent" reply. The link stays; they do not have to link again. A link without the WhatsApp AI consent gets a fixed reply that asks to link again.
+
+The new text already describes the sealed 24 hour copy of bank data and the memories. The code for both comes later. Until then LaVega keeps no copy and no memories, and there is nothing to view or delete.
 
 - Check: #348 is closed; `apps/server/src/legal.ts` no longer holds the `DRAFT: owner legal review pending` marker.
 
-### 11. Smoke test with your own phone
+### 11. Meta's AI rule and Mistral training
+
+- Meta's WhatsApp Business platform terms, article 4.7: AI may be incidental on WhatsApp, not the primary function, and WhatsApp message data may not train AI models. Meta decides which case applies. Taken from the design of 31 Dec 2026 (terms version 23 Sep 2026); read the current terms before you go live.
+- The display name and the business profile describe a money service, not an "AI assistant".
+- Mistral: switch training on your data OFF for the workspace of `MISTRAL_API_KEY`.
+- Check: the Mistral console shows training off; WhatsApp Manager shows a money-service name and profile.
+
+### 12. Smoke test with your own phone
 
 1. Meta console: the webhook shows Verified. A GET answers 403 both when `WHATSAPP_VERIFY_TOKEN` is unset and when it does not match, so a 403 alone does not say which; run the preflight.
 2. In the app, go to Meldingen, section "Dagelijkse melding". Connect a bank first if the app asks (`Koppel eerst een bank, dan kun je dit aanzetten.`). Tick "Ik snap dit en geef toestemming" and press "Zet aan". The WhatsApp checkbox stays disabled with `Koppel eerst je nummer om dit te kiezen.` until a number is linked (`apps/web/src/views/AgentSettings.tsx`: `disabled={wa.status !== "linked"}`).
 3. Tick the WhatsApp consent box (starts "Stel je via WhatsApp een vraag, dan leest LaVega...") and press "Koppel WhatsApp". The app shows "Jouw code", the number to message, and "Wachten op je bericht...". The button is marked disabled until the box is ticked.
    Send the code from your phone to the LaVega number. Expect "Gekoppeld. Ik stuur je voortaan hier je dagelijkse bericht." on the phone and "WhatsApp is gekoppeld." in the app, then "Gekoppeld aan +...". Not received: Meta console webhook logs, then Vercel function logs for `whatsapp.inbound_failed`.
    Now tick the checkbox "WhatsApp" and press "Bewaar instellingen" (expect "Bewaard."). Only now is WhatsApp a daily channel: the save adds `whatsapp` to the channels only when the link exists. Skip this and the daily message in step 5 never goes to WhatsApp.
-4. Send "Wat gaf ik uit gisteren?". Expect blue ticks and typing dots right away, then an answer made of computed figures (needs a connected bank and `MISTRAL_API_KEY`). Meta hides the dots after 25 seconds. The link code gets blue ticks only. No ticks: look for `whatsapp.read_failed` in the Vercel logs.
+4. Send three messages (needs a connected bank and `MISTRAL_API_KEY`):
+   - A question: "Wat gaf ik gisteren uit?". Expect blue ticks and typing dots right away, then a short written answer with an amount that matches the app. Meta hides the dots after 25 seconds. The link code gets blue ticks only. No ticks: look for `whatsapp.read_failed` in the Vercel logs.
+   - A follow-up: "En eergisteren?". Expect the amount for that day, without repeating the question.
+   - A greeting: "Hoi". Expect a short reply and no bank read.
 5. Trigger the daily message once (Vercel, Cron Jobs, run `/api/cron/instinct`) and expect the template text on your phone. Logs show only `instinct.whatsapp_failed` with an HTTP status when it fails: 400/404 is usually a template name or language problem, 401 the token.
    Graph v27.0 was never called from the build environment. This first live test must cover: (a) the `nl` template send returns 200 with `messages[0].id` (the phone gets the text); (b) optional: a send in a language that is not approved returns an error body with numeric `error.code` 132001, which the retry depends on. Provoke it safely by temporarily setting `WHATSAPP_TEMPLATE_DAILY` to a name approved in only one language and running the cron for a user of the other language; expect `instinct.whatsapp_template_language_fallback`; (c) a free-text answer inside the 24-hour window arrives; (d) an inbound text with a valid signature is answered, and a status callback (sent, delivered, read) is ignored; (e) the Meta console GET verify challenge succeeds.
 6. Meta pricing: rate for utility templates in the Netherlands is not confirmed here. The pricing is per delivered message since 1 Jul 2025 (https://developers.facebook.com/docs/whatsapp/pricing) and the rate card is a download on that page; read the NL (country code 31) utility row. The page says utility messages sent inside an open customer service window were free from 1 Jul 2025 and charged from 1 Oct 2026; that conflicts with the older marketing page, so confirm in the console.
 
 ## Known limits you should decide on
 
-- Graph API version in the code is `v27.0` (`apps/server/src/whatsapp/client.ts`). Meta's changelog (https://developers.facebook.com/docs/graph-api/changelog, read 1 Dec 2026) lists v27.0 as released 4 Nov 2026, latest, end date "TBD". Not tested against Meta (no live call was made). Before the first real send, run the smoke test (step 11). Reminder: re-read the changelog by 1 Jun 2027 for the v27.0 end date and plan the next bump; the previous pin v21.0 ends 21 Jan 2027. In the changelog pages read, no change to the `/messages` request or response for text or template sends was found. Changes at v24.0 and newer (status webhook without the conversation object outside free entry point windows; new error 131059 for template listing) do not touch what the code reads.
+- Graph API version in the code is `v27.0` (`apps/server/src/whatsapp/client.ts`). Meta's changelog (https://developers.facebook.com/docs/graph-api/changelog, read 1 Dec 2026) lists v27.0 as released 4 Nov 2026, latest, end date "TBD". Not tested against Meta (no live call was made). Before the first real send, run the smoke test (step 12). Reminder: re-read the changelog by 1 Jun 2027 for the v27.0 end date and plan the next bump; the previous pin v21.0 ends 21 Jan 2027. In the changelog pages read, no change to the `/messages` request or response for text or template sends was found. Changes at v24.0 and newer (status webhook without the conversation object outside free entry point windows; new error 131059 for template listing) do not touch what the code reads.
 - Language fallback for the daily template: if Meta answers error 132001 (template missing in the user's language or not approved), the code retries once in the other language (`nl` to `en`, `en` to `nl`). Other errors are not retried. The log line `instinct.whatsapp_template_language_fallback` with `requested` and `used` (no number, no text) shows in the Vercel function logs for `/api/cron/instinct`; if you see it, approve the missing language in WhatsApp Manager. If both are missing the send fails with ONE `instinct.whatsapp_failed` line from the second call, for example `{"event":"instinct.whatsapp_failed","kind":"WhatsAppSendError","status":404,"code":132001,"fallbackTried":true}`. `code` is Meta's numeric error code and `fallbackTried` is only present when the retry ran; both are absent when not available. A 401 shows `code` 190 (or none) and no `fallbackTried`. The notice has no personal data in either language.
 - The webhook answers after the whole reply is made (up to a 30 s deadline). The message id is stored before answering, so a Meta retry cannot produce a second answer.
 
