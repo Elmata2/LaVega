@@ -145,3 +145,16 @@ test.each([
   expect(error.code).toBeUndefined();
   expect(error.message).toBe(`WhatsApp send failed with status ${status}`);
 });
+
+test("only answers have a send time limit: a late daily template must not count as failed", async () => {
+  const { fetchImpl, client } = setup();
+  const now = 10 * WINDOW_MS;
+  await client.sendTemplate("31600000000", "daily_v1", "nl", []);
+  await client.sendText("31600000000", "hi", now - 1000, now);
+  await client.sendButtons("31600000000", "ok?", [{ id: "y", title: "Ja" }]);
+  expect(fetchImpl.mock.calls.map((c) => c[1]!.signal instanceof AbortSignal)).toEqual([
+    false,
+    true,
+    true,
+  ]);
+});

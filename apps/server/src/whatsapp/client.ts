@@ -40,7 +40,9 @@ export const tokenFingerprint = (token: string): string =>
 /** A read receipt is a nicety: a slow Meta may not hold up the answer longer than this. */
 const READ_TIMEOUT_MS = 3000;
 
-/** A send that takes longer fails. It may still have arrived: callers do not send again. */
+/** An answer (text or buttons) that takes longer fails. It may still have arrived: the reply path
+ *  does not send again. The daily template has no limit: its timeout would be an unknown result, and
+ *  channel.ts reads a throw as "not sent", which releases the day and repeats the message. */
 const SEND_TIMEOUT_MS = 10_000;
 
 export type WhatsAppEnv = { phoneNumberId: string; accessToken: string };
@@ -100,11 +102,11 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
     return response;
   }
 
-  async function post(payload: Record<string, unknown>): Promise<{ wamid: string }> {
-    const response = await request(
-      { recipient_type: "individual", ...payload },
-      AbortSignal.timeout(SEND_TIMEOUT_MS),
-    );
+  async function post(
+    payload: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<{ wamid: string }> {
+    const response = await request({ recipient_type: "individual", ...payload }, signal);
     const json = (await response.json().catch(() => null)) as {
       messages?: { id?: unknown }[];
     } | null;
@@ -142,22 +144,28 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
       }),
     async sendText(to, text, windowOpenAt, now) {
       if (windowOpenAt === null || now - windowOpenAt >= WINDOW_MS) throw new WindowClosedError();
-      return post({ to, type: "text", text: { body: text, preview_url: false } });
+      return post(
+        { to, type: "text", text: { body: text, preview_url: false } },
+        AbortSignal.timeout(SEND_TIMEOUT_MS),
+      );
     },
     sendButtons: (to, text, buttons) =>
-      post({
-        to,
-        type: "interactive",
-        interactive: {
-          type: "button",
-          body: { text },
-          action: {
-            buttons: buttons
-              .slice(0, 3)
-              .map((b) => ({ type: "reply", reply: { id: b.id, title: b.title.slice(0, 20) } })),
+      post(
+        {
+          to,
+          type: "interactive",
+          interactive: {
+            type: "button",
+            body: { text },
+            action: {
+              buttons: buttons
+                .slice(0, 3)
+                .map((b) => ({ type: "reply", reply: { id: b.id, title: b.title.slice(0, 20) } })),
+            },
           },
         },
-      }),
+        AbortSignal.timeout(SEND_TIMEOUT_MS),
+      ),
   };
 }
 
