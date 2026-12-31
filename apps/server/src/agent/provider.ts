@@ -43,12 +43,12 @@ export type LlmProvider = {
     pages?: number[];
   }): Promise<{ markdown: string; pages: number }>;
   /** One function-calling turn: the model either asks for tools or answers.
-   *  `toolChoice: "none"` withholds the tools for this call. */
+   *  `toolChoice: "none"` withholds the tools for this call; `"any"` requires a call. */
   chatWithTools(input: {
     system: string;
     messages: LlmToolMessage[];
     tools: LlmToolSchema[];
-    toolChoice: "auto" | "none";
+    toolChoice: "auto" | "none" | "any";
     maxTokens: number;
     signal?: AbortSignal;
   }): Promise<LlmToolTurn>;

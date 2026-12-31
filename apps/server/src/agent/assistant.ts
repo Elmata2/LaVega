@@ -1,6 +1,7 @@
 import { addDays, amsterdamDay, CHAT_TOOL_SPECS, isRecord, scrubIdentifiers } from "@lavega/core";
 import type { LlmProvider, LlmToolMessage, LlmToolSchema } from "./provider.js";
 import { composePrompt } from "./prompts.js";
+import { whatsappCalendar } from "./waCalendar.js";
 import { ValidationError } from "./validationError.js";
 
 /* The assistant chat's server half: a STATELESS proxy to the model.
@@ -167,7 +168,7 @@ export function assistantSystemPrompt(
   const language = locale === "en" ? "English" : "Dutch";
   const date = `TODAY: ${today} (${weekday})\nANSWER_LANGUAGE: ${language}`;
   if (channel === "whatsapp")
-    return `${composePrompt("_assistant.md", "_assistant_whatsapp.md")}\n\n${date}\nCHANNEL: whatsapp`;
+    return `${composePrompt("_assistant.md", "_assistant_whatsapp.md")}\n\n${date}\n${whatsappCalendar(today, locale)}\nCHANNEL: whatsapp`;
   return `${composePrompt("_assistant.md")}\n\nCHANNEL: app\n${date}`;
 }
 
@@ -190,7 +191,8 @@ const parseArgs = (text: string): Record<string, unknown> => {
 
 /** One model call for one round. `onUsage` receives the provider-reported tokens. */
 export async function runAssistantStep(
-  req: AssistantRequest,
+  /** `forceTool` is server-side only: the app's request never carries it. */
+  req: AssistantRequest & { forceTool?: boolean },
   deps: {
     provider: LlmProvider;
     /** Which prompt the model gets. */
@@ -224,7 +226,7 @@ export async function runAssistantStep(
     system: assistantSystemPrompt(req.locale, req.today, deps.channel),
     messages,
     tools: assistantToolSchemas().filter((t) => deps.tools?.includes(t.name) ?? true),
-    toolChoice: req.noTools ? "none" : "auto",
+    toolChoice: req.noTools ? "none" : req.forceTool ? "any" : "auto",
     maxTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
     signal: deps.signal,
   });
