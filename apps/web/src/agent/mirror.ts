@@ -135,6 +135,7 @@ export function createMirrorSync(
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     pending = undefined;
+    lastSent = undefined;
   };
 
   return {
@@ -142,7 +143,6 @@ export function createMirrorSync(
     push(mirror) {
       if (!enabled()) {
         cancel();
-        lastSent = undefined;
         return;
       }
       const json = JSON.stringify(mirror);

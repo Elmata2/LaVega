@@ -50,6 +50,8 @@ export function useAgentMirror(i: {
         : "off";
   const enabledRef = useRef(false);
   enabledRef.current = enabled;
+  // Counts saved consents: the server may have ignored or deleted what it got before.
+  const [consentSaves, setConsentSaves] = useState(0);
 
   const sync = useMemo(
     () =>
@@ -116,13 +118,26 @@ export function useAgentMirror(i: {
     return () => {
       live = false;
     };
-  }, [i.ready, enabled, i.rules, i.flows, i.accounts, i.entityProfiles, i.plan, i.locale, sync]);
+  }, [
+    i.ready,
+    enabled,
+    consentSaves,
+    i.rules,
+    i.flows,
+    i.accounts,
+    i.entityProfiles,
+    i.plan,
+    i.locale,
+    sync,
+  ]);
 
   return {
     enabled,
     status,
     setEnabled: (on) => {
-      if (!on) sync.cancel();
+      // Also forgets what was last sent, so the same mirror goes out again.
+      sync.cancel();
+      if (on) setConsentSaves((n) => n + 1);
       if (i.accountId !== null) setEnabledFor({ accountId: i.accountId, on });
     },
   };

@@ -174,3 +174,22 @@ test("marking an account's entity as business refreshes the server copy", async 
   );
   expect(JSON.stringify(put.mock.calls.at(-1)?.[0])).not.toContain("NL00TEST");
 });
+
+test("a saved consent sends the unchanged mirror again, first consent and re-consent", async () => {
+  const put = vi.fn(async (_m: AgentMirror) => undefined);
+  const props = base({ api: { put }, lookup: async () => true });
+  await render(props);
+  await settle(300);
+  expect(put).toHaveBeenCalledTimes(1);
+
+  // Re-consent: already on, nothing in the data changed.
+  await act(async () => last.setEnabled(true));
+  await settle(300);
+  expect(put).toHaveBeenCalledTimes(2);
+
+  // Turned off (the server deletes its copy), then consented again.
+  await act(async () => last.setEnabled(false));
+  await act(async () => last.setEnabled(true));
+  await settle(300);
+  expect(put).toHaveBeenCalledTimes(3);
+});
