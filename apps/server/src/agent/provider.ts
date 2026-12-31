@@ -50,6 +50,7 @@ export type LlmProvider = {
     tools: LlmToolSchema[];
     toolChoice: "auto" | "none";
     maxTokens: number;
+    signal?: AbortSignal;
   }): Promise<LlmToolTurn>;
   chatWithSearch(input: {
     system: string;

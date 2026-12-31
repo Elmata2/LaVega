@@ -7,7 +7,9 @@ import {
   assistantToolSchemas,
   runAssistantStep,
   sanitizeAssistantRequest,
+  scrubToolContent,
 } from "./assistant.js";
+import { composePrompt } from "./prompts.js";
 
 const envelope = (data: unknown) =>
   JSON.stringify({ asOf: "2026-11-18", coverage: null, data, truncated: false, totalRows: 0 });
@@ -273,4 +275,66 @@ test("runAssistantStep maps tool calls to parsed args and an answer to text, wit
   expect(provider.chatWithTools.mock.calls[1]![0].toolChoice).toBe("none");
   expect(calls).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20 });
   expect(calls).toHaveBeenCalledWith({ inputTokens: 50, outputTokens: 5 });
+});
+
+test("the app prompt is exactly the app file and its footer", () => {
+  const expected = `${composePrompt("_assistant.md")}\n\nCHANNEL: app\nTODAY: 2026-11-18 (woensdag)\nANSWER_LANGUAGE: Dutch`;
+  expect(assistantSystemPrompt("nl", "2026-11-18")).toBe(expected);
+  expect(assistantSystemPrompt("nl", "2026-11-18", "app")).toBe(expected);
+});
+
+test("the WhatsApp prompt holds both files and ends with its channel", () => {
+  const prompt = assistantSystemPrompt("en", "2026-11-18", "whatsapp");
+  expect(prompt.startsWith(composePrompt("_assistant.md"))).toBe(true);
+  expect(prompt).toContain(composePrompt("_assistant_whatsapp.md"));
+  expect(prompt).toContain("TODAY: 2026-11-18 (Wednesday)\nANSWER_LANGUAGE: English");
+  expect(prompt.endsWith("\nCHANNEL: whatsapp")).toBe(true);
+  expect(prompt).not.toContain("CHANNEL: app");
+});
+
+test("a WhatsApp step sends only the listed tools, its prompt and the abort signal", async () => {
+  const chatWithTools = vi
+    .fn()
+    .mockResolvedValue({ type: "answer", text: "ok", usage: { input: 1, output: 1 } });
+  const { signal } = new AbortController();
+  const req = {
+    locale: "nl" as const,
+    noTools: false,
+    today: "2026-11-18",
+    messages: [{ role: "user" as const, content: "x" }],
+  };
+  await runAssistantStep(req, {
+    provider: { chatWithTools } as never,
+    channel: "whatsapp",
+    tools: ["balances", "spending_on_day"],
+    signal,
+  });
+  const sent = chatWithTools.mock.calls[0]![0];
+  expect(sent.tools.map((t: { name: string }) => t.name).sort()).toEqual([
+    "balances",
+    "spending_on_day",
+  ]);
+  expect(sent.system).toBe(assistantSystemPrompt("nl", "2026-11-18", "whatsapp"));
+  expect(sent.signal).toBe(signal);
+
+  await runAssistantStep(req, { provider: { chatWithTools } as never });
+  const app = chatWithTools.mock.calls[1]![0];
+  expect(app.tools).toEqual(assistantToolSchemas());
+  expect(app.system).toBe(assistantSystemPrompt("nl", "2026-11-18"));
+  expect(app.signal).toBeUndefined();
+});
+
+test("scrubToolContent takes identifiers out of strings, as the request boundary does", () => {
+  const raw = envelope([{ name: "NL91 ABNA 0417 1643 00 jan@example.nl", cents: 4210 }]);
+  const clean = scrubToolContent(raw);
+  expect(clean).not.toMatch(/NL91|ABNA|jan@example/);
+  expect(clean).toContain("4210");
+  const req = sanitizeAssistantRequest(
+    base([
+      { role: "user", content: "x" },
+      { role: "assistant", content: "", toolCalls: [call] },
+      { role: "tool", toolCallId: call.id, name: call.name, content: raw },
+    ]),
+  );
+  expect((req.messages[2] as { content: string }).content).toBe(clean);
 });
