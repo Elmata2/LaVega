@@ -84,6 +84,29 @@ test("the Meta error code is read from the error body, the body text is not kept
   expect(error.message).not.toContain("secret");
 });
 
+test("a refused token leaves Meta's subcode and the token's fingerprint, never the token", async () => {
+  const body = JSON.stringify({ error: { code: 190, error_subcode: 463, message: "expired" } });
+  const fetchImpl = vi.fn<typeof fetch>(async () => new Response(body, { status: 401 }));
+  const client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "EAAsecret" }, fetchImpl);
+  const error = (await client
+    .sendTemplate("3", "n", "nl", [])
+    .catch((e) => e)) as WhatsAppSendError;
+  expect(error.subcode).toBe(463);
+  /* printf %s EAAsecret | shasum -a 256 | cut -c1-8 */
+  expect(error.tokenMark).toBe("6f9c7e56");
+  expect(JSON.stringify({ ...error, message: error.message })).not.toContain("EAAsecret");
+});
+
+test("no fingerprint when Meta fails for another reason than the token", async () => {
+  const body = JSON.stringify({ error: { code: 131030 } });
+  const fetchImpl = vi.fn<typeof fetch>(async () => new Response(body, { status: 400 }));
+  const client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "EAAsecret" }, fetchImpl);
+  const error = (await client
+    .sendTemplate("3", "n", "nl", [])
+    .catch((e) => e)) as WhatsAppSendError;
+  expect(error.tokenMark).toBeUndefined();
+});
+
 test("the request goes to the pinned Graph version", async () => {
   const { fetchImpl, client } = setup();
   await client.sendTemplate("3", "n", "nl", []);

@@ -845,9 +845,13 @@ export type WhatsappInboundEvent = { at: string; outcome: string; detail: string
 const SAFE_DETAIL = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const hasLongDigitRun = (v: string) => /\d{4}/.test(v);
 /** `Name.db.<SQLSTATE>` (exactly 5 chars) and `Name.meta.<HTTP status>[.<Meta error code>]` (3 digits,
- * then at most 6, shorter than any phone number) are exempt from the digit rule; the name is not. */
+ * then at most 6, shorter than any phone number) are exempt from the digit rule; the name is not. After
+ * the Meta code: `.s<subcode>` (at most 7 digits) and `.k<8 hex>`, the access token's fingerprint. */
 function isSafeDetail(detail: string): boolean {
-  const suffix = /^(.*)\.(?:db\.[0-9A-Z]{5}|meta\.\d{3}(?:\.\d{1,6})?)$/.exec(detail);
+  const suffix =
+    /^(.*)\.(?:db\.[0-9A-Z]{5}|meta\.\d{3}(?:\.\d{1,6}(?:\.s\d{1,7})?(?:\.k[0-9a-f]{8})?)?)$/.exec(
+      detail,
+    );
   const head = suffix ? suffix[1]! : detail;
   return SAFE_DETAIL.test(head) && !hasLongDigitRun(head);
 }

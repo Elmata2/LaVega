@@ -333,7 +333,7 @@ test("a failed Meta send records its status and error code, never the body", asy
   if (made === "skipped") throw new Error("setup");
   const app = await realApp(
     vi.fn(async () => {
-      throw new WhatsAppSendError(401, 190);
+      throw new WhatsAppSendError(401, 190, 463, "0a12345f");
     }),
   );
   const body = payload([textMsg("wamid.fail", made.code, "31611111111")]);
@@ -347,7 +347,7 @@ test("a failed Meta send records its status and error code, never the body", asy
   );
   expect(rows.map((r) => [r.outcome, r.detail])).toEqual([
     ["linked", null],
-    ["reply_failed", "WhatsAppSendError.meta.401.190"],
+    ["reply_failed", "WhatsAppSendError.meta.401.190.s463.k0a12345f"],
   ]);
 });
 
@@ -504,6 +504,10 @@ test("a SQLSTATE or Meta status/code detail is kept even with a long digit run; 
     "WhatsAppSendError.meta.400.31612345678",
     "WhatsAppSendError.meta.4001.190",
     "WhatsAppSendError.meta.400.1234567",
+    "WhatsAppSendError.meta.401.190.k01234567",
+    "WhatsAppSendError.meta.401.190.s31612345678",
+    "WhatsAppSendError.meta.401.190.k012345678",
+    `WhatsAppSendError.meta.401.190.k${"EAAsecret".repeat(20)}`,
   ])
     await recordWhatsappInbound(db, "error", d);
   const rows = await recentWhatsappInbound(db);
@@ -516,6 +520,10 @@ test("a SQLSTATE or Meta status/code detail is kept even with a long digit run; 
     null,
     "WhatsAppSendError.meta.400.131030",
     "WhatsAppSendError.meta.500",
+    null,
+    null,
+    null,
+    "WhatsAppSendError.meta.401.190.k01234567",
     null,
     null,
     null,
