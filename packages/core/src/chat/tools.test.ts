@@ -976,3 +976,33 @@ describe("a second channel: a source with a short history", () => {
     expect(JSON.parse(hidden.content)).toMatchObject({ error: "unknown_tool" });
   });
 });
+
+describe("subscriptions and own transfers", () => {
+  const view = (): VaultView => {
+    const base = syntheticChatVault();
+    const dates = [65, 35, 5].map((n) =>
+      new Date(Date.parse(base.asOf) - n * 86_400_000).toISOString().slice(0, 10),
+    );
+    return {
+      ...base,
+      txs: dates.map((date, i) => ({
+        id: `own${i}`,
+        accountKey: base.accounts[0]!.key,
+        date,
+        amount: -250,
+        currency: "EUR",
+        counterparty: "Potje Vakantie",
+        description: "",
+        category: "Eigen overboeking",
+        manual: false,
+      })),
+    };
+  };
+  const names = async (v: VaultView) =>
+    (env(await run(v, "subscriptions")).data.subscriptions as Array<{ name: string }>).length;
+
+  it("leaves them out when the caller asks for that, and only then", async () => {
+    expect(await names(view())).toBe(1);
+    expect(await names({ ...view(), subscriptionsWithoutOwnTransfers: true })).toBe(0);
+  });
+});

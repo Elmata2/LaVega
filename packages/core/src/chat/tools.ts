@@ -709,8 +709,17 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
 /* --- subscriptions, totals --- */
 
 function subscriptions(view: VaultView): ChatEnvelope {
+  const own = ownOf(view);
   const subs = detectSubscriptions(
-    view.txs.filter((t) => t.excluded !== true && isEurCurrency(t.currency)),
+    view.txs.filter(
+      (t) =>
+        t.excluded !== true &&
+        isEurCurrency(t.currency) &&
+        !(
+          view.subscriptionsWithoutOwnTransfers &&
+          categorize(t, view.rules, own) === "Eigen overboeking"
+        ),
+    ),
     { asOf: view.asOf },
   );
   const total = subs.reduce((s, x) => s + x.monthlyCents, 0);

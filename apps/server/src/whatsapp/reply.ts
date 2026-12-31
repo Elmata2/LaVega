@@ -305,6 +305,7 @@ async function readBank(
       locale,
       ...moneyFor(question, history, mirror?.businessAccounts, bank),
       rules: mirror?.rules ?? [],
+      subscriptionsWithoutOwnTransfers: true,
       bills: [],
       occurrences: [],
       flows: [],

@@ -108,6 +108,7 @@ function whatsappView(c: WaEvalCase): VaultView {
     ...view,
     ...moneyFor(c.question, c.history ?? [], c.business ? [hash] : undefined, view),
     locale: waEvalLanguage(c),
+    subscriptionsWithoutOwnTransfers: true,
     missing: c.missing,
     dataTo: view.asOf,
     notIncluded: IMPORTED_NOT_INCLUDED,

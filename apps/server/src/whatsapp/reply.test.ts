@@ -848,3 +848,16 @@ test("the deadline while the budget is reserved still releases the reservation",
   expect(await pending).toBe("error");
   expect(deps.releaseReservation).toHaveBeenCalledWith(reservation);
 });
+
+test("a monthly transfer to the own account is not offered as a subscription", async () => {
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    txs: ["2026-09-05", "2026-10-05", "2026-11-05"].map((date, n) => ({
+      ...tx(`s${n}`, date, -250, "Potje Vakantie"),
+      category: "Eigen overboeking",
+    })),
+  }));
+  steps = [call("subscriptions"), "Geen abonnementen."];
+  await answerInbound(deps, USER, "Welke abonnementen heb ik?");
+  expect(JSON.parse(toolResults()[0]!).data.subscriptions).toEqual([]);
+});

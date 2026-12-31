@@ -27,6 +27,9 @@ export type VaultView = {
   /** Every own account, also those outside `scope`: a transfer to one of them is not
    *  spending or income. Absent: `accounts`. */
   ownAccounts?: Account[];
+  /** The `subscriptions` tool leaves transfers between own accounts out. The server sets it
+   *  for WhatsApp; the browser does not. */
+  subscriptionsWithoutOwnTransfers?: boolean;
   /** The source was read up to this day, so the days after the last row are covered. */
   dataTo?: string;
   /** What the balances and totals leave out, said on every balances result. */

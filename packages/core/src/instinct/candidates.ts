@@ -138,14 +138,22 @@ export type UpcomingRenewal = {
   amountCents: number;
 };
 
+/** The rows subscriptions are detected in: euro, and no transfer to the user's own account
+ *  (a fixed monthly one looks like a subscription). */
+export function subscriptionTxs(i: DailyInput): Tx[] {
+  const own = ownAccounts(i.accounts);
+  return i.txs.filter(
+    (t) => isEurCurrency(t.currency) && categorize(t, i.rules, own) !== "Eigen overboeking",
+  );
+}
+
 /** Detected subscriptions whose next charge falls within `withinDays` days of
  *  `i.today` (0 = today). Next charge = last charge + cadence. EUR only: an
  *  amount in cents is a euro amount. */
 export function upcomingRenewals(i: DailyInput, withinDays: number): UpcomingRenewal[] {
   const out: UpcomingRenewal[] = [];
   if (i.noBankData) return out;
-  const eurTxs: Tx[] = i.txs.filter((t) => isEurCurrency(t.currency));
-  for (const s of detectSubscriptions(eurTxs, { asOf: i.today })) {
+  for (const s of detectSubscriptions(subscriptionTxs(i), { asOf: i.today })) {
     const dueDate = addDays(s.lastDate, s.cadenceDays);
     const daysAway = daysFromTo(i.today, dueDate);
     if (daysAway < 0 || daysAway > withinDays) continue;
