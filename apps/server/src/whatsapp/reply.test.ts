@@ -634,9 +634,44 @@ test.each([
 
 test("a mirror without the field gives all accounts and no scope", async () => {
   twoAccounts();
-  await answerInbound(deps, USER, "Wat gaf ik gisteren zakelijk uit?");
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
   expect(toolResults()[0]).toContain("584,50");
   expect(toolResults()[0]).not.toContain('"scope":"');
+});
+
+test("a business question without the split: open the app, and no amounts", async () => {
+  twoAccounts();
+  steps = [DAY, "Open de LaVega app een keer."];
+  await answerInbound(deps, USER, "Wat gaf ik gisteren zakelijk uit?");
+  const result = JSON.parse(toolResults()[0]!);
+  expect(result.data.note).toMatch(/cannot separate business and personal.*open the LaVega app/i);
+  expect(toolResults()[0]).not.toContain('"cents"');
+  expect(sent()).toEqual(["Open de LaVega app een keer."]);
+});
+
+test("a send that times out settles the turn and is not followed by a second message", async () => {
+  const reservation = { kind: "memory" } as never;
+  deps.budget = vi.fn(async () => ({ ok: true as const, reservation }));
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  const fetchImpl = vi.fn<typeof fetch>(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      }),
+  );
+  deps.client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "t" }, fetchImpl);
+  const pending = answerInbound(deps, USER, "q");
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+  expect(timeout).toHaveBeenCalledWith(10_000);
+  limit.abort(new DOMException("timed out", "TimeoutError"));
+  expect(await pending).toBe("error");
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(deps.recordUsage).toHaveBeenCalledWith(
+    expect.objectContaining({ inputTokens: 20, outputTokens: 10 }),
+    reservation,
+  );
+  timeout.mockRestore();
 });
 
 test("facts without a line send the failure text, not an empty message", async () => {

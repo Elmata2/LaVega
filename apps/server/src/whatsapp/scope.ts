@@ -3,21 +3,25 @@ import { MIRROR_ACCOUNT_PREFIX, type Account, type Tx, type VaultView } from "@l
 
 /* Which half of the money a WhatsApp question is about. */
 
+/* Matched without accents. A bare "bedrijf" or "company" is a payee ("bij welk bedrijf"):
+ * only the user's own counts. */
 const BUSINESS = [
-  /(?<!\p{L})(zakelijk|zakelijke|bedrijf|business|company)(?!\p{L})/iu,
+  /(?<!\p{L})(zakelijk\p{L}*|bedrijfs\p{L}+|business)(?!\p{L})/iu,
+  /(?<!\p{L})(mijn|ons|onze|my|our)\s+(eigen\s+|own\s+)?(bedrijf|bedrijven|company|companies)(?!\p{L})/iu,
+  /(?<!\p{L})company(?:'s)?\s+(spending|expenses|costs|account|balance)(?!\p{L})/iu,
   /* "bv." followed by more text is "bijvoorbeeld", not a BV. */
   /(?<![\p{L}\p{N}])bv(?![\p{L}\p{N}]|\.\s*\S)/iu,
 ];
-const PERSONAL = /(?<!\p{L})(persoonlijk|persoonlijke|prive|privé|personal)(?!\p{L})/iu;
+const PERSONAL =
+  /(?<!\p{L})(persoonlijk\p{L}*|prive\p{L}*|personal|eigen geld|my own money)(?!\p{L})/iu;
 
 type Scope = "zakelijk" | "persoonlijk";
 
-const named = (text: string): Scope | undefined =>
-  BUSINESS.some((re) => re.test(text))
-    ? "zakelijk"
-    : PERSONAL.test(text)
-      ? "persoonlijk"
-      : undefined;
+const named = (question: string): Scope | undefined => {
+  const text = question.normalize("NFD").replace(/\p{M}/gu, "");
+  if (BUSINESS.some((re) => re.test(text))) return "zakelijk";
+  return PERSONAL.test(text) ? "persoonlijk" : undefined;
+};
 
 /** The question decides; if it names neither, the last earlier question that does. */
 function scopeOf(question: string, history: readonly { role: string; content: string }[]): Scope {
@@ -30,16 +34,24 @@ function scopeOf(question: string, history: readonly { role: string; content: st
 }
 
 /** The accounts and payments of the money the question is about. Without the split in the
- *  mirror: everything, and no scope. An account the split does not name is personal. */
+ *  mirror: nothing for a business question, otherwise everything and no scope. An account the split does not name is personal. */
 export function moneyFor(
   question: string,
   history: readonly { role: string; content: string }[],
   businessHashes: readonly string[] | undefined,
   bank: { accounts: Account[]; txs: Tx[] },
 ): Pick<VaultView, "accounts" | "txs" | "ownAccounts" | "scope" | "emptyNote"> {
-  if (!businessHashes) return { accounts: bank.accounts, txs: bank.txs };
-  const business = new Set(businessHashes);
   const scope = scopeOf(question, history);
+  if (!businessHashes) {
+    if (scope !== "zakelijk") return { accounts: bank.accounts, txs: bank.txs };
+    return {
+      accounts: [],
+      txs: [],
+      emptyNote:
+        "LaVega cannot separate business and personal money yet. Tell the user to open the LaVega app once so that it can, and give no amount.",
+    };
+  }
+  const business = new Set(businessHashes);
   const accounts = bank.accounts.filter((a) => {
     const hash = createHash("sha256").update(`${MIRROR_ACCOUNT_PREFIX}${a.key}`).digest("hex");
     return business.has(hash) === (scope === "zakelijk");
