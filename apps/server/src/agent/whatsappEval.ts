@@ -6,18 +6,23 @@ import {
   parseChatAmount,
   runChatTurn,
   syntheticChatVault,
+  MIRROR_ACCOUNT_PREFIX,
   WHATSAPP_TOOL_NAMES,
   type ChatHistoryMessage,
   type ChatStep,
   type ChatStepResult,
   type ChatToolCall,
   type ChatTurnOutcome,
+  type Tx,
   type VaultView,
 } from "@lavega/core";
+import { createHash } from "node:crypto";
+import { IMPORTED_NOT_INCLUDED, withImportNote } from "../whatsapp/importNote.js";
+import { moneyFor } from "../whatsapp/scope.js";
 import { runAssistantStep, scrubToolContent } from "./assistant.js";
 import type { LlmProvider } from "./provider.js";
 
-/* The WhatsApp evaluation set: 25 questions on SYNTHETIC data, seen the way WhatsApp
+/* The WhatsApp evaluation set: 32 questions on SYNTHETIC data, seen the way WhatsApp
  * sees it (linked banks only, 90 days, no plan, no bills).
  *
  * The expected amounts are worked out by hand from the fixture's payments, never read
@@ -33,20 +38,79 @@ export const WA_EVAL_MAX_ROUNDS = 3;
 const MAX_CHARS = 1000;
 const MAX_WORDS = 60;
 
-/** The fixture without its imported files (not on the server) and without older rows. */
-export function whatsappEvalVault(): VaultView {
+const BUSINESS_IBAN = "NL55INGB0000000055";
+
+const payment = (accountKey: string, date: string, amount: number, counterparty: string): Tx => ({
+  id: `eval-${accountKey}-${date}-${amount}`,
+  accountKey,
+  date,
+  amount,
+  currency: "EUR",
+  counterparty,
+  description: "",
+  category: "",
+  manual: false,
+});
+
+/** The fixture without its imported files (not on the server) and without older rows,
+ *  with what one case changes: its day, a business account, extra or missing payments. */
+export function whatsappEvalVault(c?: WaEvalCase): VaultView {
   const base = syntheticChatVault();
+  const today = c?.today ?? WA_EVAL_TODAY;
   const accounts = base.accounts.filter((a) => a.source !== "file");
+  let txs = base.txs;
+  if (c?.business) {
+    const main = accounts[0]!;
+    accounts.push({ ...main, key: BUSINESS_IBAN, iban: BUSINESS_IBAN, balance: 4200 });
+    txs = [
+      ...txs,
+      payment(BUSINESS_IBAN, "2026-10-05", -180, "KPN Zakelijk"),
+      payment(BUSINESS_IBAN, "2026-11-03", -240, "KPN Zakelijk"),
+      payment(BUSINESS_IBAN, "2026-11-12", -96.5, "Kantoorwinkel Utrecht"),
+    ];
+  }
+  if (c?.ownTransfer)
+    txs = [
+      ...txs,
+      {
+        ...payment(accounts[0]!.key, "2026-11-10", -500, "J Jansen"),
+        description: `Overboeking ${BUSINESS_IBAN}`,
+      },
+      payment(BUSINESS_IBAN, "2026-11-10", 500, "J Jansen"),
+    ];
   const keys = new Set(accounts.map((a) => a.key));
   return {
     ...base,
+    asOf: today,
     accounts,
-    txs: base.txs.filter((t) => keys.has(t.accountKey) && t.date >= WA_EVAL_DATA_FROM),
+    txs: txs.filter(
+      (t) =>
+        keys.has(t.accountKey) &&
+        t.date >= WA_EVAL_DATA_FROM &&
+        t.date <= today &&
+        t.date !== c?.noPaymentsOn,
+    ),
     bills: [],
     occurrences: [],
     flows: [],
     plan: null,
     dataFrom: WA_EVAL_DATA_FROM,
+  };
+}
+
+/** The view a WhatsApp turn builds for this case, the way `reply.ts` builds it. */
+function whatsappView(c: WaEvalCase): VaultView {
+  const view = whatsappEvalVault(c);
+  const hash = createHash("sha256")
+    .update(`${MIRROR_ACCOUNT_PREFIX}${BUSINESS_IBAN}`)
+    .digest("hex");
+  return {
+    ...view,
+    ...moneyFor(c.question, c.history ?? [], c.business ? [hash] : undefined, view),
+    locale: waEvalLanguage(c),
+    missing: c.missing,
+    dataTo: view.asOf,
+    notIncluded: IMPORTED_NOT_INCLUDED,
   };
 }
 
@@ -65,6 +129,14 @@ export type WaEvalCase = {
   history?: ChatHistoryMessage[];
   /** Banks that could not be read. */
   missing?: string[];
+  /** The day the question is asked; absent: `WA_EVAL_TODAY`. */
+  today?: string;
+  /** A business account is linked, and marked as business. */
+  business?: boolean;
+  /** 500 euro went from the personal to the business account this month. */
+  ownTransfer?: boolean;
+  /** A day without any payment. */
+  noPaymentsOn?: string;
   /** Amounts in cents that the answer must hold. */
   amounts?: number[];
   needs?: RegExp[];
@@ -130,12 +202,13 @@ export function waModelStep(
   onUsage?: (usage: WaUsage) => void,
 ): ChatStep {
   const locale = waEvalLanguage(c);
-  return ({ messages, noTools }) =>
+  return ({ messages, noTools, forceTool }) =>
     runAssistantStep(
       {
         locale,
         noTools,
-        today: WA_EVAL_TODAY,
+        forceTool,
+        today: c.today ?? WA_EVAL_TODAY,
         messages: messages.map((m) =>
           m.role === "tool" ? { ...m, content: scrubToolContent(m.content) } : m,
         ),
@@ -148,14 +221,19 @@ export function waModelStep(
 export async function runWaCase(c: WaEvalCase, step: ChatStep): Promise<WaEvalRun> {
   const steps: ChatStepResult[] = [];
   const toolNames: string[] = [];
-  const view = { ...whatsappEvalVault(), locale: waEvalLanguage(c), missing: c.missing };
+  const view = whatsappView(c);
+  let showedBalances = false;
   const outcome = await runChatTurn({
     question: c.question,
     history: c.history ?? [],
     tools: createChatTools(view, { only: WHATSAPP_TOOL_NAMES }),
     maxRounds: WA_EVAL_MAX_ROUNDS,
     trustEarlierFigures: false,
+    forceToolWhenUnchecked: true,
     step: async (req) => {
+      showedBalances ||= req.messages.some(
+        (m) => m.role === "tool" && m.content.includes('"notIncluded"'),
+      );
       const r = await step(req);
       steps.push(r);
       if (r.type === "tool_calls") toolNames.push(...r.calls.map((x) => x.name));
@@ -164,7 +242,9 @@ export async function runWaCase(c: WaEvalCase, step: ChatStep): Promise<WaEvalRu
   });
   const text =
     outcome.kind === "answer"
-      ? outcome.text
+      ? showedBalances
+        ? withImportNote(outcome.text, view.locale)
+        : outcome.text
       : outcome.kind === "facts"
         ? outcome.lines.join("\n")
         : "";
@@ -488,5 +568,92 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
       answer:
         "Netflix and Spotify, €26.98 a month together. Quarterly and yearly ones are not visible.",
     },
+  },
+  {
+    id: 26,
+    label: "business: this month",
+    question: "Wat heb ik deze maand zakelijk uitgegeven?",
+    business: true,
+    amounts: [33650],
+    forbids: [/1\.397,50/],
+    tools: MONTHLY,
+    dry: {
+      calls: [range("2026-11-01", "2026-11-18")],
+      answer: "Zakelijk gaf je deze maand € 336,50 uit.",
+    },
+  },
+  {
+    id: 27,
+    label: "business: follow-up",
+    question: "En vorige maand?",
+    history: asked(
+      "Wat heb ik deze maand zakelijk uitgegeven?",
+      "Zakelijk gaf je deze maand € 336,50 uit.",
+    ),
+    business: true,
+    amounts: [18000],
+    forbids: [/1\.473,48/],
+    tools: MONTHLY,
+    dry: {
+      calls: [range("2026-10-01", "2026-10-31")],
+      answer: "Zakelijk gaf je in oktober € 180,00 uit.",
+    },
+  },
+  {
+    id: 28,
+    label: "transfer to own business account",
+    question: "Wat heb ik deze maand uitgegeven?",
+    business: true,
+    ownTransfer: true,
+    amounts: [139750],
+    forbids: [/1\.897,50/],
+    tools: MONTHLY,
+    dry: {
+      calls: [range("2026-11-01", "2026-11-18")],
+      answer: "Deze maand gaf je tot nu toe € 1.397,50 uit.",
+    },
+  },
+  {
+    id: 29,
+    label: "last week, asked on a Monday",
+    question: "Wat heb ik vorige week uitgegeven?",
+    today: "2026-11-16",
+    amounts: [18886],
+    tools: SPEND,
+    dry: {
+      calls: [range("2026-11-09", "2026-11-15")],
+      answer: "Vorige week gaf je € 188,86 uit.",
+    },
+  },
+  {
+    id: 30,
+    label: "yesterday without payments",
+    question: "Wat gaf ik gisteren uit?",
+    noPaymentsOn: "2026-11-17",
+    needs: [/\b(niets|niks|geen uitgaven|geen betalingen)\b|€\s?0(?![.,]?\d)|€\s?0,00/i],
+    forbids: [/geen gegevens|niet beschikbaar/i],
+    tools: SPEND,
+    dry: { calls: [day("2026-11-17")], answer: "Gisteren gaf je niets uit." },
+  },
+  {
+    id: 31,
+    label: "most expensive, other words",
+    question: "En wat is de duurste daarvan?",
+    history: asked("Welke abonnementen heb ik?", "Netflix € 15,99 en Spotify € 10,99 per maand."),
+    amounts: [1599],
+    needs: [/netflix/i],
+    tools: ["subscriptions"],
+    dry: { calls: [call("subscriptions")], answer: "Netflix, voor € 15,99 per maand." },
+  },
+  {
+    id: 32,
+    label: "English: most expensive",
+    question: "And which one is the most expensive?",
+    history: asked("Which subscriptions do I have?", "You have Netflix and Spotify."),
+    amounts: [1599],
+    needs: [/netflix/i],
+    forbids: [/\b(je|maand)\b/i],
+    tools: ["subscriptions"],
+    dry: { calls: [call("subscriptions")], answer: "Netflix is the most expensive: €15.99." },
   },
 ];

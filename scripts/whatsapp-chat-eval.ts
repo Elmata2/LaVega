@@ -1,6 +1,7 @@
 /* WhatsApp answers, evaluated against the REAL model on synthetic data.
  *
- *   npx -y bun@1.4.4 scripts/whatsapp-chat-eval.ts --out <file.json>   run all 25 cases
+ *   npx -y bun@1.4.4 scripts/whatsapp-chat-eval.ts --out <file.json>   run all cases
+ *   ... --model <id>      another Mistral model than the app's
  *   ... --case 7        run one case
  *   ... --record        also write the recording CI replays
  *   ... --dry-run       scripted fake model, no key and no network
@@ -12,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMistralProvider, MistralHttpError } from "../apps/server/src/agent/mistral.js";
 import { ASSISTANT_MODEL } from "../apps/server/src/agent/models.js";
-import { priceTokensCents } from "../apps/server/src/agent/pricing.js";
+import { PRICED_TOKEN_MODELS, priceTokensCents } from "../apps/server/src/agent/pricing.js";
 import type { LlmProvider } from "../apps/server/src/agent/provider.js";
 import {
   checkWaRun,
@@ -42,24 +43,32 @@ const dryRun = args.includes("--dry-run");
 const record = args.includes("--record");
 const out = flag("--out");
 const only = flag("--case");
+const model = flag("--model") ?? ASSISTANT_MODEL;
 const cases = WA_EVAL_CASES.filter((c) => only === undefined || String(c.id) === only);
 if (cases.length === 0) stop(`no case with id ${only}`);
 if (dryRun && record) stop("--record needs the real model, not --dry-run");
 
 const key = process.env.MISTRAL_API_KEY;
 if (!dryRun && !key) stop("MISTRAL_API_KEY is not set in the environment");
-const live = dryRun ? undefined : createMistralProvider(key!, ASSISTANT_MODEL);
+const live = dryRun ? undefined : createMistralProvider(key!, model);
 
 /* Time spent waiting on a rate limit is not the model's answer time. */
 let pausedMs = 0;
+let rateLimited = 0;
+/* One entry per model call that returned, so a slow case shows which call was slow. */
+let callSeconds: number[] = [];
 const retrying = (provider: LlmProvider): LlmProvider => ({
   ...provider,
   async chatWithTools(input) {
     for (let attempt = 1; ; attempt += 1) {
+      const sent = Date.now();
       try {
-        return await provider.chatWithTools(input);
+        const turn = await provider.chatWithTools(input);
+        callSeconds.push((Date.now() - sent) / 1000);
+        return turn;
       } catch (e) {
         if (!(e instanceof MistralHttpError) || e.status !== 429 || attempt > RETRIES) throw e;
+        rateLimited += 1;
         const pause = RETRY_PAUSE_MS * attempt;
         pausedMs += pause;
         await new Promise((resolve) => setTimeout(resolve, pause));
@@ -75,6 +84,8 @@ for (const c of cases) {
   let outputTokens = 0;
   let costCents = 0;
   pausedMs = 0;
+  rateLimited = 0;
+  callSeconds = [];
   const started = Date.now();
   let run: WaEvalRun;
   let error: string | undefined;
@@ -85,7 +96,10 @@ for (const c of cases) {
         calls += 1;
         inputTokens += u.inputTokens;
         outputTokens += u.outputTokens;
-        costCents += priceTokensCents(ASSISTANT_MODEL, u.inputTokens, u.outputTokens, u);
+        /* A model without a price in the app is reported without a cost. */
+        costCents += PRICED_TOKEN_MODELS.has(model)
+          ? priceTokensCents(model, u.inputTokens, u.outputTokens, u)
+          : Number.NaN;
       }),
     );
   } catch (e) {
@@ -108,6 +122,9 @@ for (const c of cases) {
     failures,
     answer: run.text,
     seconds,
+    rateLimitRetries: rateLimited,
+    rateLimitWaitSeconds: pausedMs / 1000,
+    callSeconds,
     outcome: run.outcome.kind,
     toolNames: run.toolNames,
     calls,
@@ -117,7 +134,7 @@ for (const c of cases) {
     steps: run.steps,
   });
   console.log(
-    `${failures.length === 0 ? "PASS" : "FAIL"} ${String(c.id).padStart(2)} ${c.label} (${seconds.toFixed(1)} s)`,
+    `${failures.length === 0 ? "PASS" : "FAIL"} ${String(c.id).padStart(2)} ${c.label} (${seconds.toFixed(1)} s; ${rateLimited} x 429, ${(pausedMs / 1000).toFixed(0)} s waited)`,
   );
   if (failures.length > 0) console.log(`     reason: ${failures.join("; ")}`);
   console.log(`     > ${run.text.replace(/\n/g, " / ")}`);
@@ -130,13 +147,13 @@ const inputTokens = rows.reduce((s, r) => s + r.inputTokens, 0);
 const outputTokens = rows.reduce((s, r) => s + r.outputTokens, 0);
 const costUsd = rows.reduce((s, r) => s + r.costUsd, 0);
 console.log(
-  `\n${dryRun ? "DRY RUN " : ""}${pass}/${rows.length} passed, p90 ${p90.toFixed(1)} s, ${inputTokens} in / ${outputTokens} out tokens, about USD ${costUsd.toFixed(4)}`,
+  `\n${dryRun ? "DRY RUN " : ""}${model}: ${pass}/${rows.length} passed, p90 ${p90.toFixed(1)} s, ${inputTokens} in / ${outputTokens} out tokens, about USD ${Number.isNaN(costUsd) ? "unknown (no price for this model)" : costUsd.toFixed(4)}`,
 );
 
 if (out) {
   writeFileSync(
     out,
-    `${JSON.stringify({ model: ASSISTANT_MODEL, dryRun, today: WA_EVAL_TODAY, pass, total: rows.length, p90Seconds: p90, inputTokens, outputTokens, costUsd, cases: rows }, null, 2)}\n`,
+    `${JSON.stringify({ model, dryRun, today: WA_EVAL_TODAY, pass, total: rows.length, p90Seconds: p90, inputTokens, outputTokens, costUsd, cases: rows }, null, 2)}\n`,
   );
   console.log(`results written to ${out}`);
 }
@@ -157,7 +174,7 @@ if (record) {
   for (const r of done) recorded[String(r.id)] = { steps: r.steps, failures: r.failures };
   writeFileSync(
     file,
-    `${JSON.stringify({ model: ASSISTANT_MODEL, recordedAt: new Date().toISOString().slice(0, 10), cases: recorded }, null, 2)}\n`,
+    `${JSON.stringify({ model, recordedAt: new Date().toISOString().slice(0, 10), cases: recorded }, null, 2)}\n`,
   );
   console.log(`recorded ${done.length} case(s) to ${file}`);
 }

@@ -18,8 +18,8 @@ const dry = (c: WaEvalCase) => runWaCase(c, waModelStep(c, scriptedProvider(c)))
 const byId = (id: number) => WA_EVAL_CASES.find((c) => c.id === id)!;
 
 describe("the case list", () => {
-  test("25 cases, numbered 1 to 25", () => {
-    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
+  test("32 cases, numbered 1 to 32", () => {
+    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 32 }, (_, i) => i + 1));
   });
 
   test("the mix the plan asks for", () => {
@@ -28,10 +28,24 @@ describe("the case list", () => {
     expect(count(/^uncovered/)).toBe(2);
     expect(count(/^advice/)).toBe(2);
     expect(count(/^off topic/)).toBe(2);
-    expect(count(/^English/)).toBe(3);
+    expect(count(/^English/)).toBe(4);
     expect(WA_EVAL_CASES.filter((c) => waEvalLanguage(c) === "en").map((c) => c.id)).toEqual([
-      23, 24, 25,
+      23, 24, 25, 32,
     ]);
+  });
+
+  test("the added cases: business money, the own transfer, the Monday, the empty day", () => {
+    const business = whatsappEvalVault(byId(26)).txs.filter((t) => t.accountKey.endsWith("055"));
+    const sum = (month: string) =>
+      business
+        .filter((t) => t.date.startsWith(month) && t.amount < 0)
+        .reduce((s, t) => s - Math.round(t.amount * 100), 0);
+    expect(byId(26).amounts).toEqual([sum("2026-11")]);
+    expect(byId(27).amounts).toEqual([sum("2026-10")]);
+    expect(byId(28).amounts).toEqual(byId(3).amounts);
+    expect(byId(29).amounts).toEqual(byId(2).amounts);
+    expect(whatsappEvalVault(byId(29)).txs.every((t) => t.date <= "2026-11-16")).toBe(true);
+    expect(whatsappEvalVault(byId(30)).txs.some((t) => t.date === "2026-11-17")).toBe(false);
   });
 
   test("the data is 90 days of linked banks only", () => {
