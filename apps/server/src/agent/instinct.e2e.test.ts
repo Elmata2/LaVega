@@ -17,7 +17,6 @@ import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { registerAccountRoutes } from "../account-routes.js";
 import { CONSENT_VERSION, registerInstinctRoutes } from "../instinct-routes.js";
-import { FRAMING_PHRASES } from "../whatsapp/copy.js";
 import { createWhatsAppClient } from "../whatsapp/client.js";
 import { sendWhatsAppDaily } from "../whatsapp/channel.js";
 import { handleUnlinked } from "../whatsapp/linking.js";
@@ -87,15 +86,13 @@ const BANK: FetchOutcome = {
   consentExpiresAt: new Date(NOW + 60 * 86_400_000).toISOString(),
   banks: [{ bank: "ING", state: "ok" }],
 };
-// A clamped range yields two facts, so the model's selection step runs too.
-const TOOL_JSON = JSON.stringify({
+/** What the fake model returns: a tool call, or the answer text. */
+type ModelStep = { tool: string; args: Record<string, unknown> } | string;
+const RANGE_CALL: ModelStep = {
   tool: "spending_in_range",
-  from: "2026-01-01",
-  to: "2026-11-10",
-});
-const INTRO = FRAMING_PHRASES.nl.intros[0];
-const OUTRO = FRAMING_PHRASES.nl.outros[4];
-const STEP_2 = JSON.stringify({ intro: 0, use: [0], outro: 4 });
+  args: { from: "2026-08-14", to: "2026-11-10" },
+};
+const ANSWER = "Van 14 augustus tot en met 10 november gaf je € 123,47 uit.";
 /* Income of 2000 in each of three months (the oldest 89 days back), nothing else but the
  * sentinel spending (not yesterday, which would outrank a tip), and a balance whose 60-day floor is exactly 1000 on a current account:
  * the idle-balance tip applies and no higher-ranked candidate does (no due date below). */
@@ -111,7 +108,6 @@ const IDLE_BANK: FetchOutcome = {
   balances: [{ accountKey: "acc", cents: 100_000 + 400_000 - 8_400 }],
 };
 let bank: FetchOutcome;
-const FACT_0 = "Van 14 aug tot en met 10 nov gaf je € 123,47 uit.";
 
 let pglite: Awaited<ReturnType<typeof migratedTestDatabase>>["pglite"];
 let db: Database;
@@ -123,7 +119,7 @@ let pushCalls: { endpoint: string; payload: string }[];
 let prompts: string[];
 let bankFetches: number;
 let wamidCounter: number;
-let modelSteps: string[];
+let modelSteps: ModelStep[];
 
 beforeAll(async () => {
   Object.assign(process.env, {
@@ -172,7 +168,7 @@ beforeEach(async () => {
   prompts = [];
   bankFetches = 0;
   wamidCounter = 0;
-  modelSteps = [TOOL_JSON, STEP_2];
+  modelSteps = [RANGE_CALL, ANSWER];
   bank = BANK;
   for (const m of ["log", "warn", "error", "info", "debug"] as const)
     vi.spyOn(console, m).mockImplementation(
@@ -284,9 +280,16 @@ function replyDeps(userId: string): ReplyDeps {
       return bank;
     },
     llm: {
-      complete: async (input: { system: string; user: string }) => {
-        prompts.push(`${input.system}\n${input.user}`);
-        return { text: modelSteps.shift() ?? "", usage: { input: 10, output: 5 } };
+      chatWithTools: async (input: { system: string; messages: unknown }) => {
+        prompts.push(`${input.system}\n${JSON.stringify(input.messages)}`);
+        const next = modelSteps.shift() ?? "";
+        const usage = { input: 10, output: 5 };
+        if (typeof next === "string") return { type: "answer", text: next, usage };
+        return {
+          type: "tool_calls",
+          calls: [{ id: "c1", name: next.tool, arguments: JSON.stringify(next.args) }],
+          usage,
+        };
       },
     } as never,
     budget: async () => ({ ok: true as const }),
@@ -530,31 +533,31 @@ test("enable, link, cron twice, signed question, erase: the whole flow", async (
   expect(templates()[0]!.template!.components).toBeUndefined();
   expect(await snapshot(B)).toEqual(beforeB);
 
-  // A signed question is answered with the chosen intro phrase, the computed fact byte for
-  // byte, and the chosen outro phrase: nothing else.
+  // A signed question is answered with the model's sentence, its amount checked: nothing else.
   const textsBefore = texts().length;
   expect((await inbound(hono, "Wat gaf ik uit dit jaar?")).status).toBe(200);
   const answers = texts().slice(textsBefore);
-  expect(answers.map((a) => a.text!.body)).toEqual([`${INTRO}\n${FACT_0}\n${OUTRO}`]);
+  expect(answers.map((a) => a.text!.body)).toEqual([ANSWER]);
   expect(bankFetches).toBe(2);
   expect(modelSteps).toEqual([]);
 
-  // A question that lists the recurring charge by name: its facts carry bank text, so the
-  // model is called once (the tool choice) and never sees the name; the user does.
+  // A follow-up: the earlier question and answer go along, the current question once, and the
+  // daily notice not at all. The recurring charge's name reaches the model and the user.
   modelSteps = [
-    JSON.stringify({ tool: "upcoming_charges", days: 14 }),
-    JSON.stringify({ intro: 1, use: [0], outro: 2 }),
+    { tool: "upcoming_charges", args: { days: 14 } },
+    `${RECURRING} verwacht ik weer, € 12,99.`,
   ];
   const beforeUpcoming = texts().length;
   expect((await inbound(hono, "Welke afschrijvingen komen eraan?")).status).toBe(200);
   const upcoming = texts().slice(beforeUpcoming);
   expect(upcoming).toHaveLength(1);
   expect(upcoming[0]!.text!.body).toContain(RECURRING);
-  // Bank text in the answer: no model step, so no phrase either.
-  expect(upcoming[0]!.text!.body).not.toContain(FRAMING_PHRASES.nl.intros[1]);
-  expect(modelSteps).toHaveLength(1);
-  expect(prompts.length).toBe(3);
-  expect(prompts.join("\n").toLowerCase()).not.toContain("sentinelname");
+  expect(prompts).toHaveLength(4);
+  const followUp = prompts[2]!;
+  expect(followUp).toContain("Wat gaf ik uit dit jaar?");
+  expect(followUp).toContain(ANSWER);
+  expect(followUp.split("Welke afschrijvingen komen eraan?")).toHaveLength(2);
+  expect(followUp).not.toContain("Je hebt een nieuwe melding.");
 
   // A forged signature is refused and nothing is sent.
   const sentBefore = fetchCalls.length;
@@ -564,7 +567,7 @@ test("enable, link, cron twice, signed question, erase: the whole flow", async (
   // The sentinel merchant and IBAN reach no sink: writes (cipher and plain), logs, events,
   // prompts, outbound bodies, push payloads.
   expect(leaks(await sinks(A))).toEqual([]);
-  expect(prompts.length).toBe(3);
+  expect(prompts.length).toBe(4);
   expect(pushCalls).toHaveLength(1);
 
   // The account erasure empties all seven agent tables for A and not for B.

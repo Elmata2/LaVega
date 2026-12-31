@@ -922,6 +922,13 @@ describe("a second channel: a source with a short history", () => {
     }
   });
 
+  it("compare_weekday with only one of its two days covered has no amount", async () => {
+    const r = await run(short("2026-11-11"), "compare_weekday", { date: "2026-11-17" });
+    expect(r.ok).toBe(true);
+    expect(r.content).not.toContain('"cents"');
+    expect(env(r).data).toEqual({ date: "2026-11-17", dataCovers: "partial" });
+  });
+
   it("a range that starts before dataFrom is partial, also in transactions", async () => {
     const range = { from: "2026-10-01", to: "2026-10-31" };
     const view = short("2026-10-05");

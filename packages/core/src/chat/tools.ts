@@ -469,8 +469,17 @@ function instinctHandler(
       : "from" in call
         ? { asked: { from: call.from, to: call.to }, from: call.from, to: call.to }
         : undefined;
-  if (!outside && range && dataCovers(cov, range.from, range.to, view.asOf) === "none")
-    return envelope(view, { coverage: cov, data: { ...range.asked, dataCovers: "none" } });
+  /* A comparison needs both of its days; the other tools need any part of the period. */
+  const unreached =
+    range &&
+    (call.tool === "compare_weekday"
+      ? [range.from, range.to].some((d) => dataCovers(cov, d, d, view.asOf) === "none")
+      : dataCovers(cov, range.from, range.to, view.asOf) === "none");
+  if (!outside && range && unreached)
+    return envelope(view, {
+      coverage: cov,
+      data: { ...range.asked, dataCovers: dataCovers(cov, range.from, range.to, view.asOf) },
+    });
 
   switch (call.tool) {
     case "spending_on_day": {

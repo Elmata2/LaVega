@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
+  addDays,
   amsterdamDay,
-  DE_CATEGORY_RULES,
-  NL_CATEGORY_RULES,
-  parseToolCall,
-  runTool,
-  scrubPersonalValues,
-  type AgentMirror,
-  type ToolCall,
+  CHAT_MAX_HISTORY,
+  CHAT_MAX_QUESTION_CHARS,
+  createChatTools,
+  detectChatLanguage,
+  runChatTurn,
+  WHATSAPP_TOOL_NAMES,
+  type AgentToolDefinition,
+  type ChatStep,
 } from "@lavega/core";
 import {
   createAgentRepository,
@@ -23,20 +25,13 @@ import {
   releaseReservation,
   type ReservationHandle,
 } from "../agent/budget.js";
+import { runAssistantStep, scrubToolContent } from "../agent/assistant.js";
 import { WHATSAPP_FETCH_CAP, type EbSessionRow } from "../agent/instinct.js";
 import { createMistralProvider } from "../agent/mistral.js";
-import { MISTRAL_SMALL } from "../agent/models.js";
-import {
-  composeAnswer,
-  guardAnswer,
-  parseSelection,
-  type Framing,
-  type Selection,
-} from "../agent/numberGuard.js";
-import { composePrompt } from "../agent/prompts.js";
+import { ASSISTANT_MODEL } from "../agent/models.js";
 import type { LlmProvider } from "../agent/provider.js";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
-import { fetchForAgent } from "../agent/unattendedFetch.js";
+import { fetchForAgent, UNATTENDED_DAYS } from "../agent/unattendedFetch.js";
 import { kindOf } from "../agent/errors.js";
 import {
   showRead,
@@ -44,27 +39,26 @@ import {
   whatsappClientFromEnv,
   type WhatsAppClient,
 } from "./client.js";
-import { FRAMING_PHRASES, moreFacts, WHATSAPP_COPY } from "./copy.js";
+import { WHATSAPP_COPY } from "./copy.js";
 import type { Inbound } from "./webhook.js";
 
-/* The two-way answer path. The privacy line runs through here:
- *  - bank transactions are fetched into memory for this one call and only a pure
- *    tool (`runTool`) reads them;
- *  - the model is called at most twice and sees only the scrubbed question, today's date,
- *    the category names and the computed facts, never a transaction, a counterparty,
- *    an IBAN, a balance, the number, the user id or the email; a result whose facts
- *    embed bank text (`containsBankText`) skips the second call entirely;
- *  - the model writes no text: it selects computed fact sentences by index and the
- *    server sends them verbatim (all of them if the selection is bad). It may also pick
- *    an intro and an outro from fixed phrase lists, by index.
- * Nothing here logs a question, an answer, a prompt, a figure or a fact, and
- * `answerInbound` never throws: the webhook's dedupe key would make a retry useless. */
+/* The two-way answer path: the app chat's engine (`runChatTurn`) with a server-side step.
+ * The privacy line runs through here:
+ *  - bank data is read into memory for this one turn, only when the model first asks for a
+ *    tool, and only the chat tools look at it;
+ *  - the model sees the scrubbed question and history, today's date and the tool results:
+ *    names, amounts, balances and dates, never an IBAN, an account key, a description, the
+ *    phone number, the user id or the email;
+ *  - the model writes the text; every amount in it must come from a tool result of this
+ *    turn or from the question, and advice is refused (core's guards).
+ * Nothing here logs a question, an answer, a prompt or a figure, and `answerInbound` never
+ * throws: the webhook's dedupe key would make a retry useless. */
 
-const MAX_QUESTION_CHARS = 500;
-/** One deadline over the whole answer: two model calls and a bank read. */
+/** One deadline over the whole answer: the model calls and a bank read. */
 export const DEADLINE_MS = 30_000;
-const STEP_1_MAX_TOKENS = 200;
-const STEP_2_MAX_TOKENS = 300;
+const MAX_ROUNDS = 3;
+const HISTORY_MS = 24 * 60 * 60 * 1000;
+const MAX_REPLY_CHARS = 1000;
 const MESSAGES_PER_HOUR = 20;
 
 export type Outcome =
@@ -78,7 +72,7 @@ export type Outcome =
 
 type ReplyRepo = Pick<
   AgentRepository,
-  "getSettings" | "getLink" | "getMirror" | "takeFetchBudget" | "appendEvent"
+  "getSettings" | "getLink" | "getMirror" | "takeFetchBudget" | "appendEvent" | "recentChat"
 >;
 
 export type ReplyDeps = {
@@ -103,27 +97,14 @@ class DeadlineError extends Error {
 }
 
 const defaultLimiter = createRateLimiter(MESSAGES_PER_HOUR, 60 * 60 * 1000);
-const EMPTY_MIRROR: AgentMirror = { rules: [], dueDates: [], cardOffer: null };
-const CATEGORIES = [
-  ...new Set([...NL_CATEGORY_RULES, ...DE_CATEGORY_RULES].map((r) => r.category)),
-].sort();
 
-/** Step 1 output to a `ToolCall`. Anything that is not exactly a known call is `unknown`. */
-function toolCallFrom(text: string): ToolCall {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end < start) return { tool: "unknown" };
-  try {
-    return parseToolCall(JSON.parse(text.slice(start, end + 1)));
-  } catch {
-    return { tool: "unknown" };
+/** Ends the turn with a fixed text: the bank cannot be read. */
+class NoBankData extends Error {
+  constructor(readonly copy: "noBank" | "fetchExhausted") {
+    super(copy);
+    this.name = "NoBankData";
   }
 }
-
-const weekdayOf = (day: string) =>
-  new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(
-    new Date(`${day}T00:00:00Z`),
-  );
 
 type Ctx = {
   deps: ReplyDeps;
@@ -134,7 +115,13 @@ type Ctx = {
   /** The daily-message consent is the current text; an older one does not cover bank reads. */
   consentCurrent: boolean;
   locale: "nl" | "en";
-  usage: { calls: number; input: number; output: number };
+  usage: {
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    cacheWriteTokens?: number;
+    cacheReadTokens?: number;
+  };
   reservation?: ReservationHandle;
   /** The read receipt with typing dots. Never rejects; awaited before a send, so the dots cannot
    *  arrive after the answer. */
@@ -187,7 +174,7 @@ export async function answerInbound(
       aiConsent: link.aiConsentAt != null,
       consentCurrent: settings.consentVersion === CONSENT_VERSION,
       locale: settings?.locale ?? "nl",
-      usage: { calls: 0, input: 0, output: 0 },
+      usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
       read: wamid ? showRead(deps.client, wamid, true) : Promise.resolve(),
       signal: controller.signal,
     };
@@ -229,28 +216,23 @@ export async function answerInbound(
     }
     return "error";
   } finally {
-    if (ctx?.usage.calls)
+    if (ctx?.usage.calls) {
+      const { calls: _calls, ...tokens } = ctx.usage;
       await (deps.recordUsage ?? recordUsage)(
-        {
-          userId,
-          route: "instinct-reply",
-          model: MISTRAL_SMALL,
-          inputTokens: ctx.usage.input,
-          outputTokens: ctx.usage.output,
-        },
+        { userId, route: "instinct-reply", model: ASSISTANT_MODEL, ...tokens },
         ctx.reservation,
       );
-    else if (ctx?.reservation)
+    } else if (ctx?.reservation)
       await (deps.releaseReservation ?? releaseReservation)(ctx.reservation);
   }
 }
 
-async function send(ctx: Ctx, body: string): Promise<void> {
+async function send(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
   throwIfAborted(ctx.signal);
-  await sendRaw(ctx, body);
+  await sendRaw(ctx, body, kind);
 }
 
-async function sendRaw(ctx: Ctx, body: string): Promise<void> {
+async function sendRaw(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
   const { deps } = ctx;
   await ctx.read;
   const { wamid } = await deps.client.sendText(ctx.to, body, ctx.windowOpenAt, deps.now());
@@ -260,7 +242,7 @@ async function sendRaw(ctx: Ctx, body: string): Promise<void> {
       id: randomUUID(),
       channel: "whatsapp",
       type: "message",
-      body: { text: body, meta: { direction: "out" } },
+      body: { text: body, meta: { direction: "out", ...(kind ? { kind } : {}) } },
       dedupeKey: `wa-out:${wamid}`,
     })
     .catch(() => undefined);
@@ -269,17 +251,70 @@ async function sendRaw(ctx: Ctx, body: string): Promise<void> {
 const sendFixed = (ctx: Ctx, key: keyof (typeof WHATSAPP_COPY)["nl"]) =>
   send(ctx, WHATSAPP_COPY[ctx.locale][key]);
 
-async function complete(ctx: Ctx, input: Parameters<LlmProvider["complete"]>[0]): Promise<string> {
-  throwIfAborted(ctx.signal);
-  const res = await raceAbort(ctx.deps.llm.complete({ ...input, signal: ctx.signal }), ctx.signal);
-  ctx.usage.calls += 1;
-  ctx.usage.input += res.usage.input;
-  ctx.usage.output += res.usage.output;
-  return res.text;
+/** At most 1000 characters, cut after a line or a sentence. */
+function cutReply(text: string): string {
+  if (text.length <= MAX_REPLY_CHARS) return text;
+  const head = text.slice(0, MAX_REPLY_CHARS + 1);
+  const end = Math.max(
+    head.lastIndexOf("\n"),
+    ...[". ", "! ", "? "].map((s) => head.lastIndexOf(s) + 1),
+  );
+  return head.slice(0, end > 0 ? end : MAX_REPLY_CHARS).trimEnd();
+}
+
+/** The one bank read of a turn, and the chat tools over it. Throws `NoBankData`. */
+async function readBank(
+  ctx: Ctx,
+  today: string,
+  locale: "nl" | "en",
+): Promise<readonly AgentToolDefinition[]> {
+  const { deps, userId, signal } = ctx;
+  const sessions = await raceAbort(deps.fetchSessions(userId), signal);
+  if (sessions.length === 0) throw new NoBankData("noBank");
+  throwIfAborted(signal);
+  if (!(await raceAbort(deps.repo.takeFetchBudget(today, WHATSAPP_FETCH_CAP), signal)))
+    throw new NoBankData("fetchExhausted");
+  throwIfAborted(signal);
+  const bank = await raceAbort(deps.fetchOutcome(sessions, deps.now(), { signal }), signal).catch(
+    (err) => {
+      if (signal.aborted || err instanceof DeadlineError) throw err;
+      return null;
+    },
+  );
+  if (!bank || bank.status !== "ok" || !bank.banks.some((b) => b.state === "ok"))
+    throw new NoBankData("noBank");
+  const mirror = await raceAbort(deps.repo.getMirror(), signal);
+  return createChatTools(
+    {
+      asOf: today,
+      locale,
+      accounts: bank.accounts,
+      txs: bank.txs,
+      rules: mirror?.rules ?? [],
+      bills: [],
+      occurrences: [],
+      flows: [],
+      plan: null,
+      dataFrom: addDays(today, 1 - UNATTENDED_DAYS),
+      missing: bank.banks.filter((b) => b.state !== "ok").map((b) => b.bank),
+    },
+    { only: WHATSAPP_TOOL_NAMES },
+  );
+}
+
+/** The last day of questions and answers, without the message being answered (the
+ *  webhook stored it already) and anything that arrived after it. */
+async function chatHistory(ctx: Ctx, text: string) {
+  const since = new Date(ctx.deps.now() - HISTORY_MS).toISOString();
+  const rows = await raceAbort(ctx.deps.repo.recentChat(since, CHAT_MAX_HISTORY + 1), ctx.signal);
+  const current = rows.map((m) => (m.role === "user" ? m.content : null)).lastIndexOf(text);
+  return (current < 0 ? rows : rows.slice(0, current))
+    .slice(-CHAT_MAX_HISTORY)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_MAX_QUESTION_CHARS * 2) }));
 }
 
 async function converse(ctx: Ctx, text: string): Promise<Outcome> {
-  const { deps, userId, locale } = ctx;
+  const { deps, userId } = ctx;
   // The daily-message consent must be the current version; the WhatsApp read itself is authorised
   // by the separate WhatsApp AI consent below (its text names the read and the cap of 3 a day).
   // An outdated version: no model, bank or budget call.
@@ -292,10 +327,6 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
     await sendFixed(ctx, "aiConsentNeeded");
     return "fallback";
   }
-  const system = composePrompt("_instinct.md");
-  const question = scrubPersonalValues(text.slice(0, MAX_QUESTION_CHARS));
-  const today = amsterdamDay(new Date(deps.now()));
-
   throwIfAborted(ctx.signal);
   const gate = await raceAbort(deps.budget("instinct-reply", userId), ctx.signal);
   if (!gate.ok) {
@@ -304,117 +335,78 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
   }
   ctx.reservation = gate.reservation;
 
-  /* Step 1: the model may only choose a tool; parseToolCall decides what is valid. */
-  let call: ToolCall = { tool: "unknown" };
-  try {
-    call = toolCallFrom(
-      await complete(ctx, {
-        system,
-        user: `MODE: tool\nTODAY: ${today} (${weekdayOf(today)})\nCATEGORIES: ${CATEGORIES.join(", ")}\nQUESTION: ${question}`,
-        json: true,
-        maxTokens: STEP_1_MAX_TOKENS,
-      }),
+  const today = amsterdamDay(new Date(deps.now()));
+  ctx.locale = detectChatLanguage(text, ctx.locale);
+  const history = await chatHistory(ctx, text);
+  /* Empty until the model first asks for a tool: the turn loop reads this same array. */
+  const tools: AgentToolDefinition[] = [];
+
+  const step: ChatStep = async ({ messages, noTools }) => {
+    throwIfAborted(ctx.signal);
+    const out = await raceAbort(
+      runAssistantStep(
+        {
+          locale: ctx.locale,
+          today,
+          noTools,
+          messages: messages.map((m) =>
+            m.role === "tool" ? { ...m, content: scrubToolContent(m.content) } : m,
+          ),
+        },
+        {
+          provider: deps.llm,
+          channel: "whatsapp",
+          tools: WHATSAPP_TOOL_NAMES,
+          signal: ctx.signal,
+          onUsage: (u) => {
+            const sum = ctx.usage;
+            sum.calls += 1;
+            sum.inputTokens += u.inputTokens;
+            sum.outputTokens += u.outputTokens;
+            if (u.cacheWriteTokens !== undefined)
+              sum.cacheWriteTokens = (sum.cacheWriteTokens ?? 0) + u.cacheWriteTokens;
+            if (u.cacheReadTokens !== undefined)
+              sum.cacheReadTokens = (sum.cacheReadTokens ?? 0) + u.cacheReadTokens;
+          },
+        },
+      ),
+      ctx.signal,
     );
-  } catch (err) {
-    if (ctx.signal.aborted || err instanceof DeadlineError) throw err;
-    call = { tool: "unknown" };
-  }
-  if (call.tool === "unknown") {
-    await sendFixed(ctx, "help");
-    return "fallback";
-  }
-
-  /* The bank is read only now, and only against the shared daily budget. */
-  throwIfAborted(ctx.signal);
-  const sessions = await raceAbort(deps.fetchSessions(userId), ctx.signal);
-  if (sessions.length === 0) {
-    await sendFixed(ctx, "noBank");
-    return "no-data";
-  }
-  throwIfAborted(ctx.signal);
-  if (!(await raceAbort(deps.repo.takeFetchBudget(today, WHATSAPP_FETCH_CAP), ctx.signal))) {
-    await sendFixed(ctx, "fetchExhausted");
-    return "no-data";
-  }
-  throwIfAborted(ctx.signal);
-  const bank = await raceAbort(
-    deps.fetchOutcome(sessions, deps.now(), { signal: ctx.signal }),
-    ctx.signal,
-  ).catch((err) => {
-    if (ctx.signal.aborted || err instanceof DeadlineError) throw err;
-    return null;
-  });
-  if (!bank || bank.status !== "ok" || !bank.banks.some((b) => b.state === "ok")) {
-    await sendFixed(ctx, "noBank");
-    return "no-data";
-  }
-
-  const mirror = (await raceAbort(deps.repo.getMirror(), ctx.signal)) ?? EMPTY_MIRROR;
-  const result = runTool(
-    call,
-    {
-      today,
-      txs: bank.txs,
-      accounts: bank.accounts,
-      rules: mirror.rules,
-      mirror,
-      balances: bank.balances,
-      rates: [],
-      answers: {},
-      state: { sentKeys: [], lastTipDate: null },
-    },
-    locale,
-  );
-  // From here on only `result` is used; the transactions are not referenced again.
-  if (result.facts.length === 0) {
-    await sendFixed(ctx, "failed");
-    return "fallback";
-  }
-
-  /* Step 2: selection plus optional fixed phrases. The model picks which fact sentences
-   * answer the question and which intro and outro phrase (by index) fit; the server
-   * composes the message. The model writes no text. */
-  const more = (n: number) => moreFacts(locale, n);
-  const phrases = FRAMING_PHRASES[locale];
-  let selection: Selection | null = null;
-  // Facts that embed bank text (a counterparty) never reach the model: skip step 2 and
-  // send them all, with no phrase. No selection means all facts; the outcome is still "answered".
-  let fromBankText = result.containsBankText;
-  if (!fromBankText) {
-    const list = (items: readonly string[]) => items.map((p, n) => `${n}: ${p}`).join("\n");
-    try {
-      selection = parseSelection(
-        await complete(ctx, {
-          system,
-          user: `MODE: answer\nLANGUAGE: ${locale}\nQUESTION: ${question}\nFACTS:\n${list(result.facts)}\nINTROS:\n${list(phrases.intros)}\nOUTROS:\n${list(phrases.outros)}`,
-          json: true,
-          maxTokens: STEP_2_MAX_TOKENS,
-        }),
-        result.facts.length,
-        phrases.intros.length,
-        phrases.outros.length,
-      );
-    } catch (err) {
-      if (ctx.signal.aborted || err instanceof DeadlineError) throw err;
-      selection = null;
-    }
-  }
-  // An empty result (nothing found, period not covered) gets no phrase, whatever the model chose.
-  const phrased = result.empty ? null : selection;
-  let framing: Framing = {
-    intro: phrased?.intro != null ? phrases.intros[phrased.intro]! : "",
-    outro: phrased?.outro != null ? phrases.outros[phrased.outro]! : "",
+    const needsBank =
+      !noTools &&
+      tools.length === 0 &&
+      out.type === "tool_calls" &&
+      out.calls.some((c) => WHATSAPP_TOOL_NAMES.includes(c.name));
+    if (needsBank) tools.push(...(await readBank(ctx, today, ctx.locale)));
+    return out;
   };
-  let message = composeAnswer(result.facts, selection?.use ?? null, more, framing);
-  // Invariant: true by construction. A later edit that adds free text fails here.
-  if (!guardAnswer(message, [result], more, [...phrases.intros, ...phrases.outros]).ok) {
-    framing = { intro: "", outro: "" };
-    message = composeAnswer(result.facts, null, more, framing);
-    selection = null;
-    fromBankText = false;
+
+  let outcome;
+  try {
+    outcome = await runChatTurn({
+      question: text,
+      history,
+      tools,
+      step,
+      maxRounds: MAX_ROUNDS,
+      trustEarlierFigures: false,
+    });
+  } catch (error) {
+    if (!(error instanceof NoBankData)) throw error;
+    await sendFixed(ctx, error.copy);
+    return "no-data";
   }
-  await send(ctx, message);
-  return selection || fromBankText ? "answered" : "fallback";
+
+  if (outcome.kind === "answer") {
+    await send(ctx, cutReply(outcome.text), "answer");
+    return "answered";
+  }
+  if (outcome.kind === "facts" && outcome.lines.length > 0) {
+    await send(ctx, cutReply(outcome.lines.join("\n")), "answer");
+  } else {
+    await sendFixed(ctx, outcome.kind === "advice-refusal" ? "adviceRefusal" : "help");
+  }
+  return "fallback";
 }
 
 /** Production wiring for one linked user's text message. Never throws. */
@@ -434,7 +426,7 @@ export async function answerLinkedText(
         repo: createAgentRepository(db, userId),
         fetchSessions: (id) => flow.listSessions(id, SESSION_TTL_MS),
         fetchOutcome: fetchForAgent,
-        llm: createMistralProvider(apiKey, MISTRAL_SMALL),
+        llm: createMistralProvider(apiKey, ASSISTANT_MODEL),
         budget: checkBudget,
         client,
         now: () => Date.now(),

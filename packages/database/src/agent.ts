@@ -61,6 +61,10 @@ export type AgentEvent = {
   createdAt: string;
 };
 
+export type ChatEvent = { id: string; role: "user" | "assistant"; content: string };
+/** Rows opened for one history read: far above a day's questions and answers. */
+const CHAT_SCAN_ROWS = 100;
+
 export const EVENT_RETENTION_DAYS = 90;
 /** How long an entry in the sent-keys list may suppress a repeat. The same 30
  *  days as `REPEAT_WINDOW_DAYS` in @lavega/core, which this package does not
@@ -210,6 +214,9 @@ export type AgentRepository = {
     e: Omit<AgentEvent, "createdAt"> & { dedupeKey?: string | readonly string[] },
   ): Promise<"stored" | "duplicate" | "skipped">;
   /** Newest first. `before` is the (createdAt, id) of the last event seen (exclusive). */
+  /** The WhatsApp questions and model answers since `sinceIso`, newest `limit`, oldest first.
+   *  Fixed notices, errors and buttons are left out. */
+  recentChat(sinceIso: string, limit: number): Promise<ChatEvent[]>;
   listEvents(opts: {
     channel?: AgentChannel;
     limit: number;
@@ -602,6 +609,30 @@ export function createAgentRepository(
         const row = result.rows[0];
         if (Number(row?.enabled ?? 0) === 0) return "skipped";
         return Number(row?.stored ?? 0) > 0 ? "stored" : "duplicate";
+      });
+    },
+    async recentChat(sinceIso, limit) {
+      return withTenantStatement(db, userId, async (client) => {
+        const result = await client.query<QueryResultRow>(
+          `SELECT id, body_blob FROM personal.agent_events
+           WHERE user_id = ${ME} AND channel = 'whatsapp' AND type = 'message'
+             AND created_at >= $1::timestamptz
+           ORDER BY created_at DESC, id DESC LIMIT $2`,
+          [sinceIso, CHAT_SCAN_ROWS],
+        );
+        return result.rows
+          .flatMap((row): ChatEvent[] => {
+            const body = tryDecryptBlob<AgentEvent["body"]>(row.body_blob as Buffer);
+            if (!body.readable) return [];
+            const { text, meta } = body.value;
+            const id = String(row.id);
+            if (meta?.direction === "in") return [{ id, role: "user", content: text }];
+            if (meta?.direction === "out" && meta.kind === "answer")
+              return [{ id, role: "assistant", content: text }];
+            return [];
+          })
+          .slice(0, limit)
+          .reverse();
       });
     },
     async listEvents({ channel, limit, before }) {

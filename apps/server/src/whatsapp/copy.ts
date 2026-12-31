@@ -10,6 +10,8 @@ export const WHATSAPP_COPY = {
     budgetRefused: "Ik kan nu even niet antwoorden. Probeer het later opnieuw of open de app.",
     failed: "Er ging iets mis. Probeer het later opnieuw of open de app.",
     cancelUnavailable: "Annuleren is nog niet beschikbaar.",
+    adviceRefusal:
+      "Ik geef geen financieel advies. Ik kan je wel laten zien wat je uitgeeft, wat er op je rekeningen staat en welke abonnementen lopen.",
     aiConsentNeeded:
       "Je hebt geen toestemming gegeven om vragen via WhatsApp naar Mistral (EU) te sturen. Koppel WhatsApp opnieuw in de app en geef die toestemming.",
     consentOutdated:
@@ -26,57 +28,13 @@ export const WHATSAPP_COPY = {
     budgetRefused: "I cannot answer right now. Try again later or open the app.",
     failed: "Something went wrong. Try again later or open the app.",
     cancelUnavailable: "Cancelling is not available yet.",
+    adviceRefusal:
+      "I do not give financial advice. I can show you what you spend, what is in your accounts and which subscriptions are running.",
     aiConsentNeeded:
       "You have not agreed to send questions asked over WhatsApp to Mistral (EU). Link WhatsApp again in the app and give that consent.",
     consentOutdated:
       "Open LaVega and confirm the updated consent under Alerts. After that I can answer your question.",
     linkExpired:
       "Your WhatsApp link expired because you sent nothing for 90 days. Link again in Alerts.",
-  },
-} as const;
-
-/** The last line of a shortened list of facts. */
-export const moreFacts = (locale: "nl" | "en", more: number): string =>
-  locale === "nl"
-    ? `... en nog ${more} regels. Open de app voor alles.`
-    : `... and ${more} more lines. Open the app for everything.`;
-
-/* Fixed phrases the model may pick (by index) to put before and after the computed
- * facts. The model writes no text; these lines are the only words around the facts.
- * NL and EN lists have the same length and order. The owner edits them here. */
-export const FRAMING_PHRASES = {
-  nl: {
-    intros: [
-      "Even gekeken voor je.",
-      "Dit vond ik.",
-      "Zo ziet het eruit.",
-      "Komt-ie.",
-      "Ik heb het opgezocht.",
-      "Kijk maar.",
-    ],
-    outros: [
-      "Nog iets weten? Vraag maar.",
-      "In de app vind je meer.",
-      "Ik zit hier als je nog een vraag hebt.",
-      "Tot de volgende keer.",
-      "Stel gerust nog een vraag.",
-    ],
-  },
-  en: {
-    intros: [
-      "I had a look for you.",
-      "This is what I found.",
-      "This is how it looks.",
-      "Here you go.",
-      "I looked it up.",
-      "Have a look.",
-    ],
-    outros: [
-      "Anything else? Just ask.",
-      "You can find more in the app.",
-      "I am here if you have another question.",
-      "Until next time.",
-      "Feel free to ask another question.",
-    ],
   },
 } as const;
