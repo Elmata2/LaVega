@@ -176,7 +176,7 @@ export const CHAT_TOOL_SPECS: readonly ToolSpec[] = [
   ),
   spec(
     "monthly_totals",
-    "Income against spending for each of the last N calendar months (1 to 12). Own transfers and credit-card payoffs are left out.",
+    "Income against spending per calendar month, for the last N months (1 to 12) INCLUDING the current one: months 1 is only this month, months 2 adds the previous month. For an earlier month, such as income in the previous month, ask for enough months to reach it. `firstMonth` and `lastMonth` say which months came back. Own transfers and credit-card payoffs are left out.",
     { months: { type: "integer", minimum: 1, maximum: 12 } },
     ["months"],
   ),
@@ -312,8 +312,11 @@ function coverageOf(view: VaultView, txs: readonly Tx[]): { from: string; to: st
   }
   if (from === null || to === null) return null;
   if (view.dataFrom !== undefined && view.dataFrom > from) from = view.dataFrom;
+  if (view.dataTo !== undefined && view.dataTo > to) to = view.dataTo;
   return from > to ? null : { from, to };
 }
+
+const ownOf = (view: VaultView) => ownAccounts(view.ownAccounts ?? view.accounts);
 
 /** Does the data reach the asked period? A tail within the bank's usual lag is not a gap. */
 function dataCovers(
@@ -381,7 +384,7 @@ function accountKeyOf(view: VaultView, al: Aliases, ref: unknown): string {
  *  another person is relabelled so `runTool` does not skip it. */
 const OTHER_TRANSFER_LABEL = "Overboekingen aan anderen";
 function statisticsTxs(view: VaultView, txs: readonly Tx[]): Tx[] {
-  const own = ownAccounts(view.accounts);
+  const own = ownOf(view);
   const out: Tx[] = [];
   for (const t of txs) {
     const category = categorize(t, view.rules, own);
@@ -437,7 +440,7 @@ function instinctHandler(
       throw new ArgError(
         "That text is an account name, not a merchant. To look at one account pass it as `account` (alias or exact name from the balances tool) and leave out `counterparty`.",
       );
-    const own = ownAccounts(view.accounts);
+    const own = ownOf(view);
     /* The CLEANED name, as the results show it: digits hidden in a raw name
      * (an IBAN, a card number) give no total, so the filter is not an oracle. */
     const folded = fold(counterparty);
@@ -611,6 +614,7 @@ function balances(view: VaultView, al: Aliases): ChatEnvelope {
       net: money(view, assets - liabilities),
       unknownBalances: unknown,
       foreignAccounts: foreign,
+      ...(view.notIncluded === undefined ? {} : { notIncluded: view.notIncluded }),
     },
   });
 }
@@ -641,7 +645,7 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
   const max = args.maxCents === undefined ? Infinity : intIn(args.maxCents, 0, 1e12, "maxCents");
   const accountKey = args.account === undefined ? undefined : accountKeyOf(view, al, args.account);
 
-  const own = ownAccounts(view.accounts);
+  const own = ownOf(view);
   const scope = view.txs.filter((t) => accountKey === undefined || t.accountKey === accountKey);
   /* The model may search what it can SEE: the counterparty and the category. The
    * description is never sent, and a match count over it would tell the model what
@@ -735,7 +739,7 @@ function subscriptions(view: VaultView): ChatEnvelope {
 function monthlyTotalsTool(view: VaultView, args: Record<string, unknown>): ChatEnvelope {
   strictKeys(args, ["months"]);
   const n = intIn(args.months, 1, 12, "months");
-  const own = ownAccounts(view.accounts);
+  const own = ownOf(view);
   /* The Statistiek rule, nothing else: euro rows, moved money out of both sides, every
    * other inflow is income and every other outflow is spending. */
   const byMonth = new Map<string, { in: number; out: number; foreign: number }>();
@@ -762,6 +766,9 @@ function monthlyTotalsTool(view: VaultView, args: Record<string, unknown>): Chat
   return envelope(view, {
     coverage: cov,
     data: {
+      /* Said outright: "1 month" is this month, not the one before it. */
+      firstMonth: picked[0]?.[0] ?? null,
+      lastMonth: picked.at(-1)?.[0] ?? null,
       months: picked.map(([month, b]) => {
         const last = addDays(`${month}-28`, 4).slice(0, 7);
         const covers = dataCovers(cov, `${month}-01`, addDays(`${last}-01`, -1), view.asOf);
@@ -943,6 +950,8 @@ export function createChatTools(
     handler: async (input) => {
       const run = handlers[s.name];
       if (!run) throw new ArgError();
+      if (view.emptyNote !== undefined)
+        return envelope(view, { coverage: null, data: { note: view.emptyNote } });
       /* Models often fill an optional argument with "" meaning "none": that is absent. */
       return run(Object.fromEntries(Object.entries(input).filter(([, v]) => v !== "")));
     },

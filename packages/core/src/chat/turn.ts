@@ -1,6 +1,6 @@
 import type { AgentToolDefinition } from "../agentTools.js";
 import { scrubIdentifiers } from "../categorize.js";
-import { checkAdvice, checkNumbers, dataStringsOf, plainFacts } from "./guards.js";
+import { checkAdvice, checkNumbers, claimsNoData, dataStringsOf, plainFacts } from "./guards.js";
 import { runChatTool } from "./tools.js";
 
 /* The assistant chat's turn loop: one user question, the tool rounds, the guards.
@@ -28,6 +28,9 @@ const NUMBER_CORRECTION =
   /^Gebruik alleen bedragen uit de resultaten\. Deze komen er niet in voor: .{0,300}\. Schrijf het antwoord opnieuw, zonder zelf te rekenen\.$/s;
 export const CHAT_ADVICE_CORRECTION =
   "Geef geen financieel advies en beveel niets aan of ken niets de beste toe. Schrijf het antwoord opnieuw met alleen feiten uit de resultaten.";
+
+const LOOK_IT_UP =
+  "Roep eerst een tool aan en antwoord alleen met wat daarin staat. Schrijf het antwoord opnieuw.";
 
 export type LoopUserMessageKind = "nudge" | "number-correction" | "advice-correction";
 
@@ -103,10 +106,12 @@ export type ChatStepResult =
   | { type: "tool_calls"; calls: ChatToolCall[] }
   | { type: "answer"; text: string };
 
-/** One model call. `noTools` asks the proxy to withhold the tools for this call. */
+/** One model call. `noTools` asks the proxy to withhold the tools for this call;
+ *  `forceTool` asks it to make the model call one. */
 export type ChatStep = (request: {
   messages: ChatTurnMessage[];
   noTools: boolean;
+  forceTool?: boolean;
 }) => Promise<ChatStepResult>;
 
 export type ChatHistoryMessage = { role: "user" | "assistant"; content: string };
@@ -245,6 +250,9 @@ export async function runChatTurn(input: {
   maxRounds?: number;
   /** False: an amount from an earlier message, either side, no longer counts as checked. */
   trustEarlierFigures?: boolean;
+  /** True: an answer given without any tool call, with an unchecked figure or saying there
+   *  is nothing, is retried once with a forced tool call while rounds are left. */
+  forceToolWhenUnchecked?: boolean;
 }): Promise<ChatTurnOutcome> {
   const maxRounds = input.maxRounds ?? CHAT_MAX_ROUNDS;
   const trusted = input.trustEarlierFigures ?? true;
@@ -264,6 +272,8 @@ export async function runChatTurn(input: {
   const usedIds = new Set<string>();
 
   let phase: ChatTurnPhase = INITIAL_PHASE;
+  let forceTool = false;
+  let forced = false;
 
   for (let steps = 0; steps < maxRounds + 2 && phase.kind !== "done"; steps += 1) {
     const prepared = prepareStep(phase, maxRounds);
@@ -272,7 +282,12 @@ export async function runChatTurn(input: {
       messages.push({ role: "user", content: NO_MORE_TOOLS });
     }
 
-    const out = await input.step({ messages, noTools: prepared.noTools });
+    const out = await input.step({
+      messages,
+      noTools: prepared.noTools,
+      ...(forceTool ? { forceTool } : {}),
+    });
+    forceTool = false;
 
     if (out.type === "tool_calls") {
       if (prepared.noTools || out.calls.length === 0) {
@@ -325,6 +340,30 @@ export async function runChatTurn(input: {
 
     const text = out.text.trim();
     const numbers = checkNumbers(text, { results, user: userTexts, earlier: earlierAnswers });
+    /* Nothing was looked up, and the next round may still call a tool: make it. */
+    if (
+      input.forceToolWhenUnchecked &&
+      !forced &&
+      phase.kind === "tool_round" &&
+      phase.calls === 0 &&
+      phase.round + 1 < maxRounds &&
+      text !== "" &&
+      (!numbers.ok || claimsNoData(text))
+    ) {
+      forced = true;
+      forceTool = true;
+      messages.push(
+        { role: "assistant", content: text },
+        {
+          role: "user",
+          content: numbers.ok
+            ? LOOK_IT_UP
+            : `${CHAT_NUMBER_CORRECTION_PREFIX} Deze komen er niet in voor: ${numbers.offending.join(", ")}. ${LOOK_IT_UP}`,
+        },
+      );
+      if (!numbers.ok) phase = { ...phase, numberRegenUsed: true };
+      continue;
+    }
     const hasAdvice = numbers.ok && checkAdvice(text, dataStringsOf(results)).length > 0;
     const transition = transitionAnswer(phase, text, { numbers, hasAdvice, results });
     if (transition.appendMessages) messages.push(...transition.appendMessages);

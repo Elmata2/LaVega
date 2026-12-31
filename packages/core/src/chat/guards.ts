@@ -176,6 +176,22 @@ export function dataStringsOf(results: readonly string[]): string[] {
   return [...found].sort((a, b) => b.length - a.length);
 }
 
+/* "Nothing spent" or "no data", said without any lookup, carries no figure for the number
+ * check to catch. A short list of phrases: it must not hit a greeting, an off-topic reply
+ * or the advice refusal. */
+const NO_DATA_CLAIMS = [
+  /\bgeen (?:uitgaven|gegevens|betalingen|transacties|afschrijvingen|abonnementen|geld)\b/i,
+  /\b(?:niets|niks) (?:uit|uitgegeven|betaald|afgeschreven|binnengekomen|ontvangen)\b/i,
+  /\b(?:uitgegeven|betaald|afgeschreven) (?:je )?(?:niets|niks)\b/i,
+  /\b(?:spent|paid|received) nothing\b|\bnothing (?:was )?(?:spent|paid|came in|received)\b/i,
+  /\b(?:didn['’]t|did not) (?:spend|pay|receive) any/i,
+  /\bno (?:spending|expenses|data|payments|transactions|charges|subscriptions|money)\b/i,
+  /\b(?:don['’]t|do not) have (?:any )?(?:data|figures)\b/i,
+];
+
+export const claimsNoData = (answer: string): boolean =>
+  NO_DATA_CLAIMS.some((re) => re.test(answer));
+
 /** Labels of the product or investment advice phrases the answer trips.
  *  `dataStrings` (see `dataStringsOf`) are blanked out first where they stand whole: a
  *  name quoted from the owner's own data is data. The model's own words are checked. */

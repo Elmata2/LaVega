@@ -24,4 +24,13 @@ export type VaultView = {
   dataFrom?: string;
   /** Banks that could not be read. Every result names them. */
   missing?: string[];
+  /** Every own account, also those outside `scope`: a transfer to one of them is not
+   *  spending or income. Absent: `accounts`. */
+  ownAccounts?: Account[];
+  /** The source was read up to this day, so the days after the last row are covered. */
+  dataTo?: string;
+  /** What the balances and totals leave out, said on every balances result. */
+  notIncluded?: string;
+  /** Set when there is nothing to look at: every tool returns this note and no figures. */
+  emptyNote?: string;
 };
