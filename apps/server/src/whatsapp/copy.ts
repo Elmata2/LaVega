@@ -12,6 +12,7 @@ export const WHATSAPP_COPY = {
     cancelUnavailable: "Annuleren is nog niet beschikbaar.",
     adviceRefusal:
       "Ik geef geen financieel advies. Ik kan je wel laten zien wat je uitgeeft, wat er op je rekeningen staat en welke abonnementen lopen.",
+    importedNotIncluded: "Geïmporteerde bestanden (zoals American Express) zijn niet meegeteld.",
     aiConsentNeeded:
       "Je hebt geen toestemming gegeven om vragen via WhatsApp naar Mistral (EU) te sturen. Koppel WhatsApp opnieuw in de app en geef die toestemming.",
     consentOutdated:
@@ -30,6 +31,7 @@ export const WHATSAPP_COPY = {
     cancelUnavailable: "Cancelling is not available yet.",
     adviceRefusal:
       "I do not give financial advice. I can show you what you spend, what is in your accounts and which subscriptions are running.",
+    importedNotIncluded: "Imported files (for example American Express) are not included.",
     aiConsentNeeded:
       "You have not agreed to send questions asked over WhatsApp to Mistral (EU). Link WhatsApp again in the app and give that consent.",
     consentOutdated:

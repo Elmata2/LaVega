@@ -208,12 +208,11 @@ test("usage of all model calls is recorded once, under the model that was called
   );
 });
 
-test("a wrong amount twice sends the plain facts", async () => {
+test("a wrong amount twice sends the failure text, never a bare list of amounts", async () => {
   steps = [DAY, "Je gaf € 99,00 uit.", "Het was € 99,00."];
   expect(await answerInbound(deps, USER, "q")).toBe("fallback");
-  expect(sent()[0]).toContain("84,50");
-  expect(sent()[0]).not.toContain("99");
-  expect(events[0]!.body.meta).toEqual({ direction: "out", kind: "answer" });
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
+  expect(events[0]!.body.meta).toEqual({ direction: "out" });
 });
 
 test("an amount without any tool call never goes out: the failure text", async () => {
@@ -647,19 +646,170 @@ test("facts without a line send the failure text, not an empty message", async (
   expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
 });
 
-test.each([
-  ["Wat gaf ik gisteren uit?", /10 nov/],
-  ["What did I spend yesterday?", /10 Nov/],
-])("fact lines name the day in words: %s", async (question, day) => {
-  steps = [DAY, "€ 99,00.", "€ 99,00."];
-  await answerInbound(deps, USER, question);
-  expect(sent()[0]).toMatch(day);
-  expect(sent()[0]).not.toMatch(/\d{4}-\d{2}/);
+test("a merchant name that looks like a date does not break the fallback", async () => {
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    txs: [tx("1", "2026-11-10", -40, "Order 1234-56")],
+  }));
+  steps = [
+    call("transactions", { from: "2026-11-01", to: "2026-11-11", sort: "date_desc" }),
+    "€ 1,23",
+    "€ 1,23",
+  ];
+  expect(await answerInbound(deps, USER, "q")).toBe("fallback");
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
 });
 
-test("fact lines name a month in words", async () => {
-  steps = [call("monthly_totals", { months: 1 }), "€ 99,00.", "€ 99,00."];
+/* Own transfers are detected over every own account, whatever the question is about. */
+const BIBAN = "NL02INGB0000000002";
+test.each([
+  ["Wat gaf ik gisteren uit?", KEY, BIBAN, 8450],
+  ["Wat gaf ik gisteren zakelijk uit?", BKEY, IBAN, 50_000],
+])("a transfer to the own other account is not spending: %s", async (question, from, to, total) => {
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    accounts: [account, { ...account, key: BKEY, iban: BIBAN }],
+    txs: [
+      ...okOutcome.txs!,
+      { ...tx("9", "2026-11-10", -500, "Groothandel"), accountKey: BKEY },
+      {
+        ...tx("10", "2026-11-10", -700, "J Jansen"),
+        category: "",
+        accountKey: from,
+        description: `Overboeking ${to}`,
+      },
+    ],
+  }));
+  splitMirror();
+  await answerInbound(deps, USER, question);
+  expect(JSON.parse(toolResults()[0]!).data.total.cents).toBe(total);
+});
+
+test.each([
+  ["Wat is mijn zakelijke saldo?", []],
+  ["Wat is mijn zakelijke saldo?", [hashOf("an account that was not read")]],
+  ["Wat is mijn privé saldo?", [hashOf(KEY)]],
+])("no account on the asked side: a note and no amounts (%s)", async (question, business) => {
+  deps.repo.getMirror = vi.fn(async () => ({
+    rules: [],
+    dueDates: [],
+    cardOffer: null,
+    businessAccounts: business,
+  }));
+  steps = [call("balances"), "Die rekeningen ken ik niet."];
+  await answerInbound(deps, USER, question);
+  const result = JSON.parse(toolResults()[0]!);
+  expect(result.data.note).toMatch(/account/i);
+  expect(toolResults()[0]).not.toContain('"cents"');
+  expect(sent()).toEqual(["Die rekeningen ken ik niet."]);
+});
+
+const said = (content: string, n: number) => ({ id: String(n), role: "user" as const, content });
+test.each([
+  ["en vorige maand?", ["wat gaf mijn bedrijf uit?"], "zakelijk"],
+  ["en vorige maand?", ["wat gaf mijn bedrijf uit?", "en eergisteren?"], "zakelijk"],
+  ["en privé?", ["wat gaf mijn bedrijf uit?"], "persoonlijk"],
+  ["en vorige maand?", ["zakelijk saldo?", "wat gaf ik persoonlijk uit?"], "persoonlijk"],
+  ["Wat gaf mijn BV gisteren uit?", [], "zakelijk"],
+  ["Wat gaf ik uit, bv. gisteren?", [], "persoonlijk"],
+  ["Wat gaf ik bij de ABVA uit?", [], "persoonlijk"],
+])("the scope of %s after %j is %s", async (question, earlier, scope) => {
+  twoAccounts();
+  splitMirror();
+  history = earlier.map(said);
+  await answerInbound(deps, USER, question);
+  expect(JSON.parse(toolResults()[0]!).scope).toBe(scope);
+});
+
+test("history is scrubbed before it is cut, so no half IBAN reaches the model", async () => {
+  history = [said(`${"a ".repeat(495)}${IBAN}`, 1)];
   await answerInbound(deps, USER, "q");
-  expect(sent()[0]).toMatch(/november 2026/);
-  expect(sent()[0]).not.toMatch(/\d{4}-\d{2}/);
+  expect(JSON.stringify(requests[0]!.messages)).not.toContain("NL01INGB");
+});
+
+test("yesterday without payments is zero, not missing data: the bank was just read", async () => {
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    txs: [tx("1", "2026-11-05", -40, "Koffie")],
+  }));
+  steps = [DAY, "Gisteren gaf je niets uit."];
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+  const { data } = JSON.parse(toolResults()[0]!);
+  expect(data).toMatchObject({ dataCovers: "full", total: { cents: 0 } });
+});
+
+test("a balance answer always says that imported files are not in it", async () => {
+  steps = [call("balances"), "Je hebt € 12.345."];
+  locale = "nl";
+  await answerInbound(deps, USER, "Hoeveel geld heb ik?");
+  expect(JSON.parse(toolResults()[0]!).data.notIncluded).toMatch(/American Express/);
+  expect(sent()).toEqual([`Je hebt € 12.345.\n${WHATSAPP_COPY.nl.importedNotIncluded}`]);
+});
+
+test("the note about imported files is not repeated, and follows the language", async () => {
+  steps = [call("balances"), "Je hebt € 12.345, zonder geïmporteerde bestanden."];
+  await answerInbound(deps, USER, "Hoeveel geld heb ik?");
+  expect(sent()[0]).not.toContain(WHATSAPP_COPY.nl.importedNotIncluded);
+  steps = [call("balances"), "You have €12,345."];
+  await answerInbound(deps, USER, "How much money do I have?");
+  expect(sent()[1]).toBe(`You have €12,345.\n${WHATSAPP_COPY.en.importedNotIncluded}`);
+});
+
+test("a long balance answer with the note stays within 1000 characters", async () => {
+  steps = [call("balances"), "Dit is een zin. ".repeat(100).trim()];
+  await answerInbound(deps, USER, "q");
+  expect(sent()[0]!.length).toBeLessThanOrEqual(1000);
+  expect(sent()[0]!.endsWith(WHATSAPP_COPY.nl.importedNotIncluded)).toBe(true);
+});
+
+test.each([
+  ["Wat gaf ik gisteren uit?", "Gisteren heb je niets uitgegeven."],
+  ["What did I spend yesterday?", "I don't have any data for yesterday."],
+  ["Wat gaf ik gisteren uit?", "Je gaf € 99,00 uit."],
+])("an answer without a lookup is retried with a forced tool call: %s / %s", async (q, claim) => {
+  steps = [claim, DAY, ANSWER];
+  expect(await answerInbound(deps, USER, q)).toBe("answered");
+  expect(requests.map((r) => r.toolChoice)).toEqual(["auto", "any", "none"]);
+  expect(sent()).toEqual([ANSWER]);
+});
+
+test("the deadline during the send: the answer goes out and no failure message follows", async () => {
+  const timer = manualTimer();
+  let deliver: () => void = () => undefined;
+  deps.client.sendText = vi.fn(
+    () => new Promise<{ wamid: string }>((r) => (deliver = () => r({ wamid: "wamid.out" }))),
+  );
+  const pending = answerInbound(deps, USER, "q");
+  await vi.waitFor(() => expect(deps.client.sendText).toHaveBeenCalled());
+  timer.fire();
+  deliver();
+  expect(await pending).toBe("answered");
+  expect(sent()).toEqual([ANSWER]);
+});
+
+test("a send that fails is not followed by a failure message", async () => {
+  deps.client.sendText = vi.fn(async () => {
+    throw new Error("meta is down");
+  });
+  expect(await answerInbound(deps, USER, "q")).toBe("error");
+  expect(sent()).toEqual([ANSWER]);
+});
+
+test("the deadline while the budget is reserved still releases the reservation", async () => {
+  const reservation = { kind: "memory" } as never;
+  let reserve: () => void = () => undefined;
+  deps.budget = vi.fn(
+    () =>
+      new Promise<{ ok: true; reservation: never }>(
+        (r) => (reserve = () => r({ ok: true, reservation })),
+      ),
+  );
+  const timer = manualTimer();
+  const pending = answerInbound(deps, USER, "q");
+  await vi.waitFor(() => expect(deps.budget).toHaveBeenCalled());
+  timer.fire();
+  await vi.waitFor(() => expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]));
+  reserve();
+  expect(await pending).toBe("error");
+  expect(deps.releaseReservation).toHaveBeenCalledWith(reservation);
 });

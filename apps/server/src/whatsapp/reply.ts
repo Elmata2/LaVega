@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   addDays,
   amsterdamDay,
@@ -6,14 +6,11 @@ import {
   CHAT_MAX_QUESTION_CHARS,
   createChatTools,
   detectChatLanguage,
-  formatDay,
-  MIRROR_ACCOUNT_PREFIX,
   runChatTurn,
+  scrubIdentifiers,
   WHATSAPP_TOOL_NAMES,
-  type Account,
   type AgentToolDefinition,
   type ChatStep,
-  type Tx,
 } from "@lavega/core";
 import {
   createAgentRepository,
@@ -44,6 +41,8 @@ import {
   type WhatsAppClient,
 } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
+import { IMPORTED_NOT_INCLUDED, withImportNote } from "./importNote.js";
+import { moneyFor } from "./scope.js";
 import type { Inbound } from "./webhook.js";
 
 /* The two-way answer path: the app chat's engine (`runChatTurn`) with a server-side step.
@@ -64,8 +63,6 @@ const MAX_ROUNDS = 3;
 const HISTORY_MS = 24 * 60 * 60 * 1000;
 const MAX_REPLY_CHARS = 1000;
 const MESSAGES_PER_HOUR = 20;
-/** A question with one of these words is about business money, any other about personal. */
-const BUSINESS_QUESTION = /(?<!\p{L})(zakelijk|zakelijke|bedrijf|business|company)(?!\p{L})/iu;
 
 export type Outcome =
   | "answered"
@@ -129,6 +126,10 @@ type Ctx = {
     cacheReadTokens?: number;
   };
   reservation?: ReservationHandle;
+  /** The budget gate, kept so a hold made after the deadline is still released. */
+  gate?: ReturnType<ReplyDeps["budget"]>;
+  /** A message is on its way: the deadline no longer applies and no failure text follows. */
+  sending?: boolean;
   /** The read receipt with typing dots. Never rejects; awaited before a send, so the dots cannot
    *  arrive after the answer. */
   read: Promise<void>;
@@ -192,6 +193,7 @@ export async function answerInbound(
     let handle: unknown;
     const deadline = new Promise<never>((_, reject) => {
       handle = timer.set(() => {
+        if (ctx?.sending) return;
         const err = new DeadlineError();
         controller.abort(err);
         reject(err);
@@ -217,11 +219,15 @@ export async function answerInbound(
       })
       .catch(() => undefined);
     if (error instanceof WindowClosedError) return "window-closed";
-    if (ctx) {
+    if (ctx && !ctx.sending) {
       await sendRaw(ctx, WHATSAPP_COPY[ctx.locale].failed).catch(() => undefined);
     }
     return "error";
   } finally {
+    if (ctx?.gate && !ctx.reservation) {
+      const late = await ctx.gate.catch(() => undefined);
+      if (late?.ok) ctx.reservation = late.reservation;
+    }
     if (ctx?.usage.calls) {
       const { calls: _calls, ...tokens } = ctx.usage;
       await (deps.recordUsage ?? recordUsage)(
@@ -240,6 +246,7 @@ async function send(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
 
 async function sendRaw(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
   const { deps } = ctx;
+  ctx.sending = true;
   await ctx.read;
   const { wamid } = await deps.client.sendText(ctx.to, body, ctx.windowOpenAt, deps.now());
   // The message is out: a lost record must not turn it into a failure.
@@ -257,49 +264,15 @@ async function sendRaw(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
 const sendFixed = (ctx: Ctx, key: keyof (typeof WHATSAPP_COPY)["nl"]) =>
   send(ctx, WHATSAPP_COPY[ctx.locale][key]);
 
-/** At most 1000 characters, cut after a line or a sentence. */
-function cutReply(text: string): string {
-  if (text.length <= MAX_REPLY_CHARS) return text;
-  const head = text.slice(0, MAX_REPLY_CHARS + 1);
+/** At most `max` characters, cut after a line or a sentence. */
+function cutReply(text: string, max = MAX_REPLY_CHARS): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max + 1);
   const end = Math.max(
     head.lastIndexOf("\n"),
     ...[". ", "! ", "? "].map((s) => head.lastIndexOf(s) + 1),
   );
-  return head.slice(0, end > 0 ? end : MAX_REPLY_CHARS).trimEnd();
-}
-
-/** The accounts and payments of the money the question is about. Without the split in the
- *  mirror: everything, and no scope. An account the split does not name is personal. */
-function moneyFor(
-  question: string,
-  businessHashes: string[] | undefined,
-  bank: { accounts: Account[]; txs: Tx[] },
-) {
-  if (!businessHashes) return { accounts: bank.accounts, txs: bank.txs };
-  const business = new Set(businessHashes);
-  const wanted = BUSINESS_QUESTION.test(question);
-  const accounts = bank.accounts.filter((a) => {
-    const hash = createHash("sha256").update(`${MIRROR_ACCOUNT_PREFIX}${a.key}`).digest("hex");
-    return business.has(hash) === wanted;
-  });
-  const keys = new Set(accounts.map((a) => a.key));
-  return {
-    accounts,
-    txs: bank.txs.filter((t) => keys.has(t.accountKey)),
-    scope: wanted ? "zakelijk" : "persoonlijk",
-  };
-}
-
-/** A plain fact line with its ISO days and months in words. */
-function inWords(line: string, locale: "nl" | "en"): string {
-  const month = new Intl.DateTimeFormat(locale === "nl" ? "nl-NL" : "en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return line.replace(/\b\d{4}-\d{2}(-\d{2})?\b/g, (iso, day?: string) =>
-    day ? formatDay(locale, iso) : month.format(new Date(`${iso}-01T00:00:00Z`)),
-  );
+  return head.slice(0, end > 0 ? end : max).trimEnd();
 }
 
 /** The one bank read of a turn, and the chat tools over it. Throws `NoBankData`. */
@@ -308,6 +281,7 @@ async function readBank(
   today: string,
   locale: "nl" | "en",
   question: string,
+  history: readonly { role: string; content: string }[],
 ): Promise<readonly AgentToolDefinition[]> {
   const { deps, userId, signal } = ctx;
   const sessions = await raceAbort(deps.fetchSessions(userId), signal);
@@ -329,13 +303,16 @@ async function readBank(
     {
       asOf: today,
       locale,
-      ...moneyFor(question, mirror?.businessAccounts, bank),
+      ...moneyFor(question, history, mirror?.businessAccounts, bank),
       rules: mirror?.rules ?? [],
       bills: [],
       occurrences: [],
       flows: [],
       plan: null,
       dataFrom: addDays(today, 1 - UNATTENDED_DAYS),
+      // Read just now: a day without bookings up to today had none.
+      dataTo: today,
+      notIncluded: IMPORTED_NOT_INCLUDED,
       missing: bank.banks.filter((b) => b.state !== "ok").map((b) => b.bank),
     },
     { only: WHATSAPP_TOOL_NAMES },
@@ -348,9 +325,11 @@ async function chatHistory(ctx: Ctx, text: string) {
   const since = new Date(ctx.deps.now() - HISTORY_MS).toISOString();
   const rows = await raceAbort(ctx.deps.repo.recentChat(since, CHAT_MAX_HISTORY + 1), ctx.signal);
   const current = rows.map((m) => (m.role === "user" ? m.content : null)).lastIndexOf(text);
-  return (current < 0 ? rows : rows.slice(0, current))
-    .slice(-CHAT_MAX_HISTORY)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_MAX_QUESTION_CHARS * 2) }));
+  return (current < 0 ? rows : rows.slice(0, current)).slice(-CHAT_MAX_HISTORY).map((m) => ({
+    role: m.role,
+    // Scrubbed first: a cut could leave half an identifier that no scrub recognises.
+    content: scrubIdentifiers(m.content).slice(0, CHAT_MAX_QUESTION_CHARS * 2),
+  }));
 }
 
 async function converse(ctx: Ctx, text: string): Promise<Outcome> {
@@ -368,7 +347,8 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
     return "fallback";
   }
   throwIfAborted(ctx.signal);
-  const gate = await raceAbort(deps.budget("instinct-reply", userId), ctx.signal);
+  ctx.gate = deps.budget("instinct-reply", userId);
+  const gate = await raceAbort(ctx.gate, ctx.signal);
   if (!gate.ok) {
     await sendFixed(ctx, "budgetRefused");
     return "fallback";
@@ -381,14 +361,20 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
   /* Empty until the model first asks for a tool: the turn loop reads this same array. */
   const tools: AgentToolDefinition[] = [];
 
-  const step: ChatStep = async ({ messages, noTools }) => {
+  let showedBalances = false;
+  const step: ChatStep = async ({ messages, noTools, forceTool }) => {
     throwIfAborted(ctx.signal);
+    // A balances result with figures names what it leaves out; an error or a note does not.
+    showedBalances ||= messages.some(
+      (m) => m.role === "tool" && m.content.includes('"notIncluded"'),
+    );
     const out = await raceAbort(
       runAssistantStep(
         {
           locale: ctx.locale,
           today,
           noTools,
+          forceTool,
           messages: messages.map((m) =>
             m.role === "tool" ? { ...m, content: scrubToolContent(m.content) } : m,
           ),
@@ -417,7 +403,7 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
       tools.length === 0 &&
       out.type === "tool_calls" &&
       out.calls.some((c) => WHATSAPP_TOOL_NAMES.includes(c.name));
-    if (needsBank) tools.push(...(await readBank(ctx, today, ctx.locale, text)));
+    if (needsBank) tools.push(...(await readBank(ctx, today, ctx.locale, text, history)));
     return out;
   };
 
@@ -430,6 +416,7 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
       step,
       maxRounds: MAX_ROUNDS,
       trustEarlierFigures: false,
+      forceToolWhenUnchecked: true,
     });
   } catch (error) {
     if (!(error instanceof NoBankData)) throw error;
@@ -438,16 +425,17 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
   }
 
   if (outcome.kind === "answer") {
-    await send(ctx, cutReply(outcome.text), "answer");
+    const room = MAX_REPLY_CHARS - WHATSAPP_COPY[ctx.locale].importedNotIncluded.length - 1;
+    const body = showedBalances
+      ? withImportNote(cutReply(outcome.text, room), ctx.locale)
+      : cutReply(outcome.text);
+    await send(ctx, body, "answer");
     return "answered";
   }
-  if (outcome.kind === "facts") {
-    const lines = outcome.lines.filter((l) => l.trim() !== "").map((l) => inWords(l, ctx.locale));
-    if (lines.length > 0) await send(ctx, cutReply(lines.join("\n")), "answer");
-    else await sendFixed(ctx, "failed");
-  } else {
-    await sendFixed(ctx, outcome.kind === "advice-refusal" ? "adviceRefusal" : "help");
-  }
+  /* "facts" are bare amounts, without a label, the scope or what is missing: an honest
+   * failure reads better than that. */
+  if (outcome.kind === "facts") await sendFixed(ctx, "failed");
+  else await sendFixed(ctx, outcome.kind === "advice-refusal" ? "adviceRefusal" : "help");
   return "fallback";
 }
 
