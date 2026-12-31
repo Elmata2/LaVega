@@ -44,7 +44,8 @@ const B = randomUUID();
 const FROM_A = "31612345678";
 const FROM_B = "31687654321";
 const sendText = vi.fn<WhatsAppClient["sendText"]>(async () => ({ wamid: "out" }));
-const client = { sendText } as unknown as WhatsAppClient;
+const markRead = vi.fn<WhatsAppClient["markRead"]>(async () => undefined);
+const client = { sendText, markRead } as unknown as WhatsAppClient;
 const text = (from: string, body: string) => ({
   wamid: randomUUID(),
   from,
@@ -73,12 +74,16 @@ async function newCode(user: string): Promise<{ code: string; expiresAt: string 
   return made;
 }
 
-beforeEach(() => sendText.mockClear());
+beforeEach(() => {
+  sendText.mockClear();
+  markRead.mockClear();
+});
 
 test("a valid code (trimmed, any case) links the number and replies once", async () => {
   const { code } = await newCode(A);
   expect(await handle(FROM_A, `  ${code.toLowerCase()} \n`)).toBe("linked");
   expect(await userForPhone(db, phoneHash(`+${FROM_A}`))).toBe(A);
+  expect(markRead.mock.calls).toEqual([[expect.any(String), false]]);
   expect(sendText).toHaveBeenCalledTimes(1);
   expect(sendText.mock.calls[0]![1]).toBe(
     "Gekoppeld. Ik stuur je voortaan hier je dagelijkse bericht.",
@@ -112,6 +117,7 @@ test("an unknown number saying hallo gets no reply", async () => {
   expect(await handle(FROM_A, "LV-ABCDEFG")).toBe("ignored");
   expect(await handle(FROM_A, "LV-ABCDEFGHJ")).toBe("ignored");
   expect(sendText).not.toHaveBeenCalled();
+  expect(markRead).not.toHaveBeenCalled();
 });
 
 test("a code is single use and a second number cannot reuse it", async () => {
@@ -392,4 +398,42 @@ test("an inbound from a linked number whose settings row is gone stores no event
   const events = await pglite.query("SELECT 1 FROM personal.agent_events");
   await pglite.exec("SET ROLE lavega_runtime;");
   expect(events.rows).toHaveLength(0);
+});
+
+test("production wiring: a question shows ticks and dots, an approval button only ticks", async () => {
+  const { code } = await newCode(A);
+  await handle(FROM_A, code);
+  vi.stubEnv("MISTRAL_API_KEY", "test");
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      return new Response(JSON.stringify({ messages: [{ id: "out" }] }));
+    }),
+  );
+  try {
+    const { onLinked } = whatsappWebhookDependencies(() => db);
+    await onLinked!(A, { ...text(FROM_A, "Wat gaf ik uit?"), wamid: "wamid.q" });
+    await onLinked!(A, {
+      wamid: "wamid.b",
+      from: FROM_A,
+      at: Date.now(),
+      kind: "button",
+      buttonId: "approve:1",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+  expect(bodies.filter((b) => b.status === "read")).toEqual([
+    {
+      messaging_product: "whatsapp",
+      status: "read",
+      message_id: "wamid.q",
+      typing_indicator: { type: "text" },
+    },
+    { messaging_product: "whatsapp", status: "read", message_id: "wamid.b" },
+  ]);
+  expect(bodies[0]!.message_id).toBe("wamid.q");
 });

@@ -38,7 +38,12 @@ import type { LlmProvider } from "../agent/provider.js";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
 import { fetchForAgent } from "../agent/unattendedFetch.js";
 import { kindOf } from "../agent/errors.js";
-import { WindowClosedError, whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
+import {
+  showRead,
+  WindowClosedError,
+  whatsappClientFromEnv,
+  type WhatsAppClient,
+} from "./client.js";
 import { FRAMING_PHRASES, moreFacts, WHATSAPP_COPY } from "./copy.js";
 import type { Inbound } from "./webhook.js";
 
@@ -131,6 +136,9 @@ type Ctx = {
   locale: "nl" | "en";
   usage: { calls: number; input: number; output: number };
   reservation?: ReservationHandle;
+  /** The read receipt with typing dots. Never rejects; awaited before a send, so the dots cannot
+   *  arrive after the answer. */
+  read: Promise<void>;
   /** Aborted when the deadline passes so in-flight LLM/bank calls cancel before settlement. */
   signal: AbortSignal;
 };
@@ -159,6 +167,7 @@ export async function answerInbound(
   deps: ReplyDeps,
   userId: string,
   text: string,
+  wamid?: string,
 ): Promise<Outcome> {
   if (!(deps.limiter ?? defaultLimiter)(userId)) return "rate-limited";
 
@@ -179,6 +188,7 @@ export async function answerInbound(
       consentCurrent: settings.consentVersion === CONSENT_VERSION,
       locale: settings?.locale ?? "nl",
       usage: { calls: 0, input: 0, output: 0 },
+      read: wamid ? showRead(deps.client, wamid, true) : Promise.resolve(),
       signal: controller.signal,
     };
     const work = converse(ctx, text);
@@ -242,6 +252,7 @@ async function send(ctx: Ctx, body: string): Promise<void> {
 
 async function sendRaw(ctx: Ctx, body: string): Promise<void> {
   const { deps } = ctx;
+  await ctx.read;
   const { wamid } = await deps.client.sendText(ctx.to, body, ctx.windowOpenAt, deps.now());
   // The message is out: a lost record must not turn it into a failure.
   await deps.repo
@@ -430,6 +441,7 @@ export async function answerLinkedText(
       },
       userId,
       inbound.text,
+      inbound.wamid,
     );
   } catch (error) {
     console.log(JSON.stringify({ event: "whatsapp.reply_failed", kind: kindOf(error) }));

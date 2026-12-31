@@ -37,9 +37,15 @@ const TOKEN_REFUSED = 190;
 export const tokenFingerprint = (token: string): string =>
   createHash("sha256").update(token).digest("hex").slice(0, 8);
 
+/** A read receipt is a nicety: a slow Meta may not hold up the answer longer than this. */
+const READ_TIMEOUT_MS = 3000;
+
 export type WhatsAppEnv = { phoneNumberId: string; accessToken: string };
 
 export type WhatsAppClient = {
+  /** Blue ticks on the user's message. `typing` also shows the three dots, until the next
+   *  message or 25 seconds (Meta's limit): only pass it when an answer follows. */
+  markRead(wamid: string, typing: boolean): Promise<void>;
   sendTemplate(
     to: string,
     name: string,
@@ -62,18 +68,18 @@ export type WhatsAppClient = {
 export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch): WhatsAppClient {
   const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(env.phoneNumberId)}/messages`;
 
-  async function post(payload: Record<string, unknown>): Promise<{ wamid: string }> {
+  async function request(
+    payload: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<Response> {
     const response = await fetchImpl(url, {
       method: "POST",
       headers: {
         authorization: `Bearer ${env.accessToken}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        ...payload,
-      }),
+      body: JSON.stringify({ messaging_product: "whatsapp", ...payload }),
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
       const failure = (await response.json().catch(() => null)) as {
@@ -88,6 +94,11 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
         code === TOKEN_REFUSED ? tokenFingerprint(env.accessToken) : undefined,
       );
     }
+    return response;
+  }
+
+  async function post(payload: Record<string, unknown>): Promise<{ wamid: string }> {
+    const response = await request({ recipient_type: "individual", ...payload });
     const json = (await response.json().catch(() => null)) as {
       messages?: { id?: unknown }[];
     } | null;
@@ -97,6 +108,16 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
   }
 
   return {
+    async markRead(wamid, typing) {
+      await request(
+        {
+          status: "read",
+          message_id: wamid,
+          ...(typing ? { typing_indicator: { type: "text" } } : {}),
+        },
+        AbortSignal.timeout(READ_TIMEOUT_MS),
+      );
+    },
     sendTemplate: (to, name, lang, vars) =>
       post({
         to,
@@ -132,6 +153,25 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
         },
       }),
   };
+}
+
+/** `markRead` that never rejects: a lost receipt must not cost the user their answer. */
+export async function showRead(
+  client: WhatsAppClient,
+  wamid: string,
+  typing: boolean,
+): Promise<void> {
+  try {
+    await client.markRead(wamid, typing);
+  } catch (error) {
+    console.log(
+      JSON.stringify({
+        event: "whatsapp.read_failed",
+        kind: (error as Error)?.name,
+        ...(error instanceof WhatsAppSendError ? { status: error.status, code: error.code } : {}),
+      }),
+    );
+  }
 }
 
 /** The client from the environment, or null while the channel is not configured. */
