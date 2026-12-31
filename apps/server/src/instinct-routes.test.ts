@@ -501,3 +501,20 @@ test("the mirror takes account hashes, and nothing else in that field", async ()
       JSON.stringify(bad).slice(0, 80),
     ).toBe(400);
 });
+
+test("the mirror drops the account hashes while the consent is not the current text", async () => {
+  await repoFor("a").putSettings({
+    enabled: true,
+    channels: ["feed"],
+    sendHour: 8,
+    locale: "nl",
+    email: null,
+    consentVersion: "2026-12-v5",
+    consentedAt: "2026-11-10T08:00:00.000Z",
+  });
+  const body = { ...mirror, businessAccounts: ["a1".repeat(32)] };
+  expect((await call("a", "PUT", "/api/agent/mirror", body)).status).toBe(204);
+  const stored = await repoFor("a").getMirror();
+  expect(stored?.rules).toEqual(mirror.rules);
+  expect(stored).not.toHaveProperty("businessAccounts");
+});

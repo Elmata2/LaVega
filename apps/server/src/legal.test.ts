@@ -181,18 +181,25 @@ test("Mistral writes the WhatsApp answer and our code checks every amount", () =
   expect(text).not.toMatch(/schrijft zelf niets|writes nothing that is sent/);
 });
 
-test("the policy says what WhatsApp keeps: the 24 hour copy and the memories (nl and en)", () => {
+test("the policy promises no bank copy and no memory, and names the business codes (nl and en)", () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(text).not.toMatch(/24 uur een kopie|hoogstens 24 uur, om|kopie van hoogstens 24 uur/);
+  expect(text).not.toMatch(/at most 24 hours to answer|encrypted copy of them/);
+  expect(text).not.toMatch(/onthoud|remember|[Mm]emories|[Kk]opie van je transacties/);
   for (const needle of [
-    "Eén uitzondering: koppel je WhatsApp",
-    "De kopie van je transacties en saldi bewaren we hoogstens 24 uur",
-    "Wat LaVega onthoudt, bewaren we tot je het wist",
-    "we keep an encrypted copy of them for at most 24 hours",
-    "Memories are kept until you delete them",
+    "Transacties en saldi die we bij je bank ophalen, bewaart de server niet.",
+    "does not store the transactions or balances.",
+    "Ze komen niet in de database en niet in logboeken.",
+    "They are not written to the database or to logs.",
+    "nooit meer dan vier keer per dag",
+    "never more than four reads a day without you being there",
+    "onleesbaar gemaakte codes van je zakelijke rekeningen",
+    "scrambled codes of your business accounts",
+    "door waarden te proberen terug te vinden",
+    "can be found again by trying values",
     "hoogstens de laatste 8 uit de afgelopen 24 uur",
   ])
     expect(text, needle).toContain(needle);
-  expect(text).not.toContain("does not store the transactions or balances.");
 });
 
 test("the policy says the messages themselves are stored and can name a payee, amount and date", () => {
@@ -268,7 +275,7 @@ test("the owner-review marker sits in the source, once", async () => {
 test("the WhatsApp paragraph lists exactly what the question filter removes (W2)", async () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text).toContain(
-    "Eerst gaat er een filter over je vraag en de eerdere berichten dat rekeningnummers (IBAN, van elk land), e-mailadressen, Nederlandse telefoonnummers (06…, 010… en +31) en burgerservicenummers die de elfproef doorstaan eruit haalt; bedragen blijven staan",
+    "Voordat je vraag en de eerdere berichten naar Mistral gaan, zoekt een filter naar rekeningnummers (IBAN), e-mailadressen, Nederlandse telefoonnummers (06…, 010… en +31) en burgerservicenummers die de elfproef doorstaan, en vervangt wat het herkent; bedragen blijven staan. Het filter herkent niet alles",
   );
   expect(text).not.toMatch(/bedragen met € of EUR ervoor \(zoals € 45\) eruit haalt/);
   expect(text).not.toContain("amounts with € or EUR in front");
@@ -280,6 +287,10 @@ test("the WhatsApp paragraph lists exactly what the question filter removes (W2)
   expect(out).toContain("[TEL]");
   expect(out).toContain("[BSN]");
   expect(out).toContain("€ 45,00");
+  // The text says the filter misses other spellings: it does.
+  const missed = "+49 30 123456 en NL91.ABNA.0417.1643.00";
+  expect(scrubIdentifiers(missed)).toBe(missed);
+  expect(text).toContain("The filter does not recognise everything");
   // The first import of the whole core package takes a few seconds on a loaded CI runner.
 }, 30_000);
 

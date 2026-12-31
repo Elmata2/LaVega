@@ -12,7 +12,7 @@ import AgentSettings from "./AgentSettings";
 
 const V = "2026-12-v6";
 const NL_CONSENT =
-  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Koppel je WhatsApp, dan bewaren we die transacties en saldi versleuteld, hoogstens 24 uur, om je vragen te beantwoorden; anders bewaren we ze niet. Je vragen via WhatsApp en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums en namen van winkels en rekeningen, gaan naar Mistral (EU). Rekeningnummers sturen we niet mee. LaVega kan voorkeuren en doelen onthouden die je noemt; je kunt ze altijd bekijken en wissen. Wel bewaren we je instellingen, een kopie van je categorieregels en naderende deadlines die je browser ons doorgeeft, en de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
+  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. Je vragen, de recente berichten van dat gesprek (hoogstens 24 uur terug) en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums, categorieën, abonnementen, namen van banken en de namen van winkels, van personen en bedrijven die je betaalt of van wie je geld krijgt, en van je rekeningen, gaan naar Mistral (EU), dat het antwoord schrijft. Rekeningnummers uit je bankgegevens sturen we niet mee. Typ je zelf persoonlijke informatie die ons filter niet herkent, dan gaat die ook naar Mistral. Wel bewaren we je instellingen en wat je browser ons doorgeeft: een kopie van je categorieregels, naderende deadlines en onleesbaar gemaakte codes van je zakelijke rekeningen, om zakelijk en privégeld uit elkaar te houden. Ook bewaren we de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
 const c = instinctCopy.nl;
 
 let root: Root | null = null;
@@ -548,6 +548,10 @@ test("outdated consent shows a re-consent prompt and saves with the current vers
   const api = fakeApi(load({ settings: on({ consentVersion: "2026-01-v0" }) }));
   await render(api);
   expect(container!.textContent).toContain(c.reconsentTitle);
+  expect(container!.textContent).toContain(
+    "Tot je bevestigt, staan antwoorden via WhatsApp op pauze.",
+  );
+  expect(instinctCopy.en.reconsentBody).toContain("WhatsApp answers are paused until you confirm.");
   expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
     NL_CONSENT,
   );

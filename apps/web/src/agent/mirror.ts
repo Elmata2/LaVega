@@ -20,7 +20,9 @@ import { instinctCopy } from "../copy/instinct.js";
  * things it needs to phrase a message: the category rules, the dates of coming
  * deadlines, and one card-offer figure. Nothing else goes. No flow amounts, no
  * transactions, no counterparties, no IBANs: the server rejects any other key.
- * Which accounts are business money goes as hashes of their keys, nothing else.
+ * Which accounts are business money goes as SHA-256 hashes of their keys (a key can be
+ * the IBAN). The hash is unsalted, so it does not hide an IBAN: it can be found back by
+ * trying values. The server stores it sealed, and only under the current consent.
  * Sync runs only for opted-in users and stops the moment the agent is off. */
 
 export const MIRROR_DEBOUNCE_MS = 2000;

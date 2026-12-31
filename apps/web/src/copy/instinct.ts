@@ -89,7 +89,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
   nl: {
     title: "Dagelijkse melding",
     consent:
-      "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Koppel je WhatsApp, dan bewaren we die transacties en saldi versleuteld, hoogstens 24 uur, om je vragen te beantwoorden; anders bewaren we ze niet. Je vragen via WhatsApp en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums en namen van winkels en rekeningen, gaan naar Mistral (EU). Rekeningnummers sturen we niet mee. LaVega kan voorkeuren en doelen onthouden die je noemt; je kunt ze altijd bekijken en wissen. Wel bewaren we je instellingen, een kopie van je categorieregels en naderende deadlines die je browser ons doorgeeft, en de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.",
+      "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. Je vragen, de recente berichten van dat gesprek (hoogstens 24 uur terug) en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums, categorieën, abonnementen, namen van banken en de namen van winkels, van personen en bedrijven die je betaalt of van wie je geld krijgt, en van je rekeningen, gaan naar Mistral (EU), dat het antwoord schrijft. Rekeningnummers uit je bankgegevens sturen we niet mee. Typ je zelf persoonlijke informatie die ons filter niet herkent, dan gaat die ook naar Mistral. Wel bewaren we je instellingen en wat je browser ons doorgeeft: een kopie van je categorieregels, naderende deadlines en onleesbaar gemaakte codes van je zakelijke rekeningen, om zakelijk en privégeld uit elkaar te houden. Ook bewaren we de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.",
     privacyLink: "Lees het privacybeleid",
     consentCheckbox: "Ik snap dit en geef toestemming",
     switchLabel: "Stuur me een dagelijkse melding",
@@ -130,7 +130,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     whatsappLinked: (phone) => `Gekoppeld aan ${phone}`,
     whatsappLink: "Koppel WhatsApp",
     whatsappAiConsent:
-      "Stel je via WhatsApp een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. We bewaren die versleuteld, hoogstens 24 uur, om je vragen te beantwoorden. Je vragen via WhatsApp, de eerdere berichten van het gesprek en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums en namen van winkels, andere tegenpartijen (ook personen) en rekeningen, gaan naar Mistral (EU). Rekeningnummers sturen we niet mee. Je vraag kan persoonlijke informatie bevatten die ons filter niet herkent; die gaat dan ook naar Mistral. LaVega kan voorkeuren en doelen onthouden die je noemt; je kunt ze altijd bekijken en wissen.",
+      "Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. Je vragen, de recente berichten van dat gesprek (hoogstens 24 uur terug) en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums, categorieën, abonnementen, namen van banken en de namen van winkels, van personen en bedrijven die je betaalt of van wie je geld krijgt, en van je rekeningen, gaan naar Mistral (EU), dat het antwoord schrijft. Rekeningnummers uit je bankgegevens sturen we niet mee. Typ je zelf persoonlijke informatie die ons filter niet herkent, dan gaat die ook naar Mistral.",
     whatsappUnlink: "Ontkoppel WhatsApp",
     whatsappSend: (number) =>
       number
@@ -146,7 +146,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     whatsappUnlinkFailed: "Ontkoppelen is niet gelukt. Probeer het opnieuw.",
     reconsentTitle: "Opnieuw toestemming nodig",
     reconsentBody:
-      "De tekst waarop je toestemming gaf is veranderd. Lees hem en bevestig opnieuw, anders krijg je geen meldingen meer.",
+      "De tekst waarop je toestemming gaf is veranderd. Lees hem en bevestig opnieuw, anders krijg je geen meldingen meer. Tot je bevestigt, staan antwoorden via WhatsApp op pauze.",
     reconsentButton: "Geef opnieuw toestemming",
     feed: {
       title: "Meldingen",
@@ -170,7 +170,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
   en: {
     title: "Daily message",
     consent:
-      "Each morning LaVega reads your transactions and balances from the last 90 days at your bank, without you being there, to make at most one message a day. If you link WhatsApp, we keep those transactions and balances encrypted for at most 24 hours to answer your questions; otherwise we do not store them. Your WhatsApp questions and the data needed for the answer, such as amounts, balances, dates and the names of shops and accounts, go to Mistral (EU). We do not send account numbers. LaVega can remember preferences and goals you mention; you can always view and delete them. We do store your settings, a copy of your category rules and upcoming deadlines that your browser passes to us, and the messages themselves, for 90 days. A message can name a counterparty, an amount and a date and arrives through the channels you choose: in LaVega, by email, via WhatsApp or as a push notification. A push notification and the daily WhatsApp message only say there is a message; you read the content in LaVega or in your email. You can turn this off at any time; we then delete everything the daily message stores. Your bank link stays. More is in the privacy policy.",
+      "Each morning LaVega reads your transactions and balances from the last 90 days at your bank, without you being there, to make at most one message a day. We do not store those transactions and balances. If you link WhatsApp and ask a question there, LaVega also reads your transactions and balances at that moment, at most 3 times a day. Your questions, the recent messages of that conversation (at most 24 hours back) and the data needed for the answer, such as amounts, balances, dates, categories, subscriptions, bank names and the names of shops, of people and companies you pay or receive money from, and of your accounts, go to Mistral (EU), which writes the answer. We do not send account numbers from your bank data. If you type personal information our filter does not recognise, that also goes to Mistral. We do store your settings and what your browser passes to us: a copy of your category rules, upcoming deadlines and scrambled codes of your business accounts, used to keep business and personal money apart. We also store the messages themselves, for 90 days. A message can name a counterparty, an amount and a date and arrives through the channels you choose: in LaVega, by email, via WhatsApp or as a push notification. A push notification and the daily WhatsApp message only say there is a message; you read the content in LaVega or in your email. You can turn this off at any time; we then delete everything the daily message stores. Your bank link stays. More is in the privacy policy.",
     privacyLink: "Read the privacy policy",
     consentCheckbox: "I understand and give consent",
     switchLabel: "Send me a daily message",
@@ -211,7 +211,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     whatsappLinked: (phone) => `Linked to ${phone}`,
     whatsappLink: "Link WhatsApp",
     whatsappAiConsent:
-      "If you ask a question over WhatsApp, LaVega also reads your transactions and balances at that moment, at most 3 times a day. We keep them encrypted for at most 24 hours to answer your questions. Your WhatsApp questions, the earlier messages of the conversation and the data needed for the answer, such as amounts, balances, dates and the names of shops, other counterparties (also people) and accounts, go to Mistral (EU). We do not send account numbers. Your question can contain personal information our filter does not recognise; that also goes to Mistral. LaVega can remember preferences and goals you mention; you can always view and delete them.",
+      "If you link WhatsApp and ask a question there, LaVega also reads your transactions and balances at that moment, at most 3 times a day. Your questions, the recent messages of that conversation (at most 24 hours back) and the data needed for the answer, such as amounts, balances, dates, categories, subscriptions, bank names and the names of shops, of people and companies you pay or receive money from, and of your accounts, go to Mistral (EU), which writes the answer. We do not send account numbers from your bank data. If you type personal information our filter does not recognise, that also goes to Mistral.",
     whatsappUnlink: "Unlink WhatsApp",
     whatsappSend: (number) =>
       number
@@ -227,7 +227,7 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     whatsappUnlinkFailed: "Unlinking failed. Try again.",
     reconsentTitle: "Consent needed again",
     reconsentBody:
-      "The text you consented to has changed. Read it and confirm again, otherwise you will stop receiving alerts.",
+      "The text you consented to has changed. Read it and confirm again, otherwise you will stop receiving alerts. WhatsApp answers are paused until you confirm.",
     reconsentButton: "Give consent again",
     feed: {
       title: "Alerts",

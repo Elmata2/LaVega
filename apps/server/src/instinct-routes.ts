@@ -267,9 +267,12 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
 
   app.put("/api/agent/mirror", (c) =>
     withAgent(c, async (repo) => {
-      if (!(await isEnabled(repo))) return off(c);
+      const settings = await repo.getSettings();
+      if (settings?.enabled !== true) return off(c);
       const mirror = parseMirror(await readBody(c.req.raw));
       if (!mirror) return c.json({ problems: ["Invalid mirror"], code: "invalid" }, 400);
+      // Only the current consent text names the codes of the business accounts.
+      if (settings.consentVersion !== CONSENT_VERSION) delete mirror.businessAccounts;
       // "skipped" = turned off since the check above: nothing was written.
       if ((await repo.putMirror(mirror)) === "skipped") return off(c);
       return c.body(null, 204);
@@ -312,8 +315,9 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
   app.post("/api/agent/whatsapp/link-code", (c) =>
     withAgent(c, async (repo) => {
       if (!(await isEnabled(repo))) return off(c);
-      /* WhatsApp questions go to the AI provider (Mistral, EU) to pick a calculation. That is
-       * a separate agreement from the daily message, so the code is refused without it. */
+      /* WhatsApp questions, the recent messages and the data needed for the answer go to the
+       * AI provider (Mistral, EU), which writes the answer. That is a separate agreement from
+       * the daily message, so the code is refused without it. */
       const body = await readBody(c.req.raw);
       if (!isRecord(body) || !hasOnly(body, ["aiConsent"]) || body.aiConsent !== true)
         return c.json(

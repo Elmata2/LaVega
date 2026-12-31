@@ -63,7 +63,7 @@ Create ONE template in WhatsApp Manager, category **Utility**, with the same nam
 - The code sends the language code `nl` or `en` literally (`apps/server/src/whatsapp/channel.ts`). A template approved only as `en_US` is not found. Codes: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/supported-languages
 - If a user's language has no approved entry, Meta answers error 132001 (https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes). The code retries once in the other language and logs `instinct.whatsapp_template_language_fallback`; if neither exists, the send fails. Create both.
 - What gets a utility template re-classified as marketing: mixed content (for example a promotion next to a status), or unclear content. Since 9 Apr 2025 a template Meta judges to be marketing is approved as marketing, charged at the marketing rate, with about one day of notice. Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization . Keep the body as above: no link, no offer, no emoji, no variable.
-- Review can take up to 24 hours (same templates overview page). Whether a body with zero variables and only five words is accepted: not confirmed; if it is rejected, the wording is a product decision. Do not add variables: the 0-variable text is what consent version `2026-12-v5` promises.
+- Review can take up to 24 hours (same templates overview page). Whether a body with zero variables and only five words is accepted: not confirmed; if it is rejected, the wording is a product decision. Do not add variables: the 0-variable text is what consent version `2026-12-v6` promises.
 - Check: both entries show status Approved and category Utility.
 
 ### 7. Vercel variables (Production, and Preview if you test there)
@@ -124,8 +124,6 @@ Apply as the schema owner, a role with `BYPASSRLS` (0040 and 0041 refuse to run 
 
 Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2026-12-v6`. Linked users confirm the new text again in Meldingen (the existing re-consent card). Until they do, the daily message pauses and a question gets a fixed "confirm the new consent" reply. The link stays; they do not have to link again. A link without the WhatsApp AI consent gets a fixed reply that asks to link again.
 
-The new text already describes the sealed 24 hour copy of bank data and the memories. The code for both comes later. Until then LaVega keeps no copy and no memories, and there is nothing to view or delete.
-
 - Check: #348 is closed; `apps/server/src/legal.ts` no longer holds the `DRAFT: owner legal review pending` marker.
 
 ### 11. Meta's AI rule and Mistral training
@@ -139,7 +137,7 @@ The new text already describes the sealed 24 hour copy of bank data and the memo
 
 1. Meta console: the webhook shows Verified. A GET answers 403 both when `WHATSAPP_VERIFY_TOKEN` is unset and when it does not match, so a 403 alone does not say which; run the preflight.
 2. In the app, go to Meldingen, section "Dagelijkse melding". Connect a bank first if the app asks (`Koppel eerst een bank, dan kun je dit aanzetten.`). Tick "Ik snap dit en geef toestemming" and press "Zet aan". The WhatsApp checkbox stays disabled with `Koppel eerst je nummer om dit te kiezen.` until a number is linked (`apps/web/src/views/AgentSettings.tsx`: `disabled={wa.status !== "linked"}`).
-3. Tick the WhatsApp consent box (starts "Stel je via WhatsApp een vraag, dan leest LaVega...") and press "Koppel WhatsApp". The app shows "Jouw code", the number to message, and "Wachten op je bericht...". The button is marked disabled until the box is ticked.
+3. Tick the WhatsApp consent box (starts "Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega...") and press "Koppel WhatsApp". The app shows "Jouw code", the number to message, and "Wachten op je bericht...". The button is marked disabled until the box is ticked.
    Send the code from your phone to the LaVega number. Expect "Gekoppeld. Ik stuur je voortaan hier je dagelijkse bericht." on the phone and "WhatsApp is gekoppeld." in the app, then "Gekoppeld aan +...". Not received: Meta console webhook logs, then Vercel function logs for `whatsapp.inbound_failed`.
    Now tick the checkbox "WhatsApp" and press "Bewaar instellingen" (expect "Bewaard."). Only now is WhatsApp a daily channel: the save adds `whatsapp` to the channels only when the link exists. Skip this and the daily message in step 5 never goes to WhatsApp.
 4. Send three messages (needs a connected bank and `MISTRAL_API_KEY`):
