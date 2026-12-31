@@ -62,6 +62,7 @@ export type ChatEnvelope = {
   data: unknown;
   truncated: boolean;
   totalRows: number;
+  missingBanks?: string[];
 };
 
 type ToolSpec = {
@@ -195,6 +196,11 @@ export const CHAT_TOOL_SPECS: readonly ToolSpec[] = [
 
 export const CHAT_TOOL_NAMES: readonly string[] = CHAT_TOOL_SPECS.map((s) => s.name);
 
+/** WhatsApp has no plan and no bills to read. */
+export const WHATSAPP_TOOL_NAMES: readonly string[] = CHAT_TOOL_NAMES.filter(
+  (n) => n !== "plan_summary" && n !== "upcoming_bills",
+);
+
 /* --- helpers --- */
 
 /** Bad arguments. `hint` says what to fix, in words the model can act on; it never
@@ -295,7 +301,8 @@ function dailyInput(view: VaultView, txs: Tx[]): DailyInput {
   };
 }
 
-function coverageOf(txs: readonly Tx[]): { from: string; to: string } | null {
+/** First to last row, never before the first day the source can hold. */
+function coverageOf(view: VaultView, txs: readonly Tx[]): { from: string; to: string } | null {
   let from: string | null = null;
   let to: string | null = null;
   for (const t of txs) {
@@ -303,7 +310,9 @@ function coverageOf(txs: readonly Tx[]): { from: string; to: string } | null {
     if (from === null || t.date < from) from = t.date;
     if (to === null || t.date > to) to = t.date;
   }
-  return from === null || to === null ? null : { from, to };
+  if (from === null || to === null) return null;
+  if (view.dataFrom !== undefined && view.dataFrom > from) from = view.dataFrom;
+  return from > to ? null : { from, to };
 }
 
 /** Does the data reach the asked period? A tail within the bank's usual lag is not a gap. */
@@ -334,6 +343,9 @@ function envelope(view: VaultView, piece: Piece): ChatEnvelope {
     data: capped.value,
     truncated: capped.truncated || piece.truncated === true,
     totalRows: capped.totalRows,
+    ...(view.missing?.length
+      ? { missingBanks: view.missing.map((b) => cleanName(b, NAME_MAX)) }
+      : {}),
   };
 }
 
@@ -437,7 +449,7 @@ function instinctHandler(
   }
   const call: ToolCall = parseToolCall({ tool: name, ...rest });
   if (call.tool === "unknown") throw new ArgError(instinctHint(rest));
-  const cov = coverageOf(scopeTxs);
+  const cov = coverageOf(view, scopeTxs);
   const r = runTool(call, dailyInput(view, statisticsTxs(view, txs)), view.locale, {
     windowDays: CHAT_WINDOW_DAYS,
   });
@@ -445,6 +457,20 @@ function instinctHandler(
   const outside = f.covered === 0;
   const foreign = (from: string, to: string) => foreignIn(txs, from, to);
   const m = (cents: number) => money(view, cents);
+
+  /* A period the data does not reach has no amount at all: a zero would read as a fact. */
+  const range =
+    "date" in call
+      ? {
+          asked: { date: call.date },
+          from: call.tool === "compare_weekday" ? addDays(call.date, -7) : call.date,
+          to: call.date,
+        }
+      : "from" in call
+        ? { asked: { from: call.from, to: call.to }, from: call.from, to: call.to }
+        : undefined;
+  if (!outside && range && dataCovers(cov, range.from, range.to, view.asOf) === "none")
+    return envelope(view, { coverage: cov, data: { ...range.asked, dataCovers: "none" } });
 
   switch (call.tool) {
     case "spending_on_day": {
@@ -526,7 +552,7 @@ function upcomingCharges(view: VaultView, args: Record<string, unknown>): ChatEn
     amount: money(view, num(f[`charge${n + 1}Cents`])),
   }));
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: coverageOf(view, view.txs),
     data: {
       days: call.days,
       charges,
@@ -568,7 +594,7 @@ function balances(view: VaultView, al: Aliases): ChatEnvelope {
       };
     });
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: coverageOf(view, view.txs),
     data: {
       accounts: rows,
       assets: money(view, assets),
@@ -650,9 +676,19 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
     category: cleanName(x.cat, NAME_MAX),
     account: al.byKey.get(x.t.accountKey) ?? "a?",
   }));
+  const cov = coverageOf(view, scope);
+  const covers = dataCovers(cov, args.from, args.to, view.asOf);
+  if (covers === "none")
+    return envelope(view, { coverage: cov, data: { rows: [], matched: 0, dataCovers: covers } });
   return envelope(view, {
-    coverage: coverageOf(scope),
-    data: { rows: shown, matched: rows.length, sum: money(view, eurSum), sumCurrency: "EUR" },
+    coverage: cov,
+    data: {
+      dataCovers: covers,
+      rows: shown,
+      matched: rows.length,
+      sum: money(view, eurSum),
+      sumCurrency: "EUR",
+    },
     truncated: rows.length > shown.length,
   });
 }
@@ -665,9 +701,14 @@ function subscriptions(view: VaultView): ChatEnvelope {
     { asOf: view.asOf },
   );
   const total = subs.reduce((s, x) => s + x.monthlyCents, 0);
+  /* A yearly charge needs a year of rows to be seen twice. */
+  const shortHistory = view.dataFrom !== undefined && view.dataFrom > addDays(view.asOf, -366);
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: coverageOf(view, view.txs),
     data: {
+      ...(shortHistory
+        ? { note: "Quarterly and yearly subscriptions are not visible in this period of data." }
+        : {}),
       subscriptions: subs.slice(0, 30).map((s) => ({
         name: cleanName(s.name, NAME_MAX),
         function: s.function,
@@ -708,14 +749,22 @@ function monthlyTotalsTool(view: VaultView, args: Record<string, unknown>): Chat
     .filter(([m]) => m <= thisMonth)
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(-n);
+  const cov = coverageOf(view, view.txs);
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: cov,
     data: {
-      months: picked.map(([month, b]) => ({
-        month,
-        income: money(view, b.in),
-        spent: money(view, b.out),
-      })),
+      months: picked.map(([month, b]) => {
+        const last = addDays(`${month}-28`, 4).slice(0, 7);
+        const covers = dataCovers(cov, `${month}-01`, addDays(`${last}-01`, -1), view.asOf);
+        return covers === "none"
+          ? { month, dataCovers: covers }
+          : {
+              month,
+              income: money(view, b.in),
+              spent: money(view, b.out),
+              dataCovers: covers,
+            };
+      }),
       foreignExcluded: picked.reduce((sum, [, b]) => sum + b.foreign, 0),
     },
   });
@@ -835,7 +884,10 @@ function upcomingBills(view: VaultView, args: Record<string, unknown>): ChatEnve
 /* --- the registry --- */
 
 /** The eleven tools bound to one vault. Handlers return the capped envelope. */
-export function createChatTools(view: VaultView): readonly AgentToolDefinition[] {
+export function createChatTools(
+  view: VaultView,
+  options: { only?: readonly string[] } = {},
+): readonly AgentToolDefinition[] {
   const al = aliasesOf(view.accounts);
   const handlers: Record<string, (args: Record<string, unknown>) => ChatEnvelope> = {
     spending_on_day: (a) => {
@@ -875,7 +927,8 @@ export function createChatTools(view: VaultView): readonly AgentToolDefinition[]
     },
     upcoming_bills: (a) => upcomingBills(view, a),
   };
-  const defs: AgentToolDefinition[] = CHAT_TOOL_SPECS.map((s) => ({
+  const specs = CHAT_TOOL_SPECS.filter((s) => options.only?.includes(s.name) ?? true);
+  const defs: AgentToolDefinition[] = specs.map((s) => ({
     ...s,
     scope: "read",
     handler: async (input) => {

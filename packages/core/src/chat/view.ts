@@ -20,4 +20,8 @@ export type VaultView = {
   /** Which half of the money the lists above are about ("persoonlijk", "zakelijk" ...),
    *  as the owner has it selected. Echoed in every result so the answer can say so. */
   scope?: string;
+  /** The first day the source can hold, for a source with a short history. */
+  dataFrom?: string;
+  /** Banks that could not be read. Every result names them. */
+  missing?: string[];
 };

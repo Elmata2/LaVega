@@ -155,7 +155,10 @@ const INITIAL_PHASE: Extract<ChatTurnPhase, { kind: "tool_round" }> = {
 
 type ActivePhase = Exclude<ChatTurnPhase, { kind: "done" }>;
 
-function prepareStep(phase: ActivePhase): {
+function prepareStep(
+  phase: ActivePhase,
+  maxRounds: number,
+): {
   noTools: boolean;
   shouldNudge: boolean;
   nextPhase: ActivePhase;
@@ -164,7 +167,7 @@ function prepareStep(phase: ActivePhase): {
     return { noTools: true, shouldNudge: false, nextPhase: phase };
   }
   const round = phase.round + 1;
-  const noTools = phase.toolsClosed || round >= CHAT_MAX_ROUNDS;
+  const noTools = phase.toolsClosed || round >= maxRounds;
   const shouldNudge = noTools && !phase.nudged;
   return {
     noTools,
@@ -238,7 +241,13 @@ export async function runChatTurn(input: {
   step: ChatStep;
   /** Called once per round that asks for tools, with the tool names only. */
   onRound?: (toolNames: string[]) => void;
+  /** Model calls while tools are possible; the last one is answer-only. */
+  maxRounds?: number;
+  /** False: an amount from an earlier message, either side, no longer counts as checked. */
+  trustEarlierFigures?: boolean;
 }): Promise<ChatTurnOutcome> {
+  const maxRounds = input.maxRounds ?? CHAT_MAX_ROUNDS;
+  const trusted = input.trustEarlierFigures ?? true;
   const question = scrubIdentifiers(input.question).slice(0, CHAT_MAX_QUESTION_CHARS);
   const earlier = input.history.slice(-CHAT_MAX_HISTORY);
   const messages: ChatTurnMessage[] = [
@@ -248,15 +257,16 @@ export async function runChatTurn(input: {
     })),
     { role: "user", content: question },
   ];
-  const userTexts = [question, ...earlier.filter((m) => m.role === "user").map((m) => m.content)];
-  const earlierAnswers = earlier.filter((m) => m.role === "assistant").map((m) => m.content);
+  const sources = trusted ? earlier : [];
+  const userTexts = [question, ...sources.filter((m) => m.role === "user").map((m) => m.content)];
+  const earlierAnswers = sources.filter((m) => m.role === "assistant").map((m) => m.content);
   const results: string[] = [];
   const usedIds = new Set<string>();
 
   let phase: ChatTurnPhase = INITIAL_PHASE;
 
-  for (let steps = 0; steps < CHAT_MAX_STEPS && phase.kind !== "done"; steps += 1) {
-    const prepared = prepareStep(phase);
+  for (let steps = 0; steps < maxRounds + 2 && phase.kind !== "done"; steps += 1) {
+    const prepared = prepareStep(phase, maxRounds);
     phase = prepared.nextPhase;
     if (prepared.shouldNudge) {
       messages.push({ role: "user", content: NO_MORE_TOOLS });

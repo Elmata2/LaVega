@@ -195,6 +195,7 @@ const SKIP_KEYS = new Set([
   "function",
   "type",
   "dataCovers",
+  "note",
   "reason",
   "status",
   "weekday",
