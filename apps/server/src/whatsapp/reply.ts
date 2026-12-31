@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   addDays,
   amsterdamDay,
@@ -6,10 +6,14 @@ import {
   CHAT_MAX_QUESTION_CHARS,
   createChatTools,
   detectChatLanguage,
+  formatDay,
+  MIRROR_ACCOUNT_PREFIX,
   runChatTurn,
   WHATSAPP_TOOL_NAMES,
+  type Account,
   type AgentToolDefinition,
   type ChatStep,
+  type Tx,
 } from "@lavega/core";
 import {
   createAgentRepository,
@@ -60,6 +64,8 @@ const MAX_ROUNDS = 3;
 const HISTORY_MS = 24 * 60 * 60 * 1000;
 const MAX_REPLY_CHARS = 1000;
 const MESSAGES_PER_HOUR = 20;
+/** A question with one of these words is about business money, any other about personal. */
+const BUSINESS_QUESTION = /(?<!\p{L})(zakelijk|zakelijke|bedrijf|business|company)(?!\p{L})/iu;
 
 export type Outcome =
   | "answered"
@@ -262,11 +268,46 @@ function cutReply(text: string): string {
   return head.slice(0, end > 0 ? end : MAX_REPLY_CHARS).trimEnd();
 }
 
+/** The accounts and payments of the money the question is about. Without the split in the
+ *  mirror: everything, and no scope. An account the split does not name is personal. */
+function moneyFor(
+  question: string,
+  businessHashes: string[] | undefined,
+  bank: { accounts: Account[]; txs: Tx[] },
+) {
+  if (!businessHashes) return { accounts: bank.accounts, txs: bank.txs };
+  const business = new Set(businessHashes);
+  const wanted = BUSINESS_QUESTION.test(question);
+  const accounts = bank.accounts.filter((a) => {
+    const hash = createHash("sha256").update(`${MIRROR_ACCOUNT_PREFIX}${a.key}`).digest("hex");
+    return business.has(hash) === wanted;
+  });
+  const keys = new Set(accounts.map((a) => a.key));
+  return {
+    accounts,
+    txs: bank.txs.filter((t) => keys.has(t.accountKey)),
+    scope: wanted ? "zakelijk" : "persoonlijk",
+  };
+}
+
+/** A plain fact line with its ISO days and months in words. */
+function inWords(line: string, locale: "nl" | "en"): string {
+  const month = new Intl.DateTimeFormat(locale === "nl" ? "nl-NL" : "en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return line.replace(/\b\d{4}-\d{2}(-\d{2})?\b/g, (iso, day?: string) =>
+    day ? formatDay(locale, iso) : month.format(new Date(`${iso}-01T00:00:00Z`)),
+  );
+}
+
 /** The one bank read of a turn, and the chat tools over it. Throws `NoBankData`. */
 async function readBank(
   ctx: Ctx,
   today: string,
   locale: "nl" | "en",
+  question: string,
 ): Promise<readonly AgentToolDefinition[]> {
   const { deps, userId, signal } = ctx;
   const sessions = await raceAbort(deps.fetchSessions(userId), signal);
@@ -288,8 +329,7 @@ async function readBank(
     {
       asOf: today,
       locale,
-      accounts: bank.accounts,
-      txs: bank.txs,
+      ...moneyFor(question, mirror?.businessAccounts, bank),
       rules: mirror?.rules ?? [],
       bills: [],
       occurrences: [],
@@ -377,7 +417,7 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
       tools.length === 0 &&
       out.type === "tool_calls" &&
       out.calls.some((c) => WHATSAPP_TOOL_NAMES.includes(c.name));
-    if (needsBank) tools.push(...(await readBank(ctx, today, ctx.locale)));
+    if (needsBank) tools.push(...(await readBank(ctx, today, ctx.locale, text)));
     return out;
   };
 
@@ -401,8 +441,10 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
     await send(ctx, cutReply(outcome.text), "answer");
     return "answered";
   }
-  if (outcome.kind === "facts" && outcome.lines.length > 0) {
-    await send(ctx, cutReply(outcome.lines.join("\n")), "answer");
+  if (outcome.kind === "facts") {
+    const lines = outcome.lines.filter((l) => l.trim() !== "").map((l) => inWords(l, ctx.locale));
+    if (lines.length > 0) await send(ctx, cutReply(lines.join("\n")), "answer");
+    else await sendFixed(ctx, "failed");
   } else {
     await sendFixed(ctx, outcome.kind === "advice-refusal" ? "adviceRefusal" : "help");
   }

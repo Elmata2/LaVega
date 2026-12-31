@@ -1,8 +1,13 @@
 import {
+  accountScope,
   amsterdamDay,
   cardOfferOf,
   isRuleV2,
+  MAX_MIRROR_ACCOUNTS,
+  MIRROR_ACCOUNT_PREFIX,
+  type Account,
   type AgentMirror,
+  type EntityProfile,
   type LegacyRule,
   type PlanResult,
   type Rule,
@@ -15,6 +20,7 @@ import { instinctCopy } from "../copy/instinct.js";
  * things it needs to phrase a message: the category rules, the dates of coming
  * deadlines, and one card-offer figure. Nothing else goes. No flow amounts, no
  * transactions, no counterparties, no IBANs: the server rejects any other key.
+ * Which accounts are business money goes as hashes of their keys, nothing else.
  * Sync runs only for opted-in users and stops the moment the agent is off. */
 
 export const MIRROR_DEBOUNCE_MS = 2000;
@@ -49,12 +55,35 @@ function toLegacyRule(rule: Rule): LegacyRule | null {
   return { id: rule.id, match: condition.value, category: action.category };
 }
 
+/** What the server's bank read can key a business account by: the account key, and the
+ *  IBAN where it differs (a merged account can keep a CSV key). Keys come first under
+ *  the cap. */
+export function businessAccountKeys(
+  accounts: readonly Account[],
+  profiles: readonly EntityProfile[],
+): string[] {
+  const business = accounts.filter((a) => accountScope(a, profiles) === "business");
+  const keys = [...business.map((a) => a.key), ...business.map((a) => a.iban)];
+  return [...new Set(keys.filter(Boolean))].slice(0, MAX_MIRROR_ACCOUNTS);
+}
+
+export function hashAccountKeys(keys: readonly string[]): Promise<string[]> {
+  return Promise.all(
+    keys.map(async (key) => {
+      const bytes = new TextEncoder().encode(MIRROR_ACCOUNT_PREFIX + key);
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    }),
+  );
+}
+
 export function buildMirror(i: {
   rules: Rule[];
   flows: ScheduledFlow[];
   plan: PlanResult | null;
   now: Date;
   locale?: "nl" | "en";
+  businessAccounts?: string[];
 }): AgentMirror {
   const otherLabel = instinctCopy[i.locale ?? "nl"].mirrorOtherDue;
   // The Amsterdam day, as the server computes it: UTC is a day behind from 00:00 to 02:00 local.
@@ -82,6 +111,7 @@ export function buildMirror(i: {
       .map((r) => ({ id: r.id, match: clip(r.match, 200), category: clip(r.category, 100) })),
     dueDates,
     cardOffer: cardOfferOf(i.plan, today),
+    ...(i.businessAccounts ? { businessAccounts: i.businessAccounts } : {}),
   };
 }
 

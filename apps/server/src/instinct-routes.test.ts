@@ -481,3 +481,23 @@ test("a mirror, push or link code that loses the turn-off race answers 409 agent
     expect((await pglite.query(`SELECT 1 FROM personal.agent_${t}`)).rows, t).toHaveLength(0);
   await pglite.exec("SET ROLE lavega_runtime;");
 });
+
+test("the mirror takes account hashes, and nothing else in that field", async () => {
+  await call("a", "PUT", "/api/agent/settings", enable);
+  const hash = "a1".repeat(32);
+  expect(
+    (await call("a", "PUT", "/api/agent/mirror", { ...mirror, businessAccounts: [hash] })).status,
+  ).toBeLessThan(300);
+  expect((await repoFor("a").getMirror())?.businessAccounts).toEqual([hash]);
+  for (const bad of [
+    "NL00TEST0000000001",
+    [hash, "NL00TEST0000000001"],
+    [hash.toUpperCase()],
+    [hash.slice(1)],
+    Array.from({ length: 51 }, () => hash),
+  ])
+    expect(
+      (await call("a", "PUT", "/api/agent/mirror", { ...mirror, businessAccounts: bad })).status,
+      JSON.stringify(bad).slice(0, 80),
+    ).toBe(400);
+});

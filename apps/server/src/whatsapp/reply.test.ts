@@ -1,4 +1,5 @@
 import { scrubIdentifiers, WHATSAPP_TOOL_NAMES, type Account, type Tx } from "@lavega/core";
+import { createHash } from "node:crypto";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ASSISTANT_MODEL } from "../agent/models.js";
 import type { LlmProvider, LlmToolTurn } from "../agent/provider.js";
@@ -215,10 +216,10 @@ test("a wrong amount twice sends the plain facts", async () => {
   expect(events[0]!.body.meta).toEqual({ direction: "out", kind: "answer" });
 });
 
-test("an amount without any tool call never goes out: the help text", async () => {
+test("an amount without any tool call never goes out: the failure text", async () => {
   steps = ["Je gaf € 12,00 uit.", "Je gaf € 12,00 uit."];
   expect(await answerInbound(deps, USER, "q")).toBe("fallback");
-  expect(sent()).toEqual([WHATSAPP_COPY.nl.help]);
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
   expect(events[0]!.body.meta).toEqual({ direction: "out" });
 });
 
@@ -295,7 +296,7 @@ test("an amount from an earlier answer does not count: the model has to look it 
   history = [{ id: "2", role: "assistant", content: ANSWER }];
   steps = [ANSWER, ANSWER];
   await answerInbound(deps, USER, "en nu?");
-  expect(sent()).toEqual([WHATSAPP_COPY.nl.help]);
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
 });
 
 test("one refused bank is named in the tool result", async () => {
@@ -587,4 +588,78 @@ test("a linked number whose settings are gone or switched off gets nothing: no s
   expect(deps.repo.takeFetchBudget).not.toHaveBeenCalled();
   expect(deps.fetchOutcome).not.toHaveBeenCalled();
   expect(events).toHaveLength(0);
+});
+
+/* Personal and business money. The web app hashes the same literal (agent/mirror.ts). */
+const BKEY = "SENTINEL-BUSINESS-KEY";
+const hashOf = (key: string) => createHash("sha256").update(`lavega-account:${key}`).digest("hex");
+const twoAccounts = (): void => {
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    accounts: [account, { ...account, key: BKEY, iban: "" }],
+    txs: [...okOutcome.txs!, { ...tx("9", "2026-11-10", -500, "Groothandel"), accountKey: BKEY }],
+  })) as never;
+};
+const splitMirror = (): void => {
+  deps.repo.getMirror = vi.fn(async () => ({
+    rules: [],
+    dueDates: [],
+    cardOffer: null,
+    businessAccounts: [hashOf(BKEY)],
+  }));
+};
+
+test("a business payment is not in a personal total", async () => {
+  twoAccounts();
+  splitMirror();
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+  expect(toolResults()[0]).toContain("84,50");
+  expect(toolResults()[0]).not.toContain("584,50");
+  expect(toolResults()[0]).toContain('"scope":"persoonlijk"');
+});
+
+test.each([
+  "Wat gaf ik gisteren zakelijk uit?",
+  "Wat waren de zakelijke uitgaven?",
+  "En voor mijn Bedrijf?",
+  "What did my business spend?",
+  "Company spending yesterday?",
+])("%s is answered from the business accounts", async (question) => {
+  twoAccounts();
+  splitMirror();
+  await answerInbound(deps, USER, question);
+  expect(toolResults()[0]).toMatch(/€ ?500/);
+  expect(toolResults()[0]).not.toContain("84,50");
+  expect(toolResults()[0]).toContain('"scope":"zakelijk"');
+});
+
+test("a mirror without the field gives all accounts and no scope", async () => {
+  twoAccounts();
+  await answerInbound(deps, USER, "Wat gaf ik gisteren zakelijk uit?");
+  expect(toolResults()[0]).toContain("584,50");
+  expect(toolResults()[0]).not.toContain('"scope":"');
+});
+
+test("facts without a line send the failure text, not an empty message", async () => {
+  // A day before the data: the result holds no amount, so there is no plain line to send.
+  steps = [call("spending_on_day", { date: "2025-01-01" }), "Het was € 99,00.", "€ 99,00."];
+  expect(await answerInbound(deps, USER, "q")).toBe("fallback");
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
+});
+
+test.each([
+  ["Wat gaf ik gisteren uit?", /10 nov/],
+  ["What did I spend yesterday?", /10 Nov/],
+])("fact lines name the day in words: %s", async (question, day) => {
+  steps = [DAY, "€ 99,00.", "€ 99,00."];
+  await answerInbound(deps, USER, question);
+  expect(sent()[0]).toMatch(day);
+  expect(sent()[0]).not.toMatch(/\d{4}-\d{2}/);
+});
+
+test("fact lines name a month in words", async () => {
+  steps = [call("monthly_totals", { months: 1 }), "€ 99,00.", "€ 99,00."];
+  await answerInbound(deps, USER, "q");
+  expect(sent()[0]).toMatch(/november 2026/);
+  expect(sent()[0]).not.toMatch(/\d{4}-\d{2}/);
 });

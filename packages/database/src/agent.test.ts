@@ -134,6 +134,7 @@ test("mirror round-trips encrypted", async () => {
     rules: [{ id: "r1", match: "ALBERT HEIJN", category: "boodschappen" }],
     dueDates: [{ kind: "vat" as const, label: "BTW Q4", date: "2027-01-31" }],
     cardOffer: { name: "Card X", yearlyGainCents: 6000, computedAt: "2026-11-10T00:00:00.000Z" },
+    businessAccounts: ["a1".repeat(32)],
   };
   await repo().putMirror(mirror);
   expect(await repo().getMirror()).toEqual(mirror);

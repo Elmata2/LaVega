@@ -1832,6 +1832,8 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
     ready: gate === "ready",
     rules,
     flows: allScheduledFlows,
+    accounts,
+    entityProfiles,
     plan: agentPlan,
     locale,
   });

@@ -44,6 +44,8 @@ export type AgentMirror = {
   rules: AgentRule[];
   dueDates: { kind: "vat" | "other"; label: string; date: string }[];
   cardOffer: { name: string; yearlyGainCents: number; computedAt: string } | null;
+  /** Hashed account keys of the business accounts; see core's `AgentMirror`. */
+  businessAccounts?: string[];
 };
 
 export type AgentEventType =

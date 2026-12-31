@@ -9,7 +9,7 @@ import {
   type AgentRepository,
   type AgentSettings,
 } from "@lavega/database";
-import { isRecord } from "@lavega/core";
+import { isRecord, MAX_MIRROR_ACCOUNTS } from "@lavega/core";
 import {
   credentialsArePerTenant,
   recentWhatsappInbound,
@@ -40,6 +40,7 @@ const MAX_TEXT = 200;
 const MAX_ID = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_FEED_LIMIT = 100;
+const ACCOUNT_HASH = /^[0-9a-f]{64}$/;
 const FEED_CHANNELS: readonly AgentChannel[] = ["feed", "push", "email", "whatsapp"];
 const SETTINGS_CHANNELS: readonly AgentChannel[] = ["feed", "push", "email", "whatsapp"];
 
@@ -67,8 +68,9 @@ const isDay = (v: unknown): v is string => {
 };
 
 export function parseMirror(body: unknown): AgentMirror | null {
-  if (!isRecord(body) || !hasOnly(body, ["rules", "dueDates", "cardOffer"])) return null;
-  const { rules, dueDates, cardOffer } = body;
+  if (!isRecord(body) || !hasOnly(body, ["rules", "dueDates", "cardOffer", "businessAccounts"]))
+    return null;
+  const { rules, dueDates, cardOffer, businessAccounts } = body;
   if (!Array.isArray(rules) || rules.length > MAX_MIRROR_RULES) return null;
   if (!Array.isArray(dueDates) || dueDates.length > MAX_MIRROR_DUE_DATES) return null;
 
@@ -101,7 +103,15 @@ export function parseMirror(body: unknown): AgentMirror | null {
     if (!isDay(computedAt)) return null;
     outCard = { name, yearlyGainCents, computedAt };
   }
-  return { rules: outRules, dueDates: outDue, cardOffer: outCard };
+  const mirror: AgentMirror = { rules: outRules, dueDates: outDue, cardOffer: outCard };
+  if (businessAccounts === undefined) return mirror;
+  if (
+    !Array.isArray(businessAccounts) ||
+    businessAccounts.length > MAX_MIRROR_ACCOUNTS ||
+    !businessAccounts.every((h) => typeof h === "string" && ACCOUNT_HASH.test(h))
+  )
+    return null;
+  return { ...mirror, businessAccounts: businessAccounts as string[] };
 }
 
 type SettingsInput = Omit<AgentSettings, "consentedAt">;
