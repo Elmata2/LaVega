@@ -110,11 +110,16 @@ export async function handleUnlinked(
 }
 
 /* Meta's HTTP status and error code tell a bad token (401, code 190) from a recipient outside
- * the test number's allow-list (code 131030) without the host's logs. Only those two numbers
- * from WhatsAppSendError are kept, never the response body. */
+ * the test number's allow-list (code 131030) without the host's logs. The subcode and the token
+ * fingerprint tell an expired token from a different one. Never the response body or the token. */
 const sendFailureDetail = (error: unknown) =>
   error instanceof WhatsAppSendError
-    ? `${error.name}.meta.${error.status}${error.code === undefined ? "" : `.${error.code}`}`
+    ? [
+        `${error.name}.meta.${error.status}`,
+        ...(error.code === undefined ? [] : [error.code]),
+        ...(error.code === undefined || error.subcode === undefined ? [] : [`s${error.subcode}`]),
+        ...(error.tokenMark === undefined ? [] : [`k${error.tokenMark}`]),
+      ].join(".")
     : (error as Error)?.name;
 
 const defaultLocale = (db: Database) => async (userId: string) => {

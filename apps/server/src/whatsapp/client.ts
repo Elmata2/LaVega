@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /* Minimal WhatsApp Cloud API client. Only what the agent sends: a template (the
  * proactive daily message), free text inside the 24 h window, and reply
  * buttons. Never logs a number, a text or an API response body. */
@@ -14,15 +16,26 @@ export class WindowClosedError extends Error {
 
 export class WhatsAppSendError extends Error {
   /* `code` is Meta's numeric error code from the error body, when there is one. Only the number
-   * is kept, never the body or its message. */
+   * is kept, never the body or its message. `subcode` is Meta's finer reason (463 expired, 467
+   * no longer valid). `tokenMark` is set only when Meta refuses the token: see tokenFingerprint. */
   constructor(
     readonly status: number,
     readonly code?: number,
+    readonly subcode?: number,
+    readonly tokenMark?: string,
   ) {
     super(`WhatsApp send failed with status ${status}`);
     this.name = "WhatsAppSendError";
   }
 }
+
+/** Meta's code for an access token it does not accept. */
+const TOKEN_REFUSED = 190;
+
+/** First 8 hex characters of the token's SHA-256: enough to see whether the token in use is the one
+ *  you hold, useless for recovering it. Same as `printf %s "$T" | shasum -a 256 | cut -c1-8`. */
+export const tokenFingerprint = (token: string): string =>
+  createHash("sha256").update(token).digest("hex").slice(0, 8);
 
 export type WhatsAppEnv = { phoneNumberId: string; accessToken: string };
 
@@ -64,10 +77,16 @@ export function createWhatsAppClient(env: WhatsAppEnv, fetchImpl: typeof fetch):
     });
     if (!response.ok) {
       const failure = (await response.json().catch(() => null)) as {
-        error?: { code?: unknown };
+        error?: { code?: unknown; error_subcode?: unknown };
       } | null;
       const code = failure?.error?.code;
-      throw new WhatsAppSendError(response.status, typeof code === "number" ? code : undefined);
+      const subcode = failure?.error?.error_subcode;
+      throw new WhatsAppSendError(
+        response.status,
+        typeof code === "number" ? code : undefined,
+        typeof subcode === "number" ? subcode : undefined,
+        code === TOKEN_REFUSED ? tokenFingerprint(env.accessToken) : undefined,
+      );
     }
     const json = (await response.json().catch(() => null)) as {
       messages?: { id?: unknown }[];
