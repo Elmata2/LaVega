@@ -238,7 +238,7 @@ async function realApp(sendText: WhatsAppClient["sendText"]) {
     appSecret: () => SECRET,
     unlinked: (inbound, report) =>
       handleUnlinked(db, inbound, {
-        client: { sendText } as unknown as WhatsAppClient,
+        client: { sendText, markRead: vi.fn(async () => undefined) } as unknown as WhatsAppClient,
         limiter: createRateLimiter(50, 60_000),
         report,
       }),

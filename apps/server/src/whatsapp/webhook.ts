@@ -14,7 +14,7 @@ import { requireRuntimeDatabase } from "@lavega/database";
 import { isWhatsappLinkExpired } from "./channel.js";
 import { handleUnlinked, toE164 } from "./linking.js";
 import { answerApprovalButton, parseApprovalButton } from "./approval.js";
-import { whatsappClientFromEnv } from "./client.js";
+import { showRead, whatsappClientFromEnv } from "./client.js";
 import { answerLinkedText } from "./reply.js";
 
 /* The only unauthenticated write path of the agent. Its trust is the Meta
@@ -119,12 +119,14 @@ export function whatsappWebhookDependencies(
       if (inbound.kind === "text") return answerLinkedText(db(), userId, inbound);
       try {
         const client = whatsappClientFromEnv();
-        if (client)
+        if (client) {
+          await showRead(client, inbound.wamid, false);
           await answerApprovalButton({
             repo: createAgentRepository(db(), userId),
             client,
             now: () => Date.now(),
           });
+        }
       } catch (error) {
         console.log(
           JSON.stringify({ event: "whatsapp.reply_failed", kind: (error as Error)?.name }),

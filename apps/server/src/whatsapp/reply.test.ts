@@ -113,6 +113,7 @@ beforeEach(() => {
       sendText: vi.fn(async () => ({ wamid: "wamid.out" })),
       sendTemplate: vi.fn(),
       sendButtons: vi.fn(),
+      markRead: vi.fn(async () => undefined),
     },
     now: () => NOW,
     recordUsage: vi.fn(async () => undefined),
@@ -122,6 +123,40 @@ beforeEach(() => {
 });
 
 const sent = () => (deps.client.sendText as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1]);
+
+test("the message is read with typing dots before the answer goes out", async () => {
+  const order: string[] = [];
+  let readDone: () => void = () => undefined;
+  deps.client.markRead = vi.fn(async () => {
+    order.push("read");
+    await new Promise<void>((resolve) => (readDone = resolve));
+    order.push("read done");
+  });
+  deps.client.sendText = vi.fn(async () => (order.push("sent"), { wamid: "wamid.out" }));
+  const pending = answerInbound(deps, USER, "q", "wamid.in");
+  await vi.waitFor(() => expect(prompts).toHaveLength(2));
+  expect(order).toEqual(["read"]);
+  readDone();
+  expect(await pending).toBe("answered");
+  expect(order).toEqual(["read", "read done", "sent"]);
+  expect(deps.client.markRead).toHaveBeenCalledWith("wamid.in", true);
+});
+
+test("a failed read receipt does not cost the user the answer", async () => {
+  deps.client.markRead = vi.fn(async () => {
+    throw new Error("meta is down");
+  });
+  expect(await answerInbound(deps, USER, "q", "wamid.in")).toBe("answered");
+  expect(sent()).toEqual([M0]);
+});
+
+test("no read receipt when nothing will be answered: agent off or over the limit", async () => {
+  deps.repo.getSettings = vi.fn(async () => ({ locale, enabled: false, consentVersion }) as never);
+  expect(await answerInbound(deps, USER, "q", "wamid.in")).toBe("agent-off");
+  deps.limiter = createRateLimiter(0, 3_600_000, () => NOW);
+  expect(await answerInbound(deps, USER, "q", "wamid.in")).toBe("rate-limited");
+  expect(deps.client.markRead).not.toHaveBeenCalled();
+});
 
 test("the shipped prompt file loads", () => {
   expect(composePrompt("_instinct.md")).toContain("MODE: answer");

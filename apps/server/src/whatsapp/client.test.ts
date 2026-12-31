@@ -65,6 +65,24 @@ test("sendButtons posts reply buttons", async () => {
   ]);
 });
 
+test("markRead sends the read status, with the typing dots only when asked", async () => {
+  const { fetchImpl, client } = setup();
+  await client.markRead("wamid.in", true);
+  expect(sent(fetchImpl)).toEqual({
+    messaging_product: "whatsapp",
+    status: "read",
+    message_id: "wamid.in",
+    typing_indicator: { type: "text" },
+  });
+  fetchImpl.mockClear();
+  await client.markRead("wamid.in", false);
+  expect(sent(fetchImpl)).toEqual({
+    messaging_product: "whatsapp",
+    status: "read",
+    message_id: "wamid.in",
+  });
+});
+
 test("a failed send throws an error that carries the status and no body", async () => {
   const fetchImpl = vi.fn<typeof fetch>(async () => new Response("secret detail", { status: 400 }));
   const client = createWhatsAppClient({ phoneNumberId: "1", accessToken: "t" }, fetchImpl);

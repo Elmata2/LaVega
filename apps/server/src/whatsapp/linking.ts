@@ -11,7 +11,12 @@ import {
   type Database,
 } from "@lavega/database";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
-import { WhatsAppSendError, whatsappClientFromEnv, type WhatsAppClient } from "./client.js";
+import {
+  showRead,
+  WhatsAppSendError,
+  whatsappClientFromEnv,
+  type WhatsAppClient,
+} from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
 import type { Inbound, ReportOutcome } from "./webhook.js";
 
@@ -87,6 +92,7 @@ export async function handleUnlinked(
   const client = deps.client === undefined ? whatsappClientFromEnv() : deps.client;
   if (!client) await deps.report?.("reply_skipped_no_client");
   if (client) {
+    await showRead(client, inbound.wamid, false);
     try {
       const locale = await (deps.locale ?? defaultLocale(db))(result.userId);
       const now = deps.now?.() ?? Date.now();

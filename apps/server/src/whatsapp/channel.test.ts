@@ -33,6 +33,7 @@ const clientWith = (impl?: () => Promise<{ wamid: string }>) => ({
   sendTemplate: vi.fn(impl ?? (async () => ({ wamid: "wamid.1" }))),
   sendText: vi.fn(),
   sendButtons: vi.fn(),
+  markRead: vi.fn(),
 });
 
 beforeEach(() => {
@@ -238,7 +239,7 @@ test("template missing in nl, approved in en: one retry in en, sent, fallback lo
     >()
     .mockRejectedValueOnce(TEMPLATE_MISSING())
     .mockResolvedValueOnce({ wamid: "wamid.2" });
-  const client = { sendTemplate, sendText: vi.fn(), sendButtons: vi.fn() };
+  const client = { sendTemplate, sendText: vi.fn(), sendButtons: vi.fn(), markRead: vi.fn() };
   expect(await sendWhatsAppDaily("u", msg, "nl", repo, { client })).toBe("sent");
   expect(sendTemplate).toHaveBeenCalledTimes(2);
   expect(sendTemplate.mock.calls[0]![2]).toBe("nl");
@@ -261,7 +262,7 @@ test("template missing in en falls back to nl", async () => {
     >()
     .mockRejectedValueOnce(TEMPLATE_MISSING())
     .mockResolvedValueOnce({ wamid: "wamid.3" });
-  const client = { sendTemplate, sendText: vi.fn(), sendButtons: vi.fn() };
+  const client = { sendTemplate, sendText: vi.fn(), sendButtons: vi.fn(), markRead: vi.fn() };
   expect(await sendWhatsAppDaily("u", msg, "en", repoWith({ phone: NUMBER }), { client })).toBe(
     "sent",
   );
