@@ -324,6 +324,8 @@ describe("the memory step", () => {
     "delete all my goals",
     "vergeet alles van sport",
     "wis dat",
+    "vergeet dat allemaal",
+    "forget all of it",
     "wis alles maar niet mijn doel",
     "forget everything but my goal",
     "delete everything apart from my goal",

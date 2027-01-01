@@ -43,20 +43,22 @@ const DELETE_WORD =
  * such as "behalve mijn doel", makes it another request, and a wrong wipe cannot be undone. */
 const NL_ALL = [
   "alles(?: over mij| wat je (?:over|van) mij weet| wat je weet)?",
-  "(?:het|dit|dat) allemaal",
   "(?:al|alle)(?: mijn| de)?(?: opgeslagen)? (?:gegevens|herinneringen)",
   "(?:mijn|je|jouw|het|de)(?: hele)? (?:geheugen|lijst|herinneringen)",
   "wat je(?: (?:over|van) mij)? weet",
 ].join("|");
 const EN_ALL = [
   "everything(?: you know)?(?: about me)?",
-  "all(?: of it)?",
+  "all",
   "all(?: of)?(?: my| your| the)?(?: saved)? (?:data|memories)",
   "(?:my|your|the)(?: whole)? (?:memory|memories|list)",
   "what you know(?: about me)?",
 ].join("|");
 const DELETE_ALL = new RegExp(
   "^(?:please )?(?:" +
+    /* "vergeet dat allemaal" and "forget all of it" can mean "never mind". */
+    "(?:wis|verwijder|schrap|gooi) (?:het|dit|dat) allemaal|" +
+    "(?:delete|erase|remove|wipe) all of it|" +
     "(?:vergeet|wis|verwijder|schrap|gooi) (?:" +
     NL_ALL +
     ")|" +

@@ -84,7 +84,7 @@ test("the consent blocks and version are the ones the owner agreed to", () => {
     {
       heading: "Storing and stopping",
       items: [
-        "We store your settings, your messages (90 days) and what your browser passes on: category rules, deadlines and unreadable codes of your business accounts.",
+        "We store your settings, the daily messages (90 days) and what your browser passes on: category rules, deadlines and unreadable codes of your business accounts.",
         "When you turn this off, we delete all of that, also what LaVega remembers. Only unlinking WhatsApp does not delete your memories.",
         "Without your consent there is no daily message and there are no answers on WhatsApp.",
       ],
