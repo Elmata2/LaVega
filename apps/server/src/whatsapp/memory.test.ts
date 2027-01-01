@@ -16,6 +16,11 @@ test.each([
   "spaart voor een verbouwing",
   "werkt als zzp'er",
   "werkt 36 uur per week",
+  "heeft 2 kinderen en 3 katten",
+  "werkt 36 uur, 4 dagen",
+  "wil een frank antwoord",
+  "wants a frank answer",
+  "Frank wil geen emoji",
   "heeft 2 kinderen",
   "heeft kinderen van 3, 5 en 12 jaar",
   "wil elke 14 dagen een overzicht",
@@ -55,6 +60,26 @@ test.each([
   "nummer 1\u{200b}2\u{200b}3",
   "nummer \u{ff11}\u{ff12}\u{ff13}",
   "nummer \u{0661}\u{0662}\u{0663}",
+  "nummer 12#34",
+  "nummer 12=34",
+  "nummer 1[2]3",
+  "nummer 1&2&3",
+  "nummer 12 \u{1f600} 34",
+  "nummer 1\u{fe0f}\u{20e3}2\u{fe0f}\u{20e3}3\u{fe0f}\u{20e3}",
+  "spaart 50 cent",
+  "spaart vijf cent",
+  "spaart in yen",
+  "saves 5 sterling",
+  "saves in pounds",
+  "spaart vijf pond",
+  "spaart 50 frank",
+  "spaart vijf frank",
+  "spaart 50 franken",
+  "heeft 20 kronen",
+  "heeft 20 kroon",
+  "heeft 20 rand",
+  "saves 50 won",
+  "spaart vijftig gulden",
   "spaart € 50",
   "spaart 50€",
   "spaart $5",
@@ -241,11 +266,35 @@ describe("the memory step", () => {
     ["vergeet dat maar", "nl", "Onthouden of vergeten lukte nu niet."],
     ["remember that I want it short", "en", "I could not save or delete anything just now."],
     ["forget that", "en", "I could not save or delete anything just now."],
+    ["wis alles", "nl", "Onthouden of vergeten lukte nu niet."],
+    ["verwijder dat maar", "nl", "Onthouden of vergeten lukte nu niet."],
+    ["delete that", "en", "I could not save or delete anything just now."],
+    ["erase everything", "en", "I could not save or delete anything just now."],
+    ["wist je dat al?", "nl", ""],
     ["wat gaf ik uit?", "nl", ""],
   ] as const)("a failed step on %j says %j", async (message, locale, line) => {
     const { out } = await turn("not json", { message, locale });
     expect(out.lines(0)).toBe(line);
     expect(out.question).toBe(true);
+  });
+
+  test("an unusable reply is logged as an event name only", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await turn("geheim", { message: "onthoud geheim" });
+      expect(log.mock.calls).toEqual([['{"event":"whatsapp.memory_step_unusable"}']]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  test.each([
+    ["spaar ik genoeg? onthoud dat ik spaar", false, true],
+    ["onthoud dat ik spaar", false, false],
+    ["wat weet je van mij?", true, false],
+  ] as const)("the question in %j (list %s) is answered: %s", async (message, list, question) => {
+    const { out } = await turn({ save: [save("spaart")], list, question: false }, { message });
+    expect(out.question).toBe(question);
   });
 
   test("a call that hangs is stopped after five seconds", async () => {
@@ -327,6 +376,18 @@ describe("saving", () => {
     expect(unknown.store.saveMemory).toHaveBeenCalledWith({ kind: "preference", text: "nieuw" });
   });
 
+  test.each([
+    ["nl", "Dat onthoud ik: nieuw (in plaats van: oud)."],
+    ["en", "I will remember: nieuw (instead of: oud)."],
+  ] as const)("an overwritten memory is named in %s", async (locale, line) => {
+    const { out } = await turn(
+      { save: [save("nieuw.", { replaces: "m1" })] },
+      { memories: [mem("m1", "oud.")], locale },
+    );
+    expect(out.lines(0)).toBe(line);
+    expect(withoutMemoryLines(out.lines(0))).toBe("");
+  });
+
   test("a third save in one message gives one line", async () => {
     const { out, store } = await turn({
       save: ["een", "twee", "drie", "vier"].map((t) => save(t)),
@@ -397,11 +458,48 @@ describe("forgetting", () => {
     expect(out.prompt).toContain("(empty)");
   });
 
+  test.each([
+    "vergeet alles",
+    "Wis alle herinneringen",
+    "verwijder het allemaal",
+    "delete all of it",
+    "forget everything",
+    "erase all",
+  ])("all is carried out for %j", async (message) => {
+    const { store } = await turn({ forget: "all" }, { memories, message });
+    expect(store.deleteAllMemories).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    "ja",
+    "vergeet dat",
+    "wat gaf ik in totaal uit aan alles?",
+    "show all my subscriptions",
+    "wist je alles al?",
+  ])("all is not carried out for %j, and the message is answered", async (message) => {
+    const { out, store } = await turn({ forget: "all", question: false }, { memories, message });
+    expect(store.deleteAllMemories).not.toHaveBeenCalled();
+    expect(store.deleteMemory).not.toHaveBeenCalled();
+    expect(out.question).toBe(true);
+    expect(out.lines(0)).toBe("");
+  });
+
+  test("forget lines come before save lines", async () => {
+    const { out } = await turn(
+      { forget: "all", save: [save("ik spaar")] },
+      { memories, message: "vergeet alles, ik spaar" },
+    );
+    expect(out.lines(0)).toBe("Ik ben alles vergeten.\nDat onthoud ik: ik spaar.");
+  });
+
   test("all on an empty list says there is nothing; a failure says it did not work", async () => {
-    expect((await turn({ forget: "all" })).out.lines(0)).toBe("Ik onthoud nog niets over je.");
+    const message = "vergeet alles";
+    expect((await turn({ forget: "all" }, { message })).out.lines(0)).toBe(
+      "Ik onthoud nog niets over je.",
+    );
     const store = fakeStore(memories);
     store.deleteAllMemories.mockRejectedValue(new Error("db"));
-    const { out } = await turn({ forget: "all" }, { store });
+    const { out } = await turn({ forget: "all" }, { store, message });
     expect(out.lines(0)).toBe("Dat kon ik niet vergeten.");
   });
 

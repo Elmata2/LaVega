@@ -17,9 +17,16 @@ const MAX_CHOICES = 5;
 const MAX_LIST_CHARS = 1000;
 
 /* What may stand between two digits of one number. */
-const SPLIT = String.raw`[\s\p{Pd}\u{2212}.,'’()+/\\|:;_*·•]`;
+const SPLIT = String.raw`[^\p{L}\p{Nd}]`;
 const DIGIT_RUN = new RegExp(String.raw`\p{Nd}(?:${SPLIT}*\p{Nd}){2}`, "u");
-const CURRENCY = /\p{Sc}|\b(euro('?s)?|eur|dollars?|usd|gbp|chf|jpy|pond|pounds?)\b/iu;
+const CURRENCY =
+  /\p{Sc}|\b(euro('?s)?|eur|dollars?|usd|gbp|chf|jpy|pond|ponden|pounds?|cents?|centen|sterling|yen|yuan|francs?|franken|kronen|krona|krone|kroner|gulden|zloty|roebels?|rubles?|roepie|rupees?|rupiah|lira|lire|pesos?|dirham|dinar|riyal|forint|shekels?|baht)\b/iu;
+/* Also ordinary words or a name ("Frank", "the rand"): money only after a number. Not after
+ * "een" or "a": "a frank answer". */
+const AMOUNT_WORD = new RegExp(
+  String.raw`(?:\p{Nd}|(?<!\p{L})(?:\p{L}*(?:twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|tig|teen)|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:twen|thir|for|fif|six|seven|eigh|nine)ty))\s*(frank|kroon|rand|won|real)(?!\p{L})`,
+  "iu",
+);
 const FIGURE_UNIT = /\p{Nd}\s*(k|mln|mio|mille|ton|tonnen|grand)(?![\p{L}\p{Nd}])/iu;
 /* A number word, by its ending: "vijfentwintig" and "fifteen" too. */
 const NUMBER_WORD = String.raw`(?:\p{L}*(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf|tig|halve|half|kwart|paar)|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}*teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty)`;
@@ -30,6 +37,10 @@ const WORD_UNIT = new RegExp(
 const HUNDRED_UP = /honderd|duizend|miljoen|miljard|hundred|thousand|million|billion/iu;
 const IBAN_START = /\b[a-z]{2}\d{2}[\s\p{Pd}._*:/]*[a-z]{4}\b/iu;
 const SCRUBBED = /\[(IBAN|EMAIL|TEL|BSN|BEDRAG)\]/;
+/* What a message needs before everything is deleted: a word for all and one for deleting. */
+const ALL_WORD = /(?<!\p{L})(alles|alle|allemaal|all|everything)(?!\p{L})/iu;
+const DELETE_WORD =
+  /(?<!\p{L})(vergeet|vergeten|wis|wissen|verwijder|verwijderen|schrap|gooi|delete|erase|forget|remove|clear|wipe)(?!\p{L})/iu;
 
 /** What code can check. Health, religion, names of people and the like are left to the prompt.
  *  The consent text says what is refused here: change the two together. */
@@ -45,7 +56,9 @@ export function checkMemoryText(text: string): "ok" | "refused" {
     t.includes("@") ||
     SCRUBBED.test(t) ||
     scrubPersonalValues(t) !== t ||
-    [DIGIT_RUN, CURRENCY, FIGURE_UNIT, WORD_UNIT, HUNDRED_UP, IBAN_START].some((re) => re.test(t))
+    [DIGIT_RUN, CURRENCY, AMOUNT_WORD, FIGURE_UNIT, WORD_UNIT, HUNDRED_UP, IBAN_START].some((re) =>
+      re.test(t),
+    )
     ? "refused"
     : "ok";
 }
@@ -53,6 +66,7 @@ export function checkMemoryText(text: string): "ok" | "refused" {
 const LINES = {
   nl: {
     saved: "Dat onthoud ik: ",
+    insteadOf: "in plaats van",
     forgot: "Dat ben ik vergeten: ",
     forgotMany: (n: number) => `Ik ben ${n} dingen vergeten.`,
     forgotAll: "Ik ben alles vergeten.",
@@ -72,6 +86,7 @@ const LINES = {
   },
   en: {
     saved: "I will remember: ",
+    insteadOf: "instead of",
     forgot: "I have forgotten: ",
     forgotMany: (n: number) => `I have forgotten ${n} things.`,
     forgotAll: "I have forgotten everything.",
@@ -257,7 +272,10 @@ async function askStep(
     ]);
     const { input: inputTokens, output: outputTokens, ...cache } = out.usage;
     input.onUsage?.({ inputTokens, outputTokens, ...cache });
-    return parseDecision(out.text);
+    const decision = parseDecision(out.text);
+    // The event name only: never the reply or the message.
+    if (!decision) console.log(JSON.stringify({ event: "whatsapp.memory_step_unusable" }));
+    return decision;
   } catch {
     signal?.throwIfAborted();
     return null;
@@ -288,6 +306,8 @@ type Problem = "empty" | "known" | "failed" | "refused" | "full" | "limit" | "fo
 /** The deletes and saves the step asked for, with what really happened. */
 async function write(store: MemoryStore, decision: Decision, before: ReadonlyMap<string, string>) {
   const saved: string[] = [];
+  /* New text to the old one it overwrote. */
+  const replaced = new Map<string, string>();
   const forgot: string[] = [];
   let forgotAll = false;
   const problems = new Set<Problem>();
@@ -322,15 +342,18 @@ async function write(store: MemoryStore, decision: Decision, before: ReadonlyMap
           text,
           ...(replaces && before.has(replaces) ? { replaces } : {}),
         });
-        if (result.status === "saved") saved.push(result.memory.text);
-        else if (result.status === "duplicate") problems.add("known");
+        if (result.status === "saved") {
+          saved.push(result.memory.text);
+          const old = result.memory.id === replaces ? before.get(result.memory.id) : undefined;
+          if (old !== undefined) replaced.set(result.memory.text, old);
+        } else if (result.status === "duplicate") problems.add("known");
         else problems.add(result.status === "full" ? "full" : "failed");
       } catch {
         problems.add("failed");
       }
     }
   }
-  return { saved, forgot, forgotAll, problems };
+  return { saved, replaced, forgot, forgotAll, problems };
 }
 
 /** The memory step and its writes, before the question is answered. */
@@ -347,7 +370,11 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
   const decision = memories && !skipped ? await askStep(input, memories) : null;
 
   if (!decision) {
-    const asked = !skipped && /\b(onthoud|vergeet|remember|forget)/i.test(message);
+    const asked =
+      !skipped &&
+      /\b(onthoud|vergeet|remember|forget)|\b(wis|wissen|verwijder\w*|delete|erase)\b/i.test(
+        message,
+      );
     return {
       question: true,
       failed: !skipped,
@@ -358,7 +385,11 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
   }
 
   const before = new Map(memories!.map((m) => [m.id, m.text]));
-  const { saved, forgot, forgotAll, problems } = await write(store, decision, before);
+  /* "all" from the model alone deletes nothing: the user's own message has to say it. */
+  const refusedAll =
+    decision.forget === "all" && !(ALL_WORD.test(message) && DELETE_WORD.test(message));
+  if (refusedAll) decision.forget = [];
+  const { saved, replaced, forgot, forgotAll, problems } = await write(store, decision, before);
 
   /* The list as storage has it now; null when it cannot be read. */
   let now: UserMemory[] | null = memories;
@@ -370,13 +401,20 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
     }
   }
 
+  /* What was deleted, or not, comes before what was saved. */
+  const early: Problem[] = ["empty", "forgetFailed"];
   const done = [
-    ...saved.map((t) => `${words.saved}${bare(t)}.`),
     ...(forgot.length > MAX_NAMED
       ? [words.forgotMany(forgot.length)]
       : forgot.map((t) => `${words.forgot}${bare(t)}.`)),
     ...(forgotAll ? [words.forgotAll] : []),
-    ...[...problems].map((p) => words[p]),
+    ...early.filter((p) => problems.has(p)).map((p) => words[p]),
+    ...saved.map((t) => {
+      const old = replaced.get(t);
+      const was = old === undefined ? "" : ` (${words.insteadOf}: ${bare(old)})`;
+      return `${words.saved}${bare(t)}${was}.`;
+    }),
+    ...[...problems].filter((p) => !early.includes(p)).map((p) => words[p]),
   ];
   const choices = (now ?? []).filter((m) => decision.unclear.includes(m.id)).slice(0, MAX_CHOICES);
   if (choices.length) done.push(words.which, ...choices.map((m) => `- ${m.text}`));
@@ -390,7 +428,8 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
   ];
 
   return {
-    question: decision.question,
+    // A question next to the memory request is answered, whatever the step said.
+    question: decision.question || refusedAll || (message.includes("?") && !decision.list),
     failed: false,
     prompt: memoryPrompt(now ?? [], thisTurn),
     lines(used) {
