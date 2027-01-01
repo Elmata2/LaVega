@@ -56,10 +56,13 @@ function readCut(accountKey: string, rows: EbTransaction[]): ReadCut {
   const first = days[0];
   const last = days.at(-1);
   if (!first || !last || first === last) return { accountKey, unread: true };
-  const sorted = [...days].sort();
-  return first > last
-    ? { accountKey, from: addDays(sorted[0]!, 1) }
-    : { accountKey, to: addDays(sorted.at(-1)!, -1) };
+  const newestFirst = first > last;
+  /* Every row has to follow the order: one that does not means the unread rest can be anywhere. */
+  if (days.some((d, i) => i > 0 && (newestFirst ? d > days[i - 1]! : d < days[i - 1]!)))
+    return { accountKey, unread: true };
+  return newestFirst
+    ? { accountKey, from: addDays(last, 1) }
+    : { accountKey, to: addDays(last, -1) };
 }
 
 export type BankState = {

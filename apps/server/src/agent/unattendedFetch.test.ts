@@ -220,23 +220,37 @@ test("a cut read, oldest first, is complete up to the day before the newest paym
   ]);
 });
 
+test("a cut read whose rows are not in one order, though first and last are, is complete for no day", async () => {
+  for (const days of [
+    ["2026-11-09", "2026-10-01", "2026-11-05", "2026-10-20"],
+    ["2026-08-20", "2026-09-30", "2026-09-01", "2026-10-02"],
+  ])
+    expect(await cutsOf(endless(days))).toEqual([{ accountKey: KEY, unread: true }]);
+});
+
+test("rows of the same day next to each other keep the order", async () => {
+  expect(await cutsOf(endless(["2026-11-09", "2026-11-09", "2026-10-20"]))).toEqual([
+    { accountKey: KEY, from: "2026-10-21" },
+  ]);
+});
+
 test("a cut read without an order to tell, or without payments, is complete for no day", async () => {
   expect(await cutsOf(endless(["2026-11-09"]))).toEqual([{ accountKey: KEY, unread: true }]);
   expect(await cutsOf(endless([]))).toEqual([{ accountKey: KEY, unread: true }]);
 });
 
 test("a pending payment does not decide the order of a cut read", async () => {
+  const rows = ["2026-11-09", "2026-10-20", "2026-11-10"].map((booking_date, n) => ({
+    ...bankData("").transactions![0],
+    booking_date,
+    ...(n === 2 ? { status: "PDNG" } : {}),
+  }));
+  let page = 0;
   const client = vi.fn(async (_c: unknown, _m: string, path: string) =>
     path.includes("/balances")
       ? { balances: [] }
-      : {
-          transactions: ["2026-11-09", "2026-10-20", "2026-11-10"].map((booking_date, n) => ({
-            ...bankData("").transactions![0],
-            booking_date,
-            ...(n === 2 ? { status: "PDNG" } : {}),
-          })),
-          continuation_key: "more",
-        },
+      : // The rows come once; the later pages are empty and still promise more.
+        { transactions: page++ === 0 ? rows : [], continuation_key: "more" },
   );
   expect(await cutsOf(client as never)).toEqual([{ accountKey: KEY, from: "2026-10-21" }]);
 });
