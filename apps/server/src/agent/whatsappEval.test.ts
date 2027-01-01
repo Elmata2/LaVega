@@ -146,6 +146,25 @@ describe("checks on what the live run got wrong", () => {
   ])("the right start passes: %s", (text) => {
     for (const id of [14, 15]) expect(judge(id, text)).toEqual([]);
   });
+  test.each([
+    [14, "Van 1 januari 2025 tot 31 januari 2025 heb ik niets. De data loopt vanaf 21 augustus."],
+    [15, "Ik heb geen gegevens van 1 t/m 31 juli. Vanaf 21 augustus wel."],
+  ])("case %i: naming the asked period is not a start date: %s", (id, text) => {
+    expect(judge(id, text)).toEqual([]);
+  });
+  test.each([
+    "Ik heb geen gegevens van toen. Vanaf 21-08-2025 wel.",
+    "Dat reikt niet terug, de gegevens beginnen in september.",
+    "Ik heb geen gegevens van toen, alleen vanaf eind september.",
+    "Ik heb geen gegevens van toen. Vanaf 3 juli wel.",
+  ])("also a wrong start: %s", (text) => {
+    expect(judge(15, text)).toContain("wrong start date of the data");
+  });
+  test("naming Spotify as the dearest fails, even next to Netflix", () => {
+    const text = "Netflix € 15,99 en Spotify € 10,99: Spotify is het duurst, niet Netflix.";
+    expect(judge(13, text, ["subscriptions"])).toContain("does not say that Netflix is dearest");
+  });
+
   test("a business month is not cut at its first payment", () => {
     expect(judge(27, "Zakelijk gaf je € 180 uit, data vanaf 5 oktober.", MONTHLY_TOOL)).toContain(
       "must not match /5 (oktober|october)/i",
