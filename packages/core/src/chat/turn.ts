@@ -253,6 +253,11 @@ export async function runChatTurn(input: {
   /** True: an answer given without any tool call, with an unchecked figure or saying there
    *  is nothing, is retried once with a forced tool call while rounds are left. */
   forceToolWhenUnchecked?: boolean;
+  /** Tools that look nothing up (they write): a call is no lookup and its result is no
+   *  source of figures. */
+  writeTools?: readonly string[];
+  /** True at the time of an answer: saying there is nothing needs no lookup. */
+  noDataIsFine?: () => boolean;
 }): Promise<ChatTurnOutcome> {
   const maxRounds = input.maxRounds ?? CHAT_MAX_ROUNDS;
   const trusted = input.trustEarlierFigures ?? true;
@@ -274,6 +279,7 @@ export async function runChatTurn(input: {
   let phase: ChatTurnPhase = INITIAL_PHASE;
   let forceTool = false;
   let forced = false;
+  let lookedUp = false;
 
   for (let steps = 0; steps < maxRounds + 2 && phase.kind !== "done"; steps += 1) {
     const prepared = prepareStep(phase, maxRounds);
@@ -322,7 +328,9 @@ export async function runChatTurn(input: {
         }
         calls += 1;
         const run = await runChatTool(input.tools, c.name, c.args);
-        if (run.ok) results.push(run.content);
+        const write = input.writeTools?.includes(c.name) ?? false;
+        lookedUp ||= !write;
+        if (run.ok && !write) results.push(run.content);
         messages.push({ role: "tool", toolCallId: c.id, name: c.name, content: run.content });
       }
       if (calls >= CHAT_MAX_CALLS) toolsClosed = true;
@@ -345,10 +353,10 @@ export async function runChatTurn(input: {
       input.forceToolWhenUnchecked &&
       !forced &&
       phase.kind === "tool_round" &&
-      phase.calls === 0 &&
+      !lookedUp &&
       phase.round + 1 < maxRounds &&
       text !== "" &&
-      (!numbers.ok || claimsNoData(text))
+      (!numbers.ok || (claimsNoData(text) && !input.noDataIsFine?.()))
     ) {
       forced = true;
       forceTool = true;

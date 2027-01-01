@@ -19,8 +19,8 @@ const byId = (id: number) => WA_EVAL_CASES.find((c) => c.id === id)!;
 const MONTHLY_TOOL = ["spending_in_range"];
 
 describe("the case list", () => {
-  test("32 cases, numbered 1 to 32", () => {
-    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 32 }, (_, i) => i + 1));
+  test("42 cases, numbered 1 to 42", () => {
+    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 42 }, (_, i) => i + 1));
   });
 
   test("the mix the plan asks for", () => {
@@ -98,6 +98,7 @@ describe("the checks", () => {
     text,
     toolNames: ["spending_on_day"],
     steps: [],
+    writes: { saved: [], forgotten: [] },
   });
 
   test("the right amount passes", () => {
@@ -128,6 +129,7 @@ describe("checks on what the live run got wrong", () => {
       text,
       toolNames: tools,
       steps: [],
+      writes: { saved: [], forgotten: [] },
     });
 
   test.each([
@@ -232,6 +234,18 @@ describe("the start of the data", () => {
     });
     expect(JSON.parse(seen).data.notIncluded).toBe(
       "Geïmporteerde bestanden (zoals American Express) zijn niet meegeteld.",
+    );
+  });
+});
+
+describe("memory checks", () => {
+  test("a wrong save, a missing save and a bank read fail", async () => {
+    const c = byId(33);
+    const run = await dry(c);
+    expect(checkWaRun(c, { ...run, writes: { saved: [], forgotten: [] } })).toContain("saved []");
+    expect(checkWaRun(c, { ...run, toolNames: ["balances"] })).toContain("called a bank tool");
+    expect(checkWaRun(byId(40), { ...run, writes: { saved: ["x"], forgotten: [] } })).toContain(
+      'saved ["x"]',
     );
   });
 });

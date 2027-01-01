@@ -10,6 +10,7 @@ import {
   WHATSAPP_TOOL_NAMES,
   type AgentToolDefinition,
   type ChatStep,
+  type ChatToolCall,
 } from "@lavega/core";
 import {
   createAgentRepository,
@@ -42,6 +43,12 @@ import {
 } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
 import { withImportNote } from "./importNote.js";
+import {
+  MEMORY_TOOL_NAMES,
+  MEMORY_TOOL_SCHEMAS,
+  memoryTools,
+  withoutMemoryLines,
+} from "./memory.js";
 import { moneyFor } from "./scope.js";
 import type { Inbound } from "./webhook.js";
 
@@ -52,6 +59,8 @@ import type { Inbound } from "./webhook.js";
  *  - the model sees the scrubbed question and history, today's date and the tool results:
  *    names, amounts, balances and dates, never an IBAN, an account key, a description, the
  *    phone number, the user id or the email;
+ *  - what the user asked to remember goes with every question; the model can only save
+ *    words of the current message, and only before it has seen bank data (memory.ts);
  *  - the model writes the text; every amount in it must come from a tool result of this
  *    turn or from the question, and advice is refused (core's guards).
  * Nothing here logs a question, an answer, a prompt or a figure, and `answerInbound` never
@@ -75,7 +84,15 @@ export type Outcome =
 
 type ReplyRepo = Pick<
   AgentRepository,
-  "getSettings" | "getLink" | "getMirror" | "takeFetchBudget" | "appendEvent" | "recentChat"
+  | "getSettings"
+  | "getLink"
+  | "getMirror"
+  | "takeFetchBudget"
+  | "appendEvent"
+  | "recentChat"
+  | "listMemories"
+  | "saveMemory"
+  | "deleteMemory"
 >;
 
 export type ReplyDeps = {
@@ -128,6 +145,8 @@ type Ctx = {
   reservation?: ReservationHandle;
   /** The budget gate, kept so a hold made after the deadline is still released. */
   gate?: ReturnType<ReplyDeps["budget"]>;
+  /** The turn's memory: its lines go out with whatever is sent. */
+  memory?: ReturnType<typeof memoryTools>;
   /** A message is on its way: the deadline no longer applies and no failure text follows. */
   sending?: boolean;
   /** The read receipt with typing dots. Never rejects; awaited before a send, so the dots cannot
@@ -244,8 +263,12 @@ async function send(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
   await sendRaw(ctx, body, kind);
 }
 
-async function sendRaw(ctx: Ctx, body: string, kind?: "answer"): Promise<void> {
+async function sendRaw(ctx: Ctx, text: string, kind?: "answer"): Promise<void> {
   const { deps } = ctx;
+  const notice = ctx.memory?.notice() ?? "";
+  const body = notice
+    ? [cutReply(text, MAX_REPLY_CHARS - notice.length - 1), notice].filter(Boolean).join("\n")
+    : text;
   ctx.sending = true;
   await ctx.read;
   const { wamid } = await deps.client.sendText(ctx.to, body, ctx.windowOpenAt, deps.now());
@@ -331,7 +354,9 @@ async function chatHistory(ctx: Ctx, text: string) {
   return (current < 0 ? rows : rows.slice(0, current)).slice(-CHAT_MAX_HISTORY).map((m) => ({
     role: m.role,
     // Scrubbed first: a cut could leave half an identifier that no scrub recognises.
-    content: scrubIdentifiers(m.content).slice(0, CHAT_MAX_QUESTION_CHARS * 2),
+    content: scrubIdentifiers(
+      m.role === "assistant" ? withoutMemoryLines(m.content) || "Oké." : m.content,
+    ).slice(0, CHAT_MAX_QUESTION_CHARS * 2),
   }));
 }
 
@@ -361,12 +386,23 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
   const today = amsterdamDay(new Date(deps.now()));
   ctx.locale = detectChatLanguage(text, ctx.locale);
   const history = await chatHistory(ctx, text);
-  /* Empty until the model first asks for a tool: the turn loop reads this same array. */
-  const tools: AgentToolDefinition[] = [];
+  const memory = memoryTools({
+    store: deps.repo,
+    message: text,
+    locale: ctx.locale,
+    memories: await raceAbort(deps.repo.listMemories(), ctx.signal),
+  });
+  ctx.memory = memory;
+  /* The bank tools join when the model first asks for one: the turn loop reads this array. */
+  const tools: AgentToolDefinition[] = [...memory.tools];
+  let bankRead = false;
+  /* The memory calls of the latest round, run by hand when the bank read ends the turn. */
+  let pending: ChatToolCall[] = [];
 
   let showedBalances = false;
   const step: ChatStep = async ({ messages, noTools, forceTool }) => {
     throwIfAborted(ctx.signal);
+    memory.observe(messages);
     // A balances result with figures names what it leaves out; an error or a note does not.
     showedBalances ||= messages.some(
       (m) => m.role === "tool" && m.content.includes('"notIncluded"'),
@@ -376,8 +412,9 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
         {
           locale: ctx.locale,
           today,
-          noTools,
-          forceTool,
+          // "Wat weet je van mij?" is answered from the list: no tool, so no bank.
+          noTools: noTools || memory.listQuestion,
+          forceTool: forceTool && !memory.listQuestion,
           messages: messages.map((m) =>
             m.role === "tool" ? { ...m, content: scrubToolContent(m.content) } : m,
           ),
@@ -386,6 +423,9 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
           provider: deps.llm,
           channel: "whatsapp",
           tools: WHATSAPP_TOOL_NAMES,
+          // A forced call is a forced lookup.
+          extraTools: forceTool ? [] : MEMORY_TOOL_SCHEMAS,
+          memory: memory.prompt,
           signal: ctx.signal,
           onUsage: (u) => {
             const sum = ctx.usage;
@@ -403,10 +443,15 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
     );
     const needsBank =
       !noTools &&
-      tools.length === 0 &&
+      !bankRead &&
       out.type === "tool_calls" &&
       out.calls.some((c) => WHATSAPP_TOOL_NAMES.includes(c.name));
-    if (needsBank) tools.push(...(await readBank(ctx, today, ctx.locale, text, history)));
+    pending =
+      out.type === "tool_calls" ? out.calls.filter((c) => MEMORY_TOOL_NAMES.includes(c.name)) : [];
+    if (needsBank) {
+      bankRead = true;
+      tools.push(...(await readBank(ctx, today, ctx.locale, text, history)));
+    }
     return out;
   };
 
@@ -420,19 +465,32 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
       maxRounds: MAX_ROUNDS,
       trustEarlierFigures: false,
       forceToolWhenUnchecked: true,
+      writeTools: MEMORY_TOOL_NAMES,
+      noDataIsFine: memory.noDataIsFine,
     });
   } catch (error) {
     if (!(error instanceof NoBankData)) throw error;
+    for (const c of pending) await memory.tools.find((t) => t.name === c.name)?.handler(c.args);
     await sendFixed(ctx, error.copy);
     return "no-data";
   }
 
   if (outcome.kind === "answer") {
-    const room = MAX_REPLY_CHARS - WHATSAPP_COPY[ctx.locale].importedNotIncluded.length - 1;
+    const answer = memory.clean(outcome.text);
+    // The memory lines and the imported files sentence count toward the limit.
+    const notice = memory.notice();
+    const max = MAX_REPLY_CHARS - (notice ? notice.length + 1 : 0);
+    const room = max - WHATSAPP_COPY[ctx.locale].importedNotIncluded.length - 1;
     const body = showedBalances
-      ? withImportNote(cutReply(outcome.text, room), ctx.locale)
-      : cutReply(outcome.text);
-    await send(ctx, body, "answer");
+      ? withImportNote(cutReply(answer, room), ctx.locale)
+      : cutReply(answer, max);
+    // A list of memories stays out of the history: a deleted one must not come back.
+    await send(ctx, body, memory.listQuestion ? undefined : "answer");
+    return "answered";
+  }
+  /* Saved or deleted, and no words from the model: the line says it. */
+  if (outcome.kind === "no-answer" && memory.notice()) {
+    await send(ctx, "", "answer");
     return "answered";
   }
   /* "facts" are bare amounts, without a label, the scope or what is missing: an honest

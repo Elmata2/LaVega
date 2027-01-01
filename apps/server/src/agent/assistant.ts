@@ -161,6 +161,8 @@ export function assistantSystemPrompt(
   locale: AssistantLocale,
   today: string,
   channel: AssistantChannel = "app",
+  /** WhatsApp only: the list of what the user asked to remember. */
+  memory?: string,
 ): string {
   const weekday = new Intl.DateTimeFormat(TAG[locale], { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${today}T00:00:00Z`),
@@ -168,7 +170,7 @@ export function assistantSystemPrompt(
   const language = locale === "en" ? "English" : "Dutch";
   const date = `TODAY: ${today} (${weekday})\nANSWER_LANGUAGE: ${language}`;
   if (channel === "whatsapp")
-    return `${composePrompt("_assistant.md", "_assistant_whatsapp.md")}\n\n${date}\n${whatsappCalendar(today, locale)}\nCHANNEL: whatsapp`;
+    return `${composePrompt("_assistant.md", "_assistant_whatsapp.md")}${memory ? `\n\n${memory}` : ""}\n\n${date}\n${whatsappCalendar(today, locale)}\nCHANNEL: whatsapp`;
   return `${composePrompt("_assistant.md")}\n\nCHANNEL: app\n${date}`;
 }
 
@@ -199,6 +201,10 @@ export async function runAssistantStep(
     channel?: AssistantChannel;
     /** The tool names the model may see; absent means all of them. */
     tools?: readonly string[];
+    /** Tools beyond the chat's own, offered as they are. */
+    extraTools?: readonly LlmToolSchema[];
+    /** See `assistantSystemPrompt`. */
+    memory?: string;
     signal?: AbortSignal;
     onUsage?: (usage: {
       inputTokens: number;
@@ -223,9 +229,12 @@ export async function runAssistantStep(
     return { role: m.role, content: m.content };
   });
   const turn = await deps.provider.chatWithTools({
-    system: assistantSystemPrompt(req.locale, req.today, deps.channel),
+    system: assistantSystemPrompt(req.locale, req.today, deps.channel, deps.memory),
     messages,
-    tools: assistantToolSchemas().filter((t) => deps.tools?.includes(t.name) ?? true),
+    tools: [
+      ...assistantToolSchemas().filter((t) => deps.tools?.includes(t.name) ?? true),
+      ...(deps.extraTools ?? []),
+    ],
     toolChoice: req.noTools ? "none" : req.forceTool ? "any" : "auto",
     maxTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
     signal: deps.signal,
