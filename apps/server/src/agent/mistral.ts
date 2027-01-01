@@ -183,7 +183,8 @@ export function createMistralProvider(
       const data = await res.json();
       const content = data.choices?.[0]?.message?.content;
       if (typeof content !== "string") {
-        console.error(`mistral chat onverwachte respons: ${JSON.stringify(data).slice(0, 2000)}`);
+        /* No body in the log: this call carries the user's own words in the memory step. */
+        console.error("mistral chat onverwachte respons");
         throw new Error("onverwachte respons");
       }
       const usage = parseMistralUsage(data);

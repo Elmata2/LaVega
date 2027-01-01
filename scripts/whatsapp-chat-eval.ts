@@ -2,7 +2,8 @@
  *
  *   npx -y bun@1.4.4 scripts/whatsapp-chat-eval.ts --out <file.json>   run all cases
  *   ... --model <id>      another Mistral model than the app's
- *   ... --case 7        run one case
+ *   ... --case 7        run one case (memory step cases: s1 to s20, n1 to n10)
+ *   ... --only memory   run only the memory step cases
  *   ... --record        also write the recording CI replays
  *   ... --dry-run       scripted fake model, no key and no network
  *
@@ -16,13 +17,18 @@ import { WHATSAPP_MODEL } from "../apps/server/src/agent/models.js";
 import { PRICED_TOKEN_MODELS, priceTokensCents } from "../apps/server/src/agent/pricing.js";
 import type { LlmProvider } from "../apps/server/src/agent/provider.js";
 import {
+  checkWaMemoryRun,
   checkWaRun,
   runWaCase,
+  runWaMemoryCase,
+  scriptedMemoryStep,
   scriptedProvider,
   WA_EVAL_CASES,
+  WA_MEMORY_CASES,
   WA_EVAL_TODAY,
   waModelStep,
   type WaEvalRun,
+  type WaUsage,
 } from "../apps/server/src/agent/whatsappEval.js";
 
 const RETRIES = 4;
@@ -42,10 +48,14 @@ const flag = (name: string): string | undefined => {
 const dryRun = args.includes("--dry-run");
 const record = args.includes("--record");
 const out = flag("--out");
-const only = flag("--case");
+const one = flag("--case");
+const only = flag("--only");
+if (only !== undefined && only !== "memory") stop(`--only takes "memory", not ${only}`);
 const model = flag("--model") ?? WHATSAPP_MODEL;
-const cases = WA_EVAL_CASES.filter((c) => only === undefined || String(c.id) === only);
-if (cases.length === 0) stop(`no case with id ${only}`);
+const picked = (c: { id: number | string }) => one === undefined || String(c.id) === one;
+const cases = only === "memory" ? [] : WA_EVAL_CASES.filter(picked);
+const memoryCases = WA_MEMORY_CASES.filter(picked);
+if (cases.length + memoryCases.length === 0) stop(`no case with id ${one}`);
 if (dryRun && record) stop("--record needs the real model, not --dry-run");
 
 const key = process.env.MISTRAL_API_KEY;
@@ -57,25 +67,35 @@ let pausedMs = 0;
 let rateLimited = 0;
 /* One entry per model call that returned, so a slow case shows which call was slow. */
 let callSeconds: number[] = [];
+async function withRetries<T>(call: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    const sent = Date.now();
+    try {
+      const out = await call();
+      callSeconds.push((Date.now() - sent) / 1000);
+      return out;
+    } catch (e) {
+      if (!(e instanceof MistralHttpError) || e.status !== 429 || attempt > RETRIES) throw e;
+      rateLimited += 1;
+      const pause = RETRY_PAUSE_MS * attempt;
+      pausedMs += pause;
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+}
+/* A rate-limit wait counts toward the memory step's five seconds: such a case can fail on it,
+ * and its line shows the retries. */
 const retrying = (provider: LlmProvider): LlmProvider => ({
   ...provider,
-  async chatWithTools(input) {
-    for (let attempt = 1; ; attempt += 1) {
-      const sent = Date.now();
-      try {
-        const turn = await provider.chatWithTools(input);
-        callSeconds.push((Date.now() - sent) / 1000);
-        return turn;
-      } catch (e) {
-        if (!(e instanceof MistralHttpError) || e.status !== 429 || attempt > RETRIES) throw e;
-        rateLimited += 1;
-        const pause = RETRY_PAUSE_MS * attempt;
-        pausedMs += pause;
-        await new Promise((resolve) => setTimeout(resolve, pause));
-      }
-    }
-  },
+  complete: (input) => withRetries(() => provider.complete(input)),
+  chatWithTools: (input) => withRetries(() => provider.chatWithTools(input)),
 });
+
+/* A model without a price in the app is reported without a cost. */
+const cost = (u: WaUsage) =>
+  PRICED_TOKEN_MODELS.has(model)
+    ? priceTokensCents(model, u.inputTokens, u.outputTokens, u)
+    : Number.NaN;
 
 const rows = [];
 for (const c of cases) {
@@ -89,19 +109,15 @@ for (const c of cases) {
   const started = Date.now();
   let run: WaEvalRun;
   let error: string | undefined;
+  const provider = live ? retrying(live) : scriptedProvider(c);
+  const count = (u: WaUsage) => {
+    calls += 1;
+    inputTokens += u.inputTokens;
+    outputTokens += u.outputTokens;
+    costCents += cost(u);
+  };
   try {
-    run = await runWaCase(
-      c,
-      waModelStep(c, live ? retrying(live) : scriptedProvider(c), (u) => {
-        calls += 1;
-        inputTokens += u.inputTokens;
-        outputTokens += u.outputTokens;
-        /* A model without a price in the app is reported without a cost. */
-        costCents += PRICED_TOKEN_MODELS.has(model)
-          ? priceTokensCents(model, u.inputTokens, u.outputTokens, u)
-          : Number.NaN;
-      }),
-    );
+    run = await runWaCase(c, waModelStep(c, provider, count), provider, count);
   } catch (e) {
     /* Name and status only: an error message may carry the response body. */
     error = e instanceof MistralHttpError ? `HTTP ${e.status}` : e instanceof Error ? e.name : "?";
@@ -110,6 +126,7 @@ for (const c of cases) {
       text: "",
       toolNames: [],
       steps: [],
+      writes: { saved: [], forgotten: [] },
     };
   }
   const seconds = (Date.now() - started - pausedMs) / 1000;
@@ -131,6 +148,7 @@ for (const c of cases) {
     inputTokens,
     outputTokens,
     costUsd: costCents / 100,
+    memoryReply: run.memoryReply,
     steps: run.steps,
   });
   console.log(
@@ -140,20 +158,62 @@ for (const c of cases) {
   console.log(`     > ${run.text.replace(/\n/g, " / ")}`);
 }
 
-const pass = rows.filter((r) => r.pass).length;
-const times = rows.map((r) => r.seconds).sort((a, b) => a - b);
+const memoryRows = [];
+for (const c of memoryCases) {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let costCents = 0;
+  rateLimited = 0;
+  callSeconds = [];
+  const run = await runWaMemoryCase(c, live ? retrying(live) : scriptedMemoryStep(c.dry), (u) => {
+    inputTokens += u.inputTokens;
+    outputTokens += u.outputTokens;
+    costCents += cost(u);
+  });
+  const failures = checkWaMemoryRun(c, run);
+  memoryRows.push({
+    id: c.id,
+    label: c.label,
+    message: c.message,
+    pass: failures.length === 0,
+    failures,
+    saved: run.saved,
+    seconds: callSeconds.reduce((s, x) => s + x, 0),
+    rateLimitRetries: rateLimited,
+    inputTokens,
+    outputTokens,
+    costUsd: costCents / 100,
+  });
+  console.log(
+    `${failures.length === 0 ? "PASS" : "FAIL"} ${c.id.padStart(3)} memory ${c.label} (${rateLimited} x 429): ${c.message}`,
+  );
+  if (failures.length > 0) console.log(`     reason: ${failures.join("; ")}`);
+  console.log(`     > ${run.saved.join(" / ")}`);
+}
+
+const all = [...rows, ...memoryRows];
+const pass = all.filter((r) => r.pass).length;
+const times = all.map((r) => r.seconds).sort((a, b) => a - b);
 const p90 = times[Math.ceil(0.9 * times.length) - 1]!;
-const inputTokens = rows.reduce((s, r) => s + r.inputTokens, 0);
-const outputTokens = rows.reduce((s, r) => s + r.outputTokens, 0);
-const costUsd = rows.reduce((s, r) => s + r.costUsd, 0);
+const inputTokens = all.reduce((s, r) => s + r.inputTokens, 0);
+const outputTokens = all.reduce((s, r) => s + r.outputTokens, 0);
+const costUsd = all.reduce((s, r) => s + r.costUsd, 0);
 console.log(
-  `\n${dryRun ? "DRY RUN " : ""}${model}: ${pass}/${rows.length} passed, p90 ${p90.toFixed(1)} s, ${inputTokens} in / ${outputTokens} out tokens, about USD ${Number.isNaN(costUsd) ? "unknown (no price for this model)" : costUsd.toFixed(4)}`,
+  `\n${dryRun ? "DRY RUN " : ""}${model}: ${pass}/${all.length} passed, p90 ${p90.toFixed(1)} s, ${inputTokens} in / ${outputTokens} out tokens, about USD ${Number.isNaN(costUsd) ? "unknown (no price for this model)" : costUsd.toFixed(4)}`,
 );
+const share = (statements: boolean) => {
+  const list = memoryRows.filter((r) => (r.label === "statement") === statements);
+  return `${list.filter((r) => r.pass).length}/${list.length}`;
+};
+if (memoryRows.length > 0)
+  console.log(
+    `memory step: statements saved ${share(true)}, messages rightly not saved ${share(false)}`,
+  );
 
 if (out) {
   writeFileSync(
     out,
-    `${JSON.stringify({ model, dryRun, today: WA_EVAL_TODAY, pass, total: rows.length, p90Seconds: p90, inputTokens, outputTokens, costUsd, cases: rows }, null, 2)}\n`,
+    `${JSON.stringify({ model, dryRun, today: WA_EVAL_TODAY, pass, total: all.length, p90Seconds: p90, inputTokens, outputTokens, costUsd, cases: rows, memoryCases: memoryRows }, null, 2)}\n`,
   );
   console.log(`results written to ${out}`);
 }
@@ -171,7 +231,12 @@ if (record) {
   }
   /* A case that ended in an error keeps its earlier recording: there is nothing to replay. */
   const done = rows.filter((r) => !r.failures.some((f) => f.startsWith("error:")));
-  for (const r of done) recorded[String(r.id)] = { steps: r.steps, failures: r.failures };
+  for (const r of done)
+    recorded[String(r.id)] = {
+      memoryReply: r.memoryReply,
+      steps: r.steps,
+      failures: r.failures,
+    };
   writeFileSync(
     file,
     `${JSON.stringify({ model, recordedAt: new Date().toISOString().slice(0, 10), cases: recorded }, null, 2)}\n`,
@@ -179,4 +244,4 @@ if (record) {
   console.log(`recorded ${done.length} case(s) to ${file}`);
 }
 
-process.exit(pass === rows.length ? 0 : 1);
+process.exit(pass === all.length ? 0 : 1);

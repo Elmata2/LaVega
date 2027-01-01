@@ -106,6 +106,7 @@ await cp(`${root}/apps/server/src/agent/prompts`, `${functionDir}/prompts`, { re
     "facturen-extract.md",
     "_assistant.md",
     "_assistant_whatsapp.md",
+    "_memory_step.md",
   ])
     if (!shipped.includes(required))
       throw new Error(`vercel-build: ${required} did not ship into the function`);

@@ -4,10 +4,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import type { ChatStep, ChatStepResult } from "@lavega/core";
 import {
+  checkWaMemoryRun,
   checkWaRun,
   runWaCase,
+  runWaMemoryCase,
+  scriptedMemoryStep,
   scriptedProvider,
   WA_EVAL_CASES,
+  WA_MEMORY_CASES,
   waEvalLanguage,
   waModelStep,
   whatsappEvalVault,
@@ -248,6 +252,55 @@ describe("memory checks", () => {
       'saved ["x"]',
     );
   });
+
+  test("a case without expected writes allows none, and a failed memory step fails", async () => {
+    const run = await dry(byId(1));
+    const wrote = { ...run, writes: { saved: ["x"], forgotten: [] } };
+    expect(checkWaRun(byId(1), wrote)).toContain('saved ["x"]');
+    expect(checkWaRun(byId(1), { ...run, memoryFailed: true })).toContain("the memory step failed");
+  });
+
+  test.each(["Dat onthoud ik.", "Genoteerd!", "I'll keep that in mind."])(
+    "a model that says %j fails",
+    async (modelText) => {
+      const run = await dry(byId(1));
+      expect(checkWaRun(byId(1), { ...run, modelText })).toContain(
+        "the model says it saved or deleted something",
+      );
+    },
+  );
+
+  test("saying that nothing was kept is allowed", async () => {
+    const run = await dry(byId(39));
+    expect(checkWaRun(byId(39), { ...run, modelText: "Dat onthoud ik niet." })).toEqual([]);
+  });
+});
+
+describe("the memory step cases", () => {
+  test("20 statements (12 Dutch, 8 English) and 10 messages that must not be saved", () => {
+    const statements = WA_MEMORY_CASES.filter((c) => c.saved.length > 0);
+    expect(statements.filter((c) => c.locale === "nl")).toHaveLength(12);
+    expect(statements.filter((c) => c.locale === "en")).toHaveLength(8);
+    expect(WA_MEMORY_CASES.filter((c) => c.saved.length === 0)).toHaveLength(10);
+    expect(new Set(WA_MEMORY_CASES.map((c) => c.id)).size).toBe(30);
+  });
+
+  for (const c of WA_MEMORY_CASES)
+    test(`${c.id} (${c.message}) passes with the scripted step`, async () => {
+      const run = await runWaMemoryCase(c, scriptedMemoryStep(c.dry));
+      expect(checkWaMemoryRun(c, run), run.lines).toEqual([]);
+    });
+
+  test("a dropped negation, a save that should not be and a failed step fail", async () => {
+    const byName = (id: string) => WA_MEMORY_CASES.find((c) => c.id === id)!;
+    const save = scriptedMemoryStep({ save: [{ text: "wil minder uit eten", kind: "goal" }] });
+    const dropped = await runWaMemoryCase(byName("s6"), save);
+    expect(checkWaMemoryRun(byName("s6"), dropped)).not.toEqual([]);
+    const kept = await runWaMemoryCase(byName("n5"), save);
+    expect(checkWaMemoryRun(byName("n5"), kept)).toContain('saved ["wil minder uit eten"]');
+    const broken = await runWaMemoryCase(byName("n5"), scriptedMemoryStep([]));
+    expect(checkWaMemoryRun(byName("n5"), broken)).toContain("the memory step failed");
+  });
 });
 
 describe("dry run", () => {
@@ -262,7 +315,9 @@ describe("dry run", () => {
 const file = join(dirname(fileURLToPath(import.meta.url)), "whatsappEval.recorded.json");
 
 describe.skipIf(!existsSync(file))("replay of the recorded model run", () => {
-  type Recording = { cases: Record<string, { steps: ChatStepResult[]; failures: string[] }> };
+  type Recording = {
+    cases: Record<string, { memoryReply?: string; steps: ChatStepResult[]; failures: string[] }>;
+  };
   const recording = existsSync(file)
     ? (JSON.parse(readFileSync(file, "utf8")) as Recording)
     : { cases: {} };
@@ -286,7 +341,12 @@ describe.skipIf(!existsSync(file))("replay of the recorded model run", () => {
   for (const c of WA_EVAL_CASES)
     test(`case ${c.id} (${c.label}) gives the live verdict`, async () => {
       const recorded = recording.cases[String(c.id)]!;
-      const run = await runWaCase(c, replay(recorded.steps));
+      const run = await runWaCase(c, replay(recorded.steps), {
+        complete: async () => ({
+          text: recorded.memoryReply ?? "{}",
+          usage: { input: 0, output: 0 },
+        }),
+      });
       expect(checkWaRun(c, run), run.text).toEqual(recorded.failures);
     });
 });

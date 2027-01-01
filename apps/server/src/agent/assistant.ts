@@ -201,8 +201,6 @@ export async function runAssistantStep(
     channel?: AssistantChannel;
     /** The tool names the model may see; absent means all of them. */
     tools?: readonly string[];
-    /** Tools beyond the chat's own, offered as they are. */
-    extraTools?: readonly LlmToolSchema[];
     /** See `assistantSystemPrompt`. */
     memory?: string;
     signal?: AbortSignal;
@@ -231,10 +229,7 @@ export async function runAssistantStep(
   const turn = await deps.provider.chatWithTools({
     system: assistantSystemPrompt(req.locale, req.today, deps.channel, deps.memory),
     messages,
-    tools: [
-      ...assistantToolSchemas().filter((t) => deps.tools?.includes(t.name) ?? true),
-      ...(deps.extraTools ?? []),
-    ],
+    tools: assistantToolSchemas().filter((t) => deps.tools?.includes(t.name) ?? true),
     toolChoice: req.noTools ? "none" : req.forceTool ? "any" : "auto",
     maxTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
     signal: deps.signal,
