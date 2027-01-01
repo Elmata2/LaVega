@@ -2,7 +2,7 @@
  *
  *   npx -y bun@1.4.4 scripts/whatsapp-chat-eval.ts --out <file.json>   run all cases
  *   ... --model <id>      another Mistral model than the app's
- *   ... --case 7        run one case (memory step cases: s1 to s20, n1 to n10)
+ *   ... --case 7        run one case (memory step cases: s1 to s22, n1 to n12)
  *   ... --only memory   run only the memory step cases
  *   ... --record        also write the recording CI replays
  *   ... --dry-run       scripted fake model, no key and no network

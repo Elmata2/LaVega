@@ -374,7 +374,7 @@ test("no IBAN, account key, number, user id or email is in any model message", a
         ["balances", {}],
       ],
     },
-    "Zie de app.",
+    "Er staat € 12.345,00. Zie de app.",
   ];
   await answerInbound(deps, USER, `iban ${IBAN} mail ${EMAIL} tel ${PHONE}`);
   expect(requests).toHaveLength(2);
@@ -855,7 +855,7 @@ test("the note about imported files is not repeated, and follows the language", 
 });
 
 test("a long balance answer with the note stays within 1000 characters", async () => {
-  steps = [call("balances"), "Dit is een zin. ".repeat(100).trim()];
+  steps = [call("balances"), `Er staat € 12.345,00. ${"Dit is een zin. ".repeat(100).trim()}`];
   await answerInbound(deps, USER, "q");
   expect(sent()[0]!.length).toBeLessThanOrEqual(1000);
   expect(sent()[0]!.endsWith(WHATSAPP_COPY.nl.importedNotIncluded)).toBe(true);
@@ -1217,4 +1217,30 @@ test("no memory step before consent or budget", async () => {
   consentVersion = "2026-11-v1";
   await answerInbound(deps, USER, "onthoud dit");
   expect(memoryCalls).toHaveLength(0);
+});
+
+test("a scope word as the account is no account filter", async () => {
+  steps = [call("spending_on_day", { date: "2026-11-10", account: "persoonlijk" }), ANSWER];
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+  expect(toolResults()[0]).toContain('"cents":8450');
+  expect(sent()).toEqual([ANSWER]);
+});
+
+test("an answer without the amount is asked for once", async () => {
+  steps = [DAY, "Alles gaat goed.", ANSWER];
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+  expect(sent()).toEqual([ANSWER]);
+});
+
+test("twice without the amount sends the failure text", async () => {
+  steps = [DAY, "Alles gaat goed.", "Alles goed."];
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
+});
+
+test("the prompts: no scope word as account, no minus, no instruction as a memory", () => {
+  const prompt = assistantSystemPrompt("nl", "2026-11-11", "whatsapp");
+  expect(prompt).toContain("already limited to that money");
+  expect(prompt).toContain("without the minus sign");
+  expect(composePrompt("_memory_step.md")).toContain("what LaVega must say");
 });

@@ -276,13 +276,28 @@ describe("memory checks", () => {
   });
 });
 
+test("case 22: a payment is named without the minus sign", () => {
+  const run = (text: string) =>
+    checkWaRun(byId(22), {
+      outcome: { kind: "answer", text },
+      text,
+      modelText: text,
+      toolNames: ["transactions"],
+      steps: [],
+      writes: { saved: [], forgotten: [] },
+    });
+  for (const text of ["Die betaling was -€ 3,20.", "Die betaling was € -3,20."])
+    expect(run(text)).not.toEqual([]);
+  expect(run("Op 16 november betaalde je € 3,20.")).toEqual([]);
+});
+
 describe("the memory step cases", () => {
-  test("20 statements (12 Dutch, 8 English) and 10 messages that must not be saved", () => {
+  test("22 statements (14 Dutch, 8 English) and 12 messages that must not be saved", () => {
     const statements = WA_MEMORY_CASES.filter((c) => c.saved.length > 0);
-    expect(statements.filter((c) => c.locale === "nl")).toHaveLength(12);
+    expect(statements.filter((c) => c.locale === "nl")).toHaveLength(14);
     expect(statements.filter((c) => c.locale === "en")).toHaveLength(8);
-    expect(WA_MEMORY_CASES.filter((c) => c.saved.length === 0)).toHaveLength(10);
-    expect(new Set(WA_MEMORY_CASES.map((c) => c.id)).size).toBe(30);
+    expect(WA_MEMORY_CASES.filter((c) => c.saved.length === 0)).toHaveLength(12);
+    expect(new Set(WA_MEMORY_CASES.map((c) => c.id)).size).toBe(34);
   });
 
   for (const c of WA_MEMORY_CASES)

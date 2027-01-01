@@ -337,7 +337,7 @@ async function readBank(
       notIncluded: WHATSAPP_COPY[locale].importedNotIncluded,
       missing: bank.banks.filter((b) => b.state !== "ok").map((b) => b.bank),
     },
-    { only: WHATSAPP_TOOL_NAMES },
+    { only: WHATSAPP_TOOL_NAMES, accountScopeWords: true },
   );
 }
 
@@ -480,6 +480,7 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
       maxRounds: MAX_ROUNDS,
       trustEarlierFigures: false,
       forceToolWhenUnchecked: true,
+      askForFigure: true,
     });
   } catch (error) {
     if (!(error instanceof NoBankData)) throw error;

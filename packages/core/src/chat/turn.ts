@@ -29,6 +29,35 @@ const NUMBER_CORRECTION =
 export const CHAT_ADVICE_CORRECTION =
   "Geef geen financieel advies en beveel niets aan of ken niets de beste toe. Schrijf het antwoord opnieuw met alleen feiten uit de resultaten.";
 
+export const CHAT_FIGURE_CORRECTION =
+  "Noem het bedrag uit de resultaten. Schrijf het antwoord opnieuw, zonder zelf te rekenen.";
+
+/* The tools whose result holds the amount the question asks for. A search for payments is
+ * not one: "did it count?" is answered with yes or no. */
+const AMOUNT_TOOLS: readonly string[] = [
+  "spending_on_day",
+  "spending_in_range",
+  "compare_weekday",
+  "top_categories",
+  "monthly_totals",
+  "balances",
+  "subscriptions",
+  "upcoming_charges",
+];
+const NONZERO_AMOUNT = /"cents":-?[1-9]/;
+/* A figureless answer that is still an answer: none spent, data missing, or which one. */
+const NEEDS_NO_FIGURE = [
+  /\b(?:niets|niks|geen|nothing)\b/i,
+  /\bniet (?:meegeteld|meegenomen|beschikbaar|zichtbaar|gelezen|(?:kunnen|kon|kan) )/i,
+  /\b(?:kon|kan)\b[^.!?]*\bniet\b/i,
+  /\b(?:not (?:included|available|visible)|cannot|can't|could ?n[o'’]t)\b/i,
+  /\b(?:alleen in de app|only in the app)\b/i,
+  /\b(?:duurste?|goedkoopste|meeste?|minste|hoogste|laagste|grootste|kleinste)\b/i,
+  /\b(?:most|least|biggest|largest|highest|lowest|smallest|cheapest)\b/i,
+];
+const lacksFigure = (text: string): boolean =>
+  !/\d/.test(text) && !claimsNoData(text) && !NEEDS_NO_FIGURE.some((re) => re.test(text));
+
 const LOOK_IT_UP =
   "Roep eerst een tool aan en antwoord alleen met wat daarin staat. Schrijf het antwoord opnieuw.";
 
@@ -140,7 +169,7 @@ export type ChatTurnPhase =
     }
   | {
       readonly kind: "guard_regen";
-      readonly guard: "numbers" | "advice";
+      readonly guard: "numbers" | "advice" | "figure";
       readonly round: number;
       readonly calls: number;
       readonly numberRegenUsed: boolean;
@@ -250,9 +279,13 @@ export async function runChatTurn(input: {
   maxRounds?: number;
   /** False: an amount from an earlier message, either side, no longer counts as checked. */
   trustEarlierFigures?: boolean;
-  /** True: an answer given without any tool call, with an unchecked figure or saying there
-   *  is nothing, is retried once with a forced tool call while rounds are left. */
+  /** True: an answer with an unchecked figure while no tool has succeeded, or saying there
+   *  is nothing without any tool call, is retried once with a forced tool call while
+   *  rounds are left. */
   forceToolWhenUnchecked?: boolean;
+  /** True: an answer without any figure, after a tool returned an amount, is asked for once
+   *  more; a second one ends as "facts". */
+  askForFigure?: boolean;
 }): Promise<ChatTurnOutcome> {
   const maxRounds = input.maxRounds ?? CHAT_MAX_ROUNDS;
   const trusted = input.trustEarlierFigures ?? true;
@@ -274,6 +307,13 @@ export async function runChatTurn(input: {
   let phase: ChatTurnPhase = INITIAL_PHASE;
   let forceTool = false;
   let forced = false;
+  let amountReturned = false;
+  let figureAsked = false;
+  /* After the request for the amount, a turn that gives nothing else has failed. */
+  const unfinished = (): ChatTurnOutcome =>
+    figureAsked
+      ? { kind: "facts", lines: plainFacts(results) }
+      : { kind: "no-answer", reason: "no-answer" };
 
   for (let steps = 0; steps < maxRounds + 2 && phase.kind !== "done"; steps += 1) {
     const prepared = prepareStep(phase, maxRounds);
@@ -290,9 +330,7 @@ export async function runChatTurn(input: {
     forceTool = false;
 
     if (out.type === "tool_calls") {
-      if (prepared.noTools || out.calls.length === 0) {
-        return { kind: "no-answer", reason: "no-answer" };
-      }
+      if (prepared.noTools || out.calls.length === 0) return unfinished();
       /* Ids must be unique across the whole question or the server refuses the body. */
       const fresh = out.calls.map((c): ChatToolCall => {
         let id = VALID_ID.test(c.id) ? c.id : `call${usedIds.size + 1}`;
@@ -323,6 +361,8 @@ export async function runChatTurn(input: {
         calls += 1;
         const run = await runChatTool(input.tools, c.name, c.args);
         if (run.ok) results.push(run.content);
+        amountReturned ||=
+          run.ok && AMOUNT_TOOLS.includes(c.name) && NONZERO_AMOUNT.test(run.content);
         messages.push({ role: "tool", toolCallId: c.id, name: c.name, content: run.content });
       }
       if (calls >= CHAT_MAX_CALLS) toolsClosed = true;
@@ -345,10 +385,10 @@ export async function runChatTurn(input: {
       input.forceToolWhenUnchecked &&
       !forced &&
       phase.kind === "tool_round" &&
-      phase.calls === 0 &&
+      !phase.toolsClosed &&
       phase.round + 1 < maxRounds &&
       text !== "" &&
-      (!numbers.ok || claimsNoData(text))
+      ((!numbers.ok && results.length === 0) || (phase.calls === 0 && claimsNoData(text)))
     ) {
       forced = true;
       forceTool = true;
@@ -365,10 +405,36 @@ export async function runChatTurn(input: {
       continue;
     }
     const hasAdvice = numbers.ok && checkAdvice(text, dataStringsOf(results)).length > 0;
+    if (
+      input.askForFigure &&
+      amountReturned &&
+      text !== "" &&
+      numbers.ok &&
+      !hasAdvice &&
+      lacksFigure(text)
+    ) {
+      if (figureAsked) return unfinished();
+      figureAsked = true;
+      messages.push(
+        { role: "assistant", content: text },
+        { role: "user", content: CHAT_FIGURE_CORRECTION },
+      );
+      phase = {
+        kind: "guard_regen",
+        guard: "figure",
+        round: phase.round,
+        calls: phase.calls,
+        numberRegenUsed: phase.numberRegenUsed,
+        adviceRegenUsed: phase.adviceRegenUsed,
+      };
+      continue;
+    }
     const transition = transitionAnswer(phase, text, { numbers, hasAdvice, results });
     if (transition.appendMessages) messages.push(...transition.appendMessages);
     phase = transition.phase;
   }
 
-  return phase.kind === "done" ? phase.outcome : { kind: "no-answer", reason: "no-answer" };
+  if (phase.kind !== "done") return unfinished();
+  const { outcome } = phase;
+  return figureAsked && outcome.kind === "no-answer" ? unfinished() : outcome;
 }

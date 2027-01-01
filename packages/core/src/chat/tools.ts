@@ -936,10 +936,52 @@ function upcomingBills(view: VaultView, args: Record<string, unknown>): ChatEnve
 
 /* --- the registry --- */
 
+/* Words for a half of the money, which a model may pass as `account`. "" is both. */
+const SCOPE_WORDS: Record<string, string> = {
+  zakelijk: "zakelijk",
+  business: "zakelijk",
+  persoonlijk: "persoonlijk",
+  prive: "persoonlijk",
+  privé: "persoonlijk",
+  personal: "persoonlijk",
+  alle: "",
+  all: "",
+};
+
+/** Drops an `account` that only names the half the view already holds; one that names the
+ *  other half is an error. An account of that name stays an account. */
+function withoutScopeWord(
+  view: VaultView,
+  al: Aliases,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const { account, ...rest } = args;
+  if (typeof account !== "string") return args;
+  const word = account.trim().toLowerCase();
+  const meant = SCOPE_WORDS[word];
+  if (
+    meant === undefined ||
+    view.accounts.some(
+      (a) => accountLabel(view, a, al.byKey.get(a.key) ?? "a?").toLowerCase() === word,
+    )
+  )
+    return args;
+  /* Without a scope the view is everything, which is what a personal question gets. */
+  const scope = view.scope ?? "persoonlijk";
+  if (meant === "" || meant === scope) return rest;
+  throw new ArgError(
+    `The accounts are already limited to ${scope} money. Leave \`account\` out. For ${meant} money, tell the user to ask that as a separate question with the word ${meant}.`,
+  );
+}
+
 /** The eleven tools bound to one vault. Handlers return the capped envelope. */
 export function createChatTools(
   view: VaultView,
-  options: { only?: readonly string[] } = {},
+  options: {
+    only?: readonly string[];
+    /** A scope word as `account` means the view's own half, not an account. */
+    accountScopeWords?: boolean;
+  } = {},
 ): readonly AgentToolDefinition[] {
   const al = aliasesOf(view.accounts);
   const handlers: Record<string, (args: Record<string, unknown>) => ChatEnvelope> = {
@@ -990,7 +1032,8 @@ export function createChatTools(
       if (view.emptyNote !== undefined)
         return envelope(view, { coverage: null, data: { note: view.emptyNote } });
       /* Models often fill an optional argument with "" meaning "none": that is absent. */
-      return run(Object.fromEntries(Object.entries(input).filter(([, v]) => v !== "")));
+      const args = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== ""));
+      return run(options.accountScopeWords ? withoutScopeWord(view, al, args) : args);
     },
   }));
   return buildAgentTools(defs, { scopes: ["read"] });
