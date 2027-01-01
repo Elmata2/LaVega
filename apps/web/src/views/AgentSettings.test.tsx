@@ -11,8 +11,10 @@ import AgentSettings from "./AgentSettings";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const V = "2027-01-v7";
-const NL_CONSENT =
-  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. Je vragen, de recente berichten van dat gesprek (hoogstens 24 uur terug) en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums, categorieën, abonnementen, namen van banken en de namen van winkels, van personen en bedrijven die je betaalt of van wie je geld krijgt, en van je rekeningen, gaan naar Mistral (EU), dat het antwoord schrijft. Rekeningnummers uit je bankgegevens sturen we niet mee. Typ je zelf persoonlijke informatie die ons filter niet herkent, dan gaat die ook naar Mistral. LaVega onthoudt zelf wat je daar vertelt over je voorkeuren, doelen en situatie. Die herinneringen bewaren we versleuteld tot je ze wist of de dagelijkse melding uitzet; WhatsApp ontkoppelen wist ze niet. Ze gaan met je vragen mee naar Mistral. Je ziet en wist ze in Meldingen, of stuur 'vergeet ...'. Wissen verwijdert de herinnering zelf. De berichten waarin je het zei, blijven hoogstens 90 dagen in het gesprek staan. Recente berichten (hoogstens 24 uur terug) kunnen nog met een nieuwe vraag naar Mistral gaan. LaVega weigert te onthouden: 3 of meer cijfers (ook met spaties of tekens ertussen), bedragen en valuta, getallen vanaf honderd in woorden, rekeningnummers, telefoonnummers en e-mailadressen. Gevoelige informatie, zoals over je gezondheid, en namen van privépersonen moet LaVega niet onthouden, maar dat is niet gegarandeerd: deel die dus niet. Zonder je akkoord geen antwoorden via WhatsApp. Wel bewaren we je instellingen en wat je browser ons doorgeeft: een kopie van je categorieregels, naderende deadlines en onleesbaar gemaakte codes van je zakelijke rekeningen, om zakelijk en privégeld uit elkaar te houden. Ook bewaren we de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
+/* The words on screen: each heading followed by its bullets, as textContent joins them. */
+const asText = (blocks: (typeof instinctCopy)["nl"]["consent"]) =>
+  blocks.map((b) => b.heading + b.items.join("")).join("");
+const NL_CONSENT = asText(instinctCopy.nl.consent);
 const c = instinctCopy.nl;
 
 let root: Root | null = null;
@@ -135,13 +137,18 @@ const startLink = async () => {
   await click(button(c.whatsappLink));
 };
 
-test("the consent sentence is shown verbatim and Zet aan needs the checkbox", async () => {
+test("the consent blocks are shown as headings and bullets, and Zet aan needs the checkbox", async () => {
   const api = fakeApi(load());
   await render(api);
-  expect(c.consent).toBe(NL_CONSENT);
-  expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
-    NL_CONSENT,
-  );
+  const card = container!.querySelector('[data-testid="instinct-consent"]')!;
+  expect([...card.querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
+    "Elke ochtend",
+    "Vragen via WhatsApp",
+    "Wat LaVega onthoudt",
+    "Bewaren en stoppen",
+  ]);
+  expect(card.querySelectorAll("li")).toHaveLength(11);
+  expect(card.textContent).toBe(NL_CONSENT);
   expect(button(c.turnOn)!.disabled).toBe(true);
   await click(checkbox(c.consentCheckbox));
   expect(button(c.turnOn)!.disabled).toBe(false);
@@ -169,9 +176,26 @@ test("the consent screen links to the privacy policy, in both languages", async 
   expect(instinctCopy.en.privacyLink).toBe("Read the privacy policy");
 });
 
-test("the WhatsApp AI consent line says the read happens and the cap", () => {
-  expect(c.whatsappAiConsent).toContain("hoogstens 3 keer per dag");
-  expect(instinctCopy.en.whatsappAiConsent).toContain("at most 3 times a day");
+test("with a current consent the tick line opens the four blocks on request", async () => {
+  await render(fakeApi(load({ settings: on() })));
+  const card = () => container!.querySelector('[data-testid="instinct-consent"]');
+  expect(card()).toBeNull();
+  const link = button(c.whatsappAiConsentHere)!;
+  expect(link.getAttribute("aria-expanded")).toBe("false");
+  await click(link);
+  expect(link.getAttribute("aria-expanded")).toBe("true");
+  expect(card()!.textContent).toBe(NL_CONSENT);
+  // Opening the text is not agreeing to it.
+  expect(checkbox(c.whatsappAiConsent).checked).toBe(false);
+  await click(link);
+  expect(card()).toBeNull();
+});
+
+test("on a renewed consent the tick line points up to the blocks, without a link", async () => {
+  await render(fakeApi(load({ settings: on({ consentVersion: "2026-12-v6" }) })));
+  expect(container!.textContent).toContain(`${c.whatsappAiConsent}, ${c.whatsappAiConsentAbove}.`);
+  expect(button(c.whatsappAiConsentHere)).toBeUndefined();
+  expect(container!.querySelectorAll('[data-testid="instinct-consent"]')).toHaveLength(1);
 });
 
 test("saving keeps the stored send hour of an existing setting", async () => {
@@ -583,7 +607,7 @@ test("current consent shows no consent prompt, only Bewaar", async () => {
 test("English renders the English consent sentence", async () => {
   await render(fakeApi(load()), { locale: "en" });
   expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
-    instinctCopy.en.consent,
+    asText(instinctCopy.en.consent),
   );
 });
 
@@ -726,6 +750,8 @@ test("no memories is one line; a failed load does not claim there are none", asy
 test("the list is not shown, or read, while the daily message is off", async () => {
   const api = fakeApi(load());
   await render(api);
-  expect(container!.textContent).not.toContain(c.memoriesHeading);
+  // A consent block carries the same words, so look for the list's own heading.
+  const headings = [...container!.querySelectorAll("h3")].map((h) => h.textContent);
+  expect(headings).not.toContain(c.memoriesHeading);
   expect(api.listMemories).not.toHaveBeenCalled();
 });

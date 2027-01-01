@@ -97,6 +97,7 @@ export default function AgentSettings({
   const [wa, setWa] = useState<WaState>({ status: "unlinked", number: null });
   /* Separate from the daily-message consent: WhatsApp questions go to the AI provider. */
   const [aiConsent, setAiConsent] = useState(false);
+  const [showBlocks, setShowBlocks] = useState(false);
   const codeRef = useRef<HTMLElement>(null);
   const linkRef = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<"code" | "link" | null>(null);
@@ -463,7 +464,7 @@ export default function AgentSettings({
           ) : (
             <p className="cell-sub">{c.switchLabel}</p>
           )}
-          <p data-testid="instinct-consent">{c.consent}</p>
+          <ConsentBlocks blocks={c.consent} />
           <p className="cell-sub">
             <a href="/privacy" target="_blank" rel="noopener noreferrer">
               {c.privacyLink}
@@ -572,15 +573,31 @@ export default function AgentSettings({
               : ""}
         </p>
         {enabled && (wa.status === "unlinked" || wa.status === "timed-out") && (
-          <p>
-            <label>
+          <div className="max-w-[65ch]">
+            <label className="mb-3 flex items-start gap-2 leading-normal">
               <input
                 type="checkbox"
+                className="mt-[0.2em] shrink-0"
                 checked={aiConsent}
                 onChange={(e) => setAiConsent(e.target.checked)}
-              />{" "}
-              {c.whatsappAiConsent}
-            </label>{" "}
+              />
+              <span>
+                {c.whatsappAiConsent},{" "}
+                {stale ? (
+                  c.whatsappAiConsentAbove
+                ) : (
+                  <button
+                    type="button"
+                    className="border-0 bg-transparent p-0 text-[length:inherit] text-accent underline"
+                    aria-expanded={showBlocks}
+                    onClick={() => setShowBlocks((v) => !v)}
+                  >
+                    {c.whatsappAiConsentHere}
+                  </button>
+                )}
+                .
+              </span>
+            </label>
             {wa.status === "timed-out" && (
               <>
                 <span role="alert" className="text-warn">
@@ -597,7 +614,8 @@ export default function AgentSettings({
             >
               {c.whatsappLink}
             </Button>
-          </p>
+            {!stale && showBlocks && <ConsentBlocks blocks={c.consent} />}
+          </div>
         )}
         {wa.status === "linking" && (
           <div role="group" aria-label={c.whatsapp}>
@@ -812,7 +830,7 @@ function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
               </li>
             ))}
           </ul>
-          <p>
+          <p className="mt-3">
             <Button
               ref={triggerRef}
               disabled={busy || confirming}
@@ -840,6 +858,24 @@ function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
         </p>
       )}
     </>
+  );
+}
+
+/* The consent text as small headed lists, capped at a readable line length. */
+function ConsentBlocks({ blocks }: { blocks: (typeof instinctCopy)["nl"]["consent"] }) {
+  return (
+    <div data-testid="instinct-consent" className="mb-3 max-w-[65ch]">
+      {blocks.map((b) => (
+        <div key={b.heading} className="mt-4">
+          <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{b.heading}</h4>
+          <ul className="m-0 list-disc space-y-1 pl-5 text-[0.9rem]">
+            {b.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 

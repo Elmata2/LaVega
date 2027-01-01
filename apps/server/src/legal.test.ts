@@ -3,8 +3,6 @@ import { expect, test } from "vitest";
 import { CONSENT_TEXT_EN, CONSENT_TEXT_NL } from "./instinctConsent.js";
 import { privacyHtml, termsHtml } from "./legal.js";
 
-const WEB_COPY = new URL("../../web/src/copy/instinct.ts", import.meta.url).pathname;
-
 /* legal.ts says of itself: "Content reflects how LaVega actually works. Keep
  * this truthful." It stopped being true on 2026-08-03, when the AI features,
  * the invoice mail pipeline and the waitlist shipped without the policy moving.
@@ -87,9 +85,11 @@ test("the policy names Resend for account mail and no longer names the retired w
   expect(privacyHtml).not.toMatch(/wachtlijst/i);
 });
 
-test("the policy carries the daily message consent sentence verbatim, and says what is read and kept", () => {
-  expect(privacyHtml).toContain(CONSENT_TEXT_NL);
-  expect(privacyHtml).toContain(CONSENT_TEXT_EN);
+test("the policy carries the daily message consent blocks verbatim, and says what is read and kept", () => {
+  for (const { heading, items } of [...CONSENT_TEXT_NL, ...CONSENT_TEXT_EN]) {
+    expect(privacyHtml).toContain(`<h3>${heading}</h3>`);
+    for (const item of items) expect(privacyHtml).toContain(`<li>${item}</li>`);
+  }
   expect(privacyHtml).toMatch(
     /leest de server één keer per dag, in de ochtend[^<]*transacties en saldi van de laatste 90 dagen/,
   );
@@ -160,13 +160,23 @@ test("the policy states the stored copy, retention, reminder, filter limits and 
     expect(text, needle).toContain(needle);
 });
 
-test("the WhatsApp paragraph uses the same terms as the consent label, word for word", async () => {
+/* The consent card is short, so what it leaves out has to be here. */
+test("the policy holds what the short consent blocks leave out (nl and en)", () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  const { instinctCopy } = (await import(/* @vite-ignore */ WEB_COPY)) as {
-    instinctCopy: Record<"nl" | "en", { whatsappAiConsent: string }>;
-  };
-  expect(text).toContain(instinctCopy.nl.whatsappAiConsent);
-  expect(text).toContain(instinctCopy.en.whatsappAiConsent);
+  for (const needle of [
+    "om zakelijk en privégeld uit elkaar te houden",
+    "in LaVega, per e-mail, via WhatsApp of als pushmelding",
+    "de inhoud lees je in LaVega of in je e-mail",
+    "Ze gaan met je vragen mee naar Mistral.",
+    "Je kunt de dagelijkse melding op elk moment uitzetten.",
+    "Je bankkoppeling blijft staan.",
+    "en dat LaVega onthoudt wat je daar over jezelf vertelt",
+    "through the channels you choose: in LaVega, by e-mail, via WhatsApp or as a push notification",
+    "They go to Mistral with your questions.",
+    "You can turn the daily message off at any time.",
+    "Your bank link stays.",
+  ])
+    expect(text, needle).toContain(needle);
 });
 
 test("Mistral writes the WhatsApp answer and our code checks every amount", () => {

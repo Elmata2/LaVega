@@ -100,16 +100,16 @@ test("Meldingen renders the messages and, below them, the daily message settings
   const el = await render(false);
   const text = el.textContent ?? "";
   expect(text).toContain(c.feed.title);
-  expect(text).toContain(c.consent);
+  expect(text).toContain(c.consent[0]!.items[0]);
   expect(text).toContain(c.consentCheckbox);
-  expect(text.indexOf(c.feed.title)).toBeLessThan(text.indexOf(c.consent));
+  expect(text.indexOf(c.feed.title)).toBeLessThan(text.indexOf(c.consent[0]!.heading));
   expect(text).not.toContain("Naar Profiel voor de instellingen");
 });
 
 test("agent off: Meldingen shows the setup only, no empty message list", async () => {
   const el = await render(true);
   const text = el.textContent ?? "";
-  expect(text).toContain(c.consent);
+  expect(text).toContain(c.consent[0]!.items[0]);
   expect(el.querySelector(`[aria-label="${c.feed.title}"]`)).toBeNull();
 });
 
