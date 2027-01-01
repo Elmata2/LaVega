@@ -3,6 +3,8 @@ import {
   agentApi,
   type AgentApi,
   type AgentChannelName,
+  type AgentMemoriesLoad,
+  type AgentMemoryRecord,
   type AgentSettingsInput,
   type AgentSettingsRecord,
 } from "../api.js";
@@ -684,6 +686,8 @@ export default function AgentSettings({
       )}
       <p className="cell-sub">{c.offNote}</p>
 
+      {enabled && <MemoryList locale={locale} api={api} />}
+
       {!hideStored && (
         <>
           <h3>{c.storedHeading}</h3>
@@ -695,6 +699,127 @@ export default function AgentSettings({
         </>
       )}
     </Shell>
+  );
+}
+
+/* What LaVega remembers from WhatsApp. "Wis alles" asks first, like turning off:
+ * focus goes to the safe button on open and back to the trigger on cancel. */
+function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
+  const c = instinctCopy[locale];
+  const ids = useId();
+  const [load, setLoad] = useState<AgentMemoriesLoad | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    alive.current = true;
+    void api.listMemories().then((res) => {
+      if (alive.current) setLoad(res);
+    });
+    return () => {
+      alive.current = false;
+    };
+    // The api object is stable for the life of the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+    // After "delete all" the trigger is gone: the heading takes the focus.
+    else if (wasOpen.current) (triggerRef.current ?? headingRef.current)?.focus();
+    wasOpen.current = confirming;
+  }, [confirming]);
+
+  const drop = (gone: (m: AgentMemoryRecord) => boolean) =>
+    setLoad((cur) =>
+      cur?.kind === "ok" ? { kind: "ok", memories: cur.memories.filter((m) => !gone(m)) } : cur,
+    );
+
+  async function remove(id: string) {
+    setDeleteFailed(false);
+    const ok = await api.deleteMemory(id);
+    if (!alive.current) return;
+    if (ok) drop((m) => m.id === id);
+    else setDeleteFailed(true);
+  }
+
+  async function removeAll() {
+    setBusy(true);
+    setDeleteFailed(false);
+    const ok = await api.deleteAllMemories();
+    if (!alive.current) return;
+    setBusy(false);
+    if (ok) drop(() => true);
+    else setDeleteFailed(true);
+    setConfirming(false);
+  }
+
+  const memories = load?.kind === "ok" ? load.memories : [];
+
+  return (
+    <>
+      <h3 ref={headingRef} tabIndex={-1}>
+        {c.memoriesHeading}
+      </h3>
+      {load === null ? null : load.kind === "error" ? (
+        <p role="alert" className="text-warn">
+          {c.memoriesLoadFailed}
+        </p>
+      ) : memories.length === 0 ? (
+        <p className="cell-sub">{c.memoriesEmpty}</p>
+      ) : (
+        <>
+          <ul aria-label={c.memoriesHeading} className="m-0 list-none p-0">
+            {memories.map((m) => (
+              <li
+                key={m.id}
+                className="flex items-start justify-between gap-3 border-b border-line py-3"
+              >
+                <p className="m-0">{m.text}</p>
+                <Button
+                  aria-label={`${c.deleteItem}: ${m.text}`}
+                  disabled={busy}
+                  onClick={() => void remove(m.id)}
+                >
+                  {c.deleteItem}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p>
+            <Button
+              ref={triggerRef}
+              disabled={busy || confirming}
+              onClick={() => setConfirming(true)}
+            >
+              {c.memoriesDeleteAll}
+            </Button>
+          </p>
+        </>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-label={c.memoriesDeleteAll} aria-describedby={`${ids}-all`}>
+          <p id={`${ids}-all`}>{c.memoriesDeleteAllConfirm}</p>
+          <Button variant="primary" disabled={busy} onClick={() => void removeAll()}>
+            {c.memoriesDeleteAllYes}
+          </Button>{" "}
+          <Button ref={cancelRef} disabled={busy} onClick={() => setConfirming(false)}>
+            {c.turnOffConfirmNo}
+          </Button>
+        </div>
+      )}
+      {deleteFailed && (
+        <p role="alert" className="text-warn">
+          {c.feed.deleteFailed}
+        </p>
+      )}
+    </>
   );
 }
 

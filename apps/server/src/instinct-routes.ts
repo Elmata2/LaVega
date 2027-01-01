@@ -421,6 +421,27 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
     }),
   );
 
+  /* What LaVega remembers from WhatsApp. No consent check: a user can always see and delete. */
+  app.get("/api/agent/memories", (c) =>
+    withAgent(c, async (repo) => c.json({ memories: await repo.listMemories() })),
+  );
+
+  app.delete("/api/agent/memories/:id", (c) =>
+    withAgent(c, async (repo) => {
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ problems: ["Not found"] }, 404);
+      if (!(await repo.deleteMemory(id))) return c.json({ problems: ["Not found"] }, 404);
+      return c.body(null, 204);
+    }),
+  );
+
+  app.delete("/api/agent/memories", (c) =>
+    withAgent(c, async (repo) => {
+      await repo.deleteAllMemories();
+      return c.body(null, 204);
+    }),
+  );
+
   app.delete("/api/agent/conversation/:channel", (c) =>
     withAgent(c, async (repo) => {
       const channel = c.req.param("channel");

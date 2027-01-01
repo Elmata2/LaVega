@@ -33,7 +33,15 @@ beforeEach(async () => {
   staleEnabled = false;
   deleteAll.mockClear();
   await pglite.exec("RESET ROLE;");
-  for (const t of ["events", "push_subscriptions", "mirror", "state", "settings", "link_codes"])
+  for (const t of [
+    "events",
+    "push_subscriptions",
+    "mirror",
+    "state",
+    "settings",
+    "link_codes",
+    "memories",
+  ])
     await pglite.exec(`DELETE FROM personal.agent_${t};`);
   await pglite.exec("SELECT set_config('app.user_id', '', false); SET ROLE lavega_runtime;");
 });
@@ -98,7 +106,15 @@ const sub = { endpoint: "https://push.example.com/abc", keys: { p256dh: "pk", au
 const rowCount = async (): Promise<number> => {
   await pglite.exec("RESET ROLE;");
   let total = 0;
-  for (const t of ["events", "push_subscriptions", "mirror", "state", "settings", "link_codes"])
+  for (const t of [
+    "events",
+    "push_subscriptions",
+    "mirror",
+    "state",
+    "settings",
+    "link_codes",
+    "memories",
+  ])
     total += Number(
       (await pglite.query<{ n: number }>(`SELECT count(*)::int AS n FROM personal.agent_${t}`))
         .rows[0]?.n,
@@ -118,6 +134,9 @@ test("every route refuses an unsigned request", async () => {
     ["GET", "/api/agent/feed"],
     ["DELETE", `/api/agent/events/${randomUUID()}`],
     ["DELETE", "/api/agent/conversation/feed"],
+    ["GET", "/api/agent/memories"],
+    ["DELETE", `/api/agent/memories/${randomUUID()}`],
+    ["DELETE", "/api/agent/memories"],
   ];
   for (const [method, path, body] of cases)
     expect((await call(null, method, path, body)).status, `${method} ${path}`).toBe(401);
@@ -517,4 +536,64 @@ test("the mirror drops the account hashes while the consent is not the current t
   const stored = await repoFor("a").getMirror();
   expect(stored?.rules).toEqual(mirror.rules);
   expect(stored).not.toHaveProperty("businessAccounts");
+});
+
+const remember = async (user: string, text: string) => {
+  const result = await createAgentRepository(db, user).saveMemory({ kind: "goal", text });
+  if (result.status !== "saved") throw new Error(result.status);
+  return result.memory;
+};
+const memories = async (user: string) => {
+  const res = await call(user, "GET", "/api/agent/memories");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  return ((await res.json()) as { memories: { text: string }[] }).memories;
+};
+
+test("memories are listed and deleted one by one, only by their owner", async () => {
+  for (const user of ["a", "b"]) await call(user, "PUT", "/api/agent/settings", enable);
+  const mine = await remember("a", "minder uit eten");
+  await remember("a", "antwoord kort");
+  expect(await memories("a")).toMatchObject([
+    { id: mine.id, kind: "goal", text: "minder uit eten", createdAt: mine.createdAt },
+    { text: "antwoord kort" },
+  ]);
+  expect(await memories("b")).toEqual([]);
+
+  expect((await call("b", "DELETE", `/api/agent/memories/${mine.id}`)).status).toBe(404);
+  expect((await call("a", "DELETE", "/api/agent/memories/nope")).status).toBe(404);
+  expect((await call("a", "DELETE", `/api/agent/memories/${mine.id}`)).status).toBe(204);
+  expect((await call("a", "DELETE", `/api/agent/memories/${mine.id}`)).status).toBe(404);
+  expect((await memories("a")).map((m) => m.text)).toEqual(["antwoord kort"]);
+});
+
+test("delete all removes this user's memories only", async () => {
+  for (const user of ["a", "b"]) {
+    await call(user, "PUT", "/api/agent/settings", enable);
+    await remember(user, `van ${user}`);
+  }
+  expect((await call("a", "DELETE", "/api/agent/memories")).status).toBe(204);
+  expect(await memories("a")).toEqual([]);
+  expect(await memories("b")).toHaveLength(1);
+});
+
+test("reading and deleting memories still work with an old consent version", async () => {
+  await call("a", "PUT", "/api/agent/settings", enable);
+  const one = await remember("a", "een");
+  await remember("a", "twee");
+  await pglite.exec(
+    "RESET ROLE; UPDATE personal.agent_settings SET consent_text_version = 'old'; SET ROLE lavega_runtime;",
+  );
+  expect(await memories("a")).toHaveLength(2);
+  expect((await call("a", "DELETE", `/api/agent/memories/${one.id}`)).status).toBe(204);
+  expect((await call("a", "DELETE", "/api/agent/memories")).status).toBe(204);
+  expect(await memories("a")).toEqual([]);
+});
+
+test("turning the agent off leaves no memory", async () => {
+  await call("a", "PUT", "/api/agent/settings", enable);
+  await remember("a", "een");
+  expect((await call("a", "PUT", "/api/agent/settings", { enabled: false })).status).toBe(204);
+  expect(await rowCount()).toBe(0);
+  expect(await memories("a")).toEqual([]);
 });

@@ -21,6 +21,13 @@ export type InstinctSettingsCopy = {
   storedHeading: string;
   storedEmpty: string;
   deleteItem: string;
+  /** The list of what LaVega remembers from WhatsApp. */
+  memoriesHeading: string;
+  memoriesEmpty: string;
+  memoriesLoadFailed: string;
+  memoriesDeleteAll: string;
+  memoriesDeleteAllConfirm: string;
+  memoriesDeleteAllYes: string;
   turnOffConfirm: string;
   turnOffConfirmYes: string;
   turnOffConfirmNo: string;
@@ -100,6 +107,12 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     storedHeading: "Wat LaVega bewaart",
     storedEmpty: "Er is niets bewaard.",
     deleteItem: "Verwijder",
+    memoriesHeading: "Wat LaVega onthoudt",
+    memoriesEmpty: "Nog niets.",
+    memoriesLoadFailed: "Laden is niet gelukt.",
+    memoriesDeleteAll: "Wis alles",
+    memoriesDeleteAllConfirm: "Alles wissen wat LaVega onthoudt?",
+    memoriesDeleteAllYes: "Ja, wis alles",
     turnOffConfirm: "Uitzetten verwijdert alles wat LaVega op de server voor deze functie bewaart.",
     turnOffConfirmYes: "Zet uit en verwijder",
     turnOffConfirmNo: "Annuleer",
@@ -181,6 +194,12 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     storedHeading: "What LaVega keeps",
     storedEmpty: "Nothing is stored.",
     deleteItem: "Delete",
+    memoriesHeading: "What LaVega remembers",
+    memoriesEmpty: "Nothing yet.",
+    memoriesLoadFailed: "Loading failed.",
+    memoriesDeleteAll: "Delete all",
+    memoriesDeleteAllConfirm: "Delete everything LaVega remembers?",
+    memoriesDeleteAllYes: "Yes, delete all",
     turnOffConfirm: "Turning off deletes everything LaVega keeps on the server for this feature.",
     turnOffConfirmYes: "Turn off and delete",
     turnOffConfirmNo: "Cancel",

@@ -52,6 +52,9 @@ function fakeApi(over: Partial<AgentApi> = {}): AgentApi {
     createLinkCode: vi.fn(),
     unlinkWhatsapp: vi.fn(),
     deleteConversation: vi.fn(async () => true),
+    listMemories: vi.fn(async () => ({ kind: "ok" as const, memories: [] })),
+    deleteMemory: vi.fn(async () => true),
+    deleteAllMemories: vi.fn(async () => true),
     ...over,
   } as unknown as AgentApi;
 }

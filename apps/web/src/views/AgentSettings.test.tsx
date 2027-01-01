@@ -69,6 +69,9 @@ function fakeApi(first: AgentSettingsLoad, over: Partial<AgentApi> = {}): AgentA
     })),
     unlinkWhatsapp: vi.fn(async () => true),
     deleteConversation: vi.fn(async () => true),
+    listMemories: vi.fn(async () => ({ kind: "ok" as const, memories: [] })),
+    deleteMemory: vi.fn(async () => true),
+    deleteAllMemories: vi.fn(async () => true),
     ...over,
   };
 }
@@ -607,4 +610,88 @@ test("a signed-out settings load shows the sign-in message, not a load error (F1
   expect(container!.textContent).toContain(c.signInNeeded);
   expect(container!.textContent).not.toContain(c.loadFailed);
   expect(button(c.turnOn)).toBeUndefined();
+});
+
+const memory = (id: string, text: string) => ({
+  id,
+  kind: "goal" as const,
+  text,
+  createdAt: "2027-01-01T08:00:00.000000Z",
+});
+const withMemories = (over: Partial<AgentApi> = {}) =>
+  fakeApi(load({ settings: on() }), {
+    listMemories: vi.fn(async () => ({
+      kind: "ok" as const,
+      memories: [memory("m1", "antwoord kort"), memory("m2", "minder uit eten")],
+    })),
+    ...over,
+  });
+const memoryTexts = () =>
+  [...container!.querySelectorAll(`ul[aria-label="${c.memoriesHeading}"] li > p`)].map(
+    (p) => p.textContent,
+  );
+const deleteButton = (text: string) =>
+  container!.querySelector(`button[aria-label="${c.deleteItem}: ${text}"]`) ?? undefined;
+
+test("the remembered sentences are listed, and one can be deleted", async () => {
+  const api = withMemories();
+  await render(api);
+  expect(c.memoriesHeading).toBe("Wat LaVega onthoudt");
+  expect(instinctCopy.en.memoriesHeading).toBe("What LaVega remembers");
+  expect(container!.textContent).toContain(c.memoriesHeading);
+  expect(memoryTexts()).toEqual(["antwoord kort", "minder uit eten"]);
+  await click(deleteButton("antwoord kort"));
+  expect(api.deleteMemory).toHaveBeenCalledWith("m1");
+  expect(memoryTexts()).toEqual(["minder uit eten"]);
+});
+
+test("a failed delete keeps the sentence and says so", async () => {
+  await render(withMemories({ deleteMemory: vi.fn(async () => false) }));
+  await click(deleteButton("antwoord kort"));
+  expect(memoryTexts()).toHaveLength(2);
+  expect(container!.textContent).toContain(c.feed.deleteFailed);
+});
+
+test("Wis alles asks first; cancel keeps, yes deletes", async () => {
+  const api = withMemories();
+  await render(api);
+  expect(c.memoriesDeleteAll).toBe("Wis alles");
+  expect(instinctCopy.en.memoriesDeleteAll).toBe("Delete all");
+  await click(button(c.memoriesDeleteAll));
+  expect(api.deleteAllMemories).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(button(c.turnOffConfirmNo));
+  await click(button(c.turnOffConfirmNo));
+  expect(document.activeElement).toBe(button(c.memoriesDeleteAll));
+  expect(memoryTexts()).toHaveLength(2);
+  await click(button(c.memoriesDeleteAll));
+  await click(button(c.memoriesDeleteAllYes));
+  expect(api.deleteAllMemories).toHaveBeenCalledTimes(1);
+  expect(container!.textContent).toContain(c.memoriesEmpty);
+  expect(button(c.memoriesDeleteAll)).toBeUndefined();
+});
+
+test("a failed delete all keeps the list and says so", async () => {
+  await render(withMemories({ deleteAllMemories: vi.fn(async () => false) }));
+  await click(button(c.memoriesDeleteAll));
+  await click(button(c.memoriesDeleteAllYes));
+  expect(memoryTexts()).toHaveLength(2);
+  expect(container!.textContent).toContain(c.feed.deleteFailed);
+});
+
+test("no memories is one line; a failed load does not claim there are none", async () => {
+  await render(fakeApi(load({ settings: on() })));
+  expect(container!.textContent).toContain(c.memoriesEmpty);
+  expect(button(c.memoriesDeleteAll)).toBeUndefined();
+  act(() => root!.unmount());
+  container!.remove();
+  await render(withMemories({ listMemories: vi.fn(async () => ({ kind: "error" as const })) }));
+  expect(container!.textContent).toContain(c.memoriesLoadFailed);
+  expect(container!.textContent).not.toContain(c.memoriesEmpty);
+});
+
+test("the list is not shown, or read, while the daily message is off", async () => {
+  const api = fakeApi(load());
+  await render(api);
+  expect(container!.textContent).not.toContain(c.memoriesHeading);
+  expect(api.listMemories).not.toHaveBeenCalled();
 });
