@@ -12,7 +12,7 @@ import AgentSettings from "./AgentSettings";
 
 const V = "2027-01-v7";
 const NL_CONSENT =
-  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. Je vragen, de recente berichten van dat gesprek (hoogstens 24 uur terug) en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums, categorieën, abonnementen, namen van banken en de namen van winkels, van personen en bedrijven die je betaalt of van wie je geld krijgt, en van je rekeningen, gaan naar Mistral (EU), dat het antwoord schrijft. Rekeningnummers uit je bankgegevens sturen we niet mee. Typ je zelf persoonlijke informatie die ons filter niet herkent, dan gaat die ook naar Mistral. LaVega onthoudt zelf wat je daar vertelt over je voorkeuren, doelen en situatie. Die herinneringen bewaren we versleuteld tot je ze wist of de dagelijkse melding uitzet; WhatsApp ontkoppelen wist ze niet. Ze gaan met je vragen mee naar Mistral. Je ziet en wist ze in Meldingen, of stuur 'vergeet ...'. Bedragen, getallen van 3 of meer cijfers, rekeningnummers, telefoonnummers en e-mailadressen weigert LaVega te onthouden. Gevoelige informatie, zoals over je gezondheid, en namen van privépersonen moet LaVega niet onthouden, maar dat is niet gegarandeerd: deel die dus niet. Zonder je akkoord geen antwoorden via WhatsApp. Wel bewaren we je instellingen en wat je browser ons doorgeeft: een kopie van je categorieregels, naderende deadlines en onleesbaar gemaakte codes van je zakelijke rekeningen, om zakelijk en privégeld uit elkaar te houden. Ook bewaren we de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
+  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Koppel je WhatsApp en stel je daar een vraag, dan leest LaVega op dat moment ook je transacties en saldi, hoogstens 3 keer per dag. Je vragen, de recente berichten van dat gesprek (hoogstens 24 uur terug) en de gegevens die nodig zijn voor het antwoord, zoals bedragen, saldi, datums, categorieën, abonnementen, namen van banken en de namen van winkels, van personen en bedrijven die je betaalt of van wie je geld krijgt, en van je rekeningen, gaan naar Mistral (EU), dat het antwoord schrijft. Rekeningnummers uit je bankgegevens sturen we niet mee. Typ je zelf persoonlijke informatie die ons filter niet herkent, dan gaat die ook naar Mistral. LaVega onthoudt zelf wat je daar vertelt over je voorkeuren, doelen en situatie. Die herinneringen bewaren we versleuteld tot je ze wist of de dagelijkse melding uitzet; WhatsApp ontkoppelen wist ze niet. Ze gaan met je vragen mee naar Mistral. Je ziet en wist ze in Meldingen, of stuur 'vergeet ...'. Wissen verwijdert de herinnering zelf. De berichten waarin je het zei, blijven hoogstens 90 dagen in het gesprek staan. Recente berichten (hoogstens 24 uur terug) kunnen nog met een nieuwe vraag naar Mistral gaan. LaVega weigert te onthouden: 3 of meer cijfers (ook met spaties of tekens ertussen), bedragen en valuta, getallen vanaf honderd in woorden, rekeningnummers, telefoonnummers en e-mailadressen. Gevoelige informatie, zoals over je gezondheid, en namen van privépersonen moet LaVega niet onthouden, maar dat is niet gegarandeerd: deel die dus niet. Zonder je akkoord geen antwoorden via WhatsApp. Wel bewaren we je instellingen en wat je browser ons doorgeeft: een kopie van je categorieregels, naderende deadlines en onleesbaar gemaakte codes van je zakelijke rekeningen, om zakelijk en privégeld uit elkaar te houden. Ook bewaren we de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
 const c = instinctCopy.nl;
 
 let root: Root | null = null;
@@ -650,6 +650,40 @@ test("a failed delete keeps the sentence and says so", async () => {
   await click(deleteButton("antwoord kort"));
   expect(memoryTexts()).toHaveLength(2);
   expect(container!.textContent).toContain(c.feed.deleteFailed);
+});
+
+test("deleting one keeps the focus in the list: the next item, then the heading", async () => {
+  await render(
+    withMemories({
+      listMemories: vi.fn(async () => ({
+        kind: "ok" as const,
+        memories: [memory("m1", "een"), memory("m2", "twee"), memory("m3", "drie")],
+      })),
+    }),
+  );
+  await click(deleteButton("twee"));
+  expect(document.activeElement).toBe(deleteButton("drie"));
+  // The last one in the list: the one before it takes the focus.
+  await click(deleteButton("drie"));
+  expect(document.activeElement).toBe(deleteButton("een"));
+  await click(deleteButton("een"));
+  expect(document.activeElement?.textContent).toBe(c.memoriesHeading);
+});
+
+test("a delete button is disabled while it deletes, and keeps the focus when that fails", async () => {
+  let done: (ok: boolean) => void = () => undefined;
+  const api = withMemories({
+    deleteMemory: vi.fn(() => new Promise<boolean>((resolve) => (done = resolve))),
+  });
+  await render(api);
+  await click(deleteButton("antwoord kort"));
+  const button_ = deleteButton("antwoord kort") as HTMLButtonElement;
+  expect(button_.disabled).toBe(true);
+  await click(button_);
+  expect(api.deleteMemory).toHaveBeenCalledTimes(1);
+  await act(async () => done(false));
+  expect(button_.disabled).toBe(false);
+  expect(document.activeElement).toBe(button_);
 });
 
 test("Wis alles asks first; cancel keeps, yes deletes", async () => {

@@ -716,6 +716,17 @@ function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  /* The one being deleted, and where the focus goes when that ends: the button is disabled
+   * meanwhile and may be gone after, and focus would fall to the page. */
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
+  const focusAfter = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (deleting !== null || focusAfter.current === null) return;
+    (deleteRefs.current.get(focusAfter.current) ?? headingRef.current)?.focus();
+    focusAfter.current = null;
+  }, [deleting]);
 
   useEffect(() => {
     alive.current = true;
@@ -743,10 +754,15 @@ function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
 
   async function remove(id: string) {
     setDeleteFailed(false);
+    setDeleting(id);
     const ok = await api.deleteMemory(id);
     if (!alive.current) return;
+    const at = memories.findIndex((m) => m.id === id);
+    const next = memories[at + 1] ?? memories[at - 1];
+    focusAfter.current = ok ? (next?.id ?? "") : id;
     if (ok) drop((m) => m.id === id);
     else setDeleteFailed(true);
+    setDeleting(null);
   }
 
   async function removeAll() {
@@ -783,8 +799,12 @@ function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
               >
                 <p className="m-0">{m.text}</p>
                 <Button
+                  ref={(el: HTMLButtonElement | null) => {
+                    if (el) deleteRefs.current.set(m.id, el);
+                    else deleteRefs.current.delete(m.id);
+                  }}
                   aria-label={`${c.deleteItem}: ${m.text}`}
-                  disabled={busy}
+                  disabled={busy || deleting !== null}
                   onClick={() => void remove(m.id)}
                 >
                   {c.deleteItem}
