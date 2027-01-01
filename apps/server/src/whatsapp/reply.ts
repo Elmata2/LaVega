@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  addDays,
   amsterdamDay,
   CHAT_MAX_HISTORY,
   CHAT_MAX_QUESTION_CHARS,
@@ -29,10 +28,11 @@ import {
 import { runAssistantStep, scrubToolContent } from "../agent/assistant.js";
 import { WHATSAPP_FETCH_CAP, type EbSessionRow } from "../agent/instinct.js";
 import { createMistralProvider } from "../agent/mistral.js";
-import { ASSISTANT_MODEL } from "../agent/models.js";
+import { WHATSAPP_MODEL } from "../agent/models.js";
 import type { LlmProvider } from "../agent/provider.js";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
-import { fetchForAgent, UNATTENDED_DAYS } from "../agent/unattendedFetch.js";
+import { fetchForAgent } from "../agent/unattendedFetch.js";
+import { whatsappDataFrom } from "../agent/waCalendar.js";
 import { kindOf } from "../agent/errors.js";
 import {
   showRead,
@@ -41,7 +41,7 @@ import {
   type WhatsAppClient,
 } from "./client.js";
 import { WHATSAPP_COPY } from "./copy.js";
-import { IMPORTED_NOT_INCLUDED, withImportNote } from "./importNote.js";
+import { withImportNote } from "./importNote.js";
 import { moneyFor } from "./scope.js";
 import type { Inbound } from "./webhook.js";
 
@@ -59,7 +59,7 @@ import type { Inbound } from "./webhook.js";
 
 /** One deadline over the whole answer: the model calls and a bank read. */
 export const DEADLINE_MS = 30_000;
-const MAX_ROUNDS = 3;
+export const MAX_ROUNDS = 3;
 const HISTORY_MS = 24 * 60 * 60 * 1000;
 const MAX_REPLY_CHARS = 1000;
 const MESSAGES_PER_HOUR = 20;
@@ -231,7 +231,7 @@ export async function answerInbound(
     if (ctx?.usage.calls) {
       const { calls: _calls, ...tokens } = ctx.usage;
       await (deps.recordUsage ?? recordUsage)(
-        { userId, route: "instinct-reply", model: ASSISTANT_MODEL, ...tokens },
+        { userId, route: "instinct-reply", model: WHATSAPP_MODEL, ...tokens },
         ctx.reservation,
       );
     } else if (ctx?.reservation)
@@ -310,10 +310,12 @@ async function readBank(
       occurrences: [],
       flows: [],
       plan: null,
-      dataFrom: addDays(today, 1 - UNATTENDED_DAYS),
+      dataFrom: whatsappDataFrom(today),
       // Read just now: a day without bookings up to today had none.
       dataTo: today,
-      notIncluded: IMPORTED_NOT_INCLUDED,
+      // Every account here was read over those days, also one with no early payment.
+      wholeWindowRead: true,
+      notIncluded: WHATSAPP_COPY[locale].importedNotIncluded,
       missing: bank.banks.filter((b) => b.state !== "ok").map((b) => b.bank),
     },
     { only: WHATSAPP_TOOL_NAMES },
@@ -457,7 +459,7 @@ export async function answerLinkedText(
         repo: createAgentRepository(db, userId),
         fetchSessions: (id) => flow.listSessions(id, SESSION_TTL_MS),
         fetchOutcome: fetchForAgent,
-        llm: createMistralProvider(apiKey, ASSISTANT_MODEL),
+        llm: createMistralProvider(apiKey, WHATSAPP_MODEL),
         budget: checkBudget,
         client,
         now: () => Date.now(),

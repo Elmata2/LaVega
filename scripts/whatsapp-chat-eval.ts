@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMistralProvider, MistralHttpError } from "../apps/server/src/agent/mistral.js";
-import { ASSISTANT_MODEL } from "../apps/server/src/agent/models.js";
+import { WHATSAPP_MODEL } from "../apps/server/src/agent/models.js";
 import { PRICED_TOKEN_MODELS, priceTokensCents } from "../apps/server/src/agent/pricing.js";
 import type { LlmProvider } from "../apps/server/src/agent/provider.js";
 import {
@@ -43,7 +43,7 @@ const dryRun = args.includes("--dry-run");
 const record = args.includes("--record");
 const out = flag("--out");
 const only = flag("--case");
-const model = flag("--model") ?? ASSISTANT_MODEL;
+const model = flag("--model") ?? WHATSAPP_MODEL;
 const cases = WA_EVAL_CASES.filter((c) => only === undefined || String(c.id) === only);
 if (cases.length === 0) stop(`no case with id ${only}`);
 if (dryRun && record) stop("--record needs the real model, not --dry-run");

@@ -1,7 +1,11 @@
 import { addDays } from "@lavega/core";
+import { UNATTENDED_DAYS } from "./unattendedFetch.js";
 
 const TAG = { nl: "nl-NL", en: "en-GB" } as const;
 const LAST_DAYS = 14;
+
+/** The first day of the bank read behind a WhatsApp answer asked on `today`. */
+export const whatsappDataFrom = (today: string): string => addDays(today, 1 - UNATTENDED_DAYS);
 
 /** The dates a WhatsApp question may mean, worked out here: the small model gets them
  *  wrong when it has to count itself. */
@@ -28,11 +32,19 @@ export function whatsappCalendar(today: string, locale: "nl" | "en"): string {
       return `${label} (${monthName.format(first)}): ${first.toISOString().slice(0, 10)} to ${last.toISOString().slice(0, 10)}`;
     },
   );
+  const start = whatsappDataFrom(today);
+  const startWords = new Intl.DateTimeFormat(TAG[locale], {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(at(start));
   return [
     "CALENDAR (copy dates from this list; do not work them out yourself)",
     ...days,
     `this week: ${monday} to ${addDays(monday, 6)}`,
     `last week: ${addDays(monday, -7)} to ${addDays(monday, -1)}`,
     ...months,
+    `DATA STARTS: ${startWords} (${start})`,
   ].join("\n");
 }
