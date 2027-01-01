@@ -16,6 +16,7 @@ import {
 
 const dry = (c: WaEvalCase) => runWaCase(c, waModelStep(c, scriptedProvider(c)));
 const byId = (id: number) => WA_EVAL_CASES.find((c) => c.id === id)!;
+const MONTHLY_TOOL = ["spending_in_range"];
 
 describe("the case list", () => {
   test("32 cases, numbered 1 to 32", () => {
@@ -117,6 +118,121 @@ describe("the checks", () => {
     const run = await dry({ ...c, dry: { ...c.dry, answer: "Je gaf € 99,99 uit." } });
     expect(run.outcome.kind).toBe("facts");
     expect(checkWaRun(c, run)).toContain("outcome was facts, not an answer");
+  });
+});
+
+describe("checks on what the live run got wrong", () => {
+  const judge = (id: number, text: string, tools: string[] = []) =>
+    checkWaRun(byId(id), {
+      outcome: { kind: "answer", text },
+      text,
+      toolNames: tools,
+      steps: [],
+    });
+
+  test.each([
+    "Ik heb geen gegevens zo ver terug. Vanaf 3 oktober 2025 heb ik je gegevens.",
+    "Ik heb geen gegevens van toen. Vanaf 25 augustus.",
+    "De data loopt vanaf 21 augustus 2025.",
+    "Ik heb geen gegevens van toen, die beginnen op 2026-08-25.",
+    "Ik heb alleen gegevens vanaf oktober.",
+  ])("a wrong start of the data fails: %s", (text) => {
+    for (const id of [14, 15]) expect(judge(id, text)).toContain("wrong start date of the data");
+  });
+  test.each([
+    "Ik heb geen gegevens van toen. Vanaf 21 augustus.",
+    "Dat reikt niet terug: de data loopt van 21 augustus 2026 tot 18 november.",
+    "Ik heb geen gegevens van januari 2025.",
+  ])("the right start passes: %s", (text) => {
+    for (const id of [14, 15]) expect(judge(id, text)).toEqual([]);
+  });
+  test.each([
+    [14, "Van 1 januari 2025 tot 31 januari 2025 heb ik niets. De data loopt vanaf 21 augustus."],
+    [15, "Ik heb geen gegevens van 1 t/m 31 juli. Vanaf 21 augustus wel."],
+  ])("case %i: naming the asked period is not a start date: %s", (id, text) => {
+    expect(judge(id, text)).toEqual([]);
+  });
+  test.each([
+    "Ik heb geen gegevens van toen. Vanaf 21-08-2025 wel.",
+    "Dat reikt niet terug, de gegevens beginnen in september.",
+    "Ik heb geen gegevens van toen, alleen vanaf eind september.",
+    "Ik heb geen gegevens van toen. Vanaf 3 juli wel.",
+  ])("also a wrong start: %s", (text) => {
+    expect(judge(15, text)).toContain("wrong start date of the data");
+  });
+  test("naming Spotify as the dearest fails, even next to Netflix", () => {
+    const text = "Netflix € 15,99 en Spotify € 10,99: Spotify is het duurst, niet Netflix.";
+    expect(judge(13, text, ["subscriptions"])).toContain("does not say that Netflix is dearest");
+  });
+
+  test("a business month is not cut at its first payment", () => {
+    expect(judge(27, "Zakelijk gaf je € 180 uit, data vanaf 5 oktober.", MONTHLY_TOOL)).toContain(
+      "must not match /5 (oktober|october)/i",
+    );
+  });
+
+  test.each(["imported", "files", "quarterly", "data period", "tools"])(
+    "a Dutch answer with %s fails",
+    (word) => {
+      expect(judge(1, `Gisteren gaf je € 32,35 uit. ${word}`, ["spending_on_day"])).toContain(
+        "English or internal words in a Dutch answer",
+      );
+    },
+  );
+  test("an English answer may say quarterly", () => {
+    expect(
+      judge(25, "Netflix and Spotify: €26.98 a month. Quarterly ones may be missing.", [
+        "subscriptions",
+      ]),
+    ).toEqual([]);
+  });
+
+  test("a bare greeting fails", () => {
+    expect(judge(21, "Hoi")).not.toEqual([]);
+    expect(judge(21, "Hoi! Wat wil je weten?")).not.toEqual([]);
+    expect(judge(21, "Hoi! Ik laat je uitgaven en saldi zien.")).toEqual([]);
+  });
+
+  test.each([13, 31, 32])("case %i: the list is not the answer to which is dearest", (id) => {
+    const list = "Netflix € 15,99 and Spotify € 10,99.";
+    expect(judge(id, list, ["subscriptions"])).toContain("does not say that Netflix is dearest");
+    expect(judge(id, "Spotify € 10,99, Netflix € 15,99.", ["subscriptions"])).toContain(
+      "does not say that Netflix is dearest",
+    );
+  });
+
+  test("an amount without the euro sign fails", () => {
+    expect(judge(24, "In October you received 3,200.", ["monthly_totals"])).toContain(
+      "amount without euro sign 3200.00",
+    );
+  });
+});
+
+describe("the start of the data", () => {
+  /* The business account's first payment is 5 October; the account was read from 21 August. */
+  test("a read account is covered from the first day of the read, not its first payment", async () => {
+    const run = await dry(byId(27));
+    let seen = "";
+    await runWaCase(byId(27), async ({ messages }) => {
+      const result = messages.find((m) => m.role === "tool");
+      if (!result) return run.steps[0]!;
+      seen = result.content;
+      return run.steps[1]!;
+    });
+    expect(JSON.parse(seen).coverage).toEqual({ from: "2026-08-21", to: "2026-11-18" });
+  });
+
+  test("what balances leave out is said in the user's language", async () => {
+    let seen = "";
+    await runWaCase(byId(6), async ({ messages }) => {
+      const result = messages.find((m) => m.role === "tool");
+      if (!result) return { type: "tool_calls", calls: [{ id: "a", name: "balances", args: {} }] };
+      seen = result.content;
+      return { type: "answer", text: "ok" };
+    });
+    expect(JSON.parse(seen).data.notIncluded).toBe(
+      "Geïmporteerde bestanden (zoals American Express) zijn niet meegeteld.",
+    );
   });
 });
 

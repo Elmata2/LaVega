@@ -15,3 +15,7 @@ export const MISTRAL_OCR = "mistral-ocr-latest";
  *  models and `WORST_CASE_CENTS["assistant-chat"]` in budget.ts must cover the one chosen here.
  *  Chosen by the evaluation in docs/research/2026-11-18-assistant-chat-eval.md. */
 export const ASSISTANT_MODEL = MISTRAL_SMALL;
+
+/** The model behind WhatsApp answers: the small one failed 5 of 32 evaluation cases, this one
+ *  passed all. `WORST_CASE_CENTS["instinct-reply"]` in budget.ts must cover it. */
+export const WHATSAPP_MODEL = MISTRAL_MEDIUM;

@@ -21,6 +21,17 @@ describe("view options for a second channel", () => {
     expect((await run({ ...view, dataTo: view.asOf }, "balances")).coverage!.to).toBe(view.asOf);
   });
 
+  it("wholeWindowRead: coverage is the read window, not the rows of the account", async () => {
+    const base = syntheticChatVault();
+    const late = { ...base, txs: base.txs.filter((t) => t.date >= "2026-10-05") };
+    const view = { ...late, dataFrom: "2026-08-21", dataTo: base.asOf };
+    const coverage = async (v: VaultView) => (await run(v, "balances")).coverage;
+    expect(await coverage(view)).toMatchObject({ from: "2026-10-05" });
+    const read = { ...view, wholeWindowRead: true };
+    expect(await coverage(read)).toEqual({ from: "2026-08-21", to: base.asOf });
+    expect(await coverage({ ...read, txs: [] })).toEqual({ from: "2026-08-21", to: base.asOf });
+  });
+
   it("notIncluded is on balances only when the view says so", async () => {
     const view = syntheticChatVault();
     expect((await run(view, "balances")).data.notIncluded).toBeUndefined();

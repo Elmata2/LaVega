@@ -303,6 +303,8 @@ function dailyInput(view: VaultView, txs: Tx[]): DailyInput {
 
 /** First to last row, never before the first day the source can hold. */
 function coverageOf(view: VaultView, txs: readonly Tx[]): { from: string; to: string } | null {
+  if (view.wholeWindowRead && view.dataFrom !== undefined && view.dataTo !== undefined)
+    return { from: view.dataFrom, to: view.dataTo };
   let from: string | null = null;
   let to: string | null = null;
   for (const t of txs) {

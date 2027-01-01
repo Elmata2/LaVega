@@ -1,14 +1,30 @@
-import { scrubIdentifiers, WHATSAPP_TOOL_NAMES, type Account, type Tx } from "@lavega/core";
+import {
+  scrubIdentifiers,
+  WHATSAPP_TOOL_NAMES,
+  CHAT_MAX_CALLS,
+  CHAT_MAX_HISTORY,
+  CHAT_MAX_QUESTION_CHARS,
+  CHAT_RESULT_MAX_BYTES,
+  type Account,
+  type Tx,
+} from "@lavega/core";
 import { createHash } from "node:crypto";
 import { beforeEach, expect, test, vi } from "vitest";
-import { ASSISTANT_MODEL } from "../agent/models.js";
+import { MISTRAL_MEDIUM, WHATSAPP_MODEL } from "../agent/models.js";
+import {
+  ASSISTANT_MAX_OUTPUT_TOKENS,
+  assistantSystemPrompt,
+  assistantToolSchemas,
+} from "../agent/assistant.js";
+import { WORST_CASE_CENTS } from "../agent/budget.js";
+import { totalCostCents } from "../agent/pricing.js";
 import type { LlmProvider, LlmToolTurn } from "../agent/provider.js";
 import { createRateLimiter } from "../agent/rateLimit.js";
 import type { FetchOutcome } from "../agent/unattendedFetch.js";
 import { createWhatsAppClient, WindowClosedError } from "./client.js";
 import { CONSENT_VERSION } from "../instinctConsent.js";
 import { WHATSAPP_COPY } from "./copy.js";
-import { answerInbound, DEADLINE_MS, type ReplyDeps } from "./reply.js";
+import { answerInbound, DEADLINE_MS, MAX_ROUNDS, type ReplyDeps } from "./reply.js";
 
 const SENTINEL = "SENTINEL-ZORGVERZEKERAAR";
 const IBAN = "NL01INGB0000000001";
@@ -200,7 +216,7 @@ test("usage of all model calls is recorded once, under the model that was called
     {
       userId: USER,
       route: "instinct-reply",
-      model: ASSISTANT_MODEL,
+      model: WHATSAPP_MODEL,
       inputTokens: 20,
       outputTokens: 10,
     },
@@ -860,4 +876,33 @@ test("a monthly transfer to the own account is not offered as a subscription", a
   steps = [call("subscriptions"), "Geen abonnementen."];
   await answerInbound(deps, USER, "Welke abonnementen heb ik?");
   expect(JSON.parse(toolResults()[0]!).data.subscriptions).toEqual([]);
+});
+
+/* The hold must cover the dearest turn the code allows, so a changed limit fails here. */
+test("the spend hold covers a full turn on the WhatsApp model", () => {
+  expect(WHATSAPP_MODEL).toBe(MISTRAL_MEDIUM);
+  const schemas = assistantToolSchemas().filter((s) => WHATSAPP_TOOL_NAMES.includes(s.name));
+  const chars =
+    Math.max(
+      assistantSystemPrompt("nl", "2026-11-18", "whatsapp").length,
+      assistantSystemPrompt("en", "2026-11-18", "whatsapp").length,
+    ) +
+    JSON.stringify(schemas).length +
+    CHAT_MAX_HISTORY * CHAT_MAX_QUESTION_CHARS * 2 +
+    CHAT_MAX_QUESTION_CHARS;
+  /* Two characters a token: pessimistic for dense JSON. */
+  const base = Math.ceil(chars / 2);
+  const results = (CHAT_MAX_CALLS * CHAT_RESULT_MAX_BYTES) / 2;
+  const calls = MAX_ROUNDS + 2;
+  let inputTokens = base;
+  for (let n = 1; n < calls; n += 1)
+    inputTokens += base + results + n * ASSISTANT_MAX_OUTPUT_TOKENS;
+  const cents = totalCostCents({
+    model: WHATSAPP_MODEL,
+    inputTokens,
+    outputTokens: calls * ASSISTANT_MAX_OUTPUT_TOKENS,
+    pages: 0,
+    searches: 0,
+  });
+  expect(WORST_CASE_CENTS["instinct-reply"]).toBeGreaterThanOrEqual(cents);
 });

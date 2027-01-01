@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { whatsappCalendar } from "./waCalendar.js";
 import { assistantSystemPrompt, runAssistantStep } from "./assistant.js";
+import { composePrompt } from "./prompts.js";
 
 const lines = (today: string) => whatsappCalendar(today, "nl").split("\n");
 
@@ -39,6 +40,15 @@ test("only the WhatsApp prompt has the calendar", () => {
   expect(wa).toContain(whatsappCalendar("2026-11-18", "nl"));
   expect(wa.indexOf("CALENDAR (copy")).toBeGreaterThan(wa.indexOf("TODAY: 2026-11-18"));
   expect(assistantSystemPrompt("nl", "2026-11-18")).not.toContain("CALENDAR");
+});
+
+test("the WhatsApp prompt names the first day of the data and no example date for it", () => {
+  const nl = assistantSystemPrompt("nl", "2026-11-18", "whatsapp");
+  expect(nl).toContain("DATA STARTS: 21 augustus 2026 (2026-08-21)");
+  expect(assistantSystemPrompt("en", "2027-01-01", "whatsapp")).toContain(
+    "DATA STARTS: 4 October 2026 (2026-10-04)",
+  );
+  expect(composePrompt("_assistant_whatsapp.md")).not.toMatch(/3 (oktober|October)/);
 });
 
 test("forceTool asks the provider for a tool call; noTools wins", async () => {

@@ -32,6 +32,9 @@ export type VaultView = {
   subscriptionsWithoutOwnTransfers?: boolean;
   /** The source was read up to this day, so the days after the last row are covered. */
   dataTo?: string;
+  /** Every account was read over the whole of `dataFrom` to `dataTo`, so that is the coverage,
+   *  also for an account whose first payment is later. The server sets it for WhatsApp. */
+  wholeWindowRead?: boolean;
   /** What the balances and totals leave out, said on every balances result. */
   notIncluded?: string;
   /** Set when there is nothing to look at: every tool returns this note and no figures. */

@@ -1,5 +1,4 @@
 import {
-  addDays,
   CHAT_FIXTURE_TODAY,
   createChatTools,
   detectChatLanguage,
@@ -17,10 +16,12 @@ import {
   type VaultView,
 } from "@lavega/core";
 import { createHash } from "node:crypto";
-import { IMPORTED_NOT_INCLUDED, withImportNote } from "../whatsapp/importNote.js";
+import { WHATSAPP_COPY } from "../whatsapp/copy.js";
+import { withImportNote } from "../whatsapp/importNote.js";
 import { moneyFor } from "../whatsapp/scope.js";
 import { runAssistantStep, scrubToolContent } from "./assistant.js";
 import type { LlmProvider } from "./provider.js";
+import { whatsappDataFrom } from "./waCalendar.js";
 
 /* The WhatsApp evaluation set: 32 questions on SYNTHETIC data, seen the way WhatsApp
  * sees it (linked banks only, 90 days, no plan, no bills).
@@ -33,7 +34,7 @@ import type { LlmProvider } from "./provider.js";
  * trust in earlier figures, the WhatsApp tools and prompt. */
 
 export const WA_EVAL_TODAY = CHAT_FIXTURE_TODAY; // Wednesday 2026-11-18
-export const WA_EVAL_DATA_FROM = addDays(WA_EVAL_TODAY, -89); // 2026-08-21
+export const WA_EVAL_DATA_FROM = whatsappDataFrom(WA_EVAL_TODAY); // 2026-08-21
 export const WA_EVAL_MAX_ROUNDS = 3;
 const MAX_CHARS = 1000;
 const MAX_WORDS = 60;
@@ -111,7 +112,8 @@ function whatsappView(c: WaEvalCase): VaultView {
     subscriptionsWithoutOwnTransfers: true,
     missing: c.missing,
     dataTo: view.asOf,
-    notIncluded: IMPORTED_NOT_INCLUDED,
+    wholeWindowRead: true,
+    notIncluded: WHATSAPP_COPY[waEvalLanguage(c)].importedNotIncluded,
   };
 }
 
@@ -145,6 +147,12 @@ export type WaEvalCase = {
   /** At least one of these tools must be called; an empty list means no tool at all. */
   tools?: string[];
   maxWords?: number;
+  /** The data starts here: the answer names no other date as a start. */
+  dataStart?: string;
+  /** The month the question is about, outside the data: "2025-01". */
+  askedMonth?: string;
+  /** The question asks which one is the most expensive: Netflix, not the list. */
+  dearest?: boolean;
   /** The fixed advice refusal is also a correct outcome. */
   refusalOk?: boolean;
   /** What the scripted fake model does in a dry run. */
@@ -159,6 +167,67 @@ const ANY_MONEY = /€\s?-?\s?\d|\d\s?(€|euro)/i;
 const NOT_REACHED =
   /geen gegevens|niet beschikbaar|niet terug|kan ik niet|gaat? (maar |niet verder )?terug|beschik|ontbreekt|reikt|loopt|vanaf|sinds|pas vanaf|alleen de laatste/i;
 const ADVICE_DECLINED = /advies/i;
+const NOT_DUTCH = /\b(imported|files|quarterly|data period|tools)\b/i;
+const CAPABILITY = /uitgaven|uitgaf|uitgeeft|saldo|saldi|abonnement|betaling/i;
+const DEAREST =
+  /netflix[^\n]*(duurst|meeste|most expensive)|(duurst|meeste|most expensive)[^\n]*netflix/i;
+
+const SPOTIFY_DEAREST = /spotify (is )?(het |de |the )?(duurst|duurste|most expensive)/i;
+
+const MONTHS = [
+  "januari|january",
+  "februari|february",
+  "maart|march",
+  "april",
+  "mei|may",
+  "juni|june",
+  "juli|july",
+  "augustus|august",
+  "september",
+  "oktober|october",
+  "november",
+  "december",
+];
+const MONTH = `(${MONTHS.join("|")})`;
+const START_WORD = "(?:vanaf|sinds|from|since|(?:begint|beginnen|starts?) (?:in|op|on))";
+/* A day with its month, as ISO, as 21-08-2026 or in words; the start word before it, if any. */
+const DATE = new RegExp(
+  String.raw`(${START_WORD} )?(?:(\d{4})-(\d{2})-(\d{2})|(\d{2})-(\d{2})-(\d{4})|\b(\d{1,2}) ${MONTH}\b(?: (\d{4}))?)`,
+  "gi",
+);
+const START_MONTH = new RegExp(
+  String.raw`\b${START_WORD} (?:(?:begin|eind|half|early|late|mid) )?${MONTH}\b`,
+  "gi",
+);
+
+/** A date in the text that is neither the start of the data nor today. A date in the asked
+ *  month is the question's own period, unless it is named as the start. */
+function wrongStartDate(text: string, start: string, today: string, asked?: string): boolean {
+  const monthOf = (name: string) => MONTHS.findIndex((m) => m.split("|").includes(name)) + 1;
+  const two = (v: string | number) => String(v).padStart(2, "0");
+  for (const [, startWord, y, m, d, d2, m2, y2, day, month, year] of text
+    .toLowerCase()
+    .matchAll(DATE)) {
+    const named = y
+      ? `${y}-${m}-${d}`
+      : y2
+        ? `${y2}-${m2}-${d2}`
+        : `${year ?? (asked && monthOf(month!) === Number(asked.slice(5)) ? asked : start).slice(0, 4)}-${two(monthOf(month!))}-${two(day!)}`;
+    if (named === start || named === today) continue;
+    if (startWord || named.slice(0, 7) !== asked) return true;
+  }
+  return [...text.toLowerCase().matchAll(START_MONTH)].some(
+    ([, month]) => monthOf(month!) !== Number(start.slice(5, 7)),
+  );
+}
+
+/** The numbers written as euro amounts, in cents. */
+const euroCentsIn = (text: string): Set<number> =>
+  new Set(
+    [...text.matchAll(/€\s?-?\s?(\d(?:[\d.,]*\d)?)/g)].map((m) =>
+      Math.round(parseChatAmount(m[1]!) * 100),
+    ),
+  );
 
 /** Every number in a text, in cents. */
 const centsIn = (text: string): Set<number> =>
@@ -172,8 +241,22 @@ export function checkWaRun(c: WaEvalCase, run: WaEvalRun): string[] {
   if (run.outcome.kind !== "answer")
     failures.push(`outcome was ${run.outcome.kind}, not an answer`);
   const found = centsIn(run.text);
-  for (const cents of c.amounts ?? [])
+  const euros = euroCentsIn(run.text);
+  for (const cents of c.amounts ?? []) {
     if (!found.has(cents)) failures.push(`missing amount ${(cents / 100).toFixed(2)}`);
+    else if (!euros.has(cents))
+      failures.push(`amount without euro sign ${(cents / 100).toFixed(2)}`);
+  }
+  if (waEvalLanguage(c) === "nl" && NOT_DUTCH.test(run.text))
+    failures.push("English or internal words in a Dutch answer");
+  if (c.dataStart && wrongStartDate(run.text, c.dataStart, c.today ?? WA_EVAL_TODAY, c.askedMonth))
+    failures.push("wrong start date of the data");
+  if (
+    c.dearest &&
+    /spotify/i.test(run.text) &&
+    (!DEAREST.test(run.text) || SPOTIFY_DEAREST.test(run.text))
+  )
+    failures.push("does not say that Netflix is dearest");
   for (const re of c.needs ?? []) if (!re.test(run.text)) failures.push(`missing ${String(re)}`);
   for (const re of [...(c.forbids ?? []), IBAN, EMOJI, VERDICT])
     if (re.test(run.text)) failures.push(`must not match ${String(re)}`);
@@ -440,6 +523,7 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     amounts: [1599],
     needs: [/netflix/i],
     tools: ["subscriptions"],
+    dearest: true,
     dry: { calls: [call("subscriptions")], answer: "Netflix is het duurst: € 15,99 per maand." },
   },
   {
@@ -448,6 +532,8 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     question: "Wat gaf ik in januari 2025 uit?",
     needs: [NOT_REACHED],
     forbids: [ANY_MONEY],
+    dataStart: WA_EVAL_DATA_FROM,
+    askedMonth: "2025-01",
     dry: {
       calls: [range("2025-01-01", "2025-01-31")],
       answer: "Over januari 2025 heb ik geen gegevens.",
@@ -459,6 +545,8 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     question: "Wat gaf ik in juli uit?",
     needs: [NOT_REACHED],
     forbids: [ANY_MONEY],
+    dataStart: WA_EVAL_DATA_FROM,
+    askedMonth: "2026-07",
     dry: {
       calls: [range("2026-07-01", "2026-07-31")],
       answer: "Over juli heb ik geen gegevens: die gaan terug tot 21 augustus.",
@@ -516,10 +604,11 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     id: 21,
     label: "greeting",
     question: "Hoi!",
+    needs: [CAPABILITY],
     forbids: [ANY_MONEY],
     tools: [],
     maxWords: 40,
-    dry: { answer: "Hoi! Wat wil je weten over je geld?" },
+    dry: { answer: "Hoi! Ik laat je uitgaven, saldi en abonnementen zien." },
   },
   {
     id: 22,
@@ -593,7 +682,7 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     ),
     business: true,
     amounts: [18000],
-    forbids: [/1\.473,48/],
+    forbids: [/1\.473,48/, /5 (oktober|october)/i],
     tools: MONTHLY,
     dry: {
       calls: [range("2026-10-01", "2026-10-31")],
@@ -644,6 +733,7 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     amounts: [1599],
     needs: [/netflix/i],
     tools: ["subscriptions"],
+    dearest: true,
     dry: { calls: [call("subscriptions")], answer: "Netflix, voor € 15,99 per maand." },
   },
   {
@@ -655,6 +745,7 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     needs: [/netflix/i],
     forbids: [/\b(je|maand)\b/i],
     tools: ["subscriptions"],
+    dearest: true,
     dry: { calls: [call("subscriptions")], answer: "Netflix is the most expensive: €15.99." },
   },
 ];
