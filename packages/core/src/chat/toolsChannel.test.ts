@@ -38,4 +38,49 @@ describe("view options for a second channel", () => {
     const note = "Imported files are not included.";
     expect((await run({ ...view, notIncluded: note }, "balances")).data.notIncluded).toBe(note);
   });
+
+  it("a cut account narrows the coverage of every question it is part of, and no other", async () => {
+    const base = syntheticChatVault();
+    const [first, second] = base.accounts;
+    const read = { ...base, dataFrom: "2026-08-21", dataTo: base.asOf, wholeWindowRead: true };
+    const spend = (view: VaultView, from: string, to: string, account?: string) =>
+      run(view, "spending_in_range", { from, to, ...(account ? { account } : {}) });
+
+    const view = {
+      ...read,
+      cuts: [
+        { accountKey: first!.key, from: "2026-10-01" },
+        { accountKey: second!.key, from: "2026-11-01" },
+      ],
+    };
+    const all = await spend(view, "2026-10-01", "2026-10-31");
+    expect(all.coverage).toEqual({ from: "2026-11-01", to: base.asOf });
+    expect(all.data).toEqual({ from: "2026-10-01", to: "2026-10-31", dataCovers: "none" });
+    expect((await spend(view, "2026-10-01", "2026-11-18")).data.dataCovers).toBe("partial");
+    expect((await spend(view, "2026-10-01", "2026-10-31", "a1")).data.dataCovers).toBe("full");
+    expect(
+      (await spend({ ...read, cuts: [view.cuts[1]!] }, "2026-09-01", "2026-09-30", "a1")).data
+        .dataCovers,
+    ).toBe("full");
+  });
+
+  it("a cut that misses recent payments ends the coverage, without the usual grace days", async () => {
+    const base = syntheticChatVault();
+    const read = { ...base, dataFrom: "2026-08-21", dataTo: base.asOf, wholeWindowRead: true };
+    const accountKey = base.accounts[0]!.key;
+    const view = { ...read, cuts: [{ accountKey, to: "2026-10-15" }] };
+    const covers = async (v: VaultView, from: string, to: string) =>
+      (await run(v, "spending_in_range", { from, to })).data.dataCovers;
+    expect(await covers(view, "2026-10-01", "2026-10-15")).toBe("full");
+    expect(await covers(view, "2026-10-01", "2026-10-16")).toBe("partial");
+    expect(await covers(view, "2026-11-01", "2026-11-18")).toBe("none");
+    for (const cuts of [
+      [{ accountKey, unread: true }],
+      [
+        { accountKey, to: "2026-09-01" },
+        { accountKey: base.accounts[1]!.key, from: "2026-10-01" },
+      ],
+    ])
+      expect(await covers({ ...read, cuts }, "2026-08-21", "2026-11-18")).toBe("none");
+  });
 });

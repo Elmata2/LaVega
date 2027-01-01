@@ -299,11 +299,12 @@ async function readBank(
   if (!bank || bank.status !== "ok" || !bank.banks.some((b) => b.state === "ok"))
     throw new NoBankData("noBank");
   const mirror = await raceAbort(deps.repo.getMirror(), signal);
+  const money = moneyFor(question, history, mirror?.businessAccounts, bank);
   return createChatTools(
     {
       asOf: today,
       locale,
-      ...moneyFor(question, history, mirror?.businessAccounts, bank),
+      ...money,
       rules: mirror?.rules ?? [],
       subscriptionsWithoutOwnTransfers: true,
       bills: [],
@@ -313,8 +314,10 @@ async function readBank(
       dataFrom: whatsappDataFrom(today),
       // Read just now: a day without bookings up to today had none.
       dataTo: today,
-      // Every account here was read over those days, also one with no early payment.
+      // Every account here was read over those days, also one with no early payment,
+      // except those the page limit cut off.
       wholeWindowRead: true,
+      cuts: bank.cuts?.filter((c) => money.accounts.some((a) => a.key === c.accountKey)),
       notIncluded: WHATSAPP_COPY[locale].importedNotIncluded,
       missing: bank.banks.filter((b) => b.state !== "ok").map((b) => b.bank),
     },

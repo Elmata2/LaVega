@@ -789,6 +789,19 @@ test("yesterday without payments is zero, not missing data: the bank was just re
   expect(data).toMatchObject({ dataCovers: "full", total: { cents: 0 } });
 });
 
+test("a cut-off bank read does not turn an unread day into zero", async () => {
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    txs: [tx("1", "2026-11-11", -40, "Koffie")],
+    cuts: [{ accountKey: KEY, from: "2026-11-11" }],
+  }));
+  steps = [DAY, "Gisteren kan ik niet zien."];
+  await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+  const { data, coverage } = JSON.parse(toolResults()[0]!);
+  expect(data).toEqual({ date: "2026-11-10", dataCovers: "none" });
+  expect(coverage).toEqual({ from: "2026-11-11", to: "2026-11-11" });
+});
+
 test("a balance answer always says that imported files are not in it", async () => {
   steps = [call("balances"), "Je hebt € 12.345."];
   locale = "nl";

@@ -301,10 +301,32 @@ function dailyInput(view: VaultView, txs: Tx[]): DailyInput {
   };
 }
 
+/** The read window, narrowed to what is complete for every account the question is about. */
+function readWindow(
+  view: VaultView,
+  from: string,
+  to: string,
+  accountKey?: string,
+): { from: string; to: string } | null {
+  for (const cut of view.cuts ?? []) {
+    if (accountKey !== undefined && cut.accountKey !== accountKey) continue;
+    if (cut.unread) return null;
+    if (cut.from !== undefined && cut.from > from) from = cut.from;
+    /* Missing rows are not the bank's usual lag, so take the grace days off here. */
+    const end = cut.to === undefined ? to : addDays(cut.to, -COVERAGE_GRACE_DAYS);
+    if (end < to) to = end;
+  }
+  return from > to ? null : { from, to };
+}
+
 /** First to last row, never before the first day the source can hold. */
-function coverageOf(view: VaultView, txs: readonly Tx[]): { from: string; to: string } | null {
+function coverageOf(
+  view: VaultView,
+  txs: readonly Tx[],
+  accountKey?: string,
+): { from: string; to: string } | null {
   if (view.wholeWindowRead && view.dataFrom !== undefined && view.dataTo !== undefined)
-    return { from: view.dataFrom, to: view.dataTo };
+    return readWindow(view, view.dataFrom, view.dataTo, accountKey);
   let from: string | null = null;
   let to: string | null = null;
   for (const t of txs) {
@@ -454,7 +476,11 @@ function instinctHandler(
   }
   const call: ToolCall = parseToolCall({ tool: name, ...rest });
   if (call.tool === "unknown") throw new ArgError(instinctHint(rest));
-  const cov = coverageOf(view, scopeTxs);
+  const cov = coverageOf(
+    view,
+    scopeTxs,
+    args.account === undefined ? undefined : accountKeyOf(view, al, args.account),
+  );
   const r = runTool(call, dailyInput(view, statisticsTxs(view, txs)), view.locale, {
     windowDays: CHAT_WINDOW_DAYS,
   });
@@ -691,7 +717,7 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
     category: cleanName(x.cat, NAME_MAX),
     account: al.byKey.get(x.t.accountKey) ?? "a?",
   }));
-  const cov = coverageOf(view, scope);
+  const cov = coverageOf(view, scope, accountKey);
   const covers = dataCovers(cov, args.from, args.to, view.asOf);
   if (covers === "none")
     return envelope(view, { coverage: cov, data: { rows: [], matched: 0, dataCovers: covers } });
