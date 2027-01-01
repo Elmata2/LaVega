@@ -181,11 +181,11 @@ test("Mistral writes the WhatsApp answer and our code checks every amount", () =
   expect(text).not.toMatch(/schrijft zelf niets|writes nothing that is sent/);
 });
 
-test("the policy promises no bank copy and no memory, and names the business codes (nl and en)", () => {
+test("the policy promises no bank copy, and names the business codes (nl and en)", () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text).not.toMatch(/24 uur een kopie|hoogstens 24 uur, om|kopie van hoogstens 24 uur/);
   expect(text).not.toMatch(/at most 24 hours to answer|encrypted copy of them/);
-  expect(text).not.toMatch(/onthoud|remember|[Mm]emories|[Kk]opie van je transacties/);
+  expect(text).not.toMatch(/[Kk]opie van je transacties/);
   for (const needle of [
     "Transacties en saldi die we bij je bank ophalen, bewaart de server niet.",
     "does not store the transactions or balances.",
@@ -198,6 +198,24 @@ test("the policy promises no bank copy and no memory, and names the business cod
     "door waarden te proberen terug te vinden",
     "can be found again by trying values",
     "hoogstens de laatste 8 uit de afgelopen 24 uur",
+  ])
+    expect(text, needle).toContain(needle);
+});
+
+test("the policy names the purpose, storage period and deletion of memories (nl and en)", () => {
+  const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const needle of [
+    "Doel: de antwoorden via WhatsApp op jou afstemmen.",
+    "Purpose: to fit the WhatsApp answers to you.",
+    "tot je ze wist, de dagelijkse melding uitzet of je gegevens op de server verwijdert",
+    "until you delete them, turn the daily message off or delete your data on the server",
+    "Wissen kan per herinnering of alles tegelijk in Meldingen, of met 'vergeet ...' op WhatsApp.",
+    "You can delete one memory or all of them in Alerts, or with 'forget ...' on WhatsApp.",
+    "WhatsApp ontkoppelen wist ze niet",
+    "unlinking WhatsApp does not delete them",
+    "maar dat is niet gegarandeerd",
+    "but that is not guaranteed",
+    "en wat LaVega van je onthoudt",
   ])
     expect(text, needle).toContain(needle);
 });
@@ -581,7 +599,7 @@ test("#348 the sent-keys list: encrypted, used 30 days, deleted by the daily swe
 });
 
 test("#348 the update date moved and the DRAFT marker is still in the source", () => {
-  expect(privacyHtml).toContain("2026-12-31");
+  expect(privacyHtml).toContain("2027-01-01");
   const source = readFileSync(new URL("./legal.ts", import.meta.url), "utf8");
   expect(source).toContain("// DRAFT: owner legal review pending");
 });
@@ -665,7 +683,7 @@ test("EB production: operator, 181 days, processors and Annex 3 limits are on th
     expect(text).toContain(needle);
   }
   expect(text).not.toContain("kortstondige");
-  expect(privacyHtml).toContain("2026-12-31");
+  expect(privacyHtml).toContain("2027-01-01");
 });
 
 test("EB production: the terms say consumers in the Netherlands, personal accounts, read-only", () => {
