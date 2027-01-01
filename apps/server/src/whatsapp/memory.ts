@@ -37,57 +37,42 @@ const WORD_UNIT = new RegExp(
 const HUNDRED_UP = /honderd|duizend|miljoen|miljard|hundred|thousand|million|billion/iu;
 const IBAN_START = /\b[a-z]{2}\d{2}[\s\p{Pd}._*:/]*[a-z]{4}\b/iu;
 const SCRUBBED = /\[(IBAN|EMAIL|TEL|BSN|BEDRAG)\]/;
-/* Before everything is deleted, the user's own message needs a word for deleting and one for
- * the whole, no negation and no limit. */
-const word = (alternatives: string): string => String.raw`(?<!\p{L})(?:${alternatives})(?!\p{L})`;
-const DELETE =
-  "vergeet|vergeten|wis|wissen|verwijder|verwijderen|schrap|gooi|delete|erase|forget|remove|clear|wipe";
-const DELETE_WORD = new RegExp(word(DELETE), "iu");
-const WHOLE_WORD = new RegExp(
-  word(
-    "alles|alle|al|allemaal|hele|geheugen|all|everything|whole|memory|what you know|wat je weet",
-  ),
+const DELETE_WORD =
+  /(?<!\p{L})(?:vergeet|vergeten|wis|wissen|verwijder|verwijderen|schrap|gooi|delete|erase|forget|remove|clear|wipe)(?!\p{L})/iu;
+/* Everything is deleted only when the whole message is one of these commands. Any other word,
+ * such as "behalve mijn doel", makes it another request, and a wrong wipe cannot be undone. */
+const NL_ALL = [
+  "alles(?: over mij| wat je (?:over|van) mij weet| wat je weet)?",
+  "(?:het|dit|dat) allemaal",
+  "(?:al|alle)(?: mijn| de)?(?: opgeslagen)? (?:gegevens|herinneringen)",
+  "(?:mijn|je|jouw|het|de)(?: hele)? (?:geheugen|lijst|herinneringen)",
+  "wat je(?: (?:over|van) mij)? weet",
+].join("|");
+const EN_ALL = [
+  "everything(?: you know)?(?: about me)?",
+  "all(?: of it)?",
+  "all(?: of)?(?: my| your| the)?(?: saved)? (?:data|memories)",
+  "(?:my|your|the)(?: whole)? (?:memory|memories|list)",
+  "what you know(?: about me)?",
+].join("|");
+const DELETE_ALL = new RegExp(
+  "^(?:please )?(?:" +
+    "(?:vergeet|wis|verwijder|schrap|gooi) (?:" +
+    NL_ALL +
+    ")|" +
+    "(?:forget|delete|erase|remove|clear|wipe) (?:" +
+    EN_ALL +
+    ")" +
+    ")(?: maar)?(?: (?:weg|nu|now|aub|alsjeblieft|please))*$",
   "iu",
 );
-const NOT = String.raw`(?:${word("niet|nooit|not|never|dont")}|n['’]t(?!\p{L}))`;
-/* "niet vergeten", "don't forget" and "vergeet niet", within one clause. */
-const NEGATED = new RegExp(
-  String.raw`${NOT}[^.!?;,]*${word(DELETE)}|${word(DELETE)}\s+(?:\p{L}+\s+)?${word("niet|nooit")}`,
-  "iu",
-);
-/* "alles over sport", "everything of sport", "behalve ...". About the user is the whole. */
-const LIMITED = new RegExp(
-  [
-    word("behalve|except"),
-    String.raw`${word("over|about")}\s+(?!${word("mij|me|mezelf|myself")})`,
-    String.raw`${word("alles|alle|allemaal|all|everything")}\s+${word("van|of")}\s+(?!${word("mij|me|my|mijn|it|this|that|dit|dat")})`,
-  ].join("|"),
-  "iu",
-);
-/* "al mijn doelen" is a part, "al mijn gegevens" is the whole. */
-const OF_ALL = new RegExp(String.raw`${word("al|alle|all|hele|whole")}(?=\s+([^.!?;,]+))`, "giu");
-const BEFORE_NOUN = new Set(
-  "mijn m'n je jouw de het die deze my the your of opgeslagen bewaarde persoonlijke saved stored personal".split(
-    " ",
-  ),
-);
-const WHOLE_NOUN = new Set(
-  "gegevens data informatie info information geheugen memory memories herinneringen lijst list dingen things spullen stuff wat what that you it this dit dat over about maar nu alsjeblieft please now weg".split(
-    " ",
-  ),
-);
-const namesAPart = (message: string): boolean =>
-  [...message.toLowerCase().matchAll(OF_ALL)].some((m) => {
-    const noun = m[1]!.split(/\s+/).find((w) => !BEFORE_NOUN.has(w));
-    return noun !== undefined && !WHOLE_NOUN.has(noun);
-  });
-
 const asksToDeleteAll = (message: string): boolean =>
-  DELETE_WORD.test(message) &&
-  WHOLE_WORD.test(message) &&
-  !NEGATED.test(message) &&
-  !LIMITED.test(message) &&
-  !namesAPart(message);
+  DELETE_ALL.test(
+    message
+      .replace(/[\s,]+/g, " ")
+      .replace(/[\s.!]+$/, "")
+      .trim(),
+  );
 
 /** What code can check. Health, religion, names of people and the like are left to the prompt.
  *  The consent text says what is refused here: change the two together. */

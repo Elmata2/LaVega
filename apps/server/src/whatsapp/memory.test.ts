@@ -303,7 +303,7 @@ describe("the memory step", () => {
     "clear your memory",
     "delete the whole list",
     "forget everything about me",
-    "ik ben er klaar mee. vergeet alles",
+    "Vergeet alles, alsjeblieft!",
   ])("%j deletes everything", async (message) => {
     const { out, store } = await turn(all, { memories: two, message });
     expect(store.deleteAllMemories).toHaveBeenCalledTimes(1);
@@ -324,6 +324,17 @@ describe("the memory step", () => {
     "delete all my goals",
     "vergeet alles van sport",
     "wis dat",
+    "wis alles maar niet mijn doel",
+    "forget everything but my goal",
+    "delete everything apart from my goal",
+    "vergeet alles wat ik net zei",
+    "forget everything I said today",
+    "vergeet mijn doel, dat heb ik al",
+    "verwijder alles wat ik aan eten uitgaf uit het overzicht",
+    "what happens if I delete everything",
+    "verwijder Netflix uit alles",
+    "delete everything older than a month",
+    "ik ben er klaar mee. vergeet alles",
   ])("%j deletes nothing and says so", async (message) => {
     const { out, store } = await turn(all, { memories: two, message });
     expect(store.deleteAllMemories).not.toHaveBeenCalled();
@@ -554,7 +565,7 @@ describe("forgetting", () => {
   test("forget lines come before save lines", async () => {
     const { out } = await turn(
       { forget: "all", save: [save("ik spaar")] },
-      { memories, message: "vergeet alles, ik spaar" },
+      { memories, message: "vergeet alles" },
     );
     expect(out.lines(0)).toBe("Ik ben alles vergeten.\nDat onthoud ik: ik spaar.");
   });
