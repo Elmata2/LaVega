@@ -192,6 +192,62 @@ test("an own account at a bank with an expired consent still counts as own", asy
   expect(out.txs.map((t) => t.category)).toEqual(["Eigen overboeking"]);
 });
 
+/* A busy account: every page has a continuation key, so the read stops at the page limit. */
+const endless = (days: string[]) => {
+  let page = 0;
+  return vi.fn(async (_c: unknown, _m: string, path: string) => {
+    if (path.includes("/balances")) return { balances: [] };
+    const booking_date = days[Math.min(page++, days.length - 1)];
+    return {
+      transactions: booking_date ? [{ ...bankData("").transactions![0], booking_date }] : [],
+      continuation_key: "more",
+    };
+  });
+};
+const cutsOf = async (client: ReturnType<typeof endless>) =>
+  ok(await fetchForAgent([session()], now, { eb: client as never, config })).cuts;
+const KEY = "NL01INGB0000000001";
+
+test("a read that stops at the page limit, newest first, is complete from the day after the oldest payment read", async () => {
+  const client = endless(["2026-11-09", "2026-11-05", "2026-10-20"]);
+  expect(await cutsOf(client)).toEqual([{ accountKey: KEY, from: "2026-10-21" }]);
+  expect(client.mock.calls.filter((c) => c[2].includes("/transactions"))).toHaveLength(20);
+});
+
+test("a cut read, oldest first, is complete up to the day before the newest payment read", async () => {
+  expect(await cutsOf(endless(["2026-08-20", "2026-09-01", "2026-09-30"]))).toEqual([
+    { accountKey: KEY, to: "2026-09-29" },
+  ]);
+});
+
+test("a cut read without an order to tell, or without payments, is complete for no day", async () => {
+  expect(await cutsOf(endless(["2026-11-09"]))).toEqual([{ accountKey: KEY, unread: true }]);
+  expect(await cutsOf(endless([]))).toEqual([{ accountKey: KEY, unread: true }]);
+});
+
+test("a pending payment does not decide the order of a cut read", async () => {
+  const client = vi.fn(async (_c: unknown, _m: string, path: string) =>
+    path.includes("/balances")
+      ? { balances: [] }
+      : {
+          transactions: ["2026-11-09", "2026-10-20", "2026-11-10"].map((booking_date, n) => ({
+            ...bankData("").transactions![0],
+            booking_date,
+            ...(n === 2 ? { status: "PDNG" } : {}),
+          })),
+          continuation_key: "more",
+        },
+  );
+  expect(await cutsOf(client as never)).toEqual([{ accountKey: KEY, from: "2026-10-21" }]);
+});
+
+test("a complete read reports no cut", async () => {
+  const client = vi.fn(async (_c: unknown, _m: string, path: string) => bankData(path));
+  expect(ok(await fetchForAgent([session()], now, { eb: client as never, config })).cuts).toBe(
+    undefined,
+  );
+});
+
 function ok(out: Awaited<ReturnType<typeof fetchForAgent>>) {
   if (out.status !== "ok") throw new Error("expected ok");
   return out;

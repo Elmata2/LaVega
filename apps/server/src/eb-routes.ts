@@ -650,6 +650,8 @@ export async function fetchSessionItems(
   session: EbSession,
   days = 365,
   client: typeof eb = eb,
+  /* Told about an account whose payments did not all fit in the page limit. */
+  onCut?: (account: unknown) => void,
 ): Promise<Array<{ account: unknown; balances: unknown[]; transactions: unknown[] }>> {
   const dateFrom = isoDaysAgo(days);
   const cc = clientConfig(cfg);
@@ -674,6 +676,7 @@ export async function fetchSessionItems(
       cont = txRes.continuation_key;
       if (!cont) break;
     }
+    if (cont) onCut?.(account);
     items.push({ account, balances: balancesRes.balances ?? [], transactions });
   }
   return items;

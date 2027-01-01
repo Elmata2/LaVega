@@ -4,6 +4,10 @@ import type { PlanResult } from "../plan/compute.js";
 
 export type ChatLocale = "nl" | "en";
 
+/** An account of which not every payment was read: the first and last day that it is
+ *  complete for, or `unread` when no day is known to be complete. */
+export type ReadCut = { accountKey: string; from?: string; to?: string; unread?: boolean };
+
 /** Everything a chat tool may read: the unlocked vault, as loaded in the browser.
  *  Tools never write and never reach past this view. `plan` is null when the
  *  owner has no computed plan. `asOf` is the user's calendar day, never a clock. */
@@ -35,6 +39,8 @@ export type VaultView = {
   /** Every account was read over the whole of `dataFrom` to `dataTo`, so that is the coverage,
    *  also for an account whose first payment is later. The server sets it for WhatsApp. */
   wholeWindowRead?: boolean;
+  /** With `wholeWindowRead`: the accounts that were not read over the whole window. */
+  cuts?: ReadCut[];
   /** What the balances and totals leave out, said on every balances result. */
   notIncluded?: string;
   /** Set when there is nothing to look at: every tool returns this note and no figures. */
