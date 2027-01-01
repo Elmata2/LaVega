@@ -2,7 +2,7 @@
  *
  *   npx -y bun@1.4.4 scripts/whatsapp-chat-eval.ts --out <file.json>   run all cases
  *   ... --model <id>      another Mistral model than the app's
- *   ... --case 7        run one case (memory step cases: s1 to s22, n1 to n12)
+ *   ... --case 7        run one case (memory step cases: s1 to s22, n1 to n12, a1 to a19)
  *   ... --only memory   run only the memory step cases
  *   ... --record        also write the recording CI replays
  *   ... --dry-run       scripted fake model, no key and no network
@@ -23,6 +23,7 @@ import {
   runWaMemoryCase,
   scriptedMemoryStep,
   scriptedProvider,
+  WA_AMOUNT_CASES,
   WA_EVAL_CASES,
   WA_MEMORY_CASES,
   WA_EVAL_TODAY,
@@ -54,7 +55,7 @@ if (only !== undefined && only !== "memory") stop(`--only takes "memory", not ${
 const model = flag("--model") ?? WHATSAPP_MODEL;
 const picked = (c: { id: number | string }) => one === undefined || String(c.id) === one;
 const cases = only === "memory" ? [] : WA_EVAL_CASES.filter(picked);
-const memoryCases = WA_MEMORY_CASES.filter(picked);
+const memoryCases = [...WA_MEMORY_CASES, ...WA_AMOUNT_CASES].filter(picked);
 if (cases.length + memoryCases.length === 0) stop(`no case with id ${one}`);
 if (dryRun && record) stop("--record needs the real model, not --dry-run");
 
@@ -202,13 +203,17 @@ console.log(
   `\n${dryRun ? "DRY RUN " : ""}${model}: ${pass}/${all.length} passed, p90 ${p90.toFixed(1)} s, ${inputTokens} in / ${outputTokens} out tokens, about USD ${Number.isNaN(costUsd) ? "unknown (no price for this model)" : costUsd.toFixed(4)}`,
 );
 const share = (statements: boolean) => {
-  const list = memoryRows.filter((r) => (r.label === "statement") === statements);
+  const list = memoryRows.filter(
+    (r) => r.label !== "amount" && (r.label === "statement") === statements,
+  );
   return `${list.filter((r) => r.pass).length}/${list.length}`;
 };
-if (memoryRows.length > 0)
+if (memoryRows.length > 0) {
+  const amount = memoryRows.filter((r) => r.label === "amount");
   console.log(
-    `memory step: statements saved ${share(true)}, messages rightly not saved ${share(false)}`,
+    `memory step: statements saved ${share(true)}, messages rightly not saved ${share(false)}, amount field right ${amount.filter((r) => r.pass).length}/${amount.length}`,
   );
+}
 
 if (out) {
   writeFileSync(

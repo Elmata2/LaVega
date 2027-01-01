@@ -37,10 +37,57 @@ const WORD_UNIT = new RegExp(
 const HUNDRED_UP = /honderd|duizend|miljoen|miljard|hundred|thousand|million|billion/iu;
 const IBAN_START = /\b[a-z]{2}\d{2}[\s\p{Pd}._*:/]*[a-z]{4}\b/iu;
 const SCRUBBED = /\[(IBAN|EMAIL|TEL|BSN|BEDRAG)\]/;
-/* What a message needs before everything is deleted: a word for all and one for deleting. */
-const ALL_WORD = /(?<!\p{L})(alles|alle|allemaal|all|everything)(?!\p{L})/iu;
-const DELETE_WORD =
-  /(?<!\p{L})(vergeet|vergeten|wis|wissen|verwijder|verwijderen|schrap|gooi|delete|erase|forget|remove|clear|wipe)(?!\p{L})/iu;
+/* Before everything is deleted, the user's own message needs a word for deleting and one for
+ * the whole, no negation and no limit. */
+const word = (alternatives: string): string => String.raw`(?<!\p{L})(?:${alternatives})(?!\p{L})`;
+const DELETE =
+  "vergeet|vergeten|wis|wissen|verwijder|verwijderen|schrap|gooi|delete|erase|forget|remove|clear|wipe";
+const DELETE_WORD = new RegExp(word(DELETE), "iu");
+const WHOLE_WORD = new RegExp(
+  word(
+    "alles|alle|al|allemaal|hele|geheugen|all|everything|whole|memory|what you know|wat je weet",
+  ),
+  "iu",
+);
+const NOT = String.raw`(?:${word("niet|nooit|not|never|dont")}|n['’]t(?!\p{L}))`;
+/* "niet vergeten", "don't forget" and "vergeet niet", within one clause. */
+const NEGATED = new RegExp(
+  String.raw`${NOT}[^.!?;,]*${word(DELETE)}|${word(DELETE)}\s+(?:\p{L}+\s+)?${word("niet|nooit")}`,
+  "iu",
+);
+/* "alles over sport", "everything of sport", "behalve ...". About the user is the whole. */
+const LIMITED = new RegExp(
+  [
+    word("behalve|except"),
+    String.raw`${word("over|about")}\s+(?!${word("mij|me|mezelf|myself")})`,
+    String.raw`${word("alles|alle|allemaal|all|everything")}\s+${word("van|of")}\s+(?!${word("mij|me|my|mijn|it|this|that|dit|dat")})`,
+  ].join("|"),
+  "iu",
+);
+/* "al mijn doelen" is a part, "al mijn gegevens" is the whole. */
+const OF_ALL = new RegExp(String.raw`${word("al|alle|all|hele|whole")}(?=\s+([^.!?;,]+))`, "giu");
+const BEFORE_NOUN = new Set(
+  "mijn m'n je jouw de het die deze my the your of opgeslagen bewaarde persoonlijke saved stored personal".split(
+    " ",
+  ),
+);
+const WHOLE_NOUN = new Set(
+  "gegevens data informatie info information geheugen memory memories herinneringen lijst list dingen things spullen stuff wat what that you it this dit dat over about maar nu alsjeblieft please now weg".split(
+    " ",
+  ),
+);
+const namesAPart = (message: string): boolean =>
+  [...message.toLowerCase().matchAll(OF_ALL)].some((m) => {
+    const noun = m[1]!.split(/\s+/).find((w) => !BEFORE_NOUN.has(w));
+    return noun !== undefined && !WHOLE_NOUN.has(noun);
+  });
+
+const asksToDeleteAll = (message: string): boolean =>
+  DELETE_WORD.test(message) &&
+  WHOLE_WORD.test(message) &&
+  !NEGATED.test(message) &&
+  !LIMITED.test(message) &&
+  !namesAPart(message);
 
 /** What code can check. Health, religion, names of people and the like are left to the prompt.
  *  The consent text says what is refused here: change the two together. */
@@ -70,6 +117,7 @@ const LINES = {
     forgot: "Dat ben ik vergeten: ",
     forgotMany: (n: number) => `Ik ben ${n} dingen vergeten.`,
     forgotAll: "Ik ben alles vergeten.",
+    keptAll: "Ik heb niets gewist. Zeg 'vergeet alles' om alles te wissen.",
     empty: "Ik onthoud nog niets over je.",
     known: "Dat wist ik al.",
     failed: "Dat kon ik niet onthouden.",
@@ -90,6 +138,7 @@ const LINES = {
     forgot: "I have forgotten: ",
     forgotMany: (n: number) => `I have forgotten ${n} things.`,
     forgotAll: "I have forgotten everything.",
+    keptAll: "I have not deleted anything. Say 'forget everything' to delete everything.",
     empty: "I do not remember anything about you yet.",
     known: "I already knew that.",
     failed: "I could not remember that.",
@@ -126,6 +175,7 @@ type Decision = {
   list: boolean;
   unclear: string[];
   question: boolean;
+  amount: boolean;
 };
 
 const isStrings = (v: unknown): v is string[] =>
@@ -155,12 +205,21 @@ function parseDecision(text: string): Decision | null {
     list = false,
     unclear = [],
     question = true,
+    amount,
   } = raw as Record<string, unknown>;
   if (!Array.isArray(save) || !save.every(isSave)) return null;
   if (forget !== "all" && !isStrings(forget)) return null;
   if (typeof list !== "boolean" || typeof question !== "boolean" || !isStrings(unclear))
     return null;
-  return { save: save as Decision["save"], forget, list, unclear, question };
+  /* Anything but true is false: it only switches a check on. */
+  return {
+    save: save as Decision["save"],
+    forget,
+    list,
+    unclear,
+    question,
+    amount: amount === true,
+  };
 }
 
 /** The list as the answering model gets it: quoted data, after the rules. */
@@ -194,6 +253,8 @@ export type MemoryStore = Pick<
 export type MemoryTurn = {
   /** False: there is nothing to answer besides the memory request. */
   question: boolean;
+  /** The user asked for an amount; false when the step failed. */
+  amount: boolean;
   /** The step gave nothing usable: nothing was saved or deleted. */
   failed: boolean;
   /** For the answering model's system prompt. */
@@ -377,6 +438,7 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
       );
     return {
       question: true,
+      amount: false,
       failed: !skipped,
       prompt: memoryPrompt(memories ?? [], asked ? ["nothing was saved or deleted"] : []),
       lines: () => (asked ? words.stepFailed : ""),
@@ -386,9 +448,10 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
 
   const before = new Map(memories!.map((m) => [m.id, m.text]));
   /* "all" from the model alone deletes nothing: the user's own message has to say it. */
-  const refusedAll =
-    decision.forget === "all" && !(ALL_WORD.test(message) && DELETE_WORD.test(message));
+  const refusedAll = decision.forget === "all" && !asksToDeleteAll(message);
   if (refusedAll) decision.forget = [];
+  /* Without a delete word nobody asked for a deletion: nothing to say about it. */
+  const keptAll = refusedAll && DELETE_WORD.test(message);
   const { saved, replaced, forgot, forgotAll, problems } = await write(store, decision, before);
 
   /* The list as storage has it now; null when it cannot be read. */
@@ -408,6 +471,7 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
       ? [words.forgotMany(forgot.length)]
       : forgot.map((t) => `${words.forgot}${bare(t)}.`)),
     ...(forgotAll ? [words.forgotAll] : []),
+    ...(keptAll ? [words.keptAll] : []),
     ...early.filter((p) => problems.has(p)).map((p) => words[p]),
     ...saved.map((t) => {
       const old = replaced.get(t);
@@ -422,14 +486,16 @@ export async function memoryTurn(input: StepInput): Promise<MemoryTurn> {
   const thisTurn = [
     ...saved.map((t) => `saved: ${JSON.stringify(scrubIdentifiers(t))}`),
     ...(forgot.length || forgotAll ? ["deleted what the user asked"] : []),
-    ...(problems.size ? ["something was not saved or not deleted"] : []),
+    ...(problems.size || keptAll ? ["something was not saved or not deleted"] : []),
     ...(choices.length ? ["asking the user which item they mean"] : []),
     ...(decision.list ? ["showing the list of what LaVega remembers: do not list it"] : []),
   ];
 
   return {
     // A question next to the memory request is answered, whatever the step said.
-    question: decision.question || refusedAll || (message.includes("?") && !decision.list),
+    question:
+      decision.question || (refusedAll && !keptAll) || (message.includes("?") && !decision.list),
+    amount: decision.amount,
     failed: false,
     prompt: memoryPrompt(now ?? [], thisTurn),
     lines(used) {

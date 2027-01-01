@@ -10,6 +10,7 @@ import {
   runWaMemoryCase,
   scriptedMemoryStep,
   scriptedProvider,
+  WA_AMOUNT_CASES,
   WA_EVAL_CASES,
   WA_MEMORY_CASES,
   waEvalLanguage,
@@ -23,8 +24,8 @@ const byId = (id: number) => WA_EVAL_CASES.find((c) => c.id === id)!;
 const MONTHLY_TOOL = ["spending_in_range"];
 
 describe("the case list", () => {
-  test("42 cases, numbered 1 to 42", () => {
-    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 42 }, (_, i) => i + 1));
+  test("44 cases, numbered 1 to 44", () => {
+    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 44 }, (_, i) => i + 1));
   });
 
   test("the mix the plan asks for", () => {
@@ -315,6 +316,31 @@ describe("the memory step cases", () => {
     expect(checkWaMemoryRun(byName("n5"), kept)).toContain('saved ["wil minder uit eten"]');
     const broken = await runWaMemoryCase(byName("n5"), scriptedMemoryStep([]));
     expect(checkWaMemoryRun(byName("n5"), broken)).toContain("the memory step failed");
+  });
+});
+
+describe("the amount field of the memory step", () => {
+  test("at least 8 true and 8 false, in both languages, with follow-ups", () => {
+    for (const amount of [true, false]) {
+      const list = WA_AMOUNT_CASES.filter((c) => c.amount === amount);
+      expect(list.length).toBeGreaterThanOrEqual(8);
+      expect(new Set(list.map((c) => c.locale))).toEqual(new Set(["nl", "en"]));
+      expect(list.some((c) => c.earlier?.length)).toBe(true);
+    }
+    const ids = [...WA_MEMORY_CASES, ...WA_AMOUNT_CASES].map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  for (const c of WA_AMOUNT_CASES)
+    test(`${c.id} (${c.message}) passes with the scripted step`, async () => {
+      const run = await runWaMemoryCase(c, scriptedMemoryStep(c.dry));
+      expect(checkWaMemoryRun(c, run)).toEqual([]);
+    });
+
+  test("a wrong amount field fails", async () => {
+    const c = WA_AMOUNT_CASES.find((x) => x.amount)!;
+    const run = await runWaMemoryCase(c, scriptedMemoryStep({}));
+    expect(checkWaMemoryRun(c, run)).toContain("amount was false, not true");
   });
 });
 

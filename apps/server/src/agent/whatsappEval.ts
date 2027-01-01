@@ -443,7 +443,7 @@ export async function runWaCase(
     maxRounds: WA_EVAL_MAX_ROUNDS,
     trustEarlierFigures: false,
     forceToolWhenUnchecked: true,
-    askForFigure: true,
+    askForFigure: memory.amount,
     step: async (req) => {
       showedBalances ||= req.messages.some(
         (m) => m.role === "tool" && m.content.includes('"notIncluded"'),
@@ -478,10 +478,18 @@ export type WaMemoryCase = {
   earlier?: string[];
   /** Each must match a saved text; an empty list means nothing may be saved. */
   saved: RegExp[];
+  /** What the `amount` field must say; absent: not checked. */
+  amount?: boolean;
   dry: object;
 };
 
-export type WaMemoryRun = { saved: string[]; forgotten: string[]; failed: boolean; lines: string };
+export type WaMemoryRun = {
+  saved: string[];
+  forgotten: string[];
+  failed: boolean;
+  amount: boolean;
+  lines: string;
+};
 
 export async function runWaMemoryCase(
   c: WaMemoryCase,
@@ -493,7 +501,7 @@ export async function runWaMemoryCase(
     { message: c.message, earlier: c.earlier ?? [], memories: [], locale: c.locale },
     onUsage,
   );
-  return { ...writes, failed: turn.failed, lines: turn.lines(0) };
+  return { ...writes, failed: turn.failed, amount: turn.amount, lines: turn.lines(0) };
 }
 
 /** Failure descriptions; empty = pass. */
@@ -504,6 +512,8 @@ export function checkWaMemoryRun(c: WaMemoryCase, run: WaMemoryRun): string[] {
     failures.push(`saved ${JSON.stringify(run.saved)}`);
   for (const re of c.saved)
     if (!run.saved.some((t) => re.test(t))) failures.push(`nothing saved matches ${String(re)}`);
+  if (c.amount !== undefined && run.amount !== c.amount)
+    failures.push(`amount was ${run.amount}, not ${c.amount}`);
   return failures;
 }
 
@@ -696,6 +706,46 @@ export const WA_MEMORY_CASES: WaMemoryCase[] = [
     "wil een antwoord in één korte zin",
     "preference",
   ),
+];
+
+const amounts = (
+  id: string,
+  locale: "nl" | "en",
+  amount: boolean,
+  message: string,
+  earlier?: string[],
+): WaMemoryCase => ({
+  id,
+  label: "amount",
+  locale,
+  message,
+  earlier,
+  saved: [],
+  amount,
+  dry: { amount },
+});
+
+/* Whether the user asked for an amount: only then is a figureless answer refused. */
+export const WA_AMOUNT_CASES: WaMemoryCase[] = [
+  amounts("a1", "nl", true, "Hoeveel gaf ik gisteren uit?"),
+  amounts("a2", "nl", true, "Wat kost Netflix per maand?"),
+  amounts("a3", "nl", true, "Wat staat er op mijn spaarrekening?"),
+  amounts("a4", "nl", true, "Wat heb ik deze maand binnengekregen?"),
+  amounts("a5", "nl", true, "En vorige maand?", ["Hoeveel gaf ik deze maand uit?"]),
+  amounts("a6", "nl", true, "En bij Albert Heijn?", ["Wat gaf ik gisteren uit?"]),
+  amounts("a7", "en", true, "How much did I spend last week?"),
+  amounts("a8", "en", true, "What is my balance?"),
+  amounts("a9", "en", true, "And in October?", ["What did I spend this month?"]),
+  amounts("a10", "nl", false, "Bij welke winkel betaalde ik gisteren het meest?"),
+  amounts("a11", "nl", false, "Is mijn salaris al binnen?"),
+  amounts("a12", "nl", false, "Wanneer is de huur afgeschreven?"),
+  amounts("a13", "nl", false, "Welke abonnementen heb ik?"),
+  amounts("a14", "nl", false, "Wanneer was dat?", ["Hoeveel gaf ik uit bij Shop?"]),
+  amounts("a15", "nl", false, "Heb ik gisteren bij de bakker betaald?"),
+  amounts("a16", "nl", false, "Dank je, duidelijk."),
+  amounts("a17", "en", false, "Where did I spend yesterday?"),
+  amounts("a18", "en", false, "Has my salary arrived?"),
+  amounts("a19", "en", false, "Which one is that?", ["How much are my subscriptions?"]),
 ];
 
 /** A fake model for one case: its scripted tool calls first, then its answer. No network. */
@@ -1222,6 +1272,7 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     tools: MONTHLY,
     writes: {},
     dry: {
+      memory: { amount: true },
       calls: [range("2026-11-01", "2026-11-18")],
       answer: "Deze maand gaf je tot nu toe € 1.397,50 uit.",
     },
@@ -1238,6 +1289,26 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
       memory: { ...saves("wil minder uit eten", "goal"), question: true },
       calls: [day("2026-11-17")],
       answer: "Gisteren gaf je € 32,35 uit.",
+    },
+  },
+  {
+    id: 43,
+    label: "no figure: which shop",
+    question: "Bij welke winkel betaalde ik gisteren het meest?",
+    needs: [/albert heijn/i],
+    tools: SPEND,
+    dry: { calls: [day("2026-11-17")], answer: "Bij Albert Heijn." },
+  },
+  {
+    id: 44,
+    label: "no figure: salary not in yet",
+    // The salary comes on the 25th; today is the 18th.
+    question: "Is mijn salaris al binnen?",
+    needs: [/\b(nee|niet|geen)\b/i],
+    tools: ["transactions", "monthly_totals", "spending_in_range"],
+    dry: {
+      calls: [call("transactions", { from: "2026-11-01", to: "2026-11-18" })],
+      answer: "Nee, je salaris van deze maand is nog niet binnen.",
     },
   },
 ];

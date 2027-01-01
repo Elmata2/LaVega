@@ -32,28 +32,14 @@ export const CHAT_ADVICE_CORRECTION =
 export const CHAT_FIGURE_CORRECTION =
   "Noem het bedrag uit de resultaten. Schrijf het antwoord opnieuw, zonder zelf te rekenen.";
 
-/* The tools whose result holds the amount the question asks for. A search for payments is
- * not one: "did it count?" is answered with yes or no. */
-const AMOUNT_TOOLS: readonly string[] = [
-  "spending_on_day",
-  "spending_in_range",
-  "compare_weekday",
-  "top_categories",
-  "monthly_totals",
-  "balances",
-  "subscriptions",
-  "upcoming_charges",
-];
 const NONZERO_AMOUNT = /"cents":-?[1-9]/;
-/* A figureless answer that is still an answer: none spent, data missing, or which one. */
+/* A figureless answer that is still an answer: nothing there, or data missing. */
 const NEEDS_NO_FIGURE = [
   /\b(?:niets|niks|geen|nothing)\b/i,
   /\bniet (?:meegeteld|meegenomen|beschikbaar|zichtbaar|gelezen|(?:kunnen|kon|kan) )/i,
   /\b(?:kon|kan)\b[^.!?]*\bniet\b/i,
   /\b(?:not (?:included|available|visible)|cannot|can't|could ?n[o'’]t)\b/i,
   /\b(?:alleen in de app|only in the app)\b/i,
-  /\b(?:duurste?|goedkoopste|meeste?|minste|hoogste|laagste|grootste|kleinste)\b/i,
-  /\b(?:most|least|biggest|largest|highest|lowest|smallest|cheapest)\b/i,
 ];
 const lacksFigure = (text: string): boolean =>
   !/\d/.test(text) && !claimsNoData(text) && !NEEDS_NO_FIGURE.some((re) => re.test(text));
@@ -283,8 +269,8 @@ export async function runChatTurn(input: {
    *  is nothing without any tool call, is retried once with a forced tool call while
    *  rounds are left. */
   forceToolWhenUnchecked?: boolean;
-  /** True: an answer without any figure, after a tool returned an amount, is asked for once
-   *  more; a second one ends as "facts". */
+  /** Set when the user asked for an amount: an answer without any figure, after a tool
+   *  returned one, is asked for once more; a second one ends as "facts". */
   askForFigure?: boolean;
 }): Promise<ChatTurnOutcome> {
   const maxRounds = input.maxRounds ?? CHAT_MAX_ROUNDS;
@@ -361,8 +347,7 @@ export async function runChatTurn(input: {
         calls += 1;
         const run = await runChatTool(input.tools, c.name, c.args);
         if (run.ok) results.push(run.content);
-        amountReturned ||=
-          run.ok && AMOUNT_TOOLS.includes(c.name) && NONZERO_AMOUNT.test(run.content);
+        amountReturned ||= run.ok && NONZERO_AMOUNT.test(run.content);
         messages.push({ role: "tool", toolCallId: c.id, name: c.name, content: run.content });
       }
       if (calls >= CHAT_MAX_CALLS) toolsClosed = true;

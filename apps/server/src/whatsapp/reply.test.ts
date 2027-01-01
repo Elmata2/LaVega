@@ -1227,15 +1227,29 @@ test("a scope word as the account is no account filter", async () => {
 });
 
 test("an answer without the amount is asked for once", async () => {
+  decision = { amount: true };
   steps = [DAY, "Alles gaat goed.", ANSWER];
   await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
   expect(sent()).toEqual([ANSWER]);
 });
 
 test("twice without the amount sends the failure text", async () => {
+  decision = { amount: true };
   steps = [DAY, "Alles gaat goed.", "Alles goed."];
   await answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
   expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
+});
+
+test.each([
+  ["amount is false", { amount: false }],
+  ["amount is missing", {}],
+  ["amount is not a boolean", { amount: "true" }],
+  ["the step failed", new Error("down")],
+])("an answer without a figure goes out as it is when %s", async (_, step) => {
+  decision = step;
+  steps = [DAY, "Dat was gisteren.", ANSWER];
+  await answerInbound(deps, USER, "Wanneer was dat?");
+  expect(sent()).toEqual(["Dat was gisteren."]);
 });
 
 test("the prompts: no scope word as account, no minus, no instruction as a memory", () => {

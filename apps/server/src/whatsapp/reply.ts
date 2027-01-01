@@ -480,7 +480,7 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
       maxRounds: MAX_ROUNDS,
       trustEarlierFigures: false,
       forceToolWhenUnchecked: true,
-      askForFigure: true,
+      askForFigure: memory.amount,
     });
   } catch (error) {
     if (!(error instanceof NoBankData)) throw error;

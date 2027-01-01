@@ -82,13 +82,33 @@ describe("an answer without the amount the tool returned", () => {
 
   it.each([
     "Je gaf niets uit.",
-    "Netflix is het duurst.",
     "Dat kon ik niet lezen.",
     "Geïmporteerde bestanden (zoals American Express) zijn niet meegeteld.",
     "Er zijn geen gegevens over die dag.",
   ])("is not asked for: %s", async (text) => {
     const { outcome } = await ask([DAY, answer(text)], on);
     expect(outcome).toEqual({ kind: "answer", text });
+  });
+
+  it("is asked for after a which-one answer too: the user asked for an amount", async () => {
+    const { requests } = await ask(
+      [DAY, answer("Netflix is het duurst."), answer("Je gaf € 32,35 uit.")],
+      on,
+    );
+    expect(requests).toHaveLength(3);
+  });
+
+  it("is asked for when the amount came from a payment search", async () => {
+    const search = calls("transactions", {
+      from: "2026-11-17",
+      to: "2026-11-17",
+      sort: "date_desc",
+    });
+    const { requests } = await ask(
+      [search, answer("Bij Coffee Corner."), answer("Bij Coffee Corner.")],
+      on,
+    );
+    expect(requests).toHaveLength(3);
   });
 
   it("is not asked for when no amount came back", async () => {

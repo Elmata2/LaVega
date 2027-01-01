@@ -278,6 +278,74 @@ describe("the memory step", () => {
     expect(out.question).toBe(true);
   });
 
+  test.each([
+    [{ amount: true }, true],
+    [{ amount: false }, false],
+    [{}, false],
+    [{ amount: "true" }, false],
+    ["not json", false],
+  ])("the step's amount field: %j gives %s", async (decision, amount) => {
+    expect((await turn(decision)).out.amount).toBe(amount);
+  });
+
+  const all = { forget: "all", question: false };
+  const two = [mem("m1", "a"), mem("m2", "b")];
+
+  test.each([
+    "wis mijn geheugen",
+    "vergeet de hele lijst",
+    "verwijder al mijn gegevens",
+    "wis alle opgeslagen gegevens",
+    "gooi alles maar weg",
+    "vergeet wat je weet",
+    "vergeet alles wat je over mij weet",
+    "forget what you know about me",
+    "clear your memory",
+    "delete the whole list",
+    "forget everything about me",
+    "ik ben er klaar mee. vergeet alles",
+  ])("%j deletes everything", async (message) => {
+    const { out, store } = await turn(all, { memories: two, message });
+    expect(store.deleteAllMemories).toHaveBeenCalledTimes(1);
+    expect(out.lines(0)).toBe("Ik ben alles vergeten.");
+  });
+
+  test.each([
+    "vergeet niet alles",
+    "vergeet niet dat ik alles wil zien",
+    "don't forget everything",
+    "do not delete all of it",
+    "alles niet vergeten hè",
+    "nooit iets wissen, alles bewaren",
+    "vergeet alles over sport",
+    "forget everything about sport",
+    "wis alles behalve mijn doel",
+    "vergeet al mijn doelen",
+    "delete all my goals",
+    "vergeet alles van sport",
+    "wis dat",
+  ])("%j deletes nothing and says so", async (message) => {
+    const { out, store } = await turn(all, { memories: two, message });
+    expect(store.deleteAllMemories).not.toHaveBeenCalled();
+    expect(store.deleteMemory).not.toHaveBeenCalled();
+    expect(out.lines(0)).toBe("Ik heb niets gewist. Zeg 'vergeet alles' om alles te wissen.");
+    expect(out.question).toBe(false);
+  });
+
+  test("the refusal is in English for an English user", async () => {
+    const { out } = await turn(all, { memories: two, message: "delete that", locale: "en" });
+    expect(out.lines(0)).toBe(
+      "I have not deleted anything. Say 'forget everything' to delete everything.",
+    );
+  });
+
+  test("without a delete word the question is answered and nothing is said", async () => {
+    const { out, store } = await turn(all, { memories: two, message: "wat gaf ik in totaal uit?" });
+    expect(store.deleteAllMemories).not.toHaveBeenCalled();
+    expect(out.lines(0)).toBe("");
+    expect(out.question).toBe(true);
+  });
+
   test("an unusable reply is logged as an event name only", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
@@ -472,7 +540,6 @@ describe("forgetting", () => {
 
   test.each([
     "ja",
-    "vergeet dat",
     "wat gaf ik in totaal uit aan alles?",
     "show all my subscriptions",
     "wist je alles al?",
