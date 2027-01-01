@@ -18,6 +18,7 @@ const TABLES = [
   "agent_mirror",
   "agent_state",
   "agent_settings",
+  "agent_memories",
 ] as const;
 
 let pglite: PGlite;
@@ -161,11 +162,12 @@ test("push subscriptions are stored sealed, keyed by endpoint hash, and deletabl
   expect(await repo().listPush()).toEqual([]);
 });
 
-test("deleteAll empties all five tables for the user and leaves user B alone", async () => {
+test("deleteAll empties all the user's tables for the user and leaves user B alone", async () => {
   for (const user of ["a", "b"]) {
     const r = repo(user);
     await r.putSettings(settings);
     await r.putState({ lastTipDate: "2026-11-09" });
+    await r.saveMemory({ kind: "goal", text: "minder uit eten" });
     await r.putMirror({ rules: [], dueDates: [], cardOffer: null });
     await r.putPush({ endpoint: `https://push.example/${user}` });
     await r.appendEvent({

@@ -27,6 +27,7 @@ const AGENT_TABLES = [
   "agent_events",
   "agent_whatsapp",
   "agent_link_codes",
+  "agent_memories",
 ] as const;
 
 let pglite: PGlite;

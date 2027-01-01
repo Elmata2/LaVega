@@ -52,6 +52,7 @@ const AGENT_TABLES = [
   "agent_events",
   "agent_whatsapp",
   "agent_link_codes",
+  "agent_memories",
 ] as const;
 
 const tx = (id: string, date: string, amount: number, counterparty: string): Tx => ({

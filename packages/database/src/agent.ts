@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomInt } from "node:crypto";
+import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
 import type { QueryResultRow } from "@neondatabase/serverless";
 import {
   encryptBlob,
@@ -62,6 +62,17 @@ export type AgentEvent = {
   body: { text: string; meta?: Record<string, string | number> };
   createdAt: string;
 };
+
+export type UserMemory = {
+  id: string;
+  kind: "preference" | "goal" | "context";
+  text: string;
+  createdAt: string;
+};
+export type SaveMemoryResult =
+  | { status: "saved"; memory: UserMemory }
+  | { status: "duplicate" | "full" | "skipped" };
+export const MEMORY_LIMIT = 30;
 
 export type ChatEvent = { id: string; role: "user" | "assistant"; content: string };
 /** Rows opened for one history read: far above a day's questions and answers. */
@@ -209,7 +220,18 @@ export type AgentRepository = {
   unlink(): Promise<void>;
   /** Stamp the time of the user's latest inbound WhatsApp message. */
   touchInbound(at: string): Promise<void>;
-  /** Settings, state, mirror, push subscriptions, events and WhatsApp link: the turn-off. */
+  /** Oldest first; a row that cannot be opened is left out. */
+  listMemories(): Promise<UserMemory[]>;
+  /** At most MEMORY_LIMIT rows; the same text (trimmed, any case) is a duplicate. `replaces`
+   *  updates that row; an id this user does not have saves a new one. "skipped" = agent off. */
+  saveMemory(m: {
+    kind: UserMemory["kind"];
+    text: string;
+    replaces?: string;
+  }): Promise<SaveMemoryResult>;
+  deleteMemory(id: string): Promise<boolean>;
+  deleteAllMemories(): Promise<number>;
+  /** Settings, state, mirror, push subscriptions, events, memories and WhatsApp link: the turn-off. */
   deleteAll(): Promise<void>;
   /** `dedupeKey` is hashed here with `agentDedupeKey`; pass the plain key. */
   appendEvent(
@@ -265,6 +287,17 @@ export function createAgentRepository(
    * FOR SHARE makes a concurrent deleteAll (which removes the settings row first) wait for
    * this statement, or makes this statement see the row gone. */
   const ENABLED = `EXISTS (SELECT 1 FROM personal.agent_settings gs WHERE gs.user_id = ${ME} AND gs.enabled FOR SHARE)`;
+
+  const CREATED_AT = `to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+  const MEMORIES = `SELECT id, kind, text_blob, ${CREATED_AT} AS created_at
+    FROM personal.agent_memories WHERE user_id = ${ME}
+    ORDER BY personal.agent_memories.created_at, id`;
+  const readMemory = (row: QueryResultRow): UserMemory[] => {
+    const text = tryDecryptBlob<string>(row.text_blob as Buffer);
+    if (!text.readable) return [];
+    const kind = row.kind as UserMemory["kind"];
+    return [{ id: String(row.id), kind, text: text.value, createdAt: String(row.created_at) }];
+  };
 
   async function readState(client: {
     query: (t: string, p?: unknown[]) => Promise<{ rows: QueryResultRow[] }>;
@@ -582,6 +615,74 @@ export function createAgentRepository(
       });
     },
 
+    async listMemories() {
+      return withTenantStatement(db, userId, async (client) => {
+        const result = await client.query<QueryResultRow>(MEMORIES);
+        return result.rows.flatMap(readMemory);
+      });
+    },
+    async saveMemory({ kind, text, replaces }) {
+      const trimmed = text.trim();
+      const blob = encryptBlob(trimmed);
+      return withTenant(db, userId, async (client): Promise<SaveMemoryResult> => {
+        /* The settings row is the per-user lock: a second save waits here, then reads what
+         * the first one committed, so neither the limit nor the duplicate check can race. */
+        const on = await client.query(
+          `SELECT 1 FROM personal.agent_settings WHERE user_id = ${ME} AND enabled FOR UPDATE`,
+        );
+        if ((on.rows?.length ?? 0) === 0) return { status: "skipped" };
+        const { rows } = await client.query<QueryResultRow>(MEMORIES);
+        const old = rows.find((row) => String(row.id) === replaces);
+        const same = trimmed.toLowerCase();
+        // Texts are sealed, so the comparison happens here, not in SQL.
+        if (
+          rows
+            .filter((row) => row !== old)
+            .flatMap(readMemory)
+            .some((m) => m.text.toLowerCase() === same)
+        )
+          return { status: "duplicate" };
+        if (old) {
+          await client.query(
+            `UPDATE personal.agent_memories SET kind = $2, text_blob = $3
+             WHERE user_id = ${ME} AND id = $1`,
+            [replaces, kind, blob],
+          );
+          const memory = { id: String(old.id), kind, text: trimmed };
+          return { status: "saved", memory: { ...memory, createdAt: String(old.created_at) } };
+        }
+        // Unreadable rows count too: a restored key must not reveal more than the limit.
+        if (rows.length >= MEMORY_LIMIT) return { status: "full" };
+        const id = randomUUID();
+        const inserted = await client.query<QueryResultRow>(
+          `INSERT INTO personal.agent_memories (user_id, id, kind, text_blob)
+           VALUES (${ME}, $1, $2, $3)
+           RETURNING ${CREATED_AT} AS created_at`,
+          [id, kind, blob],
+        );
+        const createdAt = String(inserted.rows[0]?.created_at);
+        return { status: "saved", memory: { id, kind, text: trimmed, createdAt } };
+      });
+    },
+    async deleteMemory(id) {
+      return withTenantStatement(db, userId, async (client) => {
+        // id::text, so that a malformed id is "not found" instead of a cast error.
+        const result = await client.query(
+          `DELETE FROM personal.agent_memories WHERE user_id = ${ME} AND id::text = $1 RETURNING 1`,
+          [id],
+        );
+        return (result.rows?.length ?? 0) > 0;
+      });
+    },
+    async deleteAllMemories() {
+      return withTenantStatement(db, userId, async (client) => {
+        const result = await client.query(
+          `DELETE FROM personal.agent_memories WHERE user_id = ${ME} RETURNING 1`,
+        );
+        return result.rows?.length ?? 0;
+      });
+    },
+
     async deleteAll() {
       // Settings go first: a concurrent guarded write (ENABLED) then waits or sees them gone.
       await withTenant(db, userId, async (client) => {
@@ -734,6 +835,7 @@ const AGENT_TABLES = [
   "personal.agent_push_subscriptions",
   "personal.agent_mirror",
   "personal.agent_state",
+  "personal.agent_memories",
 ] as const;
 
 /** A user whose daily message is due, and the local date it belongs to. After midnight inside
