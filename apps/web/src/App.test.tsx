@@ -490,3 +490,35 @@ test("bank refresh: the button counts as the user", async () => {
   await act(async () => {});
   expect(refreshTriggers()).toEqual(["user"]);
 });
+
+test("bank refresh: the 'all banks' time is set only when no bank failed", async () => {
+  localStorage.setItem("lavega.ebEverConnected", "1");
+  localStorage.setItem("lavega.ebLastRefreshAt", String(Date.now()));
+  mockAccounts = [SEED_ACCOUNT];
+  let failed: unknown[] = [{ aspsp: "ING", reason: "unknown" }];
+  const base = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("/api/eb/refresh")
+      ? new Response(
+          JSON.stringify({ refreshed: [{ aspsp: "Revolut", items: [] }], expired: [], failed }),
+          { status: 200 },
+        )
+      : base(input, init),
+  );
+  const el = await renderApp();
+  const press = async () => {
+    const button = [...el.querySelectorAll("button")].find((b) =>
+      /ververs|refresh/i.test(`${b.textContent} ${b.getAttribute("aria-label")}`),
+    );
+    await act(async () => button!.click());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  };
+  await press();
+  expect(el.textContent).toMatch(/Revolut (ververst om|refreshed at)/);
+  expect(localStorage.getItem("lavega.ebAllReadAt")).toBeNull();
+  failed = [];
+  await press();
+  expect(localStorage.getItem("lavega.ebAllReadAt")).not.toBeNull();
+});

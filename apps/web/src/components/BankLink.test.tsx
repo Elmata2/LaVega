@@ -150,3 +150,18 @@ test("there is no business option or account-type toggle", async () => {
     m.restore();
   }
 });
+
+test("shows when all banks were last refreshed, and nothing when that is unknown", async () => {
+  const mock = mockFetch([]);
+  try {
+    localStorage.removeItem("lavega.ebAllReadAt");
+    expect((await render()).textContent).not.toMatch(/laatst ververst|last refreshed/i);
+    act(() => root!.unmount());
+    container!.remove();
+    localStorage.setItem("lavega.ebAllReadAt", String(new Date(2027, 0, 2, 16, 45).getTime()));
+    expect((await render()).textContent).toMatch(/(laatst ververst|last refreshed): .*16:45/i);
+  } finally {
+    localStorage.removeItem("lavega.ebAllReadAt");
+    mock.restore();
+  }
+});

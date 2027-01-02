@@ -178,6 +178,7 @@ import {
   type EbRefreshTrigger,
   everConnectedBank,
   lastEbRefreshAt,
+  markAllBanksRead,
   markBankConnected,
   markEbRefreshAttempted,
 } from "./ebAutoRefresh.js";
@@ -1282,12 +1283,16 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
            Een verversing die de gebruiker zelf aanzette meldt zich altijd — hij
            drukte op een knop en verdient een antwoord. */
         const changed = accounts > 0 || txs > 0;
-        if ((data.refreshed ?? []).length > 0 && (changed || !silent))
+        const readAt = Date.now();
+        const anyRead = (data.refreshed ?? []).length > 0;
+        if (anyRead && !data.expired?.length && !data.failed?.length) markAllBanksRead(readAt);
+        if (anyRead && (changed || !silent))
           notices.push({
-            kind: "bank-linked",
+            kind: "bank-refreshed",
             accounts,
             aspsp: (data.refreshed ?? []).map((r) => r.aspsp).join(", "),
             txs,
+            at: readAt,
           });
         for (const name of data.expired ?? [])
           notices.push({ kind: "bank-consent-expired", aspsp: name });

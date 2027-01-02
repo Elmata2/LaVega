@@ -26,6 +26,9 @@ export type ShellNotice =
       code?: string;
     }
   | { kind: "bank-linked"; accounts: number; aspsp: string; txs: number }
+  /** A bank that was already connected was read again. `accounts` and `txs` count only
+   *  what is new; `at` is the moment, in epoch ms. */
+  | { kind: "bank-refreshed"; accounts: number; aspsp: string; txs: number; at: number }
   | { kind: "import-failed"; detail: string }
   | { kind: "terms-lookup-failed"; detail: string }
   /** De toestemming van deze bank is verlopen; opnieuw koppelen is de enige weg

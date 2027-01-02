@@ -87,6 +87,7 @@ export const PERSONAL_LOCAL_KEYS = [
   "lavega.bufferCents",
   "lavega.ebLastRefreshAt",
   "lavega.ebEverConnected",
+  "lavega.ebAllReadAt",
   "lavega.shareNetWorthPendingDelete",
   "lavega.n8nHandledMessageIds",
   "lavega.n8n.autoBooked.v1",

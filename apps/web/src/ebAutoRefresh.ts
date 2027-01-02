@@ -1,5 +1,6 @@
 const LAST_KEY = "lavega.ebLastRefreshAt";
 const CONNECTED_KEY = "lavega.ebEverConnected";
+const ALL_READ_KEY = "lavega.ebAllReadAt";
 
 /** Vier keer per dag. Zijn getal, en het is een bovengrens en geen belofte:
  *  verversen gebeurt alleen terwijl de app openstaat en de kluis open is. */
@@ -53,6 +54,20 @@ export function markEbRefreshAttempted(now: number): void {
     if (typeof localStorage !== "undefined") localStorage.setItem(LAST_KEY, String(now));
   } catch {
     /* quota/private mode — worst case is attempting again next tick */
+  }
+}
+
+/** When every connected bank was last read without a failure, for the line under the refresh
+ *  button. Never decides when to refresh: that is the attempt above. 0 when unknown. */
+export function allBanksReadAt(): number {
+  return readNumber(ALL_READ_KEY);
+}
+
+export function markAllBanksRead(now: number): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(ALL_READ_KEY, String(now));
+  } catch {
+    /* quota/private mode: the line keeps the older time or stays away */
   }
 }
 

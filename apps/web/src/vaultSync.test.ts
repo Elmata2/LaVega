@@ -183,6 +183,7 @@ test("the personal key lists are exactly the specified ones", () => {
       "lavega.bufferCents",
       "lavega.ebLastRefreshAt",
       "lavega.ebEverConnected",
+      "lavega.ebAllReadAt",
       "lavega.shareNetWorthPendingDelete",
       "lavega.n8nHandledMessageIds",
       "lavega.n8n.autoBooked.v1",
