@@ -45,6 +45,16 @@ describe("bank refresh failure notices (nl/en)", () => {
     );
   });
 
+  test("an unknown failure names the error code when there is one", () => {
+    const n = { kind: "bank-refresh-failed", aspsp: "ING", reason: "unknown" } as const;
+    for (const locale of ["nl", "en"] as const) {
+      expect(shellCopy[locale].notice({ ...n, code: "ASPSP_ERROR" })).toContain(
+        "(code ASPSP_ERROR)",
+      );
+      expect(shellCopy[locale].notice(n)).not.toContain("code");
+    }
+  });
+
   test("expired consent copy remains intact in both locales", () => {
     expect(shellCopy.nl.notice({ kind: "bank-consent-expired", aspsp: "ING" })).toMatch(
       /ING.*verlopen.*koppel/i,

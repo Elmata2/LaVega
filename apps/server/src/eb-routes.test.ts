@@ -833,7 +833,7 @@ test("refresh maps 4xx (non-401/403/429) and generic errors to reason 'unknown'"
   const res = await app.request("/api/eb/refresh", { method: "POST" });
   const body = (await res.json()) as { failed: Array<{ aspsp: string; reason: string }> };
   expect(body.failed).toEqual([
-    { aspsp: "ING", reason: "unknown" },
+    { aspsp: "ING", reason: "unknown", code: "HTTP_400" },
     { aspsp: "bunq", reason: "unknown" },
   ]);
   expect(spy).toHaveBeenCalledWith(
@@ -1279,11 +1279,36 @@ test("another 422 does not fall back", async () => {
     new EnableBankingApiError(422, "Enable Banking 422", null, "WRONG_REQUEST_PARAMETERS"),
   );
   const body = (await (await online()).json()) as { failed: unknown[] };
-  expect(body.failed).toEqual([{ aspsp: "ING", reason: "unknown" }]);
+  expect(body.failed).toEqual([
+    { aspsp: "ING", reason: "unknown", code: "WRONG_REQUEST_PARAMETERS" },
+  ]);
   expect(reads()).toHaveLength(1);
   expect(used()).toBe(0);
   spy.mockRestore();
 });
+
+test("a header value the bank does not accept also falls back to a background read", async () => {
+  bankRow("s1", "ING", "a1");
+  ebMock.mockImplementation(async (_c, _m, path: string, _b, _u, options) => {
+    if (options?.psuHeaders)
+      throw new EnableBankingApiError(422, "Enable Banking 422", null, "PSU_HEADER_INVALID");
+    return path.includes("/balances") ? { balances: [] } : { transactions: [] };
+  });
+  const body = (await (await online()).json()) as { refreshed: unknown[] };
+  expect(body.refreshed).toHaveLength(1);
+  expect(used()).toBe(1);
+});
+
+test.each(["CLOSED_SESSION", "EXPIRED_SESSION", "REVOKED_SESSION", "SESSION_DOES_NOT_EXIST"])(
+  "%s means reconnect, whatever the HTTP status",
+  async (code) => {
+    bankRow("s1", "ING", "a1");
+    ebMock.mockRejectedValue(new EnableBankingApiError(422, "Enable Banking 422", null, code));
+    const body = (await (await online()).json()) as { expired: string[]; failed: unknown[] };
+    expect(body).toMatchObject({ expired: ["ING"], failed: [] });
+    expect(sessions.has("s1")).toBe(false);
+  },
+);
 
 test("a consent rejection during an online read still removes the session", async () => {
   bankRow("s1", "ING", "a1");

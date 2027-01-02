@@ -1257,7 +1257,12 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
           error?: string;
           refreshed?: Array<{ aspsp: string; items: [] }>;
           expired?: string[];
-          failed?: Array<{ aspsp: string; reason?: string; retryAfterSeconds?: number }>;
+          failed?: Array<{
+            aspsp: string;
+            reason?: string;
+            retryAfterSeconds?: number;
+            code?: string;
+          }>;
         };
         if (!res.ok || data.error) {
           setProblems([{ kind: "bank-link-failed", detail: String(data.error ?? res.status) }]);
@@ -1298,6 +1303,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
             ...(typeof f.retryAfterSeconds === "number"
               ? { retryAfterSeconds: f.retryAfterSeconds }
               : {}),
+            ...(typeof f.code === "string" ? { code: f.code } : {}),
           });
         }
         if (notices.length === 0 && !silent) notices.push({ kind: "bank-nothing-to-refresh" });

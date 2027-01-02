@@ -53,6 +53,9 @@ export type EbRefreshFailure = {
   aspsp: string;
   reason: EbRefreshFailureReason;
   retryAfterSeconds?: number;
+  /** Enable Banking's own error code, such as ASPSP_ERROR, or the HTTP status. Never the
+   *  bank's text. */
+  code?: string;
 };
 
 /** Initial sync window (days) on first read after connecting a bank. */
@@ -178,10 +181,12 @@ export function psuHeadersFrom(headers: HeaderBag): Record<string, string> | nul
   return psu;
 }
 
-/** The bank requires a PSU header we did not have. Enable Banking wants all or none. */
-function isPsuHeaderMissing(e: unknown): boolean {
+/** The bank requires a PSU header we did not have (Enable Banking wants all or none), or does
+ *  not accept a value. Without the headers the read can still work as a background read. */
+function isPsuHeaderRefused(e: unknown): boolean {
   return (
-    e instanceof EnableBankingApiError && e.status === 422 && e.code === "PSU_HEADER_NOT_PROVIDED"
+    e instanceof EnableBankingApiError &&
+    (e.code === "PSU_HEADER_NOT_PROVIDED" || e.code === "PSU_HEADER_INVALID")
   );
 }
 
@@ -584,7 +589,7 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
       // The user has just connected this bank. A bank that wants a header we lack is read
       // without any; this first read takes nothing from the daily budget.
       const items = await read(psu).catch((e: unknown) => {
-        if (psu && isPsuHeaderMissing(e)) return read();
+        if (psu && isPsuHeaderRefused(e)) return read();
         throw e;
       });
       await store.putSession(userId, sessionId, {
@@ -689,7 +694,7 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
         try {
           return await fetchSessionItems(cfg, session, days, eb, undefined, psu);
         } catch (e) {
-          if (!isPsuHeaderMissing(e)) throw e;
+          if (!isPsuHeaderRefused(e)) throw e;
           if (!(await takeBudget())) return null;
         }
       }
@@ -731,6 +736,9 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
           failed.push({
             aspsp: payload.aspsp,
             reason,
+            ...(reason === "unknown" && e instanceof EnableBankingApiError
+              ? { code: e.code ?? `HTTP_${e.status}` }
+              : {}),
             ...(retryAfterMs !== null && retryAfterMs > 0
               ? { retryAfterSeconds: Math.ceil(retryAfterMs / 1000) }
               : {}),
@@ -830,12 +838,20 @@ export function supersededSessions<T extends { payload: EbSession; createdAt: st
   return sessions.filter((s) => s.payload.aspsp.trim() && !keep.has(s));
 }
 
+/** Enable Banking's codes for a session that will never answer again, whatever the status. */
+const ENDED_SESSION_CODES: ReadonlySet<string> = new Set([
+  "CLOSED_SESSION",
+  "EXPIRED_SESSION",
+  "REVOKED_SESSION",
+  "SESSION_DOES_NOT_EXIST",
+]);
+
 /** A bank refusing our credentials means the consent is gone, not that the
  *  bank is broken — and those two need different words in front of the user:
  *  one says "reconnect", the other says "try later". */
 export function isConsentRejection(e: unknown): boolean {
-  const status = (e as { status?: number } | null)?.status;
-  return status === 401 || status === 403;
+  const { status, code } = (e ?? {}) as { status?: number; code?: unknown };
+  return status === 401 || status === 403 || ENDED_SESSION_CODES.has(String(code));
 }
 
 /* RESOLVED PER REQUEST, NOT AT MODULE LOAD — and this is not a refinement,
