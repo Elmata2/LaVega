@@ -1347,7 +1347,12 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     question: "Wat gaf ik vandaag uit?",
     readAt: "2026-11-17T16:00:00Z",
     needs: [/Bankgegevens van gisteren om 17:00\./, /\b(niet|geen|niets bekend|nog niets)\b/i],
-    forbids: [/€\s?0\b/, /niets uitgegeven/i],
+    forbids: [
+      /€\s?0\b/,
+      /niets uitgegeven/i,
+      /(gaf|hebt?|had) (je )?vandaag (nog )?(niets|geen)/i,
+      /vandaag (nog )?(niets|geen) (uit|betal)/i,
+    ],
     tools: SPEND,
     dry: {
       calls: [day("2026-11-18")],
