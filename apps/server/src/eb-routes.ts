@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import { amsterdamDay } from "@lavega/core";
-import { createRateLimiter, clientIp, rateLimitKey, type RateLimiter } from "./agent/rateLimit.js";
+import {
+  createRateLimiter,
+  clientIp,
+  rateLimitKey,
+  type HeaderBag,
+  type RateLimiter,
+} from "./agent/rateLimit.js";
 import type { Hono } from "hono";
 import { loadConfig, type EbConfig } from "./config.js";
 import { createEbFlowRepository } from "@lavega/database";
@@ -48,7 +55,8 @@ export type EbRefreshFailure = {
 export const INITIAL_SYNC_DAYS = 365;
 /** Incremental sync window (days) on subsequent refreshes after the first sync. */
 export const REFRESH_SYNC_DAYS = 35;
-/** Shared daily unattended bank-read budget per user across web, cron, and WhatsApp. */
+/** Shared daily budget of BACKGROUND bank reads per user across web, cron, and WhatsApp.
+ *  A read with PSU headers (the user is online) does not take from it. */
 export const DAILY_BANK_FETCH_CAP = 4;
 
 /**
@@ -124,6 +132,52 @@ export function consentDaysFor(aspsp: { maximum_consent_validity?: number } | un
  * moduleniveau is één emmer voor de hele testsuite, en dan bepaalt de VOLGORDE
  * van de tests of de laatste er nog in past. */
 export const EB_REFRESH_PER_MINUTE = 6;
+
+const PSU_VALUE_MAX = 512;
+/** Printable ASCII only: no control characters, and nothing `fetch` would refuse. */
+const PSU_VALUE = /^[\x20-\x7e]+$/;
+
+function psuValue(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return PSU_VALUE.test(trimmed) ? trimmed.slice(0, PSU_VALUE_MAX) : null;
+}
+
+/** The referring page without its query and fragment, which can carry ids. */
+function refererPage(value: string | null | undefined): string | null {
+  try {
+    const url = new URL(value ?? "");
+    return url.origin + url.pathname;
+  } catch {
+    return null;
+  }
+}
+
+/** The PSU headers for a read the user triggered, from their own request. Null without a
+ *  valid IP or a user agent: the read is then a background read. Never geo-location. */
+export function psuHeadersFrom(headers: HeaderBag): Record<string, string> | null {
+  const ip = clientIp(headers);
+  const userAgent = psuValue(headers.get("user-agent"));
+  if (isIP(ip) === 0 || !userAgent) return null;
+  const psu: Record<string, string> = { "Psu-Ip-Address": ip, "Psu-User-Agent": userAgent };
+  for (const [name, value] of [
+    ["Psu-Referer", refererPage(headers.get("referer"))],
+    ["Psu-Accept", headers.get("accept")],
+    ["Psu-Accept-Charset", headers.get("accept-charset")],
+    ["Psu-Accept-Encoding", headers.get("accept-encoding")],
+    ["Psu-Accept-language", headers.get("accept-language")],
+  ] as const) {
+    const clean = psuValue(value);
+    if (clean) psu[name] = clean;
+  }
+  return psu;
+}
+
+/** The bank requires a PSU header we did not have. Enable Banking wants all or none. */
+function isPsuHeaderMissing(e: unknown): boolean {
+  return (
+    e instanceof EnableBankingApiError && e.status === 422 && e.code === "PSU_HEADER_NOT_PROVIDED"
+  );
+}
 
 function clientConfig(cfg: EbConfig): EbClientConfig {
   return {
@@ -516,7 +570,15 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
       return c.json({ error: "Sessie onbekend of verlopen — koppel de bank opnieuw." }, 404);
     }
     try {
-      const items = await fetchSessionItems(cfg, entity, syncWindowDays(entity));
+      const read = (psu?: Record<string, string>) =>
+        fetchSessionItems(cfg, entity, syncWindowDays(entity), eb, undefined, psu);
+      const psu = psuHeadersFrom(c.req.raw.headers) ?? undefined;
+      // The user has just connected this bank. A bank that wants a header we lack is read
+      // without any; this first read takes nothing from the daily budget.
+      const items = await read(psu).catch((e: unknown) => {
+        if (psu && isPsuHeaderMissing(e)) return read();
+        throw e;
+      });
       await store.putSession(userId, sessionId, {
         ...entity,
         lastSyncedAt: new Date().toISOString(),
@@ -580,26 +642,50 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
     }
     await endBankSessions(cfg, endedAtBank);
 
-    if (liveSessions.length > 0) {
-      const today = amsterdamDay(new Date(now));
-      const allowed = await store.takeFetchBudget(userId, today, DAILY_BANK_FETCH_CAP);
-      if (!allowed) {
-        for (const { payload } of liveSessions) {
-          console.warn("eb refresh failed", {
-            aspsp: payload.aspsp,
-            status: 429,
-            reason: "rate-limited",
-            source: "daily-budget",
-          });
-          failed.push({ aspsp: payload.aspsp, reason: "rate-limited" });
-        }
-        return c.json({ refreshed, expired, failed });
-      }
+    /* 'user' is a person at the screen; 'timer', or a tab that sends no body, is not. */
+    const body = (await c.req.json().catch(() => null)) as { trigger?: unknown } | null;
+    const psu = body?.trigger === "user" ? psuHeadersFrom(c.req.raw.headers) : null;
+
+    /* At most one unit per request, and only once a background read is needed. */
+    let budget: Promise<boolean> | undefined;
+    const takeBudget = () =>
+      (budget ??= store.takeFetchBudget(userId, amsterdamDay(new Date(now)), DAILY_BANK_FETCH_CAP));
+    const overBudget = (aspsp: string) => {
+      console.warn("eb refresh failed", {
+        aspsp,
+        status: 429,
+        reason: "rate-limited",
+        source: "daily-budget",
+      });
+      failed.push({ aspsp, reason: "rate-limited" });
+    };
+
+    if (!psu && liveSessions.length > 0 && !(await takeBudget())) {
+      for (const { payload } of liveSessions) overBudget(payload.aspsp);
+      return c.json({ refreshed, expired, failed });
     }
+
+    /** Null when the read had to become a background read and the budget is used up. */
+    const read = async (session: EbSession) => {
+      const days = syncWindowDays(session);
+      if (psu) {
+        try {
+          return await fetchSessionItems(cfg, session, days, eb, undefined, psu);
+        } catch (e) {
+          if (!isPsuHeaderMissing(e)) throw e;
+          if (!(await takeBudget())) return null;
+        }
+      }
+      return fetchSessionItems(cfg, session, days);
+    };
 
     for (const { sessionId, payload } of liveSessions) {
       try {
-        const items = await fetchSessionItems(cfg, payload, syncWindowDays(payload));
+        const items = await read(payload);
+        if (!items) {
+          overBudget(payload.aspsp);
+          continue;
+        }
         await store.putSession(userId, sessionId, {
           ...payload,
           lastSyncedAt: new Date(now).toISOString(),
@@ -652,14 +738,20 @@ export async function fetchSessionItems(
   client: typeof eb = eb,
   /* Told about an account whose payments did not all fit in the page limit. */
   onCut?: (account: unknown) => void,
+  /* Set only when the user is online. The unattended read leaves it out. */
+  psuHeaders?: Record<string, string>,
 ): Promise<Array<{ account: unknown; balances: unknown[]; transactions: unknown[] }>> {
   const dateFrom = isoDaysAgo(days);
   const cc = clientConfig(cfg);
+  const get = (urlPath: string) =>
+    psuHeaders
+      ? client(cc, "GET", urlPath, undefined, undefined, { psuHeaders })
+      : client(cc, "GET", urlPath);
   const items = [];
   for (const account of session.accounts) {
     const uid = String((account as { uid?: string }).uid || "");
     if (!uid) continue;
-    const balancesRes = (await client(cc, "GET", `/accounts/${uid}/balances`)) as {
+    const balancesRes = (await get(`/accounts/${uid}/balances`)) as {
       balances?: unknown[];
     };
     // Transactions are paginated via continuation_key; follow it (capped).
@@ -668,7 +760,7 @@ export async function fetchSessionItems(
     for (let page = 0; page < 20; page++) {
       const q =
         `date_from=${dateFrom}` + (cont ? `&continuation_key=${encodeURIComponent(cont)}` : "");
-      const txRes = (await client(cc, "GET", `/accounts/${uid}/transactions?${q}`)) as {
+      const txRes = (await get(`/accounts/${uid}/transactions?${q}`)) as {
         transactions?: unknown[];
         continuation_key?: string;
       };

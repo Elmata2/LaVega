@@ -174,6 +174,8 @@ import VaultGate from "./components/VaultGate";
 import { markOnboardingSeen, onboardingSeen, showOnboarding } from "./onboarding.js";
 import {
   autoRefreshDue,
+  autoRefreshTrigger,
+  type EbRefreshTrigger,
   everConnectedBank,
   lastEbRefreshAt,
   markBankConnected,
@@ -1243,10 +1245,14 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
   /** @param silent - true for the timer's own pass: report only what changed,
    *  a lapsed consent, or a failure. A banner on every open that says nothing
    *  happened trains the eye to skip the banner that one day does. */
-  async function handleRefreshBank(silent = false) {
+  async function handleRefreshBank(silent = false, trigger: EbRefreshTrigger = "user") {
     await withBusyOp("bank-refresh", async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/eb/refresh`, { method: "POST" });
+        const res = await fetch(`${API_BASE}/api/eb/refresh`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ trigger }),
+        });
         const data = (await res.json()) as {
           error?: string;
           refreshed?: Array<{ aspsp: string; items: [] }>;
@@ -1362,9 +1368,14 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
    *
    * Niet tijdens `busy`: een verversing die tussen `putAccounts` en `putTxs`
    * van een import valt, schrijft over een half geschreven kluis heen. */
+  const unlockRefreshCheck = useRef({ done: false });
   useEffect(() => {
-    if (gate !== "ready") return;
+    if (gate !== "ready") {
+      unlockRefreshCheck.current.done = false;
+      return;
+    }
     const tick = () => {
+      const trigger = autoRefreshTrigger(unlockRefreshCheck.current, busy);
       if (
         autoRefreshDue({
           connected: everConnectedBank(),
@@ -1373,7 +1384,7 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
           busy,
         })
       )
-        void handleRefreshBank(true);
+        void handleRefreshBank(true, trigger);
     };
     tick();
     const timer = setInterval(tick, 60 * 60 * 1000);

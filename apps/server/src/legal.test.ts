@@ -613,7 +613,7 @@ test("#348 the sent-keys list: encrypted, used 30 days, deleted by the daily swe
 });
 
 test("#348 the update date moved and the DRAFT marker is still in the source", () => {
-  expect(privacyHtml).toContain("2027-01-01");
+  expect(privacyHtml).toContain("2027-01-02");
   const source = readFileSync(new URL("./legal.ts", import.meta.url), "utf8");
   expect(source).toContain("// DRAFT: owner legal review pending");
 });
@@ -697,7 +697,7 @@ test("EB production: operator, 181 days, processors and Annex 3 limits are on th
     expect(text).toContain(needle);
   }
   expect(text).not.toContain("kortstondige");
-  expect(privacyHtml).toContain("2027-01-01");
+  expect(privacyHtml).toContain("2027-01-02");
 });
 
 test("EB production: the terms say consumers in the Netherlands, personal accounts, read-only", () => {
