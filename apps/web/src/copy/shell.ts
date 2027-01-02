@@ -515,7 +515,7 @@ const nl: ShellCopy = {
           case "bank-down":
             return `${n.aspsp} reageert nu niet. Probeer het later opnieuw.`;
           case "unknown":
-            return `Verversen van ${n.aspsp} lukte niet. Probeer het later opnieuw of koppel de bank opnieuw.`;
+            return `Verversen van ${n.aspsp} lukte niet${n.code ? ` (code ${n.code})` : ""}. Probeer het later opnieuw of koppel de bank opnieuw.`;
         }
       case "bank-linked":
         return `Bank gekoppeld: ${n.accounts} rekening${n.accounts === 1 ? "" : "en"}${n.aspsp ? ` via ${n.aspsp}` : ""}, ${n.txs} transactie${n.txs === 1 ? "" : "s"}.`;
@@ -932,7 +932,7 @@ const en: ShellCopy = {
           case "bank-down":
             return `${n.aspsp} isn't responding right now. Try again later.`;
           case "unknown":
-            return `Refreshing ${n.aspsp} failed. Try again later or reconnect the bank.`;
+            return `Refreshing ${n.aspsp} failed${n.code ? ` (code ${n.code})` : ""}. Try again later or reconnect the bank.`;
         }
       case "bank-linked":
         return `Bank connected: ${n.accounts} account${n.accounts === 1 ? "" : "s"}${n.aspsp ? ` via ${n.aspsp}` : ""}, ${n.txs} transaction${n.txs === 1 ? "" : "s"}.`;

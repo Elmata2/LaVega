@@ -22,6 +22,8 @@ export type ShellNotice =
       aspsp: string;
       reason: BankRefreshFailureReason;
       retryAfterSeconds?: number;
+      /** Enable Banking's error code, shown so that a failure can be looked up. */
+      code?: string;
     }
   | { kind: "bank-linked"; accounts: number; aspsp: string; txs: number }
   | { kind: "import-failed"; detail: string }
