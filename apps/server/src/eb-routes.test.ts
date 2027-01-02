@@ -1287,6 +1287,44 @@ test("another 422 does not fall back", async () => {
   spy.mockRestore();
 });
 
+/* The first sync asks for a year. Later than about an hour after connecting ING refuses that, and
+ * without a first success every refresh asked for the same year again. */
+test("a refused period is read again for the longest one, with the key of each next page", async () => {
+  bankRow("s1", "ING", "a1");
+  const paths: string[] = [];
+  ebMock.mockImplementation(async (_c, _m, path: string) => {
+    if (path.includes("/balances")) return { balances: [] };
+    paths.push(path);
+    if (!path.includes("strategy=longest"))
+      throw new EnableBankingApiError(422, "x", null, "WRONG_TRANSACTIONS_PERIOD");
+    return path.includes("continuation_key")
+      ? { transactions: [{ n: 2 }] }
+      : { transactions: [{ n: 1 }], continuation_key: "k" };
+  });
+  const body = (await (await online()).json()) as {
+    refreshed: Array<{ items: Array<{ transactions: unknown[] }> }>;
+    failed: unknown[];
+  };
+  expect(body.failed).toEqual([]);
+  expect(body.refreshed[0]!.items[0]!.transactions).toEqual([{ n: 1 }, { n: 2 }]);
+  expect(paths).toHaveLength(3);
+  expect(paths[2]).toMatch(/date_from=.*&strategy=longest&continuation_key=k$/);
+  expect(sessions.get("s1")!.payload.lastSyncedAt).toBeTruthy();
+});
+
+test("a period that is refused twice is a failure, not a loop", async () => {
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  bankRow("s1", "ING", "a1");
+  ebMock.mockRejectedValue(new EnableBankingApiError(422, "x", null, "WRONG_TRANSACTIONS_PERIOD"));
+  ebMock.mockResolvedValueOnce({ balances: [] });
+  const body = (await (await online()).json()) as { failed: unknown[] };
+  expect(body.failed).toEqual([
+    { aspsp: "ING", reason: "unknown", code: "WRONG_TRANSACTIONS_PERIOD" },
+  ]);
+  expect(reads()).toHaveLength(3);
+  spy.mockRestore();
+});
+
 test("a header value the bank does not accept also falls back to a background read", async () => {
   bankRow("s1", "ING", "a1");
   ebMock.mockImplementation(async (_c, _m, path: string, _b, _u, options) => {

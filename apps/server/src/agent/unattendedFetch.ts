@@ -49,11 +49,16 @@ function markOwnTransfer(
 
 /** What a read that stopped at the page limit is still complete for. The bank chooses the
  *  order, so it is taken from the booked rows; the day the read stopped on may be half read. */
-function readCut(accountKey: string, rows: EbTransaction[]): ReadCut {
+function readCut(accountKey: string, rows: EbTransaction[], why: "pages" | "period"): ReadCut {
   const days = rows
     .filter((t) => (t as { status?: string }).status !== "PDNG")
     .map((t) => mapEbTransaction(t, accountKey, "EUR").date)
     .filter(Boolean);
+  /* A shorter period than asked: complete from the first payment the bank gave. */
+  if (why === "period")
+    return days.length
+      ? { accountKey, from: days.reduce((a, b) => (a < b ? a : b)) }
+      : { accountKey, unread: true };
   const first = days[0];
   const last = days.at(-1);
   if (!first || !last || first === last) return { accountKey, unread: true };
@@ -139,9 +144,9 @@ export async function fetchForAgent(
       continue;
     }
     try {
-      const cutAccounts = new Set<unknown>();
-      const items = await fetchSessionItems(cfg, payload, UNATTENDED_DAYS, client, (a) =>
-        cutAccounts.add(a),
+      const cutAccounts = new Map<unknown, "pages" | "period">();
+      const items = await fetchSessionItems(cfg, payload, UNATTENDED_DAYS, client, (a, why) =>
+        cutAccounts.set(a, why),
       );
       const sTxs: Tx[] = [];
       const sAccounts: Account[] = [];
@@ -161,8 +166,8 @@ export async function fetchForAgent(
         }
         const key = ebAccountKey(raw);
         const iban = compactIban(raw.account_id?.iban);
-        if (cutAccounts.has(item.account))
-          sCuts.push(readCut(key, item.transactions as EbTransaction[]));
+        const why = cutAccounts.get(item.account);
+        if (why) sCuts.push(readCut(key, item.transactions as EbTransaction[], why));
         sTxs.push(
           ...assignTxIds(
             (item.transactions as EbTransaction[])
