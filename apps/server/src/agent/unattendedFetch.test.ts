@@ -76,27 +76,61 @@ test("requests go 90 days back, not 365", async () => {
   for (const u of txUrls) expect(u).toContain(`date_from=${expected}`);
 });
 
-/* ING, some time after connecting: a longer period than it allows is refused. */
-const shortHistory = (rows?: unknown[]) =>
+const daysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+/* A bank that refuses the period unless the request contains `allowed`. */
+const shortHistory = (allowed: string, answer?: object) =>
   vi.fn(async (_c: unknown, _m: string, path: string) => {
-    if (path.includes("/transactions") && !path.includes("strategy=longest"))
+    if (path.includes("/balances")) return bankData(path);
+    if (!path.includes(allowed))
       throw new EnableBankingApiError(422, "x", null, "WRONG_TRANSACTIONS_PERIOD");
-    return path.includes("/transactions") && rows ? { transactions: rows } : bankData(path);
+    return answer ?? bankData(path);
   });
-
-test("a bank that refuses the period gives what it allows, complete from the first payment", async () => {
-  const client = shortHistory();
+const periodCuts = async (client: unknown) => {
   const out = await fetchForAgent([session()], now, { eb: client as never, config });
   if (out.status !== "ok") throw new Error("expected ok");
   expect(out.banks[0]!.state).toBe("ok");
-  expect(out.txs).toHaveLength(1);
-  expect(out.cuts).toEqual([{ accountKey: "NL01INGB0000000001", from: "2026-11-08" }]);
+  return out.cuts;
+};
+const ACCOUNT = "NL01INGB0000000001";
+
+test("a bank that refuses the period is read over 89 days, also an account without payments", async () => {
+  const allowed = `date_from=${daysAgo(89)}`;
+  const cut = [{ accountKey: ACCOUNT, from: daysAgo(89) }];
+  expect(await periodCuts(shortHistory(allowed))).toEqual(cut);
+  expect(await periodCuts(shortHistory(allowed, { transactions: [] }))).toEqual(cut);
 });
 
-test("a shorter period without payments claims no complete day", async () => {
-  const out = await fetchForAgent([session()], now, { eb: shortHistory([]) as never, config });
-  if (out.status !== "ok") throw new Error("expected ok");
-  expect(out.cuts).toEqual([{ accountKey: "NL01INGB0000000001", unread: true }]);
+test("a period of unknown length is complete from the first payment, or not at all", async () => {
+  expect(await periodCuts(shortHistory("strategy=longest"))).toEqual([
+    { accountKey: ACCOUNT, from: "2026-11-08" },
+  ]);
+  expect(await periodCuts(shortHistory("strategy=longest", { transactions: [] }))).toEqual([
+    { accountKey: ACCOUNT, unread: true },
+  ]);
+});
+
+test("a shorter period that also stops at the page limit keeps both limits", async () => {
+  const row = (day: string) => ({
+    transaction_amount: { amount: "1.00", currency: "EUR" },
+    credit_debit_indicator: "DBIT",
+    booking_date: day,
+  });
+  const oldestFirst = {
+    transactions: [row(daysAgo(60))],
+    continuation_key: "more",
+  };
+  let page = 0;
+  const client = vi.fn(async (_c: unknown, _m: string, path: string) => {
+    if (path.includes("/balances")) return bankData(path);
+    if (!path.includes(`date_from=${daysAgo(89)}`))
+      throw new EnableBankingApiError(422, "x", null, "WRONG_TRANSACTIONS_PERIOD");
+    return page++ === 0
+      ? oldestFirst
+      : { transactions: [row(daysAgo(50))], continuation_key: "more" };
+  });
+  expect(await periodCuts(client)).toEqual([
+    { accountKey: ACCOUNT, from: daysAgo(89), to: daysAgo(51) },
+  ]);
 });
 
 test("maps accounts, balances in cents and transactions with ids", async () => {

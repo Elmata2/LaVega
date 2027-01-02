@@ -1287,15 +1287,16 @@ test("another 422 does not fall back", async () => {
   spy.mockRestore();
 });
 
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 /* The first sync asks for a year. Later than about an hour after connecting ING refuses that, and
  * without a first success every refresh asked for the same year again. */
-test("a refused period is read again for the longest one, with the key of each next page", async () => {
+test("a refused year is read again over 89 days, and then the sync window is short", async () => {
   bankRow("s1", "ING", "a1");
   const paths: string[] = [];
   ebMock.mockImplementation(async (_c, _m, path: string) => {
     if (path.includes("/balances")) return { balances: [] };
     paths.push(path);
-    if (!path.includes("strategy=longest"))
+    if (!path.includes(`date_from=${daysAgo(89)}`))
       throw new EnableBankingApiError(422, "x", null, "WRONG_TRANSACTIONS_PERIOD");
     return path.includes("continuation_key")
       ? { transactions: [{ n: 2 }] }
@@ -1308,11 +1309,11 @@ test("a refused period is read again for the longest one, with the key of each n
   expect(body.failed).toEqual([]);
   expect(body.refreshed[0]!.items[0]!.transactions).toEqual([{ n: 1 }, { n: 2 }]);
   expect(paths).toHaveLength(3);
-  expect(paths[2]).toMatch(/date_from=.*&strategy=longest&continuation_key=k$/);
+  expect(paths[2]).toMatch(new RegExp(`date_from=${daysAgo(89)}&continuation_key=k$`));
   expect(sessions.get("s1")!.payload.lastSyncedAt).toBeTruthy();
 });
 
-test("a period that is refused twice is a failure, not a loop", async () => {
+test("a period that is always refused is a failure, not a loop", async () => {
   const spy = vi.spyOn(console, "error").mockImplementation(() => {});
   bankRow("s1", "ING", "a1");
   ebMock.mockRejectedValue(new EnableBankingApiError(422, "x", null, "WRONG_TRANSACTIONS_PERIOD"));
@@ -1321,7 +1322,8 @@ test("a period that is refused twice is a failure, not a loop", async () => {
   expect(body.failed).toEqual([
     { aspsp: "ING", reason: "unknown", code: "WRONG_TRANSACTIONS_PERIOD" },
   ]);
-  expect(reads()).toHaveLength(3);
+  expect(reads()).toHaveLength(4);
+  expect(String(reads().at(-1)![2])).toContain("strategy=longest");
   spy.mockRestore();
 });
 
