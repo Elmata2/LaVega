@@ -91,7 +91,7 @@ test("the policy carries the daily message consent blocks verbatim, and says wha
     for (const item of items) expect(privacyHtml).toContain(`<li>${item}</li>`);
   }
   expect(privacyHtml).toMatch(
-    /leest de server één keer per dag, in de ochtend[^<]*transacties en saldi van de laatste 90 dagen/,
+    /leest de server elke ochtend \([^<]*transacties en saldi van de laatste 90 dagen/,
   );
   expect(privacyHtml).toMatch(/Meldingen bewaren we 90 dagen/);
   expect(privacyHtml).toContain("Dagelijkse melding");
@@ -127,9 +127,13 @@ test("the policy states when the server reads: one daily morning run for everyon
   expect(text).toContain("elke gebruiker die dit aanzette");
   expect(text).toContain("de volgende dag");
   expect(text).toContain("the next day");
-  expect(text).toContain("hoogstens 3 keer per dag");
+  expect(text).toContain("rond het middaguur (tussen 12:00 en 14:00)");
+  expect(text).toContain("late in the afternoon (between 17:00 and 19:00)");
+  expect(text).toContain("ouder dan 4 uur");
+  expect(text).toContain("older than 4 hours");
   expect(text).toContain("alleen in het werkgeheugen tijdens die ene run of dat ene antwoord");
-  expect(text).toContain("at most 3 times a day");
+  // The old cap of three reads for questions, and the single daily read, are gone.
+  expect(text).not.toMatch(/3 keer per dag|at most 3 times a day|één keer per dag|once a day/);
 });
 
 test("the policy states the stored copy, retention, reminder, filter limits and the push text (nl and en)", () => {
@@ -191,16 +195,17 @@ test("Mistral writes the WhatsApp answer and our code checks every amount", () =
   expect(text).not.toMatch(/schrijft zelf niets|writes nothing that is sent/);
 });
 
-test("the policy promises no bank copy, and names the business codes (nl and en)", () => {
+test("the policy names the sealed bank copy, its limits and the business codes (nl and en)", () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  expect(text).not.toMatch(/24 uur een kopie|hoogstens 24 uur, om|kopie van hoogstens 24 uur/);
-  expect(text).not.toMatch(/at most 24 hours to answer|encrypted copy of them/);
-  expect(text).not.toMatch(/[Kk]opie van je transacties/);
+  // The earlier promise that nothing is kept is no longer true and may not come back.
+  expect(text).not.toMatch(/The server does not store the transactions or balances\./);
+  expect(text).not.toContain("Ze komen niet in de database");
   for (const needle of [
-    "Transacties en saldi die we bij je bank ophalen, bewaart de server niet.",
-    "does not store the transactions or balances.",
-    "Ze komen niet in de database en niet in logboeken.",
-    "They are not written to the database or to logs.",
+    "De server bewaart ze niet, met één uitzondering: gebruik je vragen via WhatsApp, dan bewaart hij de laatste lezing versleuteld, hoogstens 24 uur",
+    "Wat de server van die lezing bewaart.",
+    "Only for those WhatsApp users the server keeps the last read per bank",
+    "encrypted with our server key, for at most 24 hours",
+    "Kopie van je laatste banklezing (alleen met vragen via WhatsApp): hoogstens 24 uur.",
     "nooit meer dan vier keer per dag",
     "never more than four reads a day without you being there",
     "onleesbaar gemaakte codes van je zakelijke rekeningen",
@@ -341,13 +346,13 @@ test("link codes expire after 15 minutes and are deleted on the next code, on un
 test("unlinking removes the number, but conversations stay until the user deletes them or 90 days pass (W2)", () => {
   const text = privacyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text).toContain(
-    "Ontkoppel je alleen WhatsApp, dan verwijderen we het nummer en de koppelcode; de gesprekken blijven staan tot je ze zelf verwijdert of tot 90 dagen voorbij zijn.",
+    "Ontkoppel je alleen WhatsApp, dan verwijderen we het nummer, de koppelcode en de kopie van je laatste banklezing; de gesprekken blijven staan tot je ze zelf verwijdert of tot 90 dagen voorbij zijn.",
   );
   expect(text).toContain(
-    "Unlinking removes the number; conversations stay until you delete them or 90 days pass.",
+    "Unlinking removes the number and the copy of your last bank read; conversations stay until you delete them or 90 days pass.",
   );
   // One DRAFT marker, consent sentence untouched.
-  expect(privacyHtml).toContain("Wat de server niet bewaart.");
+  expect(privacyHtml).toContain("Wat de server van die lezing bewaart.");
 });
 
 test("the categorise bullet says exactly what redactForAi removes and what is sent (A4)", async () => {
@@ -686,7 +691,7 @@ test("EB production: operator, 181 days, processors and Annex 3 limits are on th
     "WhatsApp",
     "Mistral",
     "Enable Banking",
-    "bewaart de server niet",
+    "De server bewaart ze niet",
     "at most 181 days",
     "back-up van die kluis",
     "nooit meer dan vier keer per dag",

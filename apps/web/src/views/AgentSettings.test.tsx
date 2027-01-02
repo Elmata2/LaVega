@@ -10,7 +10,7 @@ import AgentSettings from "./AgentSettings";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const V = "2027-01-v7";
+const V = "2027-01-v8";
 /* The words on screen: each heading followed by its bullets, as textContent joins them. */
 const asText = (blocks: (typeof instinctCopy)["nl"]["consent"]) =>
   blocks.map((b) => b.heading + b.items.join("")).join("");
@@ -142,7 +142,7 @@ test("the consent blocks are shown as headings and bullets, and Zet aan needs th
   await render(api);
   const card = container!.querySelector('[data-testid="instinct-consent"]')!;
   expect([...card.querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
-    "Elke ochtend",
+    "Elke dag",
     "Vragen via WhatsApp",
     "Wat LaVega onthoudt",
     "Bewaren en stoppen",

@@ -7,8 +7,9 @@ Meta facts carry a source. "Confirm in the Meta console" means the official docs
 ## What the code does (so you know what you are switching on)
 
 - Link: the user asks for a code in the app (needs the WhatsApp AI consent box), sends the code to LaVega's number, the webhook matches it and stores the link.
-- Question: a linked user's text goes to `POST /api/whatsapp/webhook`. The signature is checked on the raw bytes, then consent version and the WhatsApp AI consent. Mistral writes the answer with the chat tools of the app, at most three rounds within 30 s; the bank is read only when a tool is first asked for (cap 3 a day). The model gets the question, the last 8 messages of the past 24 hours, the date and the tool results (amounts, balances, dates, names of shops, other counterparties and accounts; no account numbers). Every amount in the answer must come from a tool result of this question or from the question; advice is refused.
+- Question: a linked user's text goes to `POST /api/whatsapp/webhook`. The signature is checked on the raw bytes, then consent version and the WhatsApp AI consent. Mistral writes the answer with the chat tools of the app, at most three rounds within 30 s; bank data is taken only when a tool is first asked for: from the sealed copy, with a fresh read when it is missing or older than 4 hours and a read is left (below 3 of the day's count before the morning run, below 4 after it). An answer from data older than an hour ends with its time. The model gets the question, the last 8 messages of the past 24 hours, the date and the tool results (amounts, balances, dates, names of shops, other counterparties and accounts; no account numbers). Every amount in the answer must come from a tool result of this question or from the question; advice is refused.
 - Daily message: the Vercel cron `0 7 * * *` UTC (08:00 Amsterdam in winter, 09:00 in summer) sends one approved template with 0 variables per linked user, in `nl` or `en`.
+- Bank reads: `/api/cron/bank-refresh` (`0 11 * * *` and `0 16 * * *` UTC, same `CRON_SECRET`) and the 07:00 run fill the sealed copy (`personal.agent_bank_copy`, at most 24 hours) of linked users with the WhatsApp AI consent. It sends nothing. A run also deletes copies that would pass 24 hours before the next run, so a run that fails leaves old rows until the next one; they are not read.
 - Nothing outside the 24 h window is sent except that template (`apps/server/src/whatsapp/client.ts`, `WindowClosedError`).
 - A link with no message from the user for 90 days is removed.
 
@@ -108,7 +109,7 @@ App Dashboard, WhatsApp, Configuration (or Use cases, Customize, Configuration).
 - This step comes after step 7 (Vercel variables, redeployed) because Meta calls the URL right away and the handshake only succeeds when `WHATSAPP_VERIFY_TOKEN` is set on the deployed environment.
 - Retries: Meta retries a non-200 answer over 7 days and may deliver duplicates; the code stores each message id once, so a retry is safe. The answer time limit is not confirmed in the docs.
 
-### 9. Migrations 0039, 0040, 0041 and 0047 on BOTH Neon branches
+### 9. Migrations 0039, 0040, 0041, 0047 and 0048 on BOTH Neon branches
 
 Not verified on 1 Dec 2026 whether they are applied. Check:
 
@@ -116,15 +117,15 @@ Not verified on 1 Dec 2026 whether they are applied. Check:
 bun run db:migrate:status      # with MIGRATION_DATABASE_URL set to the owner role of each branch
 ```
 
-Apply as the schema owner, a role with `BYPASSRLS` (0040 and 0041 refuse to run otherwise): `bun run db:migrate:preview` and `bun run db:migrate:prod` (see `DEPLOY.md`). If the SQL editor says "Failed transaction", run `ROLLBACK;` first. Apply to the `preview` branch in the same step so the verify skills keep working. A deploy refuses to build while a migration is pending (`scripts/vercel-build.mjs`).
+Apply as the schema owner, a role with `BYPASSRLS` (0040, 0041 and 0048 refuse to run otherwise): `bun run db:migrate:preview` and `bun run db:migrate:prod` (see `DEPLOY.md`). If the SQL editor says "Failed transaction", run `ROLLBACK;` first. Apply to the `preview` branch in the same step so the verify skills keep working. A deploy refuses to build while a migration is pending (`scripts/vercel-build.mjs`).
 
-0047 (`agent_memories`) goes on `preview` and production before the deploy of consent version `2027-01-v7`.
+0047 (`agent_memories`) goes on `preview` and production before the deploy of consent version `2027-01-v7`. 0048 (`agent_bank_copy`) goes on `preview` and production before the deploy of consent version `2027-01-v8`.
 
 - Check: `bun run db:migrate:check` exits 0 for each branch.
 
 ### 10. Legal gate (issue #348)
 
-Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2027-01-v7`. It covers the memory: LaVega saves by itself what you say on WhatsApp about your preferences, goals and situation, until you delete it or turn the agent off; unlinking WhatsApp does not delete it. Deleting a memory removes the memory itself; the messages that said it stay in the conversation for at most 90 days, and those of the last 24 hours can still go to Mistral with a new question. What the code refuses (3 or more digits, amounts and currencies, number words from one hundred, account numbers, phone numbers, e-mail addresses) is said in the consent text: `checkMemoryText` and that sentence change together. Both existing users confirm again in Meldingen. Linked users confirm the new text again in Meldingen (the existing re-consent card). Until they do, the daily message pauses and a question gets a fixed "confirm the new consent" reply. The link stays; they do not have to link again. A link without the WhatsApp AI consent gets a fixed reply that asks to link again.
+Do not opt real users in until #348 (privacy policy and consent review, Meta as recipient, the WhatsApp consent line) is closed. Consent version is `2027-01-v8`. It covers the sealed 24-hour copy of the last bank read and up to 4 reads a day. It covers the memory: LaVega saves by itself what you say on WhatsApp about your preferences, goals and situation, until you delete it or turn the agent off; unlinking WhatsApp does not delete it. Deleting a memory removes the memory itself; the messages that said it stay in the conversation for at most 90 days, and those of the last 24 hours can still go to Mistral with a new question. What the code refuses (3 or more digits, amounts and currencies, number words from one hundred, account numbers, phone numbers, e-mail addresses) is said in the consent text: `checkMemoryText` and that sentence change together. Both existing users confirm again in Meldingen. Linked users confirm the new text again in Meldingen (the existing re-consent card). Until they do, the daily message pauses and a question gets a fixed "confirm the new consent" reply. The link stays; they do not have to link again. A link without the WhatsApp AI consent gets a fixed reply that asks to link again.
 
 - Check: #348 is closed; `apps/server/src/legal.ts` no longer holds the `DRAFT: owner legal review pending` marker.
 
