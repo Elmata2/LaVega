@@ -27,7 +27,7 @@ import { CONSENT_VERSION } from "../instinctConsent.js";
 import { WHATSAPP_COPY } from "./copy.js";
 import { MEMORY_STEP_MAX_TOKENS, MEMORY_STEP_MS, memoryPrompt } from "./memory.js";
 import { MEMORY_LIMIT } from "@lavega/database";
-import { answerInbound, DEADLINE_MS, MAX_ROUNDS, type ReplyDeps } from "./reply.js";
+import { answerInbound, COPY_READ_LIMIT_MS, DEADLINE_MS, MAX_ROUNDS, type ReplyDeps } from "./reply.js";
 
 const SENTINEL = "SENTINEL-ZORGVERZEKERAAR";
 const IBAN = "NL01INGB0000000001";
@@ -1396,7 +1396,7 @@ test("a copy of yesterday does not say there were no payments today", async () =
   steps = [call("spending_on_day", { date: "2026-11-11" }), "Over vandaag weet ik nog niets."];
   await answerInbound(deps, USER, "Wat gaf ik vandaag uit?");
   expect(toolResults()[0]).toContain('"dataCovers":"none"');
-  expect(toolResults()[0]).toContain('"to":"2026-11-10"');
+  expect(toolResults()[0]).toContain('"to":"2026-11-09"');
   expect(sent()).toEqual(["Over vandaag weet ik nog niets.\nBankgegevens van gisteren om 18:00."]);
 });
 
@@ -1466,4 +1466,79 @@ test("a bank connected after the last read is read", async () => {
   withCopies(copyOf(HOUR));
   await ask();
   expect(fetchCalls).toBe(1);
+});
+
+test("a copy of yesterday afternoon shows that day's payments, never as a complete day", async () => {
+  fetchAllowed = false;
+  withCopies(copyOf(20 * HOUR));
+  await ask();
+  expect(toolResults()[0]).toContain("84,50");
+  expect(toolResults()[0]).toContain('"dataCovers":"partial"');
+  expect(toolResults()[0]).toContain('"partlyReadDay":"2026-11-10"');
+  expect(toolResults()[0]).not.toContain('"dataCovers":"full"');
+});
+
+/** The read's own limit fires on demand; the memory step and the deadline keep theirs. */
+const readTimers = () => {
+  const fire = { read: (): void => undefined, deadline: (): void => undefined };
+  let reads = 0;
+  deps.timer = {
+    set: (fn, ms) => {
+      if (ms === DEADLINE_MS) fire.deadline = fn;
+      if (ms === COPY_READ_LIMIT_MS) {
+        reads += 1;
+        fire.read = fn;
+      }
+      return ms;
+    },
+    clear: () => undefined,
+  };
+  return { fire, reads: () => reads };
+};
+/** A bank that never answers by itself. */
+const hangingBank = () => {
+  const bank = {
+    signal: undefined as AbortSignal | undefined,
+    answer: (_outcome: FetchOutcome): void => undefined,
+  };
+  deps.fetchOutcome = vi.fn((_sessions, _now, options?: { signal?: AbortSignal }) => {
+    bank.signal = options?.signal;
+    return new Promise<FetchOutcome>((resolve) => (bank.answer = resolve));
+  });
+  return bank;
+};
+
+test("with a copy, a hanging read is given up after its own limit and the copy answers", async () => {
+  withCopies(copyOf(5 * HOUR));
+  const put = vi.fn(async () => "stored" as const);
+  deps.repo.putBankCopies = put;
+  const bank = hangingBank();
+  const timers = readTimers();
+  const pending = ask();
+  await vi.waitFor(() => expect(deps.fetchOutcome).toHaveBeenCalled());
+  timers.fire.read();
+  expect(await pending).toBe("answered");
+  expect(bank.signal?.aborted).toBe(true);
+  expect(sent()).toEqual([fromTime("vandaag om 05:00")]);
+  bank.answer({ ...okOutcome, parts: [copyOf(0).payload] });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(put).not.toHaveBeenCalled();
+});
+
+test("with a copy, the deadline of the turn still ends a hanging read", async () => {
+  withCopies(copyOf(5 * HOUR));
+  const bank = hangingBank();
+  const timers = readTimers();
+  const pending = ask();
+  await vi.waitFor(() => expect(deps.fetchOutcome).toHaveBeenCalled());
+  timers.fire.deadline();
+  expect(await pending).toBe("error");
+  expect(bank.signal?.aborted).toBe(true);
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.failed]);
+});
+
+test("without a copy the read has no limit of its own", async () => {
+  const timers = readTimers();
+  await ask();
+  expect(timers.reads()).toBe(0);
 });

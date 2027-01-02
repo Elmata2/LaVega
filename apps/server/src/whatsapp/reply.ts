@@ -25,6 +25,7 @@ import {
   COPY_REFRESH_MS,
   COPY_STATE_TIME_MS,
   dropBankCopy,
+  readDays,
   storeBankCopies,
 } from "../agent/bankCopy.js";
 import { CONSENT_VERSION } from "../instinctConsent.js";
@@ -73,6 +74,8 @@ import type { Inbound } from "./webhook.js";
 
 /** One deadline over the whole answer: the model calls and a bank read. */
 export const DEADLINE_MS = 30_000;
+/** With a stored copy to answer from, a bank read gets this long and no longer. */
+export const COPY_READ_LIMIT_MS = 10_000;
 export const MAX_ROUNDS = 3;
 const HISTORY_MS = 24 * 60 * 60 * 1000;
 const MAX_REPLY_CHARS = 1000;
@@ -217,10 +220,7 @@ export async function answerInbound(
       signal: controller.signal,
     };
     const work = converse(ctx, text);
-    const timer = deps.timer ?? {
-      set: (fn, ms) => setTimeout(fn, ms),
-      clear: (h) => clearTimeout(h as never),
-    };
+    const timer = timerOf(deps);
     let handle: unknown;
     const deadline = new Promise<never>((_, reject) => {
       handle = timer.set(() => {
@@ -319,21 +319,43 @@ type BankData = {
   readAt: number;
 };
 
-/** One fresh read, stored for the next question. Null when it gave nothing. */
+const timerOf = (deps: ReplyDeps): NonNullable<ReplyDeps["timer"]> =>
+  deps.timer ?? {
+    set: (fn, ms) => setTimeout(fn, ms),
+    clear: (h) => clearTimeout(h as never),
+  };
+
+/** One fresh read, stored for the next question. Null when it gave nothing, also when it did not
+ *  end within `limitMs`: such a read is aborted and never stored. */
 async function freshRead(
   ctx: Ctx,
   sessions: EbSessionRow[],
   readAt: number,
   onExpiredSession: (sessionId: string) => Promise<void>,
+  limitMs?: number,
 ): Promise<Extract<FetchOutcome, { status: "ok" }> | null> {
   const { deps, signal } = ctx;
-  const bank = await raceAbort(
-    deps.fetchOutcome(sessions, readAt, { signal, onExpiredSession }),
-    signal,
-  ).catch((err) => {
-    if (signal.aborted || err instanceof DeadlineError) throw err;
-    return null;
-  });
+  const limit = new AbortController();
+  const timer = timerOf(deps);
+  const handle =
+    limitMs === undefined
+      ? undefined
+      : timer.set(() => limit.abort(new Error("The bank read took too long")), limitMs);
+  const both = AbortSignal.any([signal, limit.signal]);
+  let bank: FetchOutcome | null;
+  try {
+    bank = await raceAbort(
+      deps.fetchOutcome(sessions, readAt, { signal: both, onExpiredSession }),
+      both,
+    ).catch((err) => {
+      if (signal.aborted || err instanceof DeadlineError) throw err;
+      return null;
+    });
+  } finally {
+    if (handle !== undefined) timer.clear(handle);
+  }
+  /* An aborted read can still settle with what it had: not a read to answer from or keep. */
+  if (limit.signal.aborted) return null;
   if (!bank || bank.status !== "ok" || !bank.banks.some((b) => b.state === "ok")) return null;
   await raceAbort(storeBankCopies(deps.repo, bank.parts, readAt), signal);
   return bank;
@@ -381,10 +403,16 @@ async function bankData(ctx: Ctx, today: string): Promise<BankData> {
     const cap = (await morningRunDone(ctx, today)) ? CRON_FETCH_CAP : WHATSAPP_FETCH_CAP;
     if (await raceAbort(deps.repo.takeFetchBudget(today, cap), signal)) {
       throwIfAborted(signal);
-      fresh = await freshRead(ctx, sessions, now, async (sessionId) => {
-        copies.delete(sessionId);
-        await dropBankCopy(deps.repo, sessionId);
-      });
+      fresh = await freshRead(
+        ctx,
+        sessions,
+        now,
+        async (sessionId) => {
+          copies.delete(sessionId);
+          await dropBankCopy(deps.repo, sessionId);
+        },
+        copies.size > 0 ? COPY_READ_LIMIT_MS : undefined,
+      );
     } else noReadLeft = true;
   }
 
@@ -440,8 +468,8 @@ async function readBank(
       flows: [],
       plan: null,
       dataFrom: whatsappDataFrom(today),
-      /* The day the oldest data was read: days after it are not known. */
-      dataTo: amsterdamDay(new Date(bank.readAt)),
+      /* From the day the oldest data was read: days after it are not known. */
+      ...readDays(bank.readAt, today),
       // Every account here was read over those days, also one with no early payment,
       // except those the page limit cut off.
       wholeWindowRead: true,

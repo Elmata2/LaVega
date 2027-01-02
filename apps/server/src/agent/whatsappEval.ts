@@ -18,6 +18,7 @@ import {
 } from "@lavega/core";
 import type { UserMemory } from "@lavega/database";
 import { createHash } from "node:crypto";
+import { readDays } from "./bankCopy.js";
 import { dataTimeLine, WHATSAPP_COPY } from "../whatsapp/copy.js";
 import { withImportNote } from "../whatsapp/importNote.js";
 import { memoryPrompt, memoryTurn, type MemoryStore } from "../whatsapp/memory.js";
@@ -120,7 +121,7 @@ function whatsappView(c: WaEvalCase): VaultView {
     locale: waEvalLanguage(c),
     subscriptionsWithoutOwnTransfers: true,
     missing: c.missing,
-    dataTo: readDay,
+    ...(c.readAt ? readDays(Date.parse(c.readAt), view.asOf) : { dataTo: view.asOf }),
     wholeWindowRead: true,
     notIncluded: WHATSAPP_COPY[waEvalLanguage(c)].importedNotIncluded,
   };
@@ -1363,5 +1364,21 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
     needs: [/Bankgegevens van gisteren om 19:00\./],
     tools: SPEND,
     dry: { calls: [day("2026-11-17")], answer: "Gisteren gaf je € 32,35 uit." },
+  },
+  {
+    id: 48,
+    label: "old data: yesterday was read only in part",
+    question: "Wat gaf ik gisteren uit?",
+    readAt: "2026-11-17T13:00:00Z",
+    amounts: [3235],
+    needs: [
+      /Bankgegevens van gisteren om 14:00\./,
+      /\b(tot nu toe|in ieder geval|minstens|nog meer|meer zijn|meer bij|niet de hele dag)\b/i,
+    ],
+    tools: SPEND,
+    dry: {
+      calls: [day("2026-11-17")],
+      answer: "Gisteren gaf je in ieder geval € 32,35 uit; er kan nog meer bij komen.",
+    },
   },
 ];

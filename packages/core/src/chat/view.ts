@@ -36,6 +36,9 @@ export type VaultView = {
   subscriptionsWithoutOwnTransfers?: boolean;
   /** The source was read up to this day, so the days after the last row are covered. */
   dataTo?: string;
+  /** The day after `dataTo`, of which only a first part was read: its payments count, and a
+   *  period that holds it is never complete. The server sets it for a read of an earlier day. */
+  partlyReadDay?: string;
   /** Every account was read over the whole of `dataFrom` to `dataTo`, so that is the coverage,
    *  also for an account whose first payment is later. The server sets it for WhatsApp. */
   wholeWindowRead?: boolean;

@@ -63,6 +63,8 @@ export type ChatEnvelope = {
   truncated: boolean;
   totalRows: number;
   missingBanks?: string[];
+  /** See `VaultView.partlyReadDay`. */
+  partlyReadDay?: string;
 };
 
 type ToolSpec = {
@@ -342,16 +344,20 @@ function coverageOf(
 
 const ownOf = (view: VaultView) => ownAccounts(view.ownAccounts ?? view.accounts);
 
-/** Does the data reach the asked period? A tail within the bank's usual lag is not a gap. */
+/** Does the data reach the asked period? A tail within the bank's usual lag is not a gap,
+ *  but a period that holds a partly read day is never complete. */
 function dataCovers(
   cov: { from: string; to: string } | null,
   from: string,
   to: string,
-  asOf: string,
+  view: VaultView,
 ): "full" | "partial" | "none" {
   if (!cov) return "none";
-  const end = to > asOf ? asOf : to;
-  if (end < cov.from || from > cov.to) return "none";
+  const end = to > view.asOf ? view.asOf : to;
+  /* The partly read day has rows, unless a cut account ends the coverage before it. */
+  const day = cov.to === view.dataTo ? view.partlyReadDay : undefined;
+  if (end < cov.from || from > (day ?? cov.to)) return "none";
+  if (view.partlyReadDay !== undefined && end >= view.partlyReadDay) return "partial";
   if (from >= cov.from && addDays(cov.to, COVERAGE_GRACE_DAYS) >= end) return "full";
   return "partial";
 }
@@ -370,6 +376,7 @@ function envelope(view: VaultView, piece: Piece): ChatEnvelope {
     data: capped.value,
     truncated: capped.truncated || piece.truncated === true,
     totalRows: capped.totalRows,
+    ...(view.partlyReadDay === undefined ? {} : { partlyReadDay: view.partlyReadDay }),
     ...(view.missing?.length
       ? { missingBanks: view.missing.map((b) => cleanName(b, NAME_MAX)) }
       : {}),
@@ -504,12 +511,12 @@ function instinctHandler(
   const unreached =
     range &&
     (call.tool === "compare_weekday"
-      ? [range.from, range.to].some((d) => dataCovers(cov, d, d, view.asOf) === "none")
-      : dataCovers(cov, range.from, range.to, view.asOf) === "none");
+      ? [range.from, range.to].some((d) => dataCovers(cov, d, d, view) === "none")
+      : dataCovers(cov, range.from, range.to, view) === "none");
   if (!outside && range && unreached)
     return envelope(view, {
       coverage: cov,
-      data: { ...range.asked, dataCovers: dataCovers(cov, range.from, range.to, view.asOf) },
+      data: { ...range.asked, dataCovers: dataCovers(cov, range.from, range.to, view) },
     });
 
   switch (call.tool) {
@@ -519,7 +526,7 @@ function instinctHandler(
         : {
             date: call.date,
             total: m(num(f.totalCents)),
-            dataCovers: dataCovers(cov, call.date, call.date, view.asOf),
+            dataCovers: dataCovers(cov, call.date, call.date, view),
             foreignExcluded: foreign(call.date, call.date),
           };
       return envelope(view, { coverage: cov, data });
@@ -533,7 +540,7 @@ function instinctHandler(
             ...(call.category === undefined ? {} : { category: call.category }),
             ...(counterparty === undefined ? {} : { counterparty }),
             total: m(num(f.totalCents)),
-            dataCovers: dataCovers(cov, call.from, call.to, view.asOf),
+            dataCovers: dataCovers(cov, call.from, call.to, view),
             foreignExcluded: foreign(call.from, call.to),
           };
       return envelope(view, { coverage: cov, data });
@@ -548,7 +555,7 @@ function instinctHandler(
             lastWeekDate: str(f.lastWeekDate),
             lastWeekTotal: m(num(f.lastWeekCents)),
             diff: m(num(f.diffCents)),
-            dataCovers: dataCovers(cov, str(f.lastWeekDate), call.date, view.asOf),
+            dataCovers: dataCovers(cov, str(f.lastWeekDate), call.date, view),
           };
       return envelope(view, { coverage: cov, data });
     }
@@ -568,7 +575,7 @@ function instinctHandler(
           from: call.from,
           to: call.to,
           categories,
-          dataCovers: dataCovers(cov, call.from, call.to, view.asOf),
+          dataCovers: dataCovers(cov, call.from, call.to, view),
           foreignExcluded: foreign(call.from, call.to),
         },
       });
@@ -718,7 +725,7 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
     account: al.byKey.get(x.t.accountKey) ?? "a?",
   }));
   const cov = coverageOf(view, scope, accountKey);
-  const covers = dataCovers(cov, args.from, args.to, view.asOf);
+  const covers = dataCovers(cov, args.from, args.to, view);
   if (covers === "none")
     return envelope(view, { coverage: cov, data: { rows: [], matched: 0, dataCovers: covers } });
   return envelope(view, {
@@ -808,7 +815,7 @@ function monthlyTotalsTool(view: VaultView, args: Record<string, unknown>): Chat
       lastMonth: picked.at(-1)?.[0] ?? null,
       months: picked.map(([month, b]) => {
         const last = addDays(`${month}-28`, 4).slice(0, 7);
-        const covers = dataCovers(cov, `${month}-01`, addDays(`${last}-01`, -1), view.asOf);
+        const covers = dataCovers(cov, `${month}-01`, addDays(`${last}-01`, -1), view);
         return covers === "none"
           ? { month, dataCovers: covers }
           : {
