@@ -271,8 +271,7 @@ test.each([
   [11, "2026-11-09T17:00:00.000Z"],
   [16, "2026-11-10T05:00:00.000Z"],
 ])("the %i:00 run deletes up to %s", (hour, expected) => {
-  const at = (minutes: number) =>
-    bankCopyCutoff(new Date(Date.UTC(2026, 10, 10, hour, minutes)));
+  const at = (minutes: number) => bankCopyCutoff(new Date(Date.UTC(2026, 10, 10, hour, minutes)));
   expect(at(0)).toBe(expected);
   expect(at(59)).toBe(expected);
   const runs = BANK_COPY_PURGE_HOURS_UTC;

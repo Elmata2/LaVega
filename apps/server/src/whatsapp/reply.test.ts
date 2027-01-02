@@ -27,7 +27,13 @@ import { CONSENT_VERSION } from "../instinctConsent.js";
 import { WHATSAPP_COPY } from "./copy.js";
 import { MEMORY_STEP_MAX_TOKENS, MEMORY_STEP_MS, memoryPrompt } from "./memory.js";
 import { MEMORY_LIMIT } from "@lavega/database";
-import { answerInbound, COPY_READ_LIMIT_MS, DEADLINE_MS, MAX_ROUNDS, type ReplyDeps } from "./reply.js";
+import {
+  answerInbound,
+  COPY_READ_LIMIT_MS,
+  DEADLINE_MS,
+  MAX_ROUNDS,
+  type ReplyDeps,
+} from "./reply.js";
 
 const SENTINEL = "SENTINEL-ZORGVERZEKERAAR";
 const IBAN = "NL01INGB0000000001";

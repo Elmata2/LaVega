@@ -61,7 +61,10 @@ export async function purgeBankCopiesBeside(given?: Database): Promise<void> {
 
 /** Up to which day a read at `readAt` is complete. A read of an earlier day saw only a part of
  *  that day, so the data ends the day before it. A read of today is treated as before. */
-export function readDays(readAt: number, today: string): { dataTo: string; partlyReadDay?: string } {
+export function readDays(
+  readAt: number,
+  today: string,
+): { dataTo: string; partlyReadDay?: string } {
   const day = amsterdamDay(new Date(readAt));
   return day < today ? { dataTo: addDays(day, -1), partlyReadDay: day } : { dataTo: today };
 }
