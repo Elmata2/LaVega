@@ -186,6 +186,7 @@ import { TopBarActions } from "./components/TopBar";
 import CardLink from "./components/ui/CardLink.js";
 import Button from "./components/ui/Button.js";
 import StatusLine from "./components/ui/StatusLine.js";
+import NoticeLines from "./components/NoticeLines.js";
 import { createCategorizeSaver, diffPatch, type RulePatch } from "./categorize-persist";
 import {
   enabledModules as resolveModules,
@@ -2868,10 +2869,8 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
           something the user just did (a file import, a bank return), so
           they follow him: the profile's own Import block shows them there,
           this banner shows them anywhere else. */}
-          {problems.length > 0 && view !== "profiel" && (
-            <StatusLine tone="warning" role="alert" className="shell-problems">
-              {problems.map((n) => shell.notice(n)).join(" ")}
-            </StatusLine>
+          {view !== "profiel" && (
+            <NoticeLines notices={problems} tone="warning" className="shell-problems" />
           )}
 
           {/* An entity with no classification counts as Persoonlijk, so on a

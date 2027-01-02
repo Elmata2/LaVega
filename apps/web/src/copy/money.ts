@@ -586,7 +586,7 @@ const dayAndTime = (at: number, tag: string) =>
 type BankLinkCopy = {
   ofKoppelJeBankDirect: string;
   ververs: string;
-  /** When all connected banks were last read, in epoch ms. */
+  /** When every connected bank was last read without a failure, in epoch ms. */
   allesVerverst: (at: number) => string;
   laden: string;
   koppelBankEnableBanking: string;
@@ -1367,7 +1367,7 @@ const nl: MoneyCopy = {
   bankLink: {
     ofKoppelJeBankDirect: "Of koppel je bank direct",
     ververs: "Ververs bankgegevens",
-    allesVerverst: (at) => `Alle banken laatst ververst: ${dayAndTime(at, "nl-NL")}`,
+    allesVerverst: (at) => `Laatst ververst: ${dayAndTime(at, "nl-NL")}`,
     laden: "Laden…",
     koppelBankEnableBanking: "Koppel je bank",
     koppelJeBank: "Koppel je bank",
@@ -2083,7 +2083,7 @@ const en: MoneyCopy = {
   bankLink: {
     ofKoppelJeBankDirect: "Or link your bank directly",
     ververs: "Refresh bank data",
-    allesVerverst: (at) => `All banks last refreshed: ${dayAndTime(at, "en-GB")}`,
+    allesVerverst: (at) => `Last refreshed: ${dayAndTime(at, "en-GB")}`,
     laden: "Loading…",
     koppelBankEnableBanking: "Link your bank",
     koppelJeBank: "Connect your bank",

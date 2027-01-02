@@ -5,7 +5,7 @@ import { shellCopy } from "../copy/shell.js";
 import { buttonVariants } from "../components/ui/Button.js";
 import Card from "../components/ui/Card.js";
 import { cn } from "@lavega/ui";
-import StatusLine from "../components/ui/StatusLine.js";
+import NoticeLines from "../components/NoticeLines.js";
 import type { ShellNotice } from "../shellNotice.js";
 import { useOpenCardFile } from "../components/import/CardFileContext.js";
 import { cardFileCopy } from "../copy/cardFile.js";
@@ -60,11 +60,7 @@ export default function Import({
           </button>
         )}
       </div>
-      {problems.length > 0 && (
-        <StatusLine tone="problem" role="alert">
-          {problems.map((n) => c.notice(n)).join(" ")}
-        </StatusLine>
-      )}
+      <NoticeLines notices={problems} tone="problem" />
       <BankLink
         busy={busy}
         onRefresh={onRefreshBank}
