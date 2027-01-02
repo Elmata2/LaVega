@@ -109,26 +109,34 @@ export async function runBankRefreshCron(
   if (!authorizedCronRequest(request))
     return Response.json({ problems: ["Unauthorized cron request"] }, { status: 401 });
 
-  let deps: BankRefreshCronDeps;
-  try {
-    deps = given ?? defaultDeps();
-    deps.assertConfig();
-  } catch (error) {
+  const refused = (error: unknown) => {
     log("misconfigured", { kind: kindOf(error) });
     return Response.json(
       { problems: ["Agent is not configured"], code: "agent-not-configured" },
       { status: 503 },
     );
+  };
+  let deps: BankRefreshCronDeps;
+  try {
+    deps = given ?? defaultDeps();
+  } catch (error) {
+    return refused(error);
   }
 
   const instant = deps.now();
   const started = instant.getTime();
-  // First, and on its own: old copies go also when the listing or a read fails.
+  /* First, and on its own: old copies go also when the agent is not configured, or the listing
+   * or a read fails. */
   let purged = 0;
   try {
     purged = await deps.purge(bankCopyCutoff(instant));
   } catch (error) {
     log("purge_failed", { kind: kindOf(error) });
+  }
+  try {
+    deps.assertConfig();
+  } catch (error) {
+    return refused(error);
   }
 
   let users: string[];

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import {
   createAgentRepository,
@@ -10,7 +11,13 @@ import {
 import { migratedTestDatabase } from "../../../../packages/database/src/testing.js";
 import { isPublicApiPath } from "../apiGuard.js";
 import { CONSENT_VERSION } from "../instinctConsent.js";
-import { bankCopyCutoff, COPY_SKIP_MS, storeBankCopies } from "./bankCopy.js";
+import {
+  BANK_COPY_PURGE_HOURS_UTC,
+  bankCopyCutoff,
+  COPY_SKIP_MS,
+  purgeBankCopiesBeside,
+  storeBankCopies,
+} from "./bankCopy.js";
 import {
   refreshBankCopy,
   runBankRefreshCron,
@@ -252,8 +259,43 @@ test("each run deletes what would pass 24 hours before the next run, also a late
   // 07:00 run: the next is 11:00, at the latest 12:00.
   expect(cutoff("2026-11-10T07:00:00Z")).toBe("2026-11-09T12:00:00.000Z");
   expect(cutoff("2026-11-10T11:59:00Z")).toBe("2026-11-09T17:00:00.000Z");
-  // 16:00 run: nothing runs before 07:00 tomorrow.
-  expect(cutoff("2026-11-10T16:00:00Z")).toBe("2026-11-10T08:00:00.000Z");
+  // 16:00 run: the next is the 04:00 run of tomorrow, at the latest 05:00.
+  expect(cutoff("2026-11-10T16:00:00Z")).toBe("2026-11-10T05:00:00.000Z");
+});
+
+/* Every run that purges, on time and an hour late: what it keeps is still under 24 hours old at
+ * the latest start of the next run. */
+test.each([
+  [4, "2026-11-09T08:00:00.000Z"],
+  [7, "2026-11-09T12:00:00.000Z"],
+  [11, "2026-11-09T17:00:00.000Z"],
+  [16, "2026-11-10T05:00:00.000Z"],
+])("the %i:00 run deletes up to %s", (hour, expected) => {
+  const at = (minutes: number) =>
+    bankCopyCutoff(new Date(Date.UTC(2026, 10, 10, hour, minutes)));
+  expect(at(0)).toBe(expected);
+  expect(at(59)).toBe(expected);
+  const runs = BANK_COPY_PURGE_HOURS_UTC;
+  const next = runs[runs.indexOf(hour as (typeof runs)[number]) + 1] ?? runs[0] + 24;
+  const latestNext = Date.UTC(2026, 10, 10, next + 1);
+  expect(latestNext - Date.parse(expected)).toBe(24 * HOUR);
+});
+
+test("the 16:00 run keeps a copy of the same morning", () => {
+  expect(bankCopyCutoff(new Date("2026-11-10T16:59:00Z")) < "2026-11-10T07:00:00.000Z").toBe(true);
+});
+
+test("the purge hours are the hours of the crons that purge", () => {
+  const build = readFileSync(
+    new URL("../../../../scripts/vercel-build.mjs", import.meta.url),
+    "utf8",
+  );
+  const hours = [
+    ...build.matchAll(
+      /path: "\/api\/cron\/(?:investing-sync|instinct|bank-refresh)", schedule: "0 (\d+) \* \* \*"/g,
+    ),
+  ].map((m) => Number(m[1]));
+  expect(hours).toEqual([...BANK_COPY_PURGE_HOURS_UTC]);
 });
 
 test("the scheduled read's listing and purge work without a tenant", async () => {
@@ -284,6 +326,24 @@ test("the cron route is public, and refuses a wrong secret before doing anything
   const res = await runBankRefreshCron(cronRequest("wrong"), cronDeps({ purge }));
   expect(res.status).toBe(401);
   expect(purge).not.toHaveBeenCalled();
+});
+
+test("a missing agent key does not keep old copies", async () => {
+  process.env.CRON_SECRET = SECRET;
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const purge = vi.fn(async () => 1);
+  const res = await runBankRefreshCron(
+    cronRequest(),
+    cronDeps({
+      purge,
+      assertConfig: () => {
+        throw new Error("MISTRAL_API_KEY missing");
+      },
+    }),
+  );
+  expect(res.status).toBe(503);
+  expect(purge).toHaveBeenCalledWith(bankCopyCutoff(new Date(NOW)));
+  vi.restoreAllMocks();
 });
 
 test("one user's failure does not stop the next, and the logs hold no error text", async () => {
@@ -328,5 +388,17 @@ test("the time budget stops the run, and old copies go also when the listing fai
   );
   expect(failed.status).toBe(503);
   expect(purge).toHaveBeenCalledTimes(1);
+  vi.restoreAllMocks();
+});
+
+test("the removal beside another job never throws, also when the database fails", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  await expect(purgeBankCopiesBeside(db)).resolves.toBeUndefined();
+  const broken = {
+    http: { query: () => Promise.reject(new Error("Bakkerij")) },
+  } as unknown as Database;
+  await expect(purgeBankCopiesBeside(broken)).resolves.toBeUndefined();
+  expect(JSON.stringify(log.mock.calls)).toContain("bankcopy.purge_failed");
+  expect(JSON.stringify(log.mock.calls)).not.toContain("Bakkerij");
   vi.restoreAllMocks();
 });

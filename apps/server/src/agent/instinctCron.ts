@@ -117,17 +117,31 @@ export async function runInstinctCron(request: Request, given?: CronDeps): Promi
   if (!authorizedCronRequest(request))
     return Response.json({ problems: ["Unauthorized cron request"] }, { status: 401 });
 
-  let deps: CronDeps;
-  try {
-    deps = given ?? defaultDeps();
-    deps.assertConfig();
-  } catch (error) {
+  const refused = (error: unknown) => {
     // assertAgentConfig names the missing variable, never its value.
     log("misconfigured", { kind: kindOf(error) });
     return Response.json(
       { problems: ["Agent is not configured"], code: "agent-not-configured" },
       { status: 503 },
     );
+  };
+  let deps: CronDeps;
+  try {
+    deps = given ?? defaultDeps();
+  } catch (error) {
+    return refused(error);
+  }
+
+  /* Before the configuration check: a missing agent key must not keep old bank copies. */
+  try {
+    await deps.purgeBankCopies(bankCopyCutoff(deps.now()));
+  } catch (error) {
+    log("purge_copies_failed", { kind: kindOf(error) });
+  }
+  try {
+    deps.assertConfig();
+  } catch (error) {
+    return refused(error);
   }
 
   const started = deps.now().getTime();
@@ -142,12 +156,6 @@ export async function runInstinctCron(request: Request, given?: CronDeps): Promi
     await deps.purgeLinkAttempts();
   } catch (error) {
     log("purge_attempts_failed", { kind: kindOf(error) });
-  }
-
-  try {
-    await deps.purgeBankCopies(bankCopyCutoff(instant));
-  } catch (error) {
-    log("purge_copies_failed", { kind: kindOf(error) });
   }
 
   let retention: RetentionSweepResult = { sessions: 0, events: 0, sentKeys: 0, failed: 0 };

@@ -1,4 +1,10 @@
-import { BANK_COPY_MAX_AGE_MS, type AgentRepository } from "@lavega/database";
+import {
+  BANK_COPY_MAX_AGE_MS,
+  purgeBankCopies,
+  runtimeDatabase,
+  type AgentRepository,
+  type Database,
+} from "@lavega/database";
 import { CONSENT_VERSION } from "../instinctConsent.js";
 import { isWhatsappLinkExpired } from "../whatsapp/channel.js";
 import { kindOf } from "./errors.js";
@@ -20,11 +26,15 @@ export const BANK_READ_HOURS_UTC = [7, 11, 16] as const;
 /** A Vercel cron may start this much after its hour. */
 const CRON_LATE_MS = 60 * 60 * 1000;
 
+/** The UTC hours of the crons that delete old copies: the reads, and the 04:00 investing sync.
+ *  GitHub also calls the investing drain, at no fixed time, and that deletes too. */
+export const BANK_COPY_PURGE_HOURS_UTC = [4, ...BANK_READ_HOURS_UTC] as const;
+
 /** What a run at `now` deletes: copies read at or before this. Rows are only deleted by a run,
- *  so a row that would pass 24 hours before the next run, even a late one, goes now. */
+ *  so a row that would pass 24 hours before the next cron, even a late one, goes now. */
 export function bankCopyCutoff(now: Date): string {
   const hour = now.getUTCHours();
-  const next = BANK_READ_HOURS_UTC.find((h) => h > hour) ?? BANK_READ_HOURS_UTC[0] + 24;
+  const next = BANK_COPY_PURGE_HOURS_UTC.find((h) => h > hour) ?? BANK_COPY_PURGE_HOURS_UTC[0] + 24;
   const nextRun =
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), next) + CRON_LATE_MS;
   return new Date(nextRun - BANK_COPY_MAX_AGE_MS).toISOString();
@@ -37,6 +47,16 @@ type CopyRepo = Pick<
 
 const log = (event: string, error: unknown) =>
   console.log(JSON.stringify({ event: `bankcopy.${event}`, kind: kindOf(error) }));
+
+/** For a job that is not about bank data: never throws, so the job goes on. */
+export async function purgeBankCopiesBeside(given?: Database): Promise<void> {
+  try {
+    const database = given ?? runtimeDatabase();
+    if (database) await purgeBankCopies(database, bankCopyCutoff(new Date()));
+  } catch (error) {
+    log("purge_failed", error);
+  }
+}
 
 /** Whether this user may have a stored copy and scheduled reads. */
 export async function keepsBankCopy(

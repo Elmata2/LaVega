@@ -646,3 +646,18 @@ test.each([
     expect(perDate.size).toBeGreaterThanOrEqual(2);
   },
 );
+
+test("a missing agent key does not keep old bank copies", async () => {
+  const purgeBankCopies = vi.fn(async () => 0);
+  const res = await runInstinctCron(
+    request(SECRET),
+    fakeDeps({
+      purgeBankCopies,
+      assertConfig: () => {
+        throw new Error("MISTRAL_API_KEY missing");
+      },
+    }),
+  );
+  expect(res.status).toBe(503);
+  expect(purgeBankCopies).toHaveBeenCalledWith(bankCopyCutoff(new Date(T0)));
+});
