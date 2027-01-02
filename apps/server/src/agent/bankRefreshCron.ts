@@ -102,6 +102,22 @@ function defaultDeps(): BankRefreshCronDeps {
   };
 }
 
+/** The 22:00 UTC cron: deletes old copies and reads no bank. */
+export async function runBankCopyPurge(
+  request: Request,
+  given?: Pick<BankRefreshCronDeps, "now" | "purge">,
+): Promise<Response> {
+  if (!authorizedCronRequest(request))
+    return Response.json({ problems: ["Unauthorized cron request"] }, { status: 401 });
+  try {
+    const deps = given ?? defaultDeps();
+    return Response.json({ purged: await deps.purge(bankCopyCutoff(deps.now())) });
+  } catch (error) {
+    log("purge_failed", { kind: kindOf(error) });
+    return Response.json({ problems: ["Could not delete old copies"] }, { status: 503 });
+  }
+}
+
 export async function runBankRefreshCron(
   request: Request,
   given?: BankRefreshCronDeps,

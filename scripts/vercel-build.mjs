@@ -324,6 +324,8 @@ await writeFile(
          * hours in BANK_READ_HOURS_UTC (agent/bankCopy.ts). */
         { path: "/api/cron/bank-refresh", schedule: "0 11 * * *" },
         { path: "/api/cron/bank-refresh", schedule: "0 16 * * *" },
+        /* Only deletes old copies, so that one failed run cannot keep a copy past 24 hours. */
+        { path: "/api/cron/bank-copy-purge", schedule: "0 22 * * *" },
       ],
       routes: [
         /* Applied to every response, then `continue` so routing carries on and

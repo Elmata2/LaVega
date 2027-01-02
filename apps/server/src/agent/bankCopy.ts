@@ -27,18 +27,21 @@ export const BANK_READ_HOURS_UTC = [7, 11, 16] as const;
 /** A Vercel cron may start this much after its hour. */
 const CRON_LATE_MS = 60 * 60 * 1000;
 
-/** The UTC hours of the crons that delete old copies: the reads, and the 04:00 investing sync.
- *  GitHub also calls the investing drain, at no fixed time, and that deletes too. */
-export const BANK_COPY_PURGE_HOURS_UTC = [4, ...BANK_READ_HOURS_UTC] as const;
+/** The UTC hours of the crons that delete old copies: the 04:00 investing sync, the reads, and
+ *  22:00, which only deletes. GitHub also calls the investing drain, at no fixed time, and that
+ *  deletes too. */
+export const BANK_COPY_PURGE_HOURS_UTC = [4, ...BANK_READ_HOURS_UTC, 22] as const;
 
 /** What a run at `now` deletes: copies read at or before this. Rows are only deleted by a run,
- *  so a row that would pass 24 hours before the next cron, even a late one, goes now. */
+ *  and one run can fail, so a row that would pass 24 hours before the run AFTER the next one,
+ *  even a late one, goes now. */
 export function bankCopyCutoff(now: Date): string {
   const hour = now.getUTCHours();
-  const next = BANK_COPY_PURGE_HOURS_UTC.find((h) => h > hour) ?? BANK_COPY_PURGE_HOURS_UTC[0] + 24;
-  const nextRun =
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), next) + CRON_LATE_MS;
-  return new Date(nextRun - BANK_COPY_MAX_AGE_MS).toISOString();
+  const hours = [0, 24].flatMap((day) => BANK_COPY_PURGE_HOURS_UTC.map((h) => h + day));
+  const afterNext = hours.filter((h) => h > hour)[1]!;
+  const run =
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), afterNext) + CRON_LATE_MS;
+  return new Date(run - BANK_COPY_MAX_AGE_MS).toISOString();
 }
 
 type CopyRepo = Pick<

@@ -23,7 +23,7 @@ import { initPosthogLogs, logPosthogInfo } from "./posthogLogs.js";
 import { loadCatalogue } from "./catalogFile.js";
 import { registerWhatsappWebhook, whatsappWebhookDependencies } from "./whatsapp/webhook.js";
 import { runInstinctCron } from "./agent/instinctCron.js";
-import { runBankRefreshCron } from "./agent/bankRefreshCron.js";
+import { runBankCopyPurge, runBankRefreshCron } from "./agent/bankRefreshCron.js";
 import {
   forwardInvesting,
   investingOwnsApiPath,
@@ -389,6 +389,7 @@ registerN8nRoutes(app, n8nRouteDependencies());
 registerAgentRoutes(app);
 app.get("/api/cron/instinct", (c) => runInstinctCron(c.req.raw));
 app.get("/api/cron/bank-refresh", (c) => runBankRefreshCron(c.req.raw));
+app.get("/api/cron/bank-copy-purge", (c) => runBankCopyPurge(c.req.raw));
 
 /* Encrypted backup of the personal vault. Only with a database configured —
  * there is nowhere to put it otherwise, and a route that always fails is worse

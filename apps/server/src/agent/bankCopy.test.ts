@@ -20,6 +20,7 @@ import {
 } from "./bankCopy.js";
 import {
   refreshBankCopy,
+  runBankCopyPurge,
   runBankRefreshCron,
   type BankRefreshCronDeps,
   type RefreshDeps,
@@ -254,30 +255,19 @@ test("a failing write costs nobody anything", async () => {
   vi.restoreAllMocks();
 });
 
-test("each run deletes what would pass 24 hours before the next run, also a late one", () => {
-  const cutoff = (iso: string) => bankCopyCutoff(new Date(iso));
-  // 07:00 run: the next is 11:00, at the latest 12:00.
-  expect(cutoff("2026-11-10T07:00:00Z")).toBe("2026-11-09T12:00:00.000Z");
-  expect(cutoff("2026-11-10T11:59:00Z")).toBe("2026-11-09T17:00:00.000Z");
-  // 16:00 run: the next is the 04:00 run of tomorrow, at the latest 05:00.
-  expect(cutoff("2026-11-10T16:00:00Z")).toBe("2026-11-10T05:00:00.000Z");
-});
-
 /* Every run that purges, on time and an hour late: what it keeps is still under 24 hours old at
- * the latest start of the next run. */
+ * the latest start of the run after the next one, so one failed run breaks no promise. */
 test.each([
-  [4, "2026-11-09T08:00:00.000Z"],
-  [7, "2026-11-09T12:00:00.000Z"],
-  [11, "2026-11-09T17:00:00.000Z"],
-  [16, "2026-11-10T05:00:00.000Z"],
-])("the %i:00 run deletes up to %s", (hour, expected) => {
+  [4, 11, "2026-11-09T12:00:00.000Z"],
+  [7, 16, "2026-11-09T17:00:00.000Z"],
+  [11, 22, "2026-11-09T23:00:00.000Z"],
+  [16, 24 + 4, "2026-11-10T05:00:00.000Z"],
+  [22, 24 + 7, "2026-11-10T08:00:00.000Z"],
+])("the %i:00 run covers a failed next run, up to %i:00", (hour, afterNext, expected) => {
   const at = (minutes: number) => bankCopyCutoff(new Date(Date.UTC(2026, 10, 10, hour, minutes)));
   expect(at(0)).toBe(expected);
   expect(at(59)).toBe(expected);
-  const runs = BANK_COPY_PURGE_HOURS_UTC;
-  const next = runs[runs.indexOf(hour as (typeof runs)[number]) + 1] ?? runs[0] + 24;
-  const latestNext = Date.UTC(2026, 10, 10, next + 1);
-  expect(latestNext - Date.parse(expected)).toBe(24 * HOUR);
+  expect(Date.UTC(2026, 10, 10, afterNext + 1) - Date.parse(expected)).toBe(24 * HOUR);
 });
 
 test("the 16:00 run keeps a copy of the same morning", () => {
@@ -291,7 +281,7 @@ test("the purge hours are the hours of the crons that purge", () => {
   );
   const hours = [
     ...build.matchAll(
-      /path: "\/api\/cron\/(?:investing-sync|instinct|bank-refresh)", schedule: "0 (\d+) \* \* \*"/g,
+      /path: "\/api\/cron\/(?:investing-sync|instinct|bank-refresh|bank-copy-purge)", schedule: "0 (\d+) \* \* \*"/g,
     ),
   ].map((m) => Number(m[1]));
   expect(hours).toEqual([...BANK_COPY_PURGE_HOURS_UTC]);
@@ -325,6 +315,18 @@ test("the cron route is public, and refuses a wrong secret before doing anything
   const res = await runBankRefreshCron(cronRequest("wrong"), cronDeps({ purge }));
   expect(res.status).toBe(401);
   expect(purge).not.toHaveBeenCalled();
+});
+
+test("the purge cron deletes only, and refuses a wrong secret", async () => {
+  process.env.CRON_SECRET = SECRET;
+  expect(isPublicApiPath("/api/cron/bank-copy-purge")).toBe(true);
+  const purge = vi.fn(async () => 2);
+  const deps = { now: () => new Date(NOW), purge };
+  expect((await runBankCopyPurge(cronRequest("wrong"), deps)).status).toBe(401);
+  expect(purge).not.toHaveBeenCalled();
+  const res = await runBankCopyPurge(cronRequest(), deps);
+  expect(await res.json()).toEqual({ purged: 2 });
+  expect(purge).toHaveBeenCalledWith(bankCopyCutoff(new Date(NOW)));
 });
 
 test("a missing agent key does not keep old copies", async () => {
