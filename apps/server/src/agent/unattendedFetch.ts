@@ -20,8 +20,8 @@ import {
 
 /* The agent's own, UNATTENDED read of the bank. Banks allow only a few of
  * these a day, and a call counts as "user present" only when PSU headers are
- * sent, so nothing here ever sends one: the eb client attaches Authorization
- * and Content-Type and nothing else, and this module adds no header of its own.
+ * sent, so nothing here ever sends one: PSU headers are opt-in on the eb client
+ * and on `fetchSessionItems`, and this module never passes them.
  *
  * The result lives in memory only. Nothing here writes a transaction anywhere,
  * logs one, or lets a bank payload escape inside an error. */

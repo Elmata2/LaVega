@@ -31,9 +31,11 @@ const {
   REFRESH_SYNC_DAYS,
   DAILY_BANK_FETCH_CAP,
   supersededSessions,
+  psuHeadersFrom,
 } = await import("./eb-routes.js");
 import { EnableBankingApiError, EnableBankingTimeoutError } from "./eb-client.js";
 import { createRateLimiter } from "./agent/rateLimit.js";
+import { amsterdamDay } from "@lavega/core";
 import type { EbFlowStore, EbSession, PendingAuth } from "./eb-routes.js";
 
 /* A store that behaves like the Neon one: shared across "instances", one-shot
@@ -1104,4 +1106,204 @@ test("session ends use a short timeout so they cannot hold up the user", async (
   const del = deleteCalls();
   expect(del).toHaveLength(1);
   expect(del[0]![5]).toEqual({ timeoutMs: 3000 });
+});
+
+/* ══════ PSU-HEADERS: EEN LEZING TERWIJL DE GEBRUIKER ER IS ═══════════════════ */
+
+const BROWSER = {
+  "x-real-ip": "203.0.113.7",
+  "user-agent": "TestBrowser/9.9",
+  "accept-language": "nl-NL,nl;q=0.9",
+  referer: "https://app.example/rekeningen?token=geheim#x",
+};
+const PSU = {
+  "Psu-Ip-Address": "203.0.113.7",
+  "Psu-User-Agent": "TestBrowser/9.9",
+  "Psu-Accept-language": "nl-NL,nl;q=0.9",
+  "Psu-Referer": "https://app.example/rekeningen",
+};
+
+const refreshAs = (body?: string, headers: Record<string, string> = BROWSER) =>
+  app.request("/api/eb/refresh", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    ...(body === undefined ? {} : { body }),
+  });
+const online = () => refreshAs(JSON.stringify({ trigger: "user" }));
+const psuOf = (call: unknown[]) => (call[5] as { psuHeaders?: object } | undefined)?.psuHeaders;
+const reads = () => ebMock.mock.calls.filter((call) => String(call[2]).startsWith("/accounts/"));
+const used = () => dailyReads.get("user-123")?.count ?? 0;
+
+function bankRow(id: string, aspsp: string, uid: string) {
+  sessions.set(id, {
+    userId: "user-123",
+    createdAt: new Date().toISOString(),
+    payload: {
+      aspsp,
+      accounts: [{ uid }],
+      validUntil: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+  });
+}
+const missing = () =>
+  new EnableBankingApiError(422, "Enable Banking 422", null, "PSU_HEADER_NOT_PROVIDED");
+/** Banks answer everything, except online reads of the accounts in `strict`. */
+function banksRequiring(...strict: string[]) {
+  ebMock.mockImplementation(async (_c, _m, path: string, _b, _u, options) => {
+    if (options?.psuHeaders && strict.some((uid) => path.includes(`/${uid}/`))) throw missing();
+    return path.includes("/balances") ? { balances: [] } : { transactions: [] };
+  });
+}
+
+test("the PSU headers come from the browser's request, never geo-location", () => {
+  const built = psuHeadersFrom(
+    new Headers({
+      ...BROWSER,
+      accept: "application/json",
+      "accept-charset": "utf-8",
+      "accept-encoding": "gzip",
+      "x-vercel-ip-latitude": "52",
+    }),
+  );
+  expect(built).toEqual({
+    ...PSU,
+    "Psu-Accept": "application/json",
+    "Psu-Accept-Charset": "utf-8",
+    "Psu-Accept-Encoding": "gzip",
+  });
+});
+
+test.each([
+  ["no IP", { "user-agent": "x" }],
+  ["an IP that is none", { "x-real-ip": "unknown", "user-agent": "x" }],
+  ["no user agent", { "x-real-ip": "203.0.113.7" }],
+])("with %s the read is a background read", (_name, headers) => {
+  expect(psuHeadersFrom(new Headers(headers as Record<string, string>))).toBeNull();
+});
+
+test("values with control characters are refused and long ones cut", () => {
+  const bag = (values: Record<string, string>) => ({ get: (n: string) => values[n] ?? null });
+  expect(psuHeadersFrom(bag({ "x-real-ip": "203.0.113.7", "user-agent": "a\r\nb" }))).toBeNull();
+  const built = psuHeadersFrom(
+    bag({
+      "x-real-ip": "2001:db8::1",
+      "user-agent": "u".repeat(5000),
+      accept: "a\x00b",
+      "accept-language": "nlé",
+      referer: "not a url",
+    }),
+  )!;
+  expect(Object.keys(built)).toEqual(["Psu-Ip-Address", "Psu-User-Agent"]);
+  expect(built["Psu-User-Agent"]!.length).toBe(512);
+});
+
+test("a user refresh sends the headers on every call and leaves the daily budget alone", async () => {
+  bankRow("s1", "ING", "a1");
+  banksRequiring();
+  for (let i = 0; i <= DAILY_BANK_FETCH_CAP; i++) {
+    const res = await online();
+    expect(((await res.json()) as { refreshed: unknown[] }).refreshed).toHaveLength(1);
+  }
+  expect(reads().length).toBeGreaterThan(0);
+  for (const call of reads()) expect(psuOf(call)).toEqual(PSU);
+  expect(used()).toBe(0);
+});
+
+test.each([
+  ["a timer", JSON.stringify({ trigger: "timer" }), BROWSER],
+  ["no body", undefined, BROWSER],
+  ["a malformed body", "{nope", BROWSER],
+  ["a null body", "null", BROWSER],
+  ["an unknown trigger", JSON.stringify({ trigger: "x" }), BROWSER],
+  ["a user without an IP", JSON.stringify({ trigger: "user" }), { "user-agent": "x" }],
+])("%s is a background read: budget taken, no headers", async (_name, body, headers) => {
+  bankRow("s1", "ING", "a1");
+  banksRequiring();
+  await refreshAs(body, headers as Record<string, string>);
+  expect(reads().length).toBeGreaterThan(0);
+  for (const call of reads()) expect(psuOf(call)).toBeUndefined();
+  expect(used()).toBe(1);
+});
+
+test("a bank that misses a required header is read once more in the background, for one unit", async () => {
+  bankRow("s1", "ING", "a1");
+  bankRow("s2", "Rabo", "a2");
+  bankRow("s3", "ASN", "a3");
+  banksRequiring("a2", "a3");
+  const body = (await (await online()).json()) as { refreshed: unknown[]; failed: unknown[] };
+  expect(body.refreshed).toHaveLength(3);
+  expect(body.failed).toEqual([]);
+  expect(used()).toBe(1);
+  expect(reads().filter((c) => String(c[2]).includes("/a1/") && !psuOf(c))).toHaveLength(0);
+});
+
+test("without budget left the fallback bank is rate-limited and the other one still refreshes", async () => {
+  const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  bankRow("s1", "ING", "a1");
+  bankRow("s2", "Rabo", "a2");
+  banksRequiring("a2");
+  dailyReads.set("user-123", { day: amsterdamDay(new Date()), count: DAILY_BANK_FETCH_CAP });
+  const body = (await (await online()).json()) as {
+    refreshed: Array<{ aspsp: string }>;
+    failed: unknown[];
+  };
+  expect(body.refreshed.map((r) => r.aspsp)).toEqual(["ING"]);
+  expect(body.failed).toEqual([{ aspsp: "Rabo", reason: "rate-limited" }]);
+  expect(reads().filter((c) => String(c[2]).includes("/a2/") && !psuOf(c))).toHaveLength(0);
+  expect(sessions.has("s2")).toBe(true);
+  spy.mockRestore();
+});
+
+test("another 422 does not fall back", async () => {
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  bankRow("s1", "ING", "a1");
+  ebMock.mockRejectedValue(
+    new EnableBankingApiError(422, "Enable Banking 422", null, "WRONG_REQUEST_PARAMETERS"),
+  );
+  const body = (await (await online()).json()) as { failed: unknown[] };
+  expect(body.failed).toEqual([{ aspsp: "ING", reason: "unknown" }]);
+  expect(reads()).toHaveLength(1);
+  expect(used()).toBe(0);
+  spy.mockRestore();
+});
+
+test("a consent rejection during an online read still removes the session", async () => {
+  bankRow("s1", "ING", "a1");
+  ebMock.mockRejectedValue(new EnableBankingApiError(401, "Enable Banking 401"));
+  const body = (await (await online()).json()) as { expired: string[] };
+  expect(body.expired).toEqual(["ING"]);
+  expect(sessions.has("s1")).toBe(false);
+});
+
+test("no PSU value reaches the console or the response", async () => {
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+    vi.spyOn(console, level).mockImplementation(() => {}),
+  );
+  bankRow("s1", "ING", "a1");
+  bankRow("s2", "Rabo", "a2");
+  ebMock.mockImplementation(async (_c, _m, path: string) => {
+    if (path.includes("/a1/")) throw missing();
+    throw new EnableBankingApiError(500, "Enable Banking 500");
+  });
+  const text = await (await online()).text();
+  const output = JSON.stringify(spies.flatMap((s) => s.mock.calls)) + text;
+  for (const value of Object.values(PSU)) expect(output).not.toContain(value);
+  for (const s of spies) s.mockRestore();
+});
+
+test("the first read after connecting is an online read", async () => {
+  bankRow("s1", "ING", "a1");
+  banksRequiring();
+  const res = await app.request("/api/eb/accounts?session_id=s1", { headers: BROWSER });
+  expect(res.status).toBe(200);
+  expect(reads().length).toBeGreaterThan(0);
+  for (const call of reads()) expect(psuOf(call)).toEqual(PSU);
+});
+
+test("connecting a bank that misses a header still reads it, without taking budget", async () => {
+  bankRow("s1", "ING", "a1");
+  banksRequiring("a1");
+  const res = await app.request("/api/eb/accounts?session_id=s1", { headers: BROWSER });
+  expect(res.status).toBe(200);
+  expect(used()).toBe(0);
 });

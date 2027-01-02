@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createVerify, generateKeyPairSync } from "node:crypto";
@@ -293,5 +293,74 @@ describe("eb", () => {
     const other = await eb(config, "GET", "/accounts/a2/balances", undefined, baseUrl, { now });
     expect(other).toEqual({ ok: true });
     expect(a2Hits).toBe(1);
+  });
+});
+
+describe("PSU headers", () => {
+  const psuHeaders = { "Psu-Ip-Address": "203.0.113.7", "Psu-User-Agent": "TestBrowser/1.0" };
+
+  async function sentHeaders(options?: Parameters<typeof eb>[5], status = 200, body = "{}") {
+    const { privateKey } = makeTestKeypair();
+    let sent: Record<string, string> = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+        sent = init.headers;
+        return new Response(body, { status });
+      }),
+    );
+    const config = { applicationId: "app", privateKey, privateKeyFile: null };
+    const error = await eb(config, "GET", "/accounts/a1/balances", undefined, "http://eb", options)
+      .then(() => null)
+      .catch((e: unknown) => e as EnableBankingApiError);
+    vi.unstubAllGlobals();
+    return { sent, error };
+  }
+
+  beforeEach(() => resetEbRetryAfter());
+
+  test("are sent when given", async () => {
+    const { sent } = await sentHeaders({ psuHeaders });
+    expect(sent).toMatchObject(psuHeaders);
+    expect(sent.Authorization).toMatch(/^Bearer /);
+  });
+
+  test("are absent by default", async () => {
+    const { sent } = await sentHeaders();
+    expect(Object.keys(sent).filter((k) => k.toLowerCase().startsWith("psu-"))).toEqual([]);
+  });
+
+  test("an API error carries the upstream error code", async () => {
+    const body = JSON.stringify({ code: 422, message: "no", error: "PSU_HEADER_NOT_PROVIDED" });
+    const { error } = await sentHeaders(undefined, 422, body);
+    expect(error?.code).toBe("PSU_HEADER_NOT_PROVIDED");
+    expect(error?.status).toBe(422);
+  });
+
+  test("an error on an online read never repeats the upstream text", async () => {
+    const body = JSON.stringify({
+      message: "bad Psu-Ip-Address 203.0.113.7 TestBrowser/1.0",
+      error: "PSU_HEADER_INVALID",
+    });
+    const { error } = await sentHeaders({ psuHeaders }, 422, body);
+    expect(error?.message).toBe("Enable Banking 422: PSU_HEADER_INVALID");
+    const raw = await sentHeaders({ psuHeaders }, 500, "echo 203.0.113.7");
+    expect(raw.error?.message).not.toContain("203.0.113.7");
+  });
+
+  test("a background rate limit does not block an online read of the same account", async () => {
+    const { privateKey } = makeTestKeypair();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 429, headers: { "retry-after": "600" } }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const config = { applicationId: "app", privateKey, privateKeyFile: null };
+    const path = "/accounts/a1/balances";
+    await expect(eb(config, "GET", path, undefined, "http://eb")).rejects.toThrow("429");
+    await expect(eb(config, "GET", path, undefined, "http://eb", { psuHeaders })).resolves.toEqual(
+      {},
+    );
+    vi.unstubAllGlobals();
   });
 });

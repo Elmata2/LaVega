@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from "vitest";
 import {
   autoRefreshDue,
   EB_AUTO_REFRESH_MS,
+  autoRefreshTrigger,
   everConnectedBank,
   lastEbRefreshAt,
   markBankConnected,
@@ -133,4 +134,16 @@ test("a failed attempt still backs off — the clock moves on the attempt, not t
       busy: false,
     }),
   ).toBe(true);
+});
+
+test("only the first check after unlocking counts as the user; the rest is the timer", () => {
+  const check = { done: false };
+  expect(autoRefreshTrigger(check, false)).toBe("user");
+  expect(autoRefreshTrigger(check, false)).toBe("timer");
+});
+
+test("a check during a write does not use up the unlock", () => {
+  const check = { done: false };
+  expect(autoRefreshTrigger(check, true)).toBe("timer");
+  expect(autoRefreshTrigger(check, false)).toBe("user");
 });

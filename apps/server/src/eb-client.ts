@@ -151,9 +151,17 @@ export async function ebJWT(config: EbClientConfig): Promise<string> {
 export class EnableBankingApiError extends Error {
   readonly status: number;
   readonly retryAfterMs: number | null;
+  /** Enable Banking's own error code (`error` in the body), such as PSU_HEADER_NOT_PROVIDED. */
+  readonly code: string | null;
 
-  constructor(status: number, message: string, retryAfterMs: number | null = null) {
+  constructor(
+    status: number,
+    message: string,
+    retryAfterMs: number | null = null,
+    code: string | null = null,
+  ) {
     super(message);
+    this.code = code;
     this.name = "EnableBankingApiError";
     this.status = status;
     this.retryAfterMs = retryAfterMs;
@@ -177,6 +185,9 @@ export type EbRequestOptions = {
   signal?: AbortSignal;
   /** Cooldown isolation key (e.g. bank/tenant). Defaults to the account or endpoint path. */
   scope?: string;
+  /** `Psu-*` headers: the user is online, so the bank's daily limit on background reads does
+   *  not apply. Personal data: never log them. */
+  psuHeaders?: Record<string, string>;
 };
 
 /** Cap any upstream Retry-After value so a bogus header cannot wedge cooldowns. */
@@ -222,6 +233,11 @@ export function resetEbRetryAfter(): void {
   retryAfterByScope.clear();
 }
 
+function extractErrorCode(data: unknown): string | null {
+  const code = (data as { error?: unknown } | null)?.error;
+  return typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : null;
+}
+
 function extractErrorMessage(data: unknown): string | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
@@ -256,7 +272,9 @@ export async function eb(
 ): Promise<unknown> {
   const nowFn = options?.now ?? Date.now;
   const now = nowFn();
-  const key = cooldownKey(baseUrl, urlPath, options?.scope);
+  // A limit on background reads does not apply to an online one, so their cooldowns are apart.
+  const key =
+    cooldownKey(baseUrl, urlPath, options?.scope) + (options?.psuHeaders ? "|online" : "");
   const cooldown = retryAfterByScope.get(key);
   if (cooldown !== undefined) {
     if (cooldown.until > now) {
@@ -293,6 +311,7 @@ export async function eb(
     res = await fetch(`${baseUrl}${urlPath}`, {
       method,
       headers: {
+        ...options?.psuHeaders,
         Authorization: `Bearer ${await ebJWT(config)}`,
         "Content-Type": "application/json",
       },
@@ -321,11 +340,16 @@ export async function eb(
     if ((res.status === 429 || res.status === 503) && retryAfterMs !== null && retryAfterMs > 0) {
       retryAfterByScope.set(key, { until: nowFn() + retryAfterMs, status: res.status });
     }
-    const message = extractErrorMessage(data) ?? text.slice(0, 400);
+    const code = extractErrorCode(data);
+    // The upstream text can echo the PSU headers, so an online read keeps only the code.
+    const message = options?.psuHeaders
+      ? (code ?? "request failed")
+      : (extractErrorMessage(data) ?? text.slice(0, 400));
     throw new EnableBankingApiError(
       res.status,
       `Enable Banking ${res.status}: ${message}`,
       retryAfterMs,
+      code,
     );
   }
   return data;

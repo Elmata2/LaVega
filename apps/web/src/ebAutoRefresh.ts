@@ -94,3 +94,15 @@ export function autoRefreshDue(p: {
   if (p.lastAt === 0) return false;
   return p.now - p.lastAt >= EB_AUTO_REFRESH_MS;
 }
+
+/** What starts a refresh. 'user' makes the server read the bank as an online read. */
+export type EbRefreshTrigger = "user" | "timer";
+
+/** The automatic check's trigger: the first one after unlocking is the user, who has just
+ *  opened the app; every later one is the timer. `check.done` is reset on lock. A check
+ *  during a write does not use up that first one. */
+export function autoRefreshTrigger(check: { done: boolean }, busy: boolean): EbRefreshTrigger {
+  if (busy || check.done) return "timer";
+  check.done = true;
+  return "user";
+}

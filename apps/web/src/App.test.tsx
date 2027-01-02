@@ -450,3 +450,43 @@ test("mid-load cross-tab lock cancels pending vault load so stale accounts never
   expect(container.querySelector('[data-testid="reset-elsewhere"]')).not.toBeNull();
   expect(puts()).toHaveLength(0);
 });
+
+const refreshTriggers = () =>
+  fetchMock.mock.calls
+    .filter((c) => String(c[0]).includes("/api/eb/refresh"))
+    .map((c) => JSON.parse((c[1] as RequestInit).body as string).trigger);
+
+test("bank refresh: unlocking counts as the user, the hourly tick as the timer", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-09-29T08:00:00Z"));
+  localStorage.setItem("lavega.ebEverConnected", "1");
+  localStorage.setItem("lavega.ebLastRefreshAt", "1");
+  await renderApp();
+  await act(async () => {});
+  expect(refreshTriggers()).toEqual(["user"]);
+
+  // Seven hours with a key press every ten minutes, or the idle lock signs out.
+  for (let i = 0; i < 42; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      window.dispatchEvent(new KeyboardEvent("keydown"));
+    });
+  }
+  expect(refreshTriggers()).toEqual(["user", "timer"]);
+});
+
+test("bank refresh: the button counts as the user", async () => {
+  localStorage.setItem("lavega.ebEverConnected", "1");
+  localStorage.setItem("lavega.ebLastRefreshAt", String(Date.now()));
+  mockAccounts = [SEED_ACCOUNT];
+  const el = await renderApp();
+  const button = [...el.querySelectorAll("button")].find((b) =>
+    /ververs|refresh/i.test(`${b.textContent} ${b.getAttribute("aria-label")}`),
+  );
+  expect(button).toBeDefined();
+  await act(async () => {
+    button!.click();
+  });
+  await act(async () => {});
+  expect(refreshTriggers()).toEqual(["user"]);
+});

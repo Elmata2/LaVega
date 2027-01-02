@@ -14,7 +14,7 @@ import { CONSENT_TEXT_EN, CONSENT_TEXT_NL, type ConsentBlock } from "./instinctC
  * all shipped while the page still said the server only did two things. */
 
 export const CONTACT_EMAIL = "alexander.steunenberg@gmail.com";
-const UPDATED = "2027-01-01";
+const UPDATED = "2027-01-02";
 
 const consentHtml = (blocks: readonly ConsentBlock[]): string =>
   blocks
@@ -84,6 +84,8 @@ export const privacyHtml = page(
   <li>De toegang is <strong>alleen-lezen</strong>: rekeninginformatie en transacties. LaVega kan <strong>geen betalingen</strong> initiëren.</li>
   <li>Opgehaalde transacties en saldi gaan direct door naar je lokale, versleutelde opslag. Die bewaren we niet op onze server.</li>
   <li><strong>Wat we wel bewaren.</strong> De bankkoppeling zelf: de sessie en de rekeninglijst zoals Enable Banking die teruggeeft, met rekeningnummers (IBAN) als je bank die geeft. Die twee staan versleuteld met onze serversleutel in de database, zodat de app je gegevens kan verversen.</li>
+  <li>Koppel of ververs je zelf een bank, of ververst de app je bank direct nadat je hem opent, dan sturen we je IP-adres en browsergegevens (zoals type browser en taal) via Enable Banking naar je bank, zodat die weet dat je online bent.</li>
+  <li lang="en">When you connect or refresh a bank yourself, or the app refreshes it right after you open it, we send your IP address and browser details (such as browser type and language) through Enable Banking to your bank, so that it knows you are online.</li>
   <li><strong>Wat de server kan lezen.</strong> Niet versleuteld en voor de server leesbaar zijn de einddatum van je toestemming en, tijdens het koppelen, de naam en het land van de bank.</li>
   <li><strong>Hoe lang.</strong> De koppeling werkt alleen zolang je toestemming bij je bank loopt. Bij een nieuwe koppeling vragen we je bank om een toestemming van ten hoogste 180 dagen. De server bewaart de koppeling tot je toestemming afloopt, hoogstens 181 dagen.</li>
   <li><strong>Verwijderen.</strong> De dagelijkse opschoning verwijdert de koppeling zodra je toestemming is afgelopen, ook als je niet meer inlogt; dat gebeurt binnen een dag. Eerder verdwijnt hij als je een bank koppelt, als de app bij het openen of verversen van je rekeningen ziet dat je toestemming is afgelopen of dat de bank hem weigert, of met een van de twee verwijderacties onder Jouw controle. Verdwijnt de koppeling door een nieuwe koppeling van dezelfde bank of door een van die twee verwijderacties, dan proberen we ook de sessie bij Enable Banking te beëindigen.</li>
