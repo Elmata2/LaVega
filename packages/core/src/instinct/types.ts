@@ -48,7 +48,13 @@ export type AgentMirror = {
   rules: LegacyRule[];
   dueDates: { kind: "vat" | "other"; label: string; date: string }[];
   cardOffer: { name: string; yearlyGainCents: number; computedAt: string } | null;
+  /** Which accounts are business money, as sha256 hex of `MIRROR_ACCOUNT_PREFIX` + account
+   *  key, so no key or IBAN reaches the server. Absent on an older mirror. */
+  businessAccounts?: string[];
 };
+
+export const MIRROR_ACCOUNT_PREFIX = "lavega-account:";
+export const MAX_MIRROR_ACCOUNTS = 50;
 
 /** Phase 1: tips key on DailyInput only; intake answers are not mirrored. */
 export type TipAnswers = Record<string, never>;

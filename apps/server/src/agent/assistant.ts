@@ -1,6 +1,7 @@
 import { addDays, amsterdamDay, CHAT_TOOL_SPECS, isRecord, scrubIdentifiers } from "@lavega/core";
 import type { LlmProvider, LlmToolMessage, LlmToolSchema } from "./provider.js";
 import { composePrompt } from "./prompts.js";
+import { whatsappCalendar } from "./waCalendar.js";
 import { ValidationError } from "./validationError.js";
 
 /* The assistant chat's server half: a STATELESS proxy to the model.
@@ -69,6 +70,11 @@ function scrubDeep(value: unknown, depth = 0): unknown {
   return value;
 }
 
+/** A tool result as it may reach the model: identifiers out of every string. Takes JSON text. */
+export function scrubToolContent(content: string): string {
+  return JSON.stringify(scrubDeep(JSON.parse(content)));
+}
+
 function sanitizeToolCall(raw: unknown): AssistantToolCall {
   if (!isRecord(raw)) throw bad("ongeldige toolaanroep");
   const { id, name, args } = raw;
@@ -133,7 +139,7 @@ export function sanitizeAssistantRequest(
       if (!isRecord(parsed) || !Object.keys(parsed).every((k) => RESULT_KEYS.has(k)))
         throw bad("ongeldig toolresultaat");
       open.delete(toolCallId);
-      messages.push({ role: "tool", toolCallId, name, content: JSON.stringify(scrubDeep(parsed)) });
+      messages.push({ role: "tool", toolCallId, name, content: scrubToolContent(content) });
     } else throw bad("ongeldige rol");
   }
   const last = messages[messages.length - 1];
@@ -146,14 +152,26 @@ export function sanitizeAssistantRequest(
 
 const TAG = { nl: "nl-NL", en: "en-GB" } as const;
 
+export type AssistantChannel = "app" | "whatsapp";
+
 /** The static prompt plus the channel, today's date and the answer language (`locale`,
- *  chosen by the app from the user's own words). */
-export function assistantSystemPrompt(locale: AssistantLocale, today: string): string {
+ *  chosen by the app from the user's own words). WhatsApp adds its own file, whose
+ *  lines override the app's, and names its channel last. */
+export function assistantSystemPrompt(
+  locale: AssistantLocale,
+  today: string,
+  channel: AssistantChannel = "app",
+  /** WhatsApp only: the list of what the user asked to remember. */
+  memory?: string,
+): string {
   const weekday = new Intl.DateTimeFormat(TAG[locale], { weekday: "long", timeZone: "UTC" }).format(
     new Date(`${today}T00:00:00Z`),
   );
   const language = locale === "en" ? "English" : "Dutch";
-  return `${composePrompt("_assistant.md")}\n\nCHANNEL: app\nTODAY: ${today} (${weekday})\nANSWER_LANGUAGE: ${language}`;
+  const date = `TODAY: ${today} (${weekday})\nANSWER_LANGUAGE: ${language}`;
+  if (channel === "whatsapp")
+    return `${composePrompt("_assistant.md", "_assistant_whatsapp.md")}${memory ? `\n\n${memory}` : ""}\n\n${date}\n${whatsappCalendar(today, locale)}\nCHANNEL: whatsapp`;
+  return `${composePrompt("_assistant.md")}\n\nCHANNEL: app\n${date}`;
 }
 
 export function assistantToolSchemas(): LlmToolSchema[] {
@@ -175,9 +193,17 @@ const parseArgs = (text: string): Record<string, unknown> => {
 
 /** One model call for one round. `onUsage` receives the provider-reported tokens. */
 export async function runAssistantStep(
-  req: AssistantRequest,
+  /** `forceTool` is server-side only: the app's request never carries it. */
+  req: AssistantRequest & { forceTool?: boolean },
   deps: {
     provider: LlmProvider;
+    /** Which prompt the model gets. */
+    channel?: AssistantChannel;
+    /** The tool names the model may see; absent means all of them. */
+    tools?: readonly string[];
+    /** See `assistantSystemPrompt`. */
+    memory?: string;
+    signal?: AbortSignal;
     onUsage?: (usage: {
       inputTokens: number;
       outputTokens: number;
@@ -201,11 +227,12 @@ export async function runAssistantStep(
     return { role: m.role, content: m.content };
   });
   const turn = await deps.provider.chatWithTools({
-    system: assistantSystemPrompt(req.locale, req.today),
+    system: assistantSystemPrompt(req.locale, req.today, deps.channel, deps.memory),
     messages,
-    tools: assistantToolSchemas(),
-    toolChoice: req.noTools ? "none" : "auto",
+    tools: assistantToolSchemas().filter((t) => deps.tools?.includes(t.name) ?? true),
+    toolChoice: req.noTools ? "none" : req.forceTool ? "any" : "auto",
     maxTokens: ASSISTANT_MAX_OUTPUT_TOKENS,
+    signal: deps.signal,
   });
   await deps.onUsage?.({
     inputTokens: turn.usage.input,

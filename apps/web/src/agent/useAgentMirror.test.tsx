@@ -35,6 +35,8 @@ const base = (over: Partial<Props>): Props => ({
   ready: true,
   rules: [{ id: "r1", match: "ah", category: "Boodschappen" }],
   flows: [],
+  accounts: [],
+  entityProfiles: [],
   plan: null,
   locale: "nl",
   debounceMs: 100,
@@ -136,4 +138,58 @@ test("a failed lookup (reject or unknown) is status unknown, enabled false, and 
   expect(last.status).toBe("unknown");
   expect(last.enabled).toBe(false);
   expect(put).not.toHaveBeenCalled();
+});
+
+test("marking an account's entity as business refreshes the server copy", async () => {
+  const put = vi.fn(async (_m: AgentMirror) => undefined);
+  const accounts = [
+    {
+      key: "NL00TEST0000000002",
+      iban: "NL00TEST0000000002",
+      entity: "BV1",
+      name: "Rekening",
+      bank: "ING",
+      currency: "EUR",
+      balance: 0,
+    },
+  ];
+  const lookup = async () => true;
+  await render(base({ api: { put }, lookup, accounts }));
+  await settle(300);
+  expect(put.mock.calls.at(-1)?.[0].businessAccounts).toEqual([]);
+
+  await render(
+    base({
+      api: { put },
+      lookup,
+      accounts,
+      entityProfiles: [{ entity: "BV1", scope: "business" }],
+    }),
+  );
+  await act(() =>
+    vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+      expect(put.mock.calls.at(-1)?.[0].businessAccounts).toHaveLength(1);
+    }),
+  );
+  expect(JSON.stringify(put.mock.calls.at(-1)?.[0])).not.toContain("NL00TEST");
+});
+
+test("a saved consent sends the unchanged mirror again, first consent and re-consent", async () => {
+  const put = vi.fn(async (_m: AgentMirror) => undefined);
+  const props = base({ api: { put }, lookup: async () => true });
+  await render(props);
+  await settle(300);
+  expect(put).toHaveBeenCalledTimes(1);
+
+  // Re-consent: already on, nothing in the data changed.
+  await act(async () => last.setEnabled(true));
+  await settle(300);
+  expect(put).toHaveBeenCalledTimes(2);
+
+  // Turned off (the server deletes its copy), then consented again.
+  await act(async () => last.setEnabled(false));
+  await act(async () => last.setEnabled(true));
+  await settle(300);
+  expect(put).toHaveBeenCalledTimes(3);
 });

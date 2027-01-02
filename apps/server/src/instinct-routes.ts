@@ -9,7 +9,7 @@ import {
   type AgentRepository,
   type AgentSettings,
 } from "@lavega/database";
-import { isRecord } from "@lavega/core";
+import { isRecord, MAX_MIRROR_ACCOUNTS } from "@lavega/core";
 import {
   credentialsArePerTenant,
   recentWhatsappInbound,
@@ -40,6 +40,7 @@ const MAX_TEXT = 200;
 const MAX_ID = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_FEED_LIMIT = 100;
+const ACCOUNT_HASH = /^[0-9a-f]{64}$/;
 const FEED_CHANNELS: readonly AgentChannel[] = ["feed", "push", "email", "whatsapp"];
 const SETTINGS_CHANNELS: readonly AgentChannel[] = ["feed", "push", "email", "whatsapp"];
 
@@ -67,8 +68,9 @@ const isDay = (v: unknown): v is string => {
 };
 
 export function parseMirror(body: unknown): AgentMirror | null {
-  if (!isRecord(body) || !hasOnly(body, ["rules", "dueDates", "cardOffer"])) return null;
-  const { rules, dueDates, cardOffer } = body;
+  if (!isRecord(body) || !hasOnly(body, ["rules", "dueDates", "cardOffer", "businessAccounts"]))
+    return null;
+  const { rules, dueDates, cardOffer, businessAccounts } = body;
   if (!Array.isArray(rules) || rules.length > MAX_MIRROR_RULES) return null;
   if (!Array.isArray(dueDates) || dueDates.length > MAX_MIRROR_DUE_DATES) return null;
 
@@ -101,7 +103,15 @@ export function parseMirror(body: unknown): AgentMirror | null {
     if (!isDay(computedAt)) return null;
     outCard = { name, yearlyGainCents, computedAt };
   }
-  return { rules: outRules, dueDates: outDue, cardOffer: outCard };
+  const mirror: AgentMirror = { rules: outRules, dueDates: outDue, cardOffer: outCard };
+  if (businessAccounts === undefined) return mirror;
+  if (
+    !Array.isArray(businessAccounts) ||
+    businessAccounts.length > MAX_MIRROR_ACCOUNTS ||
+    !businessAccounts.every((h) => typeof h === "string" && ACCOUNT_HASH.test(h))
+  )
+    return null;
+  return { ...mirror, businessAccounts: businessAccounts as string[] };
 }
 
 type SettingsInput = Omit<AgentSettings, "consentedAt">;
@@ -257,9 +267,12 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
 
   app.put("/api/agent/mirror", (c) =>
     withAgent(c, async (repo) => {
-      if (!(await isEnabled(repo))) return off(c);
+      const settings = await repo.getSettings();
+      if (settings?.enabled !== true) return off(c);
       const mirror = parseMirror(await readBody(c.req.raw));
       if (!mirror) return c.json({ problems: ["Invalid mirror"], code: "invalid" }, 400);
+      // Only the current consent text names the codes of the business accounts.
+      if (settings.consentVersion !== CONSENT_VERSION) delete mirror.businessAccounts;
       // "skipped" = turned off since the check above: nothing was written.
       if ((await repo.putMirror(mirror)) === "skipped") return off(c);
       return c.body(null, 204);
@@ -302,8 +315,9 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
   app.post("/api/agent/whatsapp/link-code", (c) =>
     withAgent(c, async (repo) => {
       if (!(await isEnabled(repo))) return off(c);
-      /* WhatsApp questions go to the AI provider (Mistral, EU) to pick a calculation. That is
-       * a separate agreement from the daily message, so the code is refused without it. */
+      /* WhatsApp questions, the recent messages and the data needed for the answer go to the
+       * AI provider (Mistral, EU), which writes the answer. That is a separate agreement from
+       * the daily message, so the code is refused without it. */
       const body = await readBody(c.req.raw);
       if (!isRecord(body) || !hasOnly(body, ["aiConsent"]) || body.aiConsent !== true)
         return c.json(
@@ -403,6 +417,27 @@ export function registerInstinctRoutes(app: Hono, deps: InstinctRouteDependencie
       const id = c.req.param("id");
       if (!UUID.test(id)) return c.json({ problems: ["Not found"] }, 404);
       if (!(await repo.deleteEvent(id))) return c.json({ problems: ["Not found"] }, 404);
+      return c.body(null, 204);
+    }),
+  );
+
+  /* What LaVega remembers from WhatsApp. No consent check: a user can always see and delete. */
+  app.get("/api/agent/memories", (c) =>
+    withAgent(c, async (repo) => c.json({ memories: await repo.listMemories() })),
+  );
+
+  app.delete("/api/agent/memories/:id", (c) =>
+    withAgent(c, async (repo) => {
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ problems: ["Not found"] }, 404);
+      if (!(await repo.deleteMemory(id))) return c.json({ problems: ["Not found"] }, 404);
+      return c.body(null, 204);
+    }),
+  );
+
+  app.delete("/api/agent/memories", (c) =>
+    withAgent(c, async (repo) => {
+      await repo.deleteAllMemories();
       return c.body(null, 204);
     }),
   );

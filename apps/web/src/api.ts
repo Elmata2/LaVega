@@ -218,6 +218,15 @@ export type AgentLinkCodeLoad =
   | { kind: "unavailable" }
   | { kind: "error" };
 
+/** One sentence LaVega remembers from WhatsApp. */
+export type AgentMemoryRecord = {
+  id: string;
+  kind: "preference" | "goal" | "context";
+  text: string;
+  createdAt: string;
+};
+export type AgentMemoriesLoad = { kind: "ok"; memories: AgentMemoryRecord[] } | { kind: "error" };
+
 export type AgentApi = {
   getSettings(): Promise<AgentSettingsLoad>;
   putSettings(input: AgentSettingsInput): Promise<AgentSettingsSave>;
@@ -232,6 +241,10 @@ export type AgentApi = {
   /** `aiConsent` is the user's tick on "WhatsApp questions go to Mistral (EU)"; the server refuses without it. */
   createLinkCode(aiConsent: true): Promise<AgentLinkCodeLoad>;
   unlinkWhatsapp(): Promise<boolean>;
+  /** Oldest first. */
+  listMemories(): Promise<AgentMemoriesLoad>;
+  deleteMemory(id: string): Promise<boolean>;
+  deleteAllMemories(): Promise<boolean>;
 };
 
 const agentJson = (method: string, body?: unknown): RequestInit => ({
@@ -406,6 +419,36 @@ export const agentApi: AgentApi = {
   async unlinkWhatsapp() {
     try {
       const res = await fetch(`${API_BASE}/api/agent/whatsapp`, agentJson("DELETE"));
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+  async listMemories() {
+    try {
+      const res = await fetch(`${API_BASE}/api/agent/memories`, { credentials: "same-origin" });
+      if (!res.ok) return { kind: "error" };
+      const body = (await res.json()) as { memories: AgentMemoryRecord[] };
+      return { kind: "ok", memories: body.memories };
+    } catch {
+      return { kind: "error" };
+    }
+  },
+  async deleteMemory(id) {
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/agent/memories/${encodeURIComponent(id)}`,
+        agentJson("DELETE"),
+      );
+      // 404: already forgotten on WhatsApp, so the row can leave the list.
+      return res.ok || res.status === 404;
+    } catch {
+      return false;
+    }
+  },
+  async deleteAllMemories() {
+    try {
+      const res = await fetch(`${API_BASE}/api/agent/memories`, agentJson("DELETE"));
       return res.ok;
     } catch {
       return false;

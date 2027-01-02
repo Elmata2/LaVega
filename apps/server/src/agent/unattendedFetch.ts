@@ -1,4 +1,4 @@
-import { assignTxIds, type Account, type Tx } from "@lavega/core";
+import { addDays, assignTxIds, type Account, type ReadCut, type Tx } from "@lavega/core";
 import {
   ebAccountKey,
   mapEbAccount,
@@ -28,6 +28,43 @@ import {
 
 export const UNATTENDED_DAYS = 90;
 
+const compactIban = (iban: string | undefined): string =>
+  (iban ?? "").replace(/\s+/g, "").toUpperCase();
+
+/** A transfer to another of the user's own accounts. Decided here because the mapped
+ *  transaction drops the counterparty IBAN when the bank also sends a name. Only the
+ *  category is set: the fields that make the transaction id stay as the app maps them. */
+function markOwnTransfer(
+  raw: EbTransaction,
+  tx: Omit<Tx, "id">,
+  accountIban: string,
+  ownIbans: ReadonlySet<string>,
+): Omit<Tx, "id"> {
+  const other = compactIban((tx.amount < 0 ? raw.creditor_account : raw.debtor_account)?.iban);
+  return other !== accountIban && ownIbans.has(other)
+    ? { ...tx, category: "Eigen overboeking" }
+    : tx;
+}
+
+/** What a read that stopped at the page limit is still complete for. The bank chooses the
+ *  order, so it is taken from the booked rows; the day the read stopped on may be half read. */
+function readCut(accountKey: string, rows: EbTransaction[]): ReadCut {
+  const days = rows
+    .filter((t) => (t as { status?: string }).status !== "PDNG")
+    .map((t) => mapEbTransaction(t, accountKey, "EUR").date)
+    .filter(Boolean);
+  const first = days[0];
+  const last = days.at(-1);
+  if (!first || !last || first === last) return { accountKey, unread: true };
+  const newestFirst = first > last;
+  /* Every row has to follow the order: one that does not means the unread rest can be anywhere. */
+  if (days.some((d, i) => i > 0 && (newestFirst ? d > days[i - 1]! : d < days[i - 1]!)))
+    return { accountKey, unread: true };
+  return newestFirst
+    ? { accountKey, from: addDays(last, 1) }
+    : { accountKey, to: addDays(last, -1) };
+}
+
 export type BankState = {
   bank: string;
   state: "ok" | "expired" | "refused";
@@ -43,6 +80,8 @@ export type FetchOutcome =
       /** Earliest consent expiry over the banks that answered, ISO; null if none did. */
       consentExpiresAt: string | null;
       banks: BankState[];
+      /** Accounts of which not every payment was read; absent when all were. */
+      cuts?: ReadCut[];
     }
   | { status: "no-bank" };
 
@@ -65,7 +104,15 @@ export async function fetchForAgent(
   const accounts: Account[] = [];
   const balances: { accountKey: string; cents: number }[] = [];
   const banks: BankState[] = [];
+  const cuts: ReadCut[] = [];
   let earliestOk = Infinity;
+  /* Every connected account, also at a bank that is expired or refuses today. */
+  const ownIbans = new Set(
+    userSessions
+      .flatMap(({ payload }) => payload.accounts as EbAccount[])
+      .map((a) => compactIban(a.account_id?.iban))
+      .filter(Boolean),
+  );
 
   for (const { sessionId, payload, createdAt } of userSessions) {
     if (deps.signal?.aborted) throw deps.signal.reason ?? new DOMException("Aborted", "AbortError");
@@ -77,10 +124,14 @@ export async function fetchForAgent(
       continue;
     }
     try {
-      const items = await fetchSessionItems(cfg, payload, UNATTENDED_DAYS, client);
+      const cutAccounts = new Set<unknown>();
+      const items = await fetchSessionItems(cfg, payload, UNATTENDED_DAYS, client, (a) =>
+        cutAccounts.add(a),
+      );
       const sTxs: Tx[] = [];
       const sAccounts: Account[] = [];
       const sBalances: { accountKey: string; cents: number }[] = [];
+      const sCuts: ReadCut[] = [];
       for (const item of items) {
         const raw = item.account as EbAccount;
         const balance = pickEbBalance(item.balances as EbBalance[]);
@@ -94,10 +145,15 @@ export async function fetchForAgent(
           sBalances.push({ accountKey: account.key, cents: Math.round(balance * 100) });
         }
         const key = ebAccountKey(raw);
+        const iban = compactIban(raw.account_id?.iban);
+        if (cutAccounts.has(item.account))
+          sCuts.push(readCut(key, item.transactions as EbTransaction[]));
         sTxs.push(
           ...assignTxIds(
             (item.transactions as EbTransaction[])
-              .map((t) => mapEbTransaction(t, key, account.currency))
+              .map((t) =>
+                markOwnTransfer(t, mapEbTransaction(t, key, account.currency), iban, ownIbans),
+              )
               .filter((t) => t.date !== ""),
           ),
         );
@@ -105,6 +161,7 @@ export async function fetchForAgent(
       txs.push(...sTxs);
       accounts.push(...sAccounts);
       balances.push(...sBalances);
+      cuts.push(...sCuts);
       earliestOk = Math.min(earliestOk, expiry);
       banks.push({ bank: payload.aspsp, state: "ok", ...(validUntil ? { validUntil } : {}) });
     } catch (e) {
@@ -124,5 +181,6 @@ export async function fetchForAgent(
     balances,
     consentExpiresAt: Number.isFinite(earliestOk) ? new Date(earliestOk).toISOString() : null,
     banks,
+    ...(cuts.length ? { cuts } : {}),
   };
 }

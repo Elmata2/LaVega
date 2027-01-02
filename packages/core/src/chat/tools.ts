@@ -62,6 +62,7 @@ export type ChatEnvelope = {
   data: unknown;
   truncated: boolean;
   totalRows: number;
+  missingBanks?: string[];
 };
 
 type ToolSpec = {
@@ -175,7 +176,7 @@ export const CHAT_TOOL_SPECS: readonly ToolSpec[] = [
   ),
   spec(
     "monthly_totals",
-    "Income against spending for each of the last N calendar months (1 to 12). Own transfers and credit-card payoffs are left out.",
+    "Income against spending per calendar month, for the last N months (1 to 12) INCLUDING the current one: months 1 is only this month, months 2 adds the previous month. For an earlier month, such as income in the previous month, ask for enough months to reach it. `firstMonth` and `lastMonth` say which months came back. Own transfers and credit-card payoffs are left out.",
     { months: { type: "integer", minimum: 1, maximum: 12 } },
     ["months"],
   ),
@@ -194,6 +195,11 @@ export const CHAT_TOOL_SPECS: readonly ToolSpec[] = [
 ];
 
 export const CHAT_TOOL_NAMES: readonly string[] = CHAT_TOOL_SPECS.map((s) => s.name);
+
+/** WhatsApp has no plan and no bills to read. */
+export const WHATSAPP_TOOL_NAMES: readonly string[] = CHAT_TOOL_NAMES.filter(
+  (n) => n !== "plan_summary" && n !== "upcoming_bills",
+);
 
 /* --- helpers --- */
 
@@ -295,7 +301,32 @@ function dailyInput(view: VaultView, txs: Tx[]): DailyInput {
   };
 }
 
-function coverageOf(txs: readonly Tx[]): { from: string; to: string } | null {
+/** The read window, narrowed to what is complete for every account the question is about. */
+function readWindow(
+  view: VaultView,
+  from: string,
+  to: string,
+  accountKey?: string,
+): { from: string; to: string } | null {
+  for (const cut of view.cuts ?? []) {
+    if (accountKey !== undefined && cut.accountKey !== accountKey) continue;
+    if (cut.unread) return null;
+    if (cut.from !== undefined && cut.from > from) from = cut.from;
+    /* Missing rows are not the bank's usual lag, so take the grace days off here. */
+    const end = cut.to === undefined ? to : addDays(cut.to, -COVERAGE_GRACE_DAYS);
+    if (end < to) to = end;
+  }
+  return from > to ? null : { from, to };
+}
+
+/** First to last row, never before the first day the source can hold. */
+function coverageOf(
+  view: VaultView,
+  txs: readonly Tx[],
+  accountKey?: string,
+): { from: string; to: string } | null {
+  if (view.wholeWindowRead && view.dataFrom !== undefined && view.dataTo !== undefined)
+    return readWindow(view, view.dataFrom, view.dataTo, accountKey);
   let from: string | null = null;
   let to: string | null = null;
   for (const t of txs) {
@@ -303,8 +334,13 @@ function coverageOf(txs: readonly Tx[]): { from: string; to: string } | null {
     if (from === null || t.date < from) from = t.date;
     if (to === null || t.date > to) to = t.date;
   }
-  return from === null || to === null ? null : { from, to };
+  if (from === null || to === null) return null;
+  if (view.dataFrom !== undefined && view.dataFrom > from) from = view.dataFrom;
+  if (view.dataTo !== undefined && view.dataTo > to) to = view.dataTo;
+  return from > to ? null : { from, to };
 }
+
+const ownOf = (view: VaultView) => ownAccounts(view.ownAccounts ?? view.accounts);
 
 /** Does the data reach the asked period? A tail within the bank's usual lag is not a gap. */
 function dataCovers(
@@ -334,6 +370,9 @@ function envelope(view: VaultView, piece: Piece): ChatEnvelope {
     data: capped.value,
     truncated: capped.truncated || piece.truncated === true,
     totalRows: capped.totalRows,
+    ...(view.missing?.length
+      ? { missingBanks: view.missing.map((b) => cleanName(b, NAME_MAX)) }
+      : {}),
   };
 }
 
@@ -369,7 +408,7 @@ function accountKeyOf(view: VaultView, al: Aliases, ref: unknown): string {
  *  another person is relabelled so `runTool` does not skip it. */
 const OTHER_TRANSFER_LABEL = "Overboekingen aan anderen";
 function statisticsTxs(view: VaultView, txs: readonly Tx[]): Tx[] {
-  const own = ownAccounts(view.accounts);
+  const own = ownOf(view);
   const out: Tx[] = [];
   for (const t of txs) {
     const category = categorize(t, view.rules, own);
@@ -425,7 +464,7 @@ function instinctHandler(
       throw new ArgError(
         "That text is an account name, not a merchant. To look at one account pass it as `account` (alias or exact name from the balances tool) and leave out `counterparty`.",
       );
-    const own = ownAccounts(view.accounts);
+    const own = ownOf(view);
     /* The CLEANED name, as the results show it: digits hidden in a raw name
      * (an IBAN, a card number) give no total, so the filter is not an oracle. */
     const folded = fold(counterparty);
@@ -437,7 +476,11 @@ function instinctHandler(
   }
   const call: ToolCall = parseToolCall({ tool: name, ...rest });
   if (call.tool === "unknown") throw new ArgError(instinctHint(rest));
-  const cov = coverageOf(scopeTxs);
+  const cov = coverageOf(
+    view,
+    scopeTxs,
+    args.account === undefined ? undefined : accountKeyOf(view, al, args.account),
+  );
   const r = runTool(call, dailyInput(view, statisticsTxs(view, txs)), view.locale, {
     windowDays: CHAT_WINDOW_DAYS,
   });
@@ -445,6 +488,29 @@ function instinctHandler(
   const outside = f.covered === 0;
   const foreign = (from: string, to: string) => foreignIn(txs, from, to);
   const m = (cents: number) => money(view, cents);
+
+  /* A period the data does not reach has no amount at all: a zero would read as a fact. */
+  const range =
+    "date" in call
+      ? {
+          asked: { date: call.date },
+          from: call.tool === "compare_weekday" ? addDays(call.date, -7) : call.date,
+          to: call.date,
+        }
+      : "from" in call
+        ? { asked: { from: call.from, to: call.to }, from: call.from, to: call.to }
+        : undefined;
+  /* A comparison needs both of its days; the other tools need any part of the period. */
+  const unreached =
+    range &&
+    (call.tool === "compare_weekday"
+      ? [range.from, range.to].some((d) => dataCovers(cov, d, d, view.asOf) === "none")
+      : dataCovers(cov, range.from, range.to, view.asOf) === "none");
+  if (!outside && range && unreached)
+    return envelope(view, {
+      coverage: cov,
+      data: { ...range.asked, dataCovers: dataCovers(cov, range.from, range.to, view.asOf) },
+    });
 
   switch (call.tool) {
     case "spending_on_day": {
@@ -526,7 +592,7 @@ function upcomingCharges(view: VaultView, args: Record<string, unknown>): ChatEn
     amount: money(view, num(f[`charge${n + 1}Cents`])),
   }));
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: coverageOf(view, view.txs),
     data: {
       days: call.days,
       charges,
@@ -568,7 +634,7 @@ function balances(view: VaultView, al: Aliases): ChatEnvelope {
       };
     });
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: coverageOf(view, view.txs),
     data: {
       accounts: rows,
       assets: money(view, assets),
@@ -576,6 +642,7 @@ function balances(view: VaultView, al: Aliases): ChatEnvelope {
       net: money(view, assets - liabilities),
       unknownBalances: unknown,
       foreignAccounts: foreign,
+      ...(view.notIncluded === undefined ? {} : { notIncluded: view.notIncluded }),
     },
   });
 }
@@ -606,7 +673,7 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
   const max = args.maxCents === undefined ? Infinity : intIn(args.maxCents, 0, 1e12, "maxCents");
   const accountKey = args.account === undefined ? undefined : accountKeyOf(view, al, args.account);
 
-  const own = ownAccounts(view.accounts);
+  const own = ownOf(view);
   const scope = view.txs.filter((t) => accountKey === undefined || t.accountKey === accountKey);
   /* The model may search what it can SEE: the counterparty and the category. The
    * description is never sent, and a match count over it would tell the model what
@@ -650,9 +717,19 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
     category: cleanName(x.cat, NAME_MAX),
     account: al.byKey.get(x.t.accountKey) ?? "a?",
   }));
+  const cov = coverageOf(view, scope, accountKey);
+  const covers = dataCovers(cov, args.from, args.to, view.asOf);
+  if (covers === "none")
+    return envelope(view, { coverage: cov, data: { rows: [], matched: 0, dataCovers: covers } });
   return envelope(view, {
-    coverage: coverageOf(scope),
-    data: { rows: shown, matched: rows.length, sum: money(view, eurSum), sumCurrency: "EUR" },
+    coverage: cov,
+    data: {
+      dataCovers: covers,
+      rows: shown,
+      matched: rows.length,
+      sum: money(view, eurSum),
+      sumCurrency: "EUR",
+    },
     truncated: rows.length > shown.length,
   });
 }
@@ -660,14 +737,28 @@ function transactions(view: VaultView, al: Aliases, args: Record<string, unknown
 /* --- subscriptions, totals --- */
 
 function subscriptions(view: VaultView): ChatEnvelope {
+  const own = ownOf(view);
   const subs = detectSubscriptions(
-    view.txs.filter((t) => t.excluded !== true && isEurCurrency(t.currency)),
+    view.txs.filter(
+      (t) =>
+        t.excluded !== true &&
+        isEurCurrency(t.currency) &&
+        !(
+          view.subscriptionsWithoutOwnTransfers &&
+          categorize(t, view.rules, own) === "Eigen overboeking"
+        ),
+    ),
     { asOf: view.asOf },
   );
   const total = subs.reduce((s, x) => s + x.monthlyCents, 0);
+  /* A yearly charge needs a year of rows to be seen twice. */
+  const shortHistory = view.dataFrom !== undefined && view.dataFrom > addDays(view.asOf, -366);
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: coverageOf(view, view.txs),
     data: {
+      ...(shortHistory
+        ? { note: "Quarterly and yearly subscriptions are not visible in this period of data." }
+        : {}),
       subscriptions: subs.slice(0, 30).map((s) => ({
         name: cleanName(s.name, NAME_MAX),
         function: s.function,
@@ -685,7 +776,7 @@ function subscriptions(view: VaultView): ChatEnvelope {
 function monthlyTotalsTool(view: VaultView, args: Record<string, unknown>): ChatEnvelope {
   strictKeys(args, ["months"]);
   const n = intIn(args.months, 1, 12, "months");
-  const own = ownAccounts(view.accounts);
+  const own = ownOf(view);
   /* The Statistiek rule, nothing else: euro rows, moved money out of both sides, every
    * other inflow is income and every other outflow is spending. */
   const byMonth = new Map<string, { in: number; out: number; foreign: number }>();
@@ -708,14 +799,25 @@ function monthlyTotalsTool(view: VaultView, args: Record<string, unknown>): Chat
     .filter(([m]) => m <= thisMonth)
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(-n);
+  const cov = coverageOf(view, view.txs);
   return envelope(view, {
-    coverage: coverageOf(view.txs),
+    coverage: cov,
     data: {
-      months: picked.map(([month, b]) => ({
-        month,
-        income: money(view, b.in),
-        spent: money(view, b.out),
-      })),
+      /* Said outright: "1 month" is this month, not the one before it. */
+      firstMonth: picked[0]?.[0] ?? null,
+      lastMonth: picked.at(-1)?.[0] ?? null,
+      months: picked.map(([month, b]) => {
+        const last = addDays(`${month}-28`, 4).slice(0, 7);
+        const covers = dataCovers(cov, `${month}-01`, addDays(`${last}-01`, -1), view.asOf);
+        return covers === "none"
+          ? { month, dataCovers: covers }
+          : {
+              month,
+              income: money(view, b.in),
+              spent: money(view, b.out),
+              dataCovers: covers,
+            };
+      }),
       foreignExcluded: picked.reduce((sum, [, b]) => sum + b.foreign, 0),
     },
   });
@@ -834,8 +936,53 @@ function upcomingBills(view: VaultView, args: Record<string, unknown>): ChatEnve
 
 /* --- the registry --- */
 
+/* Words for a half of the money, which a model may pass as `account`. "" is both. */
+const SCOPE_WORDS: Record<string, string> = {
+  zakelijk: "zakelijk",
+  business: "zakelijk",
+  persoonlijk: "persoonlijk",
+  prive: "persoonlijk",
+  privé: "persoonlijk",
+  personal: "persoonlijk",
+  alle: "",
+  all: "",
+};
+
+/** Drops an `account` that only names the half the view already holds; one that names the
+ *  other half is an error. An account of that name stays an account. */
+function withoutScopeWord(
+  view: VaultView,
+  al: Aliases,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const { account, ...rest } = args;
+  if (typeof account !== "string") return args;
+  const word = account.trim().toLowerCase();
+  const meant = SCOPE_WORDS[word];
+  if (
+    meant === undefined ||
+    view.accounts.some(
+      (a) => accountLabel(view, a, al.byKey.get(a.key) ?? "a?").toLowerCase() === word,
+    )
+  )
+    return args;
+  /* Without a scope the view is everything, which is what a personal question gets. */
+  const scope = view.scope ?? "persoonlijk";
+  if (meant === "" || meant === scope) return rest;
+  throw new ArgError(
+    `The accounts are already limited to ${scope} money. Leave \`account\` out. For ${meant} money, tell the user to ask that as a separate question with the word ${meant}.`,
+  );
+}
+
 /** The eleven tools bound to one vault. Handlers return the capped envelope. */
-export function createChatTools(view: VaultView): readonly AgentToolDefinition[] {
+export function createChatTools(
+  view: VaultView,
+  options: {
+    only?: readonly string[];
+    /** A scope word as `account` means the view's own half, not an account. */
+    accountScopeWords?: boolean;
+  } = {},
+): readonly AgentToolDefinition[] {
   const al = aliasesOf(view.accounts);
   const handlers: Record<string, (args: Record<string, unknown>) => ChatEnvelope> = {
     spending_on_day: (a) => {
@@ -875,14 +1022,18 @@ export function createChatTools(view: VaultView): readonly AgentToolDefinition[]
     },
     upcoming_bills: (a) => upcomingBills(view, a),
   };
-  const defs: AgentToolDefinition[] = CHAT_TOOL_SPECS.map((s) => ({
+  const specs = CHAT_TOOL_SPECS.filter((s) => options.only?.includes(s.name) ?? true);
+  const defs: AgentToolDefinition[] = specs.map((s) => ({
     ...s,
     scope: "read",
     handler: async (input) => {
       const run = handlers[s.name];
       if (!run) throw new ArgError();
+      if (view.emptyNote !== undefined)
+        return envelope(view, { coverage: null, data: { note: view.emptyNote } });
       /* Models often fill an optional argument with "" meaning "none": that is absent. */
-      return run(Object.fromEntries(Object.entries(input).filter(([, v]) => v !== "")));
+      const args = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== ""));
+      return run(options.accountScopeWords ? withoutScopeWord(view, al, args) : args);
     },
   }));
   return buildAgentTools(defs, { scopes: ["read"] });

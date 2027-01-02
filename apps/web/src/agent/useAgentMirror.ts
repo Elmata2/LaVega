@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PlanResult, Rule, ScheduledFlow } from "@lavega/core";
+import type { Account, EntityProfile, PlanResult, Rule, ScheduledFlow } from "@lavega/core";
 import {
   agentMirrorApi,
   buildMirror,
+  businessAccountKeys,
   createMirrorSync,
   fetchAgentStatus,
+  hashAccountKeys,
   type MirrorApi,
 } from "./mirror.js";
 
@@ -24,6 +26,8 @@ export function useAgentMirror(i: {
   ready: boolean;
   rules: Rule[];
   flows: ScheduledFlow[];
+  accounts: Account[];
+  entityProfiles: EntityProfile[];
   plan: PlanResult | null;
   locale: "nl" | "en";
   api?: MirrorApi;
@@ -46,6 +50,8 @@ export function useAgentMirror(i: {
         : "off";
   const enabledRef = useRef(false);
   enabledRef.current = enabled;
+  // Counts saved consents: the server may have ignored or deleted what it got before.
+  const [consentSaves, setConsentSaves] = useState(0);
 
   const sync = useMemo(
     () =>
@@ -89,22 +95,49 @@ export function useAgentMirror(i: {
 
   useEffect(() => {
     if (!i.ready || !enabled) return;
-    sync.push(
-      buildMirror({
-        rules: i.rules,
-        flows: i.flows,
-        plan: i.plan,
-        now: new Date(),
-        locale: i.locale,
-      }),
-    );
-  }, [i.ready, enabled, i.rules, i.flows, i.plan, i.locale, sync]);
+    let live = true;
+    const push = (businessAccounts: string[]) =>
+      sync.push(
+        buildMirror({
+          rules: i.rules,
+          flows: i.flows,
+          plan: i.plan,
+          now: new Date(),
+          locale: i.locale,
+          businessAccounts,
+        }),
+      );
+    const business = businessAccountKeys(i.accounts, i.entityProfiles);
+    if (business.length === 0) push([]);
+    // A failed hash sends nothing: the server keeps the copy it has.
+    else
+      void hashAccountKeys(business).then(
+        (hashes) => live && push(hashes),
+        () => {},
+      );
+    return () => {
+      live = false;
+    };
+  }, [
+    i.ready,
+    enabled,
+    consentSaves,
+    i.rules,
+    i.flows,
+    i.accounts,
+    i.entityProfiles,
+    i.plan,
+    i.locale,
+    sync,
+  ]);
 
   return {
     enabled,
     status,
     setEnabled: (on) => {
-      if (!on) sync.cancel();
+      // Also forgets what was last sent, so the same mirror goes out again.
+      sync.cancel();
+      if (on) setConsentSaves((n) => n + 1);
       if (i.accountId !== null) setEnabledFor({ accountId: i.accountId, on });
     },
   };

@@ -15,8 +15,10 @@ import {
   CHAT_RESULT_MAX_ROWS,
   createChatTools,
   runChatTool,
+  WHATSAPP_TOOL_NAMES,
 } from "./tools.js";
 import type { VaultView } from "./view.js";
+import { plainFacts } from "./guards.js";
 
 const run = async (view: VaultView, name: string, args: Record<string, unknown> = {}) =>
   runChatTool(createChatTools(view), name, args);
@@ -29,6 +31,7 @@ type Envelope = {
   data: Record<string, any>;
   truncated: boolean;
   totalRows: number;
+  missingBanks?: string[];
 };
 const env = (r: { result: unknown }) => r.result as Envelope;
 
@@ -116,7 +119,7 @@ describe("spending tools wrap the Instinct tools", () => {
     const nov = env(
       await run(view, "spending_in_range", { from: "2026-11-01", to: "2026-11-18", account: amex }),
     );
-    expect(nov.data.total.cents).toBe(0);
+    expect(nov.data).not.toHaveProperty("total");
     expect(nov.data.dataCovers).toBe("none");
   });
 
@@ -895,5 +898,111 @@ describe("upcoming_bills: a bill of an account outside the view never shows", ()
     expect(r.content).toContain("Eigen bill");
     expect(r.content).not.toContain("Acme");
     expect(r.content).not.toContain("Zonder rekening");
+  });
+});
+
+describe("a second channel: a source with a short history", () => {
+  const short = (dataFrom: string): VaultView => ({ ...syntheticChatVault(), dataFrom });
+  const before = { from: "2026-09-01", to: "2026-09-30" };
+
+  it("a range before dataFrom has no amount anywhere in the result", async () => {
+    const view = short("2026-10-05");
+    for (const [name, args] of [
+      ["spending_on_day", { date: "2026-09-15" }],
+      ["spending_in_range", before],
+      ["compare_weekday", { date: "2026-09-15" }],
+      ["top_categories", before],
+      ["transactions", { ...before, sort: "date_desc" }],
+    ] as const) {
+      const r = await run(view, name, args);
+      expect(r.ok, name).toBe(true);
+      expect(r.content, name).not.toContain('"cents"');
+      expect(env(r).data.dataCovers, name).toBe("none");
+      expect(env(r).coverage?.from, name).toBe("2026-10-05");
+    }
+  });
+
+  it("compare_weekday with only one of its two days covered has no amount", async () => {
+    const r = await run(short("2026-11-11"), "compare_weekday", { date: "2026-11-17" });
+    expect(r.ok).toBe(true);
+    expect(r.content).not.toContain('"cents"');
+    expect(env(r).data).toEqual({ date: "2026-11-17", dataCovers: "partial" });
+  });
+
+  it("a range that starts before dataFrom is partial, also in transactions", async () => {
+    const range = { from: "2026-10-01", to: "2026-10-31" };
+    const view = short("2026-10-05");
+    expect(env(await run(view, "spending_in_range", range)).data.dataCovers).toBe("partial");
+    const tx = env(await run(view, "transactions", { ...range, sort: "date_desc" }));
+    expect(tx.data.dataCovers).toBe("partial");
+    expect(tx.data.sum).toBeDefined();
+  });
+
+  it("monthly_totals says per month what the data covers; an uncovered month has no amounts", async () => {
+    const e = env(await run(short("2026-10-05"), "monthly_totals", { months: 3 }));
+    expect(e.data.months.map((m: { dataCovers: string }) => m.dataCovers)).toEqual([
+      "none",
+      "partial",
+      "full",
+    ]);
+    expect(e.data.months[0]).toEqual({ month: "2026-09", dataCovers: "none" });
+    expect(e.data.months[1].spent.cents).toBeGreaterThan(0);
+  });
+
+  it("subscriptions says that quarterly and yearly ones are not visible under a year of data", async () => {
+    const note = async (view: VaultView) => env(await run(view, "subscriptions")).data.note;
+    expect(await note(short("2026-08-20"))).toMatch(/quarterly and yearly/i);
+    expect(await note(short("2025-11-17"))).toBeUndefined();
+    expect(await note(syntheticChatVault())).toBeUndefined();
+    const r = await run(short("2026-08-20"), "subscriptions");
+    expect(plainFacts([r.content]).join(" ")).not.toMatch(/quarterly/i);
+  });
+
+  it("names the banks that could not be read in every result", async () => {
+    const view = { ...syntheticChatVault(), missing: ["ING"] };
+    for (const name of ["balances", "subscriptions"]) {
+      expect(env(await run(view, name)).missingBanks).toEqual(["ING"]);
+    }
+    const none = { ...syntheticChatVault(), missing: [] };
+    expect(env(await run(none, "balances"))).not.toHaveProperty("missingBanks");
+  });
+
+  it("`only` builds just the named tools; WhatsApp has all but the plan and the bills", async () => {
+    const tools = createChatTools(syntheticChatVault(), { only: WHATSAPP_TOOL_NAMES });
+    expect(tools.map((x) => x.name).sort()).toEqual(
+      CHAT_TOOL_NAMES.filter((n) => n !== "plan_summary" && n !== "upcoming_bills").sort(),
+    );
+    const hidden = await runChatTool(tools, "plan_summary", {});
+    expect(JSON.parse(hidden.content)).toMatchObject({ error: "unknown_tool" });
+  });
+});
+
+describe("subscriptions and own transfers", () => {
+  const view = (): VaultView => {
+    const base = syntheticChatVault();
+    const dates = [65, 35, 5].map((n) =>
+      new Date(Date.parse(base.asOf) - n * 86_400_000).toISOString().slice(0, 10),
+    );
+    return {
+      ...base,
+      txs: dates.map((date, i) => ({
+        id: `own${i}`,
+        accountKey: base.accounts[0]!.key,
+        date,
+        amount: -250,
+        currency: "EUR",
+        counterparty: "Potje Vakantie",
+        description: "",
+        category: "Eigen overboeking",
+        manual: false,
+      })),
+    };
+  };
+  const names = async (v: VaultView) =>
+    (env(await run(v, "subscriptions")).data.subscriptions as Array<{ name: string }>).length;
+
+  it("leaves them out when the caller asks for that, and only then", async () => {
+    expect(await names(view())).toBe(1);
+    expect(await names({ ...view(), subscriptionsWithoutOwnTransfers: true })).toBe(0);
   });
 });

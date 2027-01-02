@@ -4,7 +4,7 @@ import {
   subscriptionOverlaps,
   subscriptionPriceIncreases,
 } from "../subscriptions.js";
-import { addDays } from "./candidates.js";
+import { addDays, subscriptionTxs } from "./candidates.js";
 import { hasIdleMoney } from "./idleBalance.js";
 import type { DailyInput, TipAnswers } from "./types.js";
 
@@ -30,11 +30,7 @@ const FEE_WINDOW_DAYS = 90;
 const FEE_MIN_CENTS = 2500;
 const MANY_SUBSCRIPTIONS = 5;
 
-const subsOf = (i: DailyInput) =>
-  detectSubscriptions(
-    i.txs.filter((t) => isEurCurrency(t.currency)),
-    { asOf: i.today },
-  );
+const subsOf = (i: DailyInput) => detectSubscriptions(subscriptionTxs(i), { asOf: i.today });
 
 export const TIPS = [
   {

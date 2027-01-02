@@ -10,9 +10,11 @@ import AgentSettings from "./AgentSettings";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const V = "2026-12-v5";
-const NL_CONSENT =
-  "LaVega leest elke ochtend je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, om hoogstens één melding per dag te maken. Die transacties en saldi bewaren we niet. Wel bewaren we je instellingen, een kopie van je categorieregels en naderende deadlines die je browser ons doorgeeft, en de meldingen zelf, 90 dagen. Een melding kan de naam van een tegenpartij, een bedrag en een datum noemen en komt via de kanalen die jij kiest: in LaVega, per e-mail, via WhatsApp of als pushmelding. Een pushmelding en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is; de inhoud lees je in LaVega of in je e-mail. Je kunt dit op elk moment uitzetten; dan verwijderen we alles wat de dagelijkse melding bewaart. Je bankkoppeling blijft staan. Meer staat in het privacybeleid.";
+const V = "2027-01-v7";
+/* The words on screen: each heading followed by its bullets, as textContent joins them. */
+const asText = (blocks: (typeof instinctCopy)["nl"]["consent"]) =>
+  blocks.map((b) => b.heading + b.items.join("")).join("");
+const NL_CONSENT = asText(instinctCopy.nl.consent);
 const c = instinctCopy.nl;
 
 let root: Root | null = null;
@@ -69,6 +71,9 @@ function fakeApi(first: AgentSettingsLoad, over: Partial<AgentApi> = {}): AgentA
     })),
     unlinkWhatsapp: vi.fn(async () => true),
     deleteConversation: vi.fn(async () => true),
+    listMemories: vi.fn(async () => ({ kind: "ok" as const, memories: [] })),
+    deleteMemory: vi.fn(async () => true),
+    deleteAllMemories: vi.fn(async () => true),
     ...over,
   };
 }
@@ -132,13 +137,18 @@ const startLink = async () => {
   await click(button(c.whatsappLink));
 };
 
-test("the consent sentence is shown verbatim and Zet aan needs the checkbox", async () => {
+test("the consent blocks are shown as headings and bullets, and Zet aan needs the checkbox", async () => {
   const api = fakeApi(load());
   await render(api);
-  expect(c.consent).toBe(NL_CONSENT);
-  expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
-    NL_CONSENT,
-  );
+  const card = container!.querySelector('[data-testid="instinct-consent"]')!;
+  expect([...card.querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
+    "Elke ochtend",
+    "Vragen via WhatsApp",
+    "Wat LaVega onthoudt",
+    "Bewaren en stoppen",
+  ]);
+  expect(card.querySelectorAll("li")).toHaveLength(11);
+  expect(card.textContent).toBe(NL_CONSENT);
   expect(button(c.turnOn)!.disabled).toBe(true);
   await click(checkbox(c.consentCheckbox));
   expect(button(c.turnOn)!.disabled).toBe(false);
@@ -166,9 +176,26 @@ test("the consent screen links to the privacy policy, in both languages", async 
   expect(instinctCopy.en.privacyLink).toBe("Read the privacy policy");
 });
 
-test("the WhatsApp AI consent line says the read happens and the cap", () => {
-  expect(c.whatsappAiConsent).toContain("hoogstens 3 keer per dag");
-  expect(instinctCopy.en.whatsappAiConsent).toContain("at most 3 times a day");
+test("with a current consent the tick line opens the four blocks on request", async () => {
+  await render(fakeApi(load({ settings: on() })));
+  const card = () => container!.querySelector('[data-testid="instinct-consent"]');
+  expect(card()).toBeNull();
+  const link = button(c.whatsappAiConsentHere)!;
+  expect(link.getAttribute("aria-expanded")).toBe("false");
+  await click(link);
+  expect(link.getAttribute("aria-expanded")).toBe("true");
+  expect(card()!.textContent).toBe(NL_CONSENT);
+  // Opening the text is not agreeing to it.
+  expect(checkbox(c.whatsappAiConsent).checked).toBe(false);
+  await click(link);
+  expect(card()).toBeNull();
+});
+
+test("on a renewed consent the tick line points up to the blocks, without a link", async () => {
+  await render(fakeApi(load({ settings: on({ consentVersion: "2026-12-v6" }) })));
+  expect(container!.textContent).toContain(`${c.whatsappAiConsent}, ${c.whatsappAiConsentAbove}.`);
+  expect(button(c.whatsappAiConsentHere)).toBeUndefined();
+  expect(container!.querySelectorAll('[data-testid="instinct-consent"]')).toHaveLength(1);
 });
 
 test("saving keeps the stored send hour of an existing setting", async () => {
@@ -548,6 +575,10 @@ test("outdated consent shows a re-consent prompt and saves with the current vers
   const api = fakeApi(load({ settings: on({ consentVersion: "2026-01-v0" }) }));
   await render(api);
   expect(container!.textContent).toContain(c.reconsentTitle);
+  expect(container!.textContent).toContain(
+    "Tot je bevestigt, staan antwoorden via WhatsApp op pauze.",
+  );
+  expect(instinctCopy.en.reconsentBody).toContain("WhatsApp answers are paused until you confirm.");
   expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
     NL_CONSENT,
   );
@@ -556,6 +587,15 @@ test("outdated consent shows a re-consent prompt and saves with the current vers
   await click(button(c.reconsentButton));
   expect(api.putSettings).toHaveBeenCalledWith(expect.objectContaining({ consentVersion: V }));
   expect(container!.textContent).not.toContain(c.reconsentTitle);
+});
+
+test("a user who agreed to 2026-12-v5 sees the re-consent card with the new sentence", async () => {
+  await render(fakeApi(load({ settings: on({ consentVersion: "2026-12-v5" }) })));
+  expect(container!.textContent).toContain(c.reconsentTitle);
+  expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
+    NL_CONSENT,
+  );
+  expect(button(c.reconsentButton)!.disabled).toBe(true);
 });
 
 test("current consent shows no consent prompt, only Bewaar", async () => {
@@ -567,7 +607,7 @@ test("current consent shows no consent prompt, only Bewaar", async () => {
 test("English renders the English consent sentence", async () => {
   await render(fakeApi(load()), { locale: "en" });
   expect(container!.querySelector('[data-testid="instinct-consent"]')!.textContent).toBe(
-    instinctCopy.en.consent,
+    asText(instinctCopy.en.consent),
   );
 });
 
@@ -594,4 +634,124 @@ test("a signed-out settings load shows the sign-in message, not a load error (F1
   expect(container!.textContent).toContain(c.signInNeeded);
   expect(container!.textContent).not.toContain(c.loadFailed);
   expect(button(c.turnOn)).toBeUndefined();
+});
+
+const memory = (id: string, text: string) => ({
+  id,
+  kind: "goal" as const,
+  text,
+  createdAt: "2027-01-01T08:00:00.000000Z",
+});
+const withMemories = (over: Partial<AgentApi> = {}) =>
+  fakeApi(load({ settings: on() }), {
+    listMemories: vi.fn(async () => ({
+      kind: "ok" as const,
+      memories: [memory("m1", "antwoord kort"), memory("m2", "minder uit eten")],
+    })),
+    ...over,
+  });
+const memoryTexts = () =>
+  [...container!.querySelectorAll(`ul[aria-label="${c.memoriesHeading}"] li > p`)].map(
+    (p) => p.textContent,
+  );
+const deleteButton = (text: string) =>
+  container!.querySelector(`button[aria-label="${c.deleteItem}: ${text}"]`) ?? undefined;
+
+test("the remembered sentences are listed, and one can be deleted", async () => {
+  const api = withMemories();
+  await render(api);
+  expect(c.memoriesHeading).toBe("Wat LaVega onthoudt");
+  expect(instinctCopy.en.memoriesHeading).toBe("What LaVega remembers");
+  expect(container!.textContent).toContain(c.memoriesHeading);
+  expect(memoryTexts()).toEqual(["antwoord kort", "minder uit eten"]);
+  await click(deleteButton("antwoord kort"));
+  expect(api.deleteMemory).toHaveBeenCalledWith("m1");
+  expect(memoryTexts()).toEqual(["minder uit eten"]);
+});
+
+test("a failed delete keeps the sentence and says so", async () => {
+  await render(withMemories({ deleteMemory: vi.fn(async () => false) }));
+  await click(deleteButton("antwoord kort"));
+  expect(memoryTexts()).toHaveLength(2);
+  expect(container!.textContent).toContain(c.feed.deleteFailed);
+});
+
+test("deleting one keeps the focus in the list: the next item, then the heading", async () => {
+  await render(
+    withMemories({
+      listMemories: vi.fn(async () => ({
+        kind: "ok" as const,
+        memories: [memory("m1", "een"), memory("m2", "twee"), memory("m3", "drie")],
+      })),
+    }),
+  );
+  await click(deleteButton("twee"));
+  expect(document.activeElement).toBe(deleteButton("drie"));
+  // The last one in the list: the one before it takes the focus.
+  await click(deleteButton("drie"));
+  expect(document.activeElement).toBe(deleteButton("een"));
+  await click(deleteButton("een"));
+  expect(document.activeElement?.textContent).toBe(c.memoriesHeading);
+});
+
+test("a delete button is disabled while it deletes, and keeps the focus when that fails", async () => {
+  let done: (ok: boolean) => void = () => undefined;
+  const api = withMemories({
+    deleteMemory: vi.fn(() => new Promise<boolean>((resolve) => (done = resolve))),
+  });
+  await render(api);
+  await click(deleteButton("antwoord kort"));
+  const button_ = deleteButton("antwoord kort") as HTMLButtonElement;
+  expect(button_.disabled).toBe(true);
+  await click(button_);
+  expect(api.deleteMemory).toHaveBeenCalledTimes(1);
+  await act(async () => done(false));
+  expect(button_.disabled).toBe(false);
+  expect(document.activeElement).toBe(button_);
+});
+
+test("Wis alles asks first; cancel keeps, yes deletes", async () => {
+  const api = withMemories();
+  await render(api);
+  expect(c.memoriesDeleteAll).toBe("Wis alles");
+  expect(instinctCopy.en.memoriesDeleteAll).toBe("Delete all");
+  await click(button(c.memoriesDeleteAll));
+  expect(api.deleteAllMemories).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(button(c.turnOffConfirmNo));
+  await click(button(c.turnOffConfirmNo));
+  expect(document.activeElement).toBe(button(c.memoriesDeleteAll));
+  expect(memoryTexts()).toHaveLength(2);
+  await click(button(c.memoriesDeleteAll));
+  await click(button(c.memoriesDeleteAllYes));
+  expect(api.deleteAllMemories).toHaveBeenCalledTimes(1);
+  expect(container!.textContent).toContain(c.memoriesEmpty);
+  expect(button(c.memoriesDeleteAll)).toBeUndefined();
+});
+
+test("a failed delete all keeps the list and says so", async () => {
+  await render(withMemories({ deleteAllMemories: vi.fn(async () => false) }));
+  await click(button(c.memoriesDeleteAll));
+  await click(button(c.memoriesDeleteAllYes));
+  expect(memoryTexts()).toHaveLength(2);
+  expect(container!.textContent).toContain(c.feed.deleteFailed);
+});
+
+test("no memories is one line; a failed load does not claim there are none", async () => {
+  await render(fakeApi(load({ settings: on() })));
+  expect(container!.textContent).toContain(c.memoriesEmpty);
+  expect(button(c.memoriesDeleteAll)).toBeUndefined();
+  act(() => root!.unmount());
+  container!.remove();
+  await render(withMemories({ listMemories: vi.fn(async () => ({ kind: "error" as const })) }));
+  expect(container!.textContent).toContain(c.memoriesLoadFailed);
+  expect(container!.textContent).not.toContain(c.memoriesEmpty);
+});
+
+test("the list is not shown, or read, while the daily message is off", async () => {
+  const api = fakeApi(load());
+  await render(api);
+  // A consent block carries the same words, so look for the list's own heading.
+  const headings = [...container!.querySelectorAll("h3")].map((h) => h.textContent);
+  expect(headings).not.toContain(c.memoriesHeading);
+  expect(api.listMemories).not.toHaveBeenCalled();
 });

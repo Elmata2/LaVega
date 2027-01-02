@@ -3,6 +3,8 @@ import {
   agentApi,
   type AgentApi,
   type AgentChannelName,
+  type AgentMemoriesLoad,
+  type AgentMemoryRecord,
   type AgentSettingsInput,
   type AgentSettingsRecord,
 } from "../api.js";
@@ -95,6 +97,7 @@ export default function AgentSettings({
   const [wa, setWa] = useState<WaState>({ status: "unlinked", number: null });
   /* Separate from the daily-message consent: WhatsApp questions go to the AI provider. */
   const [aiConsent, setAiConsent] = useState(false);
+  const [showBlocks, setShowBlocks] = useState(false);
   const codeRef = useRef<HTMLElement>(null);
   const linkRef = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<"code" | "link" | null>(null);
@@ -461,7 +464,7 @@ export default function AgentSettings({
           ) : (
             <p className="cell-sub">{c.switchLabel}</p>
           )}
-          <p data-testid="instinct-consent">{c.consent}</p>
+          <ConsentBlocks blocks={c.consent} />
           <p className="cell-sub">
             <a href="/privacy" target="_blank" rel="noopener noreferrer">
               {c.privacyLink}
@@ -570,15 +573,31 @@ export default function AgentSettings({
               : ""}
         </p>
         {enabled && (wa.status === "unlinked" || wa.status === "timed-out") && (
-          <p>
-            <label>
+          <div className="max-w-[65ch]">
+            <label className="mb-3 flex items-start gap-2 leading-normal">
               <input
                 type="checkbox"
+                className="mt-[0.2em] shrink-0"
                 checked={aiConsent}
                 onChange={(e) => setAiConsent(e.target.checked)}
-              />{" "}
-              {c.whatsappAiConsent}
-            </label>{" "}
+              />
+              <span>
+                {c.whatsappAiConsent},{" "}
+                {stale ? (
+                  c.whatsappAiConsentAbove
+                ) : (
+                  <button
+                    type="button"
+                    className="border-0 bg-transparent p-0 text-[length:inherit] text-accent underline"
+                    aria-expanded={showBlocks}
+                    onClick={() => setShowBlocks((v) => !v)}
+                  >
+                    {c.whatsappAiConsentHere}
+                  </button>
+                )}
+                .
+              </span>
+            </label>
             {wa.status === "timed-out" && (
               <>
                 <span role="alert" className="text-warn">
@@ -595,7 +614,8 @@ export default function AgentSettings({
             >
               {c.whatsappLink}
             </Button>
-          </p>
+            {!stale && showBlocks && <ConsentBlocks blocks={c.consent} />}
+          </div>
         )}
         {wa.status === "linking" && (
           <div role="group" aria-label={c.whatsapp}>
@@ -684,6 +704,8 @@ export default function AgentSettings({
       )}
       <p className="cell-sub">{c.offNote}</p>
 
+      {enabled && <MemoryList locale={locale} api={api} />}
+
       {!hideStored && (
         <>
           <h3>{c.storedHeading}</h3>
@@ -695,6 +717,165 @@ export default function AgentSettings({
         </>
       )}
     </Shell>
+  );
+}
+
+/* What LaVega remembers from WhatsApp. "Wis alles" asks first, like turning off:
+ * focus goes to the safe button on open and back to the trigger on cancel. */
+function MemoryList({ locale, api }: { locale: Locale; api: AgentApi }) {
+  const c = instinctCopy[locale];
+  const ids = useId();
+  const [load, setLoad] = useState<AgentMemoriesLoad | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  /* The one being deleted, and where the focus goes when that ends: the button is disabled
+   * meanwhile and may be gone after, and focus would fall to the page. */
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
+  const focusAfter = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (deleting !== null || focusAfter.current === null) return;
+    (deleteRefs.current.get(focusAfter.current) ?? headingRef.current)?.focus();
+    focusAfter.current = null;
+  }, [deleting]);
+
+  useEffect(() => {
+    alive.current = true;
+    void api.listMemories().then((res) => {
+      if (alive.current) setLoad(res);
+    });
+    return () => {
+      alive.current = false;
+    };
+    // The api object is stable for the life of the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+    // After "delete all" the trigger is gone: the heading takes the focus.
+    else if (wasOpen.current) (triggerRef.current ?? headingRef.current)?.focus();
+    wasOpen.current = confirming;
+  }, [confirming]);
+
+  const drop = (gone: (m: AgentMemoryRecord) => boolean) =>
+    setLoad((cur) =>
+      cur?.kind === "ok" ? { kind: "ok", memories: cur.memories.filter((m) => !gone(m)) } : cur,
+    );
+
+  async function remove(id: string) {
+    setDeleteFailed(false);
+    setDeleting(id);
+    const ok = await api.deleteMemory(id);
+    if (!alive.current) return;
+    const at = memories.findIndex((m) => m.id === id);
+    const next = memories[at + 1] ?? memories[at - 1];
+    focusAfter.current = ok ? (next?.id ?? "") : id;
+    if (ok) drop((m) => m.id === id);
+    else setDeleteFailed(true);
+    setDeleting(null);
+  }
+
+  async function removeAll() {
+    setBusy(true);
+    setDeleteFailed(false);
+    const ok = await api.deleteAllMemories();
+    if (!alive.current) return;
+    setBusy(false);
+    if (ok) drop(() => true);
+    else setDeleteFailed(true);
+    setConfirming(false);
+  }
+
+  const memories = load?.kind === "ok" ? load.memories : [];
+
+  return (
+    <>
+      <h3 ref={headingRef} tabIndex={-1}>
+        {c.memoriesHeading}
+      </h3>
+      {load === null ? null : load.kind === "error" ? (
+        <p role="alert" className="text-warn">
+          {c.memoriesLoadFailed}
+        </p>
+      ) : memories.length === 0 ? (
+        <p className="cell-sub">{c.memoriesEmpty}</p>
+      ) : (
+        <>
+          <ul aria-label={c.memoriesHeading} className="m-0 list-none p-0">
+            {memories.map((m) => (
+              <li
+                key={m.id}
+                className="flex items-start justify-between gap-3 border-b border-line py-3"
+              >
+                <p className="m-0">{m.text}</p>
+                <Button
+                  ref={(el: HTMLButtonElement | null) => {
+                    if (el) deleteRefs.current.set(m.id, el);
+                    else deleteRefs.current.delete(m.id);
+                  }}
+                  aria-label={`${c.deleteItem}: ${m.text}`}
+                  disabled={busy || deleting !== null}
+                  onClick={() => void remove(m.id)}
+                >
+                  {c.deleteItem}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3">
+            <Button
+              ref={triggerRef}
+              disabled={busy || confirming}
+              onClick={() => setConfirming(true)}
+            >
+              {c.memoriesDeleteAll}
+            </Button>
+          </p>
+        </>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-label={c.memoriesDeleteAll} aria-describedby={`${ids}-all`}>
+          <p id={`${ids}-all`}>{c.memoriesDeleteAllConfirm}</p>
+          <Button variant="primary" disabled={busy} onClick={() => void removeAll()}>
+            {c.memoriesDeleteAllYes}
+          </Button>{" "}
+          <Button ref={cancelRef} disabled={busy} onClick={() => setConfirming(false)}>
+            {c.turnOffConfirmNo}
+          </Button>
+        </div>
+      )}
+      {deleteFailed && (
+        <p role="alert" className="text-warn">
+          {c.feed.deleteFailed}
+        </p>
+      )}
+    </>
+  );
+}
+
+/* The consent text as small headed lists, capped at a readable line length. */
+function ConsentBlocks({ blocks }: { blocks: (typeof instinctCopy)["nl"]["consent"] }) {
+  return (
+    <div data-testid="instinct-consent" className="mb-3 max-w-[65ch]">
+      {blocks.map((b) => (
+        <div key={b.heading} className="mt-4">
+          <h4 className="m-0 mb-1 text-[0.9rem] font-semibold">{b.heading}</h4>
+          <ul className="m-0 list-disc space-y-1 pl-5 text-[0.9rem]">
+            {b.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 

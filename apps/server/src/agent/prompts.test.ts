@@ -43,6 +43,10 @@ test("archived tabs fall back to the two charters; the invoice extractor still l
   expect(loadAgentPrompt("facturen-extract")).not.toBe(composePrompt("_base.md"));
 });
 
+test("the WhatsApp prompt file is on disk", () => {
+  expect(composePrompt("_assistant_whatsapp.md")).toContain("CHANNEL whatsapp");
+});
+
 test("overview no longer points at the archived tabs", () => {
   expect(composePrompt("overview.md")).not.toContain("Belasting, Facturen");
 });

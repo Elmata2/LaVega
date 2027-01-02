@@ -91,6 +91,9 @@ describe("AgentSettings state machine guards", () => {
       listFeed: vi.fn(async () => ({ kind: "ok" as const, events: [], next: null })),
       deleteEvent: vi.fn(async () => true),
       deleteConversation: vi.fn(async () => true),
+      listMemories: vi.fn(async () => ({ kind: "ok" as const, memories: [] })),
+      deleteMemory: vi.fn(async () => true),
+      deleteAllMemories: vi.fn(async () => true),
     };
 
     mount(<AgentSettings locale="nl" api={api} browser={browser} />);

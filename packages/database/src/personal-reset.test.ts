@@ -27,6 +27,7 @@ const DELETED = [
   "personal.agent_events",
   "personal.agent_push_subscriptions",
   "personal.agent_mirror",
+  "personal.agent_memories",
   "personal.agent_state",
   "personal.agent_settings",
 ] as const;
@@ -97,6 +98,8 @@ async function seed(id: string, tag: string): Promise<void> {
     INSERT INTO personal.net_worth_totals (user_id, date, total_cents)
       VALUES (${e(id)}, '2026-11-01', 100);
     INSERT INTO personal.agent_settings (user_id, enabled) VALUES (${e(id)}, true);
+    INSERT INTO personal.agent_memories (user_id, id, kind, text_blob)
+      VALUES (${e(id)}, gen_random_uuid(), 'goal', '\\x01');
     INSERT INTO personal.agent_state (user_id, last_sent_date) VALUES (${e(id)}, '2026-11-01');
     INSERT INTO personal.agent_mirror (user_id, payload_blob) VALUES (${e(id)}, '\\x01');
     INSERT INTO personal.agent_push_subscriptions (user_id, endpoint_hash, subscription_blob)
@@ -144,7 +147,7 @@ beforeEach(async () => {
       DELETE FROM personal.agent_whatsapp; DELETE FROM personal.agent_link_codes;
       DELETE FROM personal.agent_events; DELETE FROM personal.agent_push_subscriptions;
       DELETE FROM personal.agent_mirror; DELETE FROM personal.agent_state;
-      DELETE FROM personal.agent_settings;
+      DELETE FROM personal.agent_settings; DELETE FROM personal.agent_memories;
       DELETE FROM personal.ai_usage;
       DELETE FROM investing.api_tokens;
       DELETE FROM investing.broker_vaults; DELETE FROM investing.preferences;

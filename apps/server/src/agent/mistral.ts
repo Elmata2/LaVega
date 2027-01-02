@@ -183,7 +183,8 @@ export function createMistralProvider(
       const data = await res.json();
       const content = data.choices?.[0]?.message?.content;
       if (typeof content !== "string") {
-        console.error(`mistral chat onverwachte respons: ${JSON.stringify(data).slice(0, 2000)}`);
+        /* No body in the log: this call carries the user's own words in the memory step. */
+        console.error("mistral chat onverwachte respons");
         throw new Error("onverwachte respons");
       }
       const usage = parseMistralUsage(data);
@@ -197,7 +198,7 @@ export function createMistralProvider(
       return { text: content, usage };
     },
 
-    async chatWithTools({ system, messages, tools, toolChoice, maxTokens }) {
+    async chatWithTools({ system, messages, tools, toolChoice, maxTokens, signal }) {
       const startedAt = Date.now();
       const res = await fetchWithTimeout(
         `${BASE_URL}/chat/completions`,
@@ -239,6 +240,7 @@ export function createMistralProvider(
         },
         DEFAULT_TIMEOUT_MS,
         "chat",
+        signal,
       );
       if (!res.ok) throw new MistralHttpError(res.status, "chat", await errorBody(res));
       const data = await res.json();

@@ -150,7 +150,20 @@ export const WORST_CASE_CENTS: Record<AiUsage["route"], number> = {
   travel: 20,
   "portfolio-persona": 1,
   "sector-inference": 1,
-  "instinct-reply": 3,
+  /* One WhatsApp answer on the medium model (USD 1.50 in, 7.50 out per million), at the
+   * limits of reply.ts, memory.ts and the chat tools, two characters a token:
+   *   memory step: prompt, a full list and 9 user messages = 23k chars = 11,473 tokens in,
+   *     500 out
+   *   prompt, calendar, tool schemas, a full memory list, 8 x 1,000 history and the
+   *     question = 35.2k chars = 17,616 tokens
+   *   tool results 6 x 12 KiB = 36,864 tokens
+   *   model calls: 3 rounds (a forced retry uses one of them) + 2 guard rewrites = 5
+   *   input: 11,473 + 17,616 + 4 x (17,616 + 36,864) + earlier outputs (1+2+3+4) x 700
+   *     = 254,009
+   *   output: 500 + 5 x 700 = 4,000
+   *   USD 0.381 + 0.030 = 0.411, times 0.92 = 38 euro cents; held at 40.
+   * An average question costs about 2 cents. reply.test.ts recomputes the bound. */
+  "instinct-reply": 40,
   /* One round of the Assistent chat on the small model. The body is capped at
    * 200 KiB; dense JSON at that size is about 1.5 to 2 cents of input, so the
    * reservation is 3. A typical round costs about 0.05 cent. */

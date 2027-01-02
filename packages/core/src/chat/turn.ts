@@ -1,6 +1,6 @@
 import type { AgentToolDefinition } from "../agentTools.js";
 import { scrubIdentifiers } from "../categorize.js";
-import { checkAdvice, checkNumbers, dataStringsOf, plainFacts } from "./guards.js";
+import { checkAdvice, checkNumbers, claimsNoData, dataStringsOf, plainFacts } from "./guards.js";
 import { runChatTool } from "./tools.js";
 
 /* The assistant chat's turn loop: one user question, the tool rounds, the guards.
@@ -28,6 +28,24 @@ const NUMBER_CORRECTION =
   /^Gebruik alleen bedragen uit de resultaten\. Deze komen er niet in voor: .{0,300}\. Schrijf het antwoord opnieuw, zonder zelf te rekenen\.$/s;
 export const CHAT_ADVICE_CORRECTION =
   "Geef geen financieel advies en beveel niets aan of ken niets de beste toe. Schrijf het antwoord opnieuw met alleen feiten uit de resultaten.";
+
+export const CHAT_FIGURE_CORRECTION =
+  "Noem het bedrag uit de resultaten. Schrijf het antwoord opnieuw, zonder zelf te rekenen.";
+
+const NONZERO_AMOUNT = /"cents":-?[1-9]/;
+/* A figureless answer that is still an answer: nothing there, or data missing. */
+const NEEDS_NO_FIGURE = [
+  /\b(?:niets|niks|geen|nothing)\b/i,
+  /\bniet (?:meegeteld|meegenomen|beschikbaar|zichtbaar|gelezen|(?:kunnen|kon|kan) )/i,
+  /\b(?:kon|kan)\b[^.!?]*\bniet\b/i,
+  /\b(?:not (?:included|available|visible)|cannot|can't|could ?n[o'’]t)\b/i,
+  /\b(?:alleen in de app|only in the app)\b/i,
+];
+const lacksFigure = (text: string): boolean =>
+  !/\d/.test(text) && !claimsNoData(text) && !NEEDS_NO_FIGURE.some((re) => re.test(text));
+
+const LOOK_IT_UP =
+  "Roep eerst een tool aan en antwoord alleen met wat daarin staat. Schrijf het antwoord opnieuw.";
 
 export type LoopUserMessageKind = "nudge" | "number-correction" | "advice-correction";
 
@@ -103,10 +121,12 @@ export type ChatStepResult =
   | { type: "tool_calls"; calls: ChatToolCall[] }
   | { type: "answer"; text: string };
 
-/** One model call. `noTools` asks the proxy to withhold the tools for this call. */
+/** One model call. `noTools` asks the proxy to withhold the tools for this call;
+ *  `forceTool` asks it to make the model call one. */
 export type ChatStep = (request: {
   messages: ChatTurnMessage[];
   noTools: boolean;
+  forceTool?: boolean;
 }) => Promise<ChatStepResult>;
 
 export type ChatHistoryMessage = { role: "user" | "assistant"; content: string };
@@ -135,7 +155,7 @@ export type ChatTurnPhase =
     }
   | {
       readonly kind: "guard_regen";
-      readonly guard: "numbers" | "advice";
+      readonly guard: "numbers" | "advice" | "figure";
       readonly round: number;
       readonly calls: number;
       readonly numberRegenUsed: boolean;
@@ -155,7 +175,10 @@ const INITIAL_PHASE: Extract<ChatTurnPhase, { kind: "tool_round" }> = {
 
 type ActivePhase = Exclude<ChatTurnPhase, { kind: "done" }>;
 
-function prepareStep(phase: ActivePhase): {
+function prepareStep(
+  phase: ActivePhase,
+  maxRounds: number,
+): {
   noTools: boolean;
   shouldNudge: boolean;
   nextPhase: ActivePhase;
@@ -164,7 +187,7 @@ function prepareStep(phase: ActivePhase): {
     return { noTools: true, shouldNudge: false, nextPhase: phase };
   }
   const round = phase.round + 1;
-  const noTools = phase.toolsClosed || round >= CHAT_MAX_ROUNDS;
+  const noTools = phase.toolsClosed || round >= maxRounds;
   const shouldNudge = noTools && !phase.nudged;
   return {
     noTools,
@@ -238,7 +261,20 @@ export async function runChatTurn(input: {
   step: ChatStep;
   /** Called once per round that asks for tools, with the tool names only. */
   onRound?: (toolNames: string[]) => void;
+  /** Model calls while tools are possible; the last one is answer-only. */
+  maxRounds?: number;
+  /** False: an amount from an earlier message, either side, no longer counts as checked. */
+  trustEarlierFigures?: boolean;
+  /** True: an answer with an unchecked figure while no tool has succeeded, or saying there
+   *  is nothing without any tool call, is retried once with a forced tool call while
+   *  rounds are left. */
+  forceToolWhenUnchecked?: boolean;
+  /** Set when the user asked for an amount: an answer without any figure, after a tool
+   *  returned one, is asked for once more; a second one ends as "facts". */
+  askForFigure?: boolean;
 }): Promise<ChatTurnOutcome> {
+  const maxRounds = input.maxRounds ?? CHAT_MAX_ROUNDS;
+  const trusted = input.trustEarlierFigures ?? true;
   const question = scrubIdentifiers(input.question).slice(0, CHAT_MAX_QUESTION_CHARS);
   const earlier = input.history.slice(-CHAT_MAX_HISTORY);
   const messages: ChatTurnMessage[] = [
@@ -248,26 +284,39 @@ export async function runChatTurn(input: {
     })),
     { role: "user", content: question },
   ];
-  const userTexts = [question, ...earlier.filter((m) => m.role === "user").map((m) => m.content)];
-  const earlierAnswers = earlier.filter((m) => m.role === "assistant").map((m) => m.content);
+  const sources = trusted ? earlier : [];
+  const userTexts = [question, ...sources.filter((m) => m.role === "user").map((m) => m.content)];
+  const earlierAnswers = sources.filter((m) => m.role === "assistant").map((m) => m.content);
   const results: string[] = [];
   const usedIds = new Set<string>();
 
   let phase: ChatTurnPhase = INITIAL_PHASE;
+  let forceTool = false;
+  let forced = false;
+  let amountReturned = false;
+  let figureAsked = false;
+  /* After the request for the amount, a turn that gives nothing else has failed. */
+  const unfinished = (): ChatTurnOutcome =>
+    figureAsked
+      ? { kind: "facts", lines: plainFacts(results) }
+      : { kind: "no-answer", reason: "no-answer" };
 
-  for (let steps = 0; steps < CHAT_MAX_STEPS && phase.kind !== "done"; steps += 1) {
-    const prepared = prepareStep(phase);
+  for (let steps = 0; steps < maxRounds + 2 && phase.kind !== "done"; steps += 1) {
+    const prepared = prepareStep(phase, maxRounds);
     phase = prepared.nextPhase;
     if (prepared.shouldNudge) {
       messages.push({ role: "user", content: NO_MORE_TOOLS });
     }
 
-    const out = await input.step({ messages, noTools: prepared.noTools });
+    const out = await input.step({
+      messages,
+      noTools: prepared.noTools,
+      ...(forceTool ? { forceTool } : {}),
+    });
+    forceTool = false;
 
     if (out.type === "tool_calls") {
-      if (prepared.noTools || out.calls.length === 0) {
-        return { kind: "no-answer", reason: "no-answer" };
-      }
+      if (prepared.noTools || out.calls.length === 0) return unfinished();
       /* Ids must be unique across the whole question or the server refuses the body. */
       const fresh = out.calls.map((c): ChatToolCall => {
         let id = VALID_ID.test(c.id) ? c.id : `call${usedIds.size + 1}`;
@@ -298,6 +347,7 @@ export async function runChatTurn(input: {
         calls += 1;
         const run = await runChatTool(input.tools, c.name, c.args);
         if (run.ok) results.push(run.content);
+        amountReturned ||= run.ok && NONZERO_AMOUNT.test(run.content);
         messages.push({ role: "tool", toolCallId: c.id, name: c.name, content: run.content });
       }
       if (calls >= CHAT_MAX_CALLS) toolsClosed = true;
@@ -315,11 +365,61 @@ export async function runChatTurn(input: {
 
     const text = out.text.trim();
     const numbers = checkNumbers(text, { results, user: userTexts, earlier: earlierAnswers });
+    /* Nothing was looked up, and the next round may still call a tool: make it. */
+    if (
+      input.forceToolWhenUnchecked &&
+      !forced &&
+      phase.kind === "tool_round" &&
+      !phase.toolsClosed &&
+      phase.round + 1 < maxRounds &&
+      text !== "" &&
+      ((!numbers.ok && results.length === 0) || (phase.calls === 0 && claimsNoData(text)))
+    ) {
+      forced = true;
+      forceTool = true;
+      messages.push(
+        { role: "assistant", content: text },
+        {
+          role: "user",
+          content: numbers.ok
+            ? LOOK_IT_UP
+            : `${CHAT_NUMBER_CORRECTION_PREFIX} Deze komen er niet in voor: ${numbers.offending.join(", ")}. ${LOOK_IT_UP}`,
+        },
+      );
+      if (!numbers.ok) phase = { ...phase, numberRegenUsed: true };
+      continue;
+    }
     const hasAdvice = numbers.ok && checkAdvice(text, dataStringsOf(results)).length > 0;
+    if (
+      input.askForFigure &&
+      amountReturned &&
+      text !== "" &&
+      numbers.ok &&
+      !hasAdvice &&
+      lacksFigure(text)
+    ) {
+      if (figureAsked) return unfinished();
+      figureAsked = true;
+      messages.push(
+        { role: "assistant", content: text },
+        { role: "user", content: CHAT_FIGURE_CORRECTION },
+      );
+      phase = {
+        kind: "guard_regen",
+        guard: "figure",
+        round: phase.round,
+        calls: phase.calls,
+        numberRegenUsed: phase.numberRegenUsed,
+        adviceRegenUsed: phase.adviceRegenUsed,
+      };
+      continue;
+    }
     const transition = transitionAnswer(phase, text, { numbers, hasAdvice, results });
     if (transition.appendMessages) messages.push(...transition.appendMessages);
     phase = transition.phase;
   }
 
-  return phase.kind === "done" ? phase.outcome : { kind: "no-answer", reason: "no-answer" };
+  if (phase.kind !== "done") return unfinished();
+  const { outcome } = phase;
+  return figureAsked && outcome.kind === "no-answer" ? unfinished() : outcome;
 }

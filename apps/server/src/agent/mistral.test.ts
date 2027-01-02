@@ -685,3 +685,24 @@ test("chatWithTools: an unexpected body throws a fixed error and logs nothing", 
   expect(JSON.stringify(errSpy.mock.calls)).not.toContain("SENTINEL-BODY");
   errSpy.mockRestore();
 });
+
+test("chatWithTools: the caller's signal reaches fetch and aborts the call", async () => {
+  fetchMock.mockImplementation(
+    (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+      }),
+  );
+  const controller = new AbortController();
+  const provider = createMistralProvider("sk-test", "mistral-small-latest");
+  const pending = provider.chatWithTools({
+    system: "s",
+    messages: [{ role: "user", content: "x" }],
+    tools: TOOLS,
+    toolChoice: "auto",
+    maxTokens: 700,
+    signal: controller.signal,
+  });
+  controller.abort(new Error("deadline"));
+  await expect(pending).rejects.toThrow("deadline");
+});

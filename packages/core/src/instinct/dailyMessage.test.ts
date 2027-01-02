@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Account, Tx } from "../model.js";
-import { addDays } from "./candidates.js";
+import { addDays, upcomingRenewals } from "./candidates.js";
 import { dailyMessage } from "./dailyMessage.js";
 import { TIPS, type Tip } from "./tips.js";
 import type { DailyInput } from "./types.js";
@@ -224,5 +224,29 @@ describe("dailyMessage without bank data (W5)", () => {
     const monthly = ["2026-08-12", "2026-09-12", "2026-10-12"].map((d) => tx(d, -9.99, "StreamCo"));
     expect(dailyMessage(input({ txs: monthly }))?.kind).toBe("deadline");
     expect(dailyMessage(input({ txs: monthly, noBankData: true }))).toBeNull();
+  });
+});
+
+describe("own transfers are not subscriptions", () => {
+  const savings = "NL02INGB0000000002";
+  const accounts = [acc(), acc({ key: savings, iban: savings, name: "Spaarrekening" })];
+  const dates = ["2026-08-12", "2026-09-12", "2026-10-12"];
+  const marked = dates.map((d) => tx(d, -250, "J Jansen", { category: "Eigen overboeking" }));
+  const byIban = dates.map((d) => tx(d, -250, "Potje", { description: savings }));
+
+  it.each([
+    ["by category", marked],
+    ["by own IBAN", byIban],
+  ])("announces no renewal for a transfer marked %s", (_how, txs) => {
+    expect(upcomingRenewals(input({ txs, accounts }), 3)).toEqual([]);
+  });
+
+  it("counts no transfer towards the subscription tips", () => {
+    const names = ["Netflix", "Spotify", "Basic Fit", "Disney Plus", "Videoland"];
+    const txs = names.flatMap((name) =>
+      dates.map((d) => tx(d, -10, name, { category: "Eigen overboeking" })),
+    );
+    const tip = TIPS.find((t) => t.id === "many-subscriptions")!;
+    expect(tip.when({}, input({ txs, accounts }))).toBe(false);
   });
 });

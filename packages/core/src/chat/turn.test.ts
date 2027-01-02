@@ -443,3 +443,39 @@ describe("bounded regeneration state machine", () => {
     expect(nudges).toHaveLength(0);
   });
 });
+
+describe("a second channel: stricter figures and fewer rounds", () => {
+  const history = [
+    { role: "user" as const, content: "En vorige week? Was het € 61,20?" },
+    { role: "assistant" as const, content: "Toen was het € 54,30." },
+  ];
+  const ask = (text: string, trustEarlierFigures?: boolean) =>
+    runChatTurn({
+      question: "Hoeveel was het?",
+      history,
+      tools: tools(),
+      step: script(answer(text), answer(text)).step,
+      trustEarlierFigures,
+    });
+
+  it("strict figures reject an amount that is only in an earlier message", async () => {
+    for (const text of ["Het was € 54,30.", "Het was € 61,20."]) {
+      expect((await ask(text, false)).kind).toBe("facts");
+      expect((await ask(text)).kind).toBe("answer");
+    }
+  });
+
+  it("maxRounds 3 makes the third model call answer-only", async () => {
+    const round = (id: string) => calls(call(id, "spending_on_day", { date: "2026-11-17" }));
+    const s = script(round("c1"), round("c2"), answer("Ok."));
+    const out = await runChatTurn({
+      question: "Wat gaf ik uit?",
+      history: [],
+      tools: tools(),
+      step: s.step,
+      maxRounds: 3,
+    });
+    expect(out.kind).toBe("answer");
+    expect(s.requests.map((r) => r.noTools)).toEqual([false, false, true]);
+  });
+});

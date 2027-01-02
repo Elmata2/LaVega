@@ -12,6 +12,7 @@ const USER_DATA_TABLES = [
   "personal.agent_events",
   "personal.agent_push_subscriptions",
   "personal.agent_mirror",
+  "personal.agent_memories",
   "personal.agent_state",
   "personal.agent_settings",
   "personal.eb_daily_reads",
@@ -158,6 +159,7 @@ export const PERSONAL_RESET_TABLES = [
   "personal.agent_events",
   "personal.agent_push_subscriptions",
   "personal.agent_mirror",
+  "personal.agent_memories",
   "personal.agent_state",
   "personal.agent_settings",
 ] as const;

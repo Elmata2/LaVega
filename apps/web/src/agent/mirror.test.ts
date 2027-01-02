@@ -1,6 +1,7 @@
 import {
   ownAccounts,
   spendOf,
+  type Account,
   upgradeRules,
   type PlanResult,
   type Rule,
@@ -8,8 +9,15 @@ import {
   type ScheduledFlow,
   type Tx,
 } from "@lavega/core";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { buildMirror, createMirrorSync, fetchAgentStatus } from "./mirror.js";
+import {
+  buildMirror,
+  businessAccountKeys,
+  createMirrorSync,
+  fetchAgentStatus,
+  hashAccountKeys,
+} from "./mirror.js";
 
 const NOW = new Date("2026-11-10T09:00:00Z");
 
@@ -292,4 +300,32 @@ test("fetchAgentStatus: a 500, a 401 or a thrown error is unknown, never a false
   );
   expect(await fetchAgentStatus()).toBe("unknown");
   vi.unstubAllGlobals();
+});
+
+const acct = (key: string, entity: string, iban = key): Account =>
+  ({ key, iban, entity, name: "Rekening", bank: "ING", currency: "EUR", balance: 0 }) as Account;
+const PROFILES = [{ entity: "BV1", scope: "business" as const }];
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+test("business accounts go as hashes of the account key, never as a key", async () => {
+  const keys = businessAccountKeys(
+    [acct("NL00TEST0000000001", ""), acct("NL00TEST0000000002", "BV1")],
+    PROFILES,
+  );
+  const hashes = await hashAccountKeys(keys);
+  expect(hashes).toEqual([sha("lavega-account:NL00TEST0000000002")]);
+  const json = JSON.stringify(
+    buildMirror({ rules: [], flows: [], plan: null, now: NOW, businessAccounts: hashes }),
+  );
+  expect(json).not.toContain("NL00TEST");
+});
+
+test("an account keyed by something else also sends its IBAN, at most 50 in all", async () => {
+  // A merged account can keep the CSV key while the server keys it by IBAN.
+  expect(businessAccountKeys([acct("123456", "BV1", "NL00TEST0000000003")], PROFILES)).toEqual([
+    "123456",
+    "NL00TEST0000000003",
+  ]);
+  const many = Array.from({ length: 60 }, (_, n) => acct(`k${n}`, "BV1", ""));
+  expect(businessAccountKeys(many, PROFILES)).toHaveLength(50);
 });

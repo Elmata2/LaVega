@@ -18,6 +18,7 @@ const TABLES = [
   "agent_mirror",
   "agent_state",
   "agent_settings",
+  "agent_memories",
 ] as const;
 
 let pglite: PGlite;
@@ -134,6 +135,7 @@ test("mirror round-trips encrypted", async () => {
     rules: [{ id: "r1", match: "ALBERT HEIJN", category: "boodschappen" }],
     dueDates: [{ kind: "vat" as const, label: "BTW Q4", date: "2027-01-31" }],
     cardOffer: { name: "Card X", yearlyGainCents: 6000, computedAt: "2026-11-10T00:00:00.000Z" },
+    businessAccounts: ["a1".repeat(32)],
   };
   await repo().putMirror(mirror);
   expect(await repo().getMirror()).toEqual(mirror);
@@ -160,11 +162,12 @@ test("push subscriptions are stored sealed, keyed by endpoint hash, and deletabl
   expect(await repo().listPush()).toEqual([]);
 });
 
-test("deleteAll empties all five tables for the user and leaves user B alone", async () => {
+test("deleteAll empties all the user's tables for the user and leaves user B alone", async () => {
   for (const user of ["a", "b"]) {
     const r = repo(user);
     await r.putSettings(settings);
     await r.putState({ lastTipDate: "2026-11-09" });
+    await r.saveMemory({ kind: "goal", text: "minder uit eten" });
     await r.putMirror({ rules: [], dueDates: [], cardOffer: null });
     await r.putPush({ endpoint: `https://push.example/${user}` });
     await r.appendEvent({
@@ -502,4 +505,43 @@ test("createLinkCode takes the settings lock before it touches link codes (A5)",
   expect(statements[firstLinkTouch]).toMatch(/agent_settings/);
   expect(statements.some((s) => /DELETE FROM personal\.agent_link_codes/.test(s))).toBe(false);
   await pglite.exec("RESET ROLE; DELETE FROM personal.agent_link_codes; SET ROLE lavega_runtime;");
+});
+
+test("recentChat gives the WhatsApp questions and answers, oldest first, and nothing else", async () => {
+  const wa = (text: string, meta: Record<string, string>) =>
+    event(text, { channel: "whatsapp", body: { text, meta } });
+  const rows = [
+    wa("oud", { direction: "in" }),
+    wa("vraag 1", { direction: "in" }),
+    wa("antwoord 1", { direction: "out", kind: "answer" }),
+    wa("vaste melding", { direction: "out" }),
+    event("fout", { channel: "whatsapp", type: "error" }),
+    event("knop", {
+      channel: "whatsapp",
+      type: "approval_response",
+      body: { text: "knop", meta: { direction: "in" } },
+    }),
+    event("ander kanaal", { body: { text: "ander kanaal", meta: { direction: "in" } } }),
+    wa("vraag 2", { direction: "in" }),
+  ];
+  // One minute apart, the first a day too old: the test clock is too coarse to order them.
+  for (const [n, row] of rows.entries()) {
+    expect(await repo().appendEvent(row)).toBe("stored");
+    const age = n === 0 ? 25 * 60 : rows.length - n;
+    await raw(
+      `UPDATE personal.agent_events SET created_at = created_at - INTERVAL '${age} minutes' WHERE id = '${row.id}'`,
+    );
+  }
+  const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+  expect(await repo().recentChat(since, 8)).toEqual([
+    { id: rows[1]!.id, role: "user", content: "vraag 1" },
+    { id: rows[2]!.id, role: "assistant", content: "antwoord 1" },
+    { id: rows[7]!.id, role: "user", content: "vraag 2" },
+  ]);
+  expect((await repo().recentChat(since, 2)).map((m) => m.content)).toEqual([
+    "antwoord 1",
+    "vraag 2",
+  ]);
+  // Row-level security: another user sees nothing of it.
+  expect(await repo("b").recentChat(since, 8)).toEqual([]);
 });

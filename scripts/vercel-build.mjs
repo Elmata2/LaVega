@@ -101,7 +101,13 @@ await cp(`${root}/apps/server/src/agent/prompts`, `${functionDir}/prompts`, { re
 {
   const shipped = (await readdir(`${functionDir}/prompts`)).filter((f) => f.endsWith(".md"));
   if (shipped.length === 0) throw new Error("vercel-build: no agent prompts shipped");
-  for (const required of ["_base.md", "facturen-extract.md", "_instinct.md", "_assistant.md"])
+  for (const required of [
+    "_base.md",
+    "facturen-extract.md",
+    "_assistant.md",
+    "_assistant_whatsapp.md",
+    "_memory_step.md",
+  ])
     if (!shipped.includes(required))
       throw new Error(`vercel-build: ${required} did not ship into the function`);
 }
