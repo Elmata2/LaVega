@@ -16,6 +16,7 @@ import {
   fetchSessionItems,
   isConsentRejection,
   type EbSession,
+  type PaymentsCut,
 } from "../eb-routes.js";
 
 /* The agent's own, UNATTENDED read of the bank. Banks allow only a few of
@@ -49,11 +50,17 @@ function markOwnTransfer(
 
 /** What a read that stopped at the page limit is still complete for. The bank chooses the
  *  order, so it is taken from the booked rows; the day the read stopped on may be half read. */
-function readCut(accountKey: string, rows: EbTransaction[]): ReadCut {
+function readCut(accountKey: string, rows: EbTransaction[], cut: PaymentsCut): ReadCut {
   const days = rows
     .filter((t) => (t as { status?: string }).status !== "PDNG")
     .map((t) => mapEbTransaction(t, accountKey, "EUR").date)
     .filter(Boolean);
+  /* A period of unknown length is complete from the first payment the bank gave. */
+  const start =
+    cut.from === "unknown" ? days.reduce((a, b) => (a < b ? a : b), days[0] ?? "") : cut.from;
+  if (start === "") return { accountKey, unread: true };
+  const from = start === undefined ? {} : { from: start };
+  if (!cut.pages) return { accountKey, ...from };
   const first = days[0];
   const last = days.at(-1);
   if (!first || !last || first === last) return { accountKey, unread: true };
@@ -63,7 +70,7 @@ function readCut(accountKey: string, rows: EbTransaction[]): ReadCut {
     return { accountKey, unread: true };
   return newestFirst
     ? { accountKey, from: addDays(last, 1) }
-    : { accountKey, to: addDays(last, -1) };
+    : { accountKey, ...from, to: addDays(last, -1) };
 }
 
 export type BankState = {
@@ -139,9 +146,9 @@ export async function fetchForAgent(
       continue;
     }
     try {
-      const cutAccounts = new Set<unknown>();
-      const items = await fetchSessionItems(cfg, payload, UNATTENDED_DAYS, client, (a) =>
-        cutAccounts.add(a),
+      const cutAccounts = new Map<unknown, PaymentsCut>();
+      const items = await fetchSessionItems(cfg, payload, UNATTENDED_DAYS, client, (a, cut) =>
+        cutAccounts.set(a, cut),
       );
       const sTxs: Tx[] = [];
       const sAccounts: Account[] = [];
@@ -161,8 +168,8 @@ export async function fetchForAgent(
         }
         const key = ebAccountKey(raw);
         const iban = compactIban(raw.account_id?.iban);
-        if (cutAccounts.has(item.account))
-          sCuts.push(readCut(key, item.transactions as EbTransaction[]));
+        const cut = cutAccounts.get(item.account);
+        if (cut) sCuts.push(readCut(key, item.transactions as EbTransaction[], cut));
         sTxs.push(
           ...assignTxIds(
             (item.transactions as EbTransaction[])

@@ -750,6 +750,17 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
   });
 }
 
+/** What was not read: the payments past the page limit, and those before `from`, the first day
+ *  of the shorter period that the bank allowed ("unknown" when it does not say). */
+export type PaymentsCut = { pages: boolean; from?: string };
+
+/** One day inside the 90 days that banks allow when the consent is no longer fresh. */
+export const ALLOWED_LATER_DAYS = 89;
+
+function isPeriodRefused(e: unknown): boolean {
+  return e instanceof EnableBankingApiError && e.code === "WRONG_TRANSACTIONS_PERIOD";
+}
+
 /** Balances + a year of transactions for every account in one session.
  *
  *  Lifted out of the `/accounts` route so the refresh path runs EXACTLY this
@@ -761,8 +772,9 @@ export async function fetchSessionItems(
   session: EbSession,
   days = 365,
   client: typeof eb = eb,
-  /* Told about an account whose payments did not all fit in the page limit. */
-  onCut?: (account: unknown) => void,
+  /* Told about an account of which not every payment of the period was read: they did not fit in
+   * the page limit, or the bank allows only a shorter period. */
+  onCut?: (account: unknown, cut: PaymentsCut) => void,
   /* Set only when the user is online. The unattended read leaves it out. */
   psuHeaders?: Record<string, string>,
 ): Promise<Array<{ account: unknown; balances: unknown[]; transactions: unknown[] }>> {
@@ -781,19 +793,34 @@ export async function fetchSessionItems(
     };
     // Transactions are paginated via continuation_key; follow it (capped).
     const transactions: unknown[] = [];
+    type TxPage = { transactions?: unknown[]; continuation_key?: string };
     let cont: string | undefined;
+    let query = `date_from=${dateFrom}`;
+    let shorter: string | undefined;
     for (let page = 0; page < 20; page++) {
-      const q =
-        `date_from=${dateFrom}` + (cont ? `&continuation_key=${encodeURIComponent(cont)}` : "");
-      const txRes = (await get(`/accounts/${uid}/transactions?${q}`)) as {
-        transactions?: unknown[];
-        continuation_key?: string;
+      const read = () =>
+        get(
+          `/accounts/${uid}/transactions?${query}` +
+            (cont ? `&continuation_key=${encodeURIComponent(cont)}` : ""),
+        ) as Promise<TxPage>;
+      const readInstead = (next: string, from: string) => (e: unknown) => {
+        if (page > 0 || !isPeriodRefused(e)) throw e;
+        query = next;
+        shorter = from;
+        return read();
       };
+      /* About an hour after connecting, many banks allow only the last 90 days. A bank that
+       * refuses those too gives the longest period it allows, without saying which. */
+      const recent = isoDaysAgo(ALLOWED_LATER_DAYS);
+      const txRes = await read()
+        .catch(readInstead(`date_from=${recent}`, recent))
+        .catch(readInstead(`date_from=${dateFrom}&strategy=longest`, "unknown"));
       if (txRes.transactions) transactions.push(...txRes.transactions);
       cont = txRes.continuation_key;
       if (!cont) break;
     }
-    if (cont) onCut?.(account);
+    if (cont || shorter)
+      onCut?.(account, { pages: Boolean(cont), ...(shorter ? { from: shorter } : {}) });
     items.push({ account, balances: balancesRes.balances ?? [], transactions });
   }
   return items;
