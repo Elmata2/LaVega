@@ -713,3 +713,15 @@ test("EB production: the terms say consumers in the Netherlands, personal accoun
   expect(text).toContain("KvK 97080330");
   expect(text).not.toContain("kortstondige");
 });
+
+test("removing an account in the app is not said to end the bank link or the copy", async () => {
+  const html = privacyHtml;
+  expect(html).not.toContain("die bank verwijdert");
+  expect(html).not.toContain("disconnect or reconnect");
+  expect(html).toContain(
+    'Een rekening in de app verwijderen beëindigt de bankkoppeling op onze server niet; "Servergegevens verwijderen" doet dat wel, en de koppeling eindigt ook als je toestemming bij je bank afloopt.',
+  );
+  expect(html).toContain(
+    'Removing an account in the app does not end the bank link on our server; "Delete server data" does, and the link also ends when your consent at the bank ends.',
+  );
+});
