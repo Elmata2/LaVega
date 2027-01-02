@@ -19,6 +19,7 @@ const TABLES = [
   "agent_state",
   "agent_settings",
   "agent_memories",
+  "agent_bank_copy",
 ] as const;
 
 let pglite: PGlite;
@@ -176,6 +177,14 @@ test("deleteAll empties all the user's tables for the user and leaves user B alo
       type: "message",
       body: { text: "hoi" },
     });
+  }
+  for (const user of ["a", "b"]) {
+    await raw(
+      `INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob) VALUES ('s-${user}', '${user}', '\\x01')`,
+    );
+    await raw(
+      `INSERT INTO personal.agent_bank_copy VALUES ('${user}', 's-${user}', '\\x01', CURRENT_TIMESTAMP)`,
+    );
   }
   await repo("a").deleteAll();
   for (const table of TABLES) {

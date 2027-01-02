@@ -16,20 +16,21 @@ import { databaseOver, migratedTestDatabase } from "./testing.js";
  * of 0 means the row is gone and not merely hidden by a policy. */
 
 const DELETED = [
+  "personal.agent_settings",
+  "personal.agent_whatsapp",
   "personal.eb_sessions",
   "personal.eb_pending_auth",
   "personal.n8n_forwarding",
   "personal.vaults",
   "personal.net_worth_totals",
   // The Instinct agent, child-first as in the full erase (USER_DATA_TABLES).
-  "personal.agent_whatsapp",
   "personal.agent_link_codes",
   "personal.agent_events",
   "personal.agent_push_subscriptions",
   "personal.agent_mirror",
   "personal.agent_memories",
   "personal.agent_state",
-  "personal.agent_settings",
+  "personal.agent_bank_copy",
 ] as const;
 
 const KEPT_BY_USER_ID = [
@@ -98,6 +99,10 @@ async function seed(id: string, tag: string): Promise<void> {
     INSERT INTO personal.net_worth_totals (user_id, date, total_cents)
       VALUES (${e(id)}, '2026-11-01', 100);
     INSERT INTO personal.agent_settings (user_id, enabled) VALUES (${e(id)}, true);
+    INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob)
+      VALUES (${e(`copy-${tag}`)}, ${e(id)}, '\\x01');
+    INSERT INTO personal.agent_bank_copy (user_id, session_id, payload_blob, fetched_at)
+      VALUES (${e(id)}, ${e(`copy-${tag}`)}, '\\x01', CURRENT_TIMESTAMP);
     INSERT INTO personal.agent_memories (user_id, id, kind, text_blob)
       VALUES (${e(id)}, gen_random_uuid(), 'goal', '\\x01');
     INSERT INTO personal.agent_state (user_id, last_sent_date) VALUES (${e(id)}, '2026-11-01');
@@ -173,7 +178,7 @@ const count = (table: string, userId: string, column = "user_id") =>
     return result.rows[0]!.n;
   });
 
-test("PERSONAL_RESET_TABLES is the five personal tables plus the seven Instinct agent tables, in the specified order", () => {
+test("PERSONAL_RESET_TABLES is the five personal tables plus the Instinct agent tables, in the specified order", () => {
   expect([...PERSONAL_RESET_TABLES]).toEqual([...DELETED]);
 });
 
@@ -264,7 +269,7 @@ test("the full erase still removes everything the reset keeps (the two are diffe
   expect(await count("personal.vaults", "user-b")).toBe(1);
 });
 
-test("the exact statements: one transaction, tenant bound via set_config, twelve fixed DELETEs with the id as $1", async () => {
+test("the exact statements: one transaction, tenant bound via set_config, fixed DELETEs with the id as $1", async () => {
   const seen: { text: string; params: unknown[] | undefined }[] = [];
   const fake = databaseOver(async () => ({
     query: async (text: string, params?: unknown[]) => {

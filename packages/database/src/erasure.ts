@@ -6,7 +6,10 @@ import { requireUserId, withTenant, type Database } from "./connection.js";
  * should have to be considered here by a human, not silently swept up or —
  * worse — silently missed. Order is child-before-parent: agent memory
  * (0020) references investing.agent_threads, so its children go first. */
-const USER_DATA_TABLES = [
+export const USER_DATA_TABLES = [
+  /* Lock order of a bank copy write (putBankCopies): settings, WhatsApp link, bank links, then
+   * the copy. A delete in another order can deadlock with a write, unlink or reconnect. */
+  "personal.agent_settings",
   "personal.agent_whatsapp",
   "personal.agent_link_codes",
   "personal.agent_events",
@@ -14,9 +17,9 @@ const USER_DATA_TABLES = [
   "personal.agent_mirror",
   "personal.agent_memories",
   "personal.agent_state",
-  "personal.agent_settings",
   "personal.eb_daily_reads",
   "personal.eb_sessions",
+  "personal.agent_bank_copy",
   "personal.eb_pending_auth",
   "personal.n8n_forwarding",
   "investing.portfolio_letters",
@@ -146,6 +149,10 @@ export async function eraseUserData(
  * Investing, and an MCP token is read-only Investing access, so it belongs to
  * what survives. The full erase (USER_DATA_TABLES) does remove the tokens. */
 export const PERSONAL_RESET_TABLES = [
+  // Settings, WhatsApp link, bank links, then the bank copy: the lock order above. Deleting a
+  // bank link already locks its copy (foreign key), so the WhatsApp link has to go before it.
+  "personal.agent_settings",
+  "personal.agent_whatsapp",
   "personal.eb_sessions",
   // No RLS (0003_eb_flow.sql): the WHERE user_id below is the only guard.
   "personal.eb_pending_auth",
@@ -154,14 +161,13 @@ export const PERSONAL_RESET_TABLES = [
   "personal.net_worth_totals",
   /* The Instinct agent: after a reset it is off (no settings row) and holds nothing. Same
    * child-first order as USER_DATA_TABLES; the privacy policy says the reset removes it. */
-  "personal.agent_whatsapp",
   "personal.agent_link_codes",
   "personal.agent_events",
   "personal.agent_push_subscriptions",
   "personal.agent_mirror",
   "personal.agent_memories",
   "personal.agent_state",
-  "personal.agent_settings",
+  "personal.agent_bank_copy",
 ] as const;
 
 /**

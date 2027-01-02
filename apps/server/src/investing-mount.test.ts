@@ -60,6 +60,9 @@ vi.mock("@lavega/investing-server/src/index.js", () => ({
   },
   createRuntimeApp: createRuntimeAppMock,
 }));
+/* Its own test is in agent/bankCopy.test.ts. */
+const purgeBesideMock = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./agent/bankCopy.js", () => ({ purgeBankCopiesBeside: purgeBesideMock }));
 vi.mock("./auth.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAuth: getAuthMock,
@@ -827,4 +830,22 @@ test("the drain answers tenant ids and statuses only, never per-user symbols", a
   const text = JSON.stringify(await (await mount.runInvestingDrain(drainRequest())).json());
 
   expect(text).not.toMatch(/AAPL|remainingSymbols|currentSymbol/);
+});
+
+test("the 04:00 sync run removes old bank copies first, and only for an authorised caller", async () => {
+  const { mount } = await cronMount(["user-a"]);
+  await mount.runInvestingCron(new Request("https://lavega.test/api/cron/investing-sync"));
+  expect(purgeBesideMock).not.toHaveBeenCalled();
+  await mount.runInvestingCron(cronRequest());
+  expect(purgeBesideMock).toHaveBeenCalledTimes(1);
+});
+
+test("a drain call removes old bank copies, also with nothing to drain or the scheduler off", async () => {
+  const { mount } = await drainMount([]);
+  await mount.runInvestingDrain(drainRequest());
+  expect(purgeBesideMock).toHaveBeenCalledTimes(1);
+  process.env.INVESTING_SYNC_SCHEDULER = "off";
+  await mount.runInvestingDrain(drainRequest());
+  delete process.env.INVESTING_SYNC_SCHEDULER;
+  expect(purgeBesideMock).toHaveBeenCalledTimes(2);
 });

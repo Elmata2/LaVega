@@ -100,16 +100,16 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     title: "Dagelijkse melding",
     consent: [
       {
-        heading: "Elke ochtend",
+        heading: "Elke dag",
         items: [
-          "LaVega leest je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, voor hoogstens één melding per dag. We bewaren ze niet.",
+          "LaVega leest je transacties en saldi van de laatste 90 dagen bij je bank, zonder dat jij erbij bent, hoogstens 4 keer per dag. Je krijgt hoogstens één melding per dag.",
           "In een melding kan een naam, een bedrag of een datum staan. Push en het dagelijkse WhatsApp-bericht zeggen alleen dat er een bericht is.",
         ],
       },
       {
         heading: "Vragen via WhatsApp",
         items: [
-          "Stel je een vraag, dan leest LaVega je bank opnieuw, hoogstens 3 keer per dag.",
+          "Gebruik je WhatsApp, dan bewaren we de laatste lezing versleuteld, hoogstens 24 uur, om je vragen te beantwoorden. Anders bewaren we die gegevens niet.",
           "Je vraag, de berichten van de laatste 24 uur en de gegevens voor het antwoord gaan naar Mistral (EU): bedragen, saldi, datums, categorieën, abonnementen en namen van banken, rekeningen, winkels en mensen of bedrijven met wie je betalingen hebt.",
           "Rekeningnummers uit je bankgegevens sturen we niet mee. Wat je zelf typt, kan wel meegaan.",
         ],
@@ -220,16 +220,16 @@ export const instinctCopy: Record<Locale, InstinctSettingsCopy> = {
     title: "Daily message",
     consent: [
       {
-        heading: "Every morning",
+        heading: "Every day",
         items: [
-          "LaVega reads your transactions and balances of the last 90 days at your bank, without you being there, for at most one message a day. We do not store them.",
+          "LaVega reads your transactions and balances of the last 90 days at your bank, without you being there, at most 4 times a day. You get at most one message a day.",
           "A message can contain a name, an amount or a date. Push and the daily WhatsApp message only say that there is a message.",
         ],
       },
       {
         heading: "Questions on WhatsApp",
         items: [
-          "When you ask a question, LaVega reads your bank again, at most 3 times a day.",
+          "If you use WhatsApp, we keep the last read encrypted, for at most 24 hours, to answer your questions. Otherwise we do not keep that data.",
           "Your question, the messages of the last 24 hours and the data for the answer go to Mistral (EU): amounts, balances, dates, categories, subscriptions and names of banks, accounts, shops and people or companies you have payments with.",
           "We do not send account numbers from your bank data. What you type yourself can be included.",
         ],

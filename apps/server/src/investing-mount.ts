@@ -10,6 +10,7 @@ import { syncBudgets } from "@lavega/investing-server/src/priceOrchestrator.js";
 import { createProblemReporter } from "@lavega/investing-server/src/observability.js";
 import { createDashboardCache, createRuntimeApp } from "@lavega/investing-server/src/index.js";
 import { getAuth, investingTenantId } from "./auth.js";
+import { purgeBankCopiesBeside } from "./agent/bankCopy.js";
 import { authorizedCronRequest } from "./secrets.js";
 import { createStaticFetch } from "@lavega/investing-server/src/standalone.js";
 import {
@@ -307,6 +308,7 @@ function cronChainEnabled(): boolean {
 export async function runInvestingCron(request: Request): Promise<Response> {
   if (!authorizedCronRequest(request))
     return Response.json({ problems: ["Unauthorized cron request"] }, { status: 401 });
+  await purgeBankCopiesBeside();
   const url = new URL(request.url);
   const after = url.searchParams.get("after");
   const queueParam = url.searchParams.get("queue");
@@ -446,6 +448,7 @@ export const CRON_DRAIN_MIN_TENANT_MS = 30_000;
 export async function runInvestingDrain(request: Request): Promise<Response> {
   if (!authorizedCronRequest(request))
     return Response.json({ problems: ["Unauthorized cron request"] }, { status: 401 });
+  await purgeBankCopiesBeside();
   if (!investingSchedulerEnabled())
     return Response.json({ enabled: false, driven: [], pending: 0, deadlineReached: false });
   const url = new URL(request.url);

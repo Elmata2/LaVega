@@ -162,6 +162,7 @@ test("erasing an account empties every personal.agent_* table for it and lists e
     "agent_whatsapp",
     "agent_link_codes",
     "agent_memories",
+    "agent_bank_copy",
   ];
   await pglite.exec(`
     SELECT set_config('app.user_id', 'user-a', false);
@@ -173,6 +174,10 @@ test("erasing an account empties every personal.agent_* table for it and lists e
     INSERT INTO personal.agent_events (user_id, id, channel, type, body_blob)
       VALUES ('user-a', gen_random_uuid(), 'feed', 'message', '\\x01');
     INSERT INTO personal.agent_whatsapp (user_id, phone_hash) VALUES ('user-a', 'hash-a');
+    INSERT INTO personal.eb_sessions (session_id, user_id, payload_blob)
+      VALUES ('copy-a', 'user-a', '\\x01');
+    INSERT INTO personal.agent_bank_copy (user_id, session_id, payload_blob, fetched_at)
+      VALUES ('user-a', 'copy-a', '\\x01', CURRENT_TIMESTAMP);
     INSERT INTO personal.agent_memories (user_id, id, kind, text_blob)
       VALUES ('user-a', gen_random_uuid(), 'goal', '\\x01');
     INSERT INTO personal.agent_link_codes (user_id, code_hash, expires_at, ai_consent_at)
@@ -216,7 +221,7 @@ test("every personal.agent_* table that holds a user id is in the erasure report
     .filter((table) => table.startsWith("personal.agent_"))
     .sort();
   expect(reported).toEqual(withUser.map((r) => `personal.${r.table_name}`).sort());
-  expect(reported).toHaveLength(8);
+  expect(reported).toHaveLength(9);
   expect(withoutUser.map((r) => r.table_name)).toEqual(["agent_link_attempts"]);
 });
 

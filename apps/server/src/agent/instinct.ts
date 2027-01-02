@@ -22,20 +22,28 @@ import {
 } from "@lavega/database";
 import type { EbSession } from "../eb-routes.js";
 import { CONSENT_VERSION } from "../instinctConsent.js";
+import { dropBankCopy, storeBankCopies } from "./bankCopy.js";
 import { fetchForAgent } from "./unattendedFetch.js";
 
 /* One user, one day: claim the day, read the bank into memory, pick at most one
  * message, send it, record that it went out. Transactions exist only inside
- * `decide`; when it returns, nothing in this module holds them. Errors thrown
+ * `decide`; when it returns, nothing in this module holds them. For a WhatsApp
+ * user the same read fills the sealed copy (bankCopy.ts). Errors thrown
  * from here carry no amounts, merchants or bank payloads (the callers below
  * and the cron log only the error's name). */
 
 export const REMINDER_DAYS = 7;
-/* One counter of unattended bank reads per user per day, shared by the cron and
- * WhatsApp. Enable Banking allows about 4. WhatsApp may take a read only while the
- * count is below 3, the cron while it is below 4: chat questions can never use up
- * the read the daily message needs, and the total never passes 4. */
+/* One counter of unattended bank reads per user per day. Enable Banking allows
+ * about 4. A read is taken only while the count is below the caller's cap:
+ *  - the morning run: 4;
+ *  - the midday and afternoon runs, and the app's timer (eb-routes.ts): 3;
+ *  - a WhatsApp question with a missing or old copy: 3 before the morning run of
+ *    that day, 4 after it.
+ * So these cannot use up the read the daily message needs, and the total never
+ * passes 4. A refresh the user asks for that has to fall back to a background
+ * read also goes up to 4. */
 export const WHATSAPP_FETCH_CAP = 3;
+export const SCHEDULED_FETCH_CAP = 3;
 export const CRON_FETCH_CAP = 4;
 
 export type EbSessionRow = { sessionId: string; payload: EbSession; createdAt: string };
@@ -128,8 +136,12 @@ async function decide(
       ? { kind: "message", candidate, noBankData: true }
       : { kind: "skip", release: false };
   }
-  const outcome = await (deps.fetchOutcome ?? fetchForAgent)(sessions, deps.now().getTime());
+  const readAt = deps.now().getTime();
+  const outcome = await (deps.fetchOutcome ?? fetchForAgent)(sessions, readAt, {
+    onExpiredSession: (sessionId) => dropBankCopy(repo, sessionId),
+  });
   if (outcome.status === "no-bank") return { kind: "skip", release: true };
+  await storeBankCopies(repo, outcome.parts, readAt);
 
   const anyOk = outcome.banks.some((b) => b.state === "ok");
   if (!anyOk) {

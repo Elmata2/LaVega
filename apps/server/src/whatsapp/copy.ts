@@ -1,3 +1,5 @@
+import { amsterdamDay } from "@lavega/core";
+
 /* User-facing WhatsApp copy, NL and EN. */
 export const WHATSAPP_COPY = {
   nl: {
@@ -40,3 +42,26 @@ export const WHATSAPP_COPY = {
       "Your WhatsApp link expired because you sent nothing for 90 days. Link again in Alerts.",
   },
 } as const;
+
+const clock = new Intl.DateTimeFormat("nl-NL", {
+  timeZone: "Europe/Amsterdam",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** The line under an answer from data that is not fresh. A copy is at most 24 hours old, so the
+ *  day is today or yesterday in Amsterdam. */
+export function dataTimeLine(readAt: number, now: number, locale: "nl" | "en"): string {
+  const today = amsterdamDay(new Date(readAt)) === amsterdamDay(new Date(now));
+  const time = clock.format(readAt);
+  return locale === "nl"
+    ? `Bankgegevens van ${today ? "vandaag" : "gisteren"} om ${time}.`
+    : `Bank data from ${today ? "today" : "yesterday"} at ${time}.`;
+}
+
+const DATA_TIME_LINE =
+  /\n?^(?:Bankgegevens van (?:vandaag|gisteren) om|Bank data from (?:today|yesterday) at) \d\d:\d\d\.$/gm;
+
+/** An earlier answer without that line, so the model never repeats an old time. */
+export const withoutDataTime = (answer: string): string => answer.replace(DATA_TIME_LINE, "");

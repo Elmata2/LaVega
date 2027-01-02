@@ -10,7 +10,11 @@ import {
 } from "./agent/rateLimit.js";
 import type { Hono } from "hono";
 import { loadConfig, type EbConfig } from "./config.js";
-import { createEbFlowRepository } from "@lavega/database";
+import {
+  createAgentRepository,
+  createEbFlowRepository,
+  type AgentRepository,
+} from "@lavega/database";
 import { runtimeDatabase } from "@lavega/database";
 import { investingTenantId } from "./auth.js";
 import {
@@ -58,6 +62,8 @@ export const REFRESH_SYNC_DAYS = 35;
 /** Shared daily budget of BACKGROUND bank reads per user across web, cron, and WhatsApp.
  *  A read with PSU headers (the user is online) does not take from it. */
 export const DAILY_BANK_FETCH_CAP = 4;
+/** The open tab's timer reads only while the count is below this: it leaves the morning read. */
+export const TIMER_BANK_FETCH_CAP = 3;
 
 /**
  * Where the flow's two intermediate states live.
@@ -263,6 +269,8 @@ export type EbRouteDependencies = {
   /** Defaults to EB_REFRESH_PER_MINUTE per caller per minute. */
   refreshLimit?: RateLimiter;
   store: EbFlowStore;
+  /** Whether the morning run of `today` still needs its read; absent: no. */
+  morningReadPending?: (userId: string, today: string) => Promise<boolean>;
   /** The signed-in user, or null. Never read from the request's own body. */
   tenantId: (request: Request) => Promise<string | null>;
 };
@@ -649,7 +657,16 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
     /* At most one unit per request, and only once a background read is needed. */
     let budget: Promise<boolean> | undefined;
     const takeBudget = () =>
-      (budget ??= store.takeFetchBudget(userId, amsterdamDay(new Date(now)), DAILY_BANK_FETCH_CAP));
+      (budget ??= (async () => {
+        const today = amsterdamDay(new Date(now));
+        /* A background read never takes the last read before the morning run, and the timer
+         * never takes it at all. Unknown counts as still to come. */
+        const keepOne =
+          body?.trigger !== "user" ||
+          ((await dependencies.morningReadPending?.(userId, today).catch(() => true)) ?? false);
+        const cap = keepOne ? TIMER_BANK_FETCH_CAP : DAILY_BANK_FETCH_CAP;
+        return store.takeFetchBudget(userId, today, cap);
+      })());
     const overBudget = (aspsp: string) => {
       console.warn("eb refresh failed", {
         aspsp,
@@ -859,7 +876,24 @@ function requestScopedEbStore(): EbFlowStore {
   };
 }
 
+/** A user with the agent on, whose run of `today` has not claimed the day yet. */
+export async function morningReadPending(
+  repo: Pick<AgentRepository, "getSettings" | "getState">,
+  today: string,
+): Promise<boolean> {
+  const [settings, state] = await Promise.all([repo.getSettings(), repo.getState()]);
+  return settings?.enabled === true && state?.lastSentDate !== today;
+}
+
 /** Wiring for the real server: Neon storage, session identity. */
 export function ebRouteDependencies(): EbRouteDependencies {
-  return { store: requestScopedEbStore(), tenantId: investingTenantId };
+  return {
+    store: requestScopedEbStore(),
+    tenantId: investingTenantId,
+    morningReadPending: async (userId, today) => {
+      const database = runtimeDatabase();
+      if (!database) throw new Error("geen database in dit verzoek");
+      return morningReadPending(createAgentRepository(database, userId), today);
+    },
+  };
 }
