@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE, apiErrorMessageIn } from "../api";
 import { useAppLocale } from "../appLocale";
 import { moneyCopy } from "../copy/money";
+import { allBanksReadAt } from "../ebAutoRefresh";
 import Button from "./ui/Button.js";
 import StatusLine from "./ui/StatusLine.js";
 
@@ -55,6 +56,8 @@ export default function BankLink({
   const mountedRef = useRef(true);
   const loadAbortRef = useRef<AbortController | null>(null);
   const connectBusyRef = useRef(false);
+  // Read on each render: a refresh changes `busy`, so the line follows it.
+  const allReadAt = allBanksReadAt();
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -154,10 +157,11 @@ export default function BankLink({
           statuscheck: het antwoord "er is nog geen koppeling" komt van de
           server en is een zin die hij kan lezen, geen knop die er niet is. */}
       {!compact && (
-        <div className="flex flex-wrap gap-2 mb-[var(--sp-3)]">
+        <div className="flex flex-wrap items-center gap-2 mb-[var(--sp-3)]">
           <Button disabled={busy} onClick={onRefresh}>
             {c.bankLink.ververs}
           </Button>
+          {allReadAt > 0 && <span className="cell-sub">{c.bankLink.allesVerverst(allReadAt)}</span>}
         </div>
       )}
       {aspsps === null ? (

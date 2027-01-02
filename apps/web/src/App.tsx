@@ -178,6 +178,7 @@ import {
   type EbRefreshTrigger,
   everConnectedBank,
   lastEbRefreshAt,
+  markAllBanksRead,
   markBankConnected,
   markEbRefreshAttempted,
 } from "./ebAutoRefresh.js";
@@ -185,6 +186,7 @@ import { TopBarActions } from "./components/TopBar";
 import CardLink from "./components/ui/CardLink.js";
 import Button from "./components/ui/Button.js";
 import StatusLine from "./components/ui/StatusLine.js";
+import NoticeLines from "./components/NoticeLines.js";
 import { createCategorizeSaver, diffPatch, type RulePatch } from "./categorize-persist";
 import {
   enabledModules as resolveModules,
@@ -1282,12 +1284,16 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
            Een verversing die de gebruiker zelf aanzette meldt zich altijd — hij
            drukte op een knop en verdient een antwoord. */
         const changed = accounts > 0 || txs > 0;
-        if ((data.refreshed ?? []).length > 0 && (changed || !silent))
+        const readAt = Date.now();
+        const anyRead = (data.refreshed ?? []).length > 0;
+        if (anyRead && !data.expired?.length && !data.failed?.length) markAllBanksRead(readAt);
+        if (anyRead && (changed || !silent))
           notices.push({
-            kind: "bank-linked",
+            kind: "bank-refreshed",
             accounts,
             aspsp: (data.refreshed ?? []).map((r) => r.aspsp).join(", "),
             txs,
+            at: readAt,
           });
         for (const name of data.expired ?? [])
           notices.push({ kind: "bank-consent-expired", aspsp: name });
@@ -2863,10 +2869,8 @@ export default function App({ owner = { kind: "device" } }: { owner?: VaultOwner
           something the user just did (a file import, a bank return), so
           they follow him: the profile's own Import block shows them there,
           this banner shows them anywhere else. */}
-          {problems.length > 0 && view !== "profiel" && (
-            <StatusLine tone="warning" role="alert" className="shell-problems">
-              {problems.map((n) => shell.notice(n)).join(" ")}
-            </StatusLine>
+          {view !== "profiel" && (
+            <NoticeLines notices={problems} tone="warning" className="shell-problems" />
           )}
 
           {/* An entity with no classification counts as Persoonlijk, so on a

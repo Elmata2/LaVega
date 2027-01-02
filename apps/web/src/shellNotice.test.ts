@@ -64,3 +64,26 @@ describe("bank refresh failure notices (nl/en)", () => {
     );
   });
 });
+
+test("a refresh says when, and counts only what is new", () => {
+  const at = new Date(2027, 0, 2, 16, 45).getTime();
+  const n = { kind: "bank-refreshed", aspsp: "Revolut, ING", accounts: 0, at } as const;
+  const { nl, en } = shellCopy;
+  expect(nl.notice({ ...n, txs: 72 })).toBe(
+    "Revolut, ING ververst om 16:45: 72 nieuwe transacties.",
+  );
+  expect(nl.notice({ ...n, txs: 0 })).toBe(
+    "Revolut, ING ververst om 16:45: geen nieuwe transacties.",
+  );
+  expect(en.notice({ ...n, accounts: 1, txs: 1 })).toBe(
+    "Revolut, ING refreshed at 16:45: 1 new account, 1 new transaction.",
+  );
+});
+
+test("connecting a known bank again does not claim zero accounts", () => {
+  const n = { kind: "bank-linked", aspsp: "ING", accounts: 0, txs: 3 } as const;
+  expect(shellCopy.nl.notice(n)).toBe("Bank gekoppeld via ING: 3 nieuwe transacties.");
+  expect(shellCopy.en.notice({ ...n, accounts: 2 })).toBe(
+    "Bank connected via ING: 2 new accounts, 3 new transactions.",
+  );
+});

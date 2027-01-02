@@ -12,6 +12,9 @@ type MailFailure = Extract<MailResult, { ok: false }>["kind"];
 import type { ImportProblem } from "@lavega/core";
 import type { ShellNotice } from "../shellNotice.js";
 
+const clockTime = (at: number, tag: string) =>
+  new Date(at).toLocaleTimeString(tag, { hour: "2-digit", minute: "2-digit" });
+
 /**
  * Every word the vault app's chrome shows, in both languages: the rail, the top bar,
  * VaultGate, Overzicht, Import, Profiel and ModulePicker — the files this
@@ -518,7 +521,9 @@ const nl: ShellCopy = {
             return `Verversen van ${n.aspsp} lukte niet${n.code ? ` (code ${n.code})` : ""}. Probeer het later opnieuw of koppel de bank opnieuw.`;
         }
       case "bank-linked":
-        return `Bank gekoppeld: ${n.accounts} rekening${n.accounts === 1 ? "" : "en"}${n.aspsp ? ` via ${n.aspsp}` : ""}, ${n.txs} transactie${n.txs === 1 ? "" : "s"}.`;
+        return `Bank gekoppeld${n.aspsp ? ` via ${n.aspsp}` : ""}: ${n.accounts ? `${n.accounts} nieuwe rekening${n.accounts === 1 ? "" : "en"}, ` : ""}${n.txs || "geen"} nieuwe transactie${n.txs === 1 ? "" : "s"}.`;
+      case "bank-refreshed":
+        return `${n.aspsp} ververst om ${clockTime(n.at, "nl-NL")}: ${n.accounts ? `${n.accounts} nieuwe rekening${n.accounts === 1 ? "" : "en"}, ` : ""}${n.txs || "geen"} nieuwe transactie${n.txs === 1 ? "" : "s"}.`;
       case "import-failed":
         return `Importeren mislukt: ${n.detail}`;
       case "terms-lookup-failed":
@@ -935,7 +940,9 @@ const en: ShellCopy = {
             return `Refreshing ${n.aspsp} failed${n.code ? ` (code ${n.code})` : ""}. Try again later or reconnect the bank.`;
         }
       case "bank-linked":
-        return `Bank connected: ${n.accounts} account${n.accounts === 1 ? "" : "s"}${n.aspsp ? ` via ${n.aspsp}` : ""}, ${n.txs} transaction${n.txs === 1 ? "" : "s"}.`;
+        return `Bank connected${n.aspsp ? ` via ${n.aspsp}` : ""}: ${n.accounts ? `${n.accounts} new account${n.accounts === 1 ? "" : "s"}, ` : ""}${n.txs || "no"} new transaction${n.txs === 1 ? "" : "s"}.`;
+      case "bank-refreshed":
+        return `${n.aspsp} refreshed at ${clockTime(n.at, "en-GB")}: ${n.accounts ? `${n.accounts} new account${n.accounts === 1 ? "" : "s"}, ` : ""}${n.txs || "no"} new transaction${n.txs === 1 ? "" : "s"}.`;
       case "import-failed":
         return `Import failed: ${n.detail}`;
       case "terms-lookup-failed":
