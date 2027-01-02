@@ -74,6 +74,11 @@ export type SaveMemoryResult =
   | { status: "duplicate" | "full" | "skipped" };
 export const MEMORY_LIMIT = 30;
 
+/** How long a stored bank read may be used. */
+export const BANK_COPY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** One bank connection's last read; `fetchedAt` is when that read started. */
+export type BankCopyRow<T> = { sessionId: string; payload: T; fetchedAt: string };
+
 export type ChatEvent = { id: string; role: "user" | "assistant"; content: string };
 /** Rows opened for one history read: far above a day's questions and answers. */
 const CHAT_SCAN_ROWS = 100;
@@ -231,7 +236,19 @@ export type AgentRepository = {
   }): Promise<SaveMemoryResult>;
   deleteMemory(id: string): Promise<boolean>;
   deleteAllMemories(): Promise<number>;
-  /** Settings, state, mirror, push subscriptions, events, memories and WhatsApp link: the turn-off. */
+  /** Copies read less than 24 hours before `now`; a row that cannot be opened is left out. */
+  listBankCopies<T>(now: number): Promise<BankCopyRow<T>[]>;
+  /** One row per bank connection, sealed. "skipped", with nothing written, unless the agent is
+   *  on with `consentVersion` and WhatsApp is linked with the AI consent. A connection that no
+   *  longer exists is left out, and a stored read that started later stays. */
+  putBankCopies(
+    copies: readonly { sessionId: string; payload: unknown }[],
+    fetchedAt: string,
+    consentVersion: string,
+  ): Promise<WriteResult>;
+  deleteBankCopy(sessionId: string): Promise<void>;
+  /** Settings, state, mirror, push subscriptions, events, memories, bank copies and WhatsApp
+   *  link: the turn-off. */
   deleteAll(): Promise<void>;
   /** `dedupeKey` is hashed here with `agentDedupeKey`; pass the plain key. */
   appendEvent(
@@ -604,6 +621,7 @@ export function createAgentRepository(
       await withTenant(db, userId, async (client) => {
         await client.query(`DELETE FROM personal.agent_whatsapp WHERE user_id = ${ME}`);
         await client.query(`DELETE FROM personal.agent_link_codes WHERE user_id = ${ME}`);
+        await client.query(`DELETE FROM personal.agent_bank_copy WHERE user_id = ${ME}`);
       });
     },
     async touchInbound(at) {
@@ -680,6 +698,72 @@ export function createAgentRepository(
           `DELETE FROM personal.agent_memories WHERE user_id = ${ME} RETURNING 1`,
         );
         return result.rows?.length ?? 0;
+      });
+    },
+
+    async listBankCopies<T>(now: number) {
+      const oldest = new Date(now - BANK_COPY_MAX_AGE_MS).toISOString();
+      return withTenantStatement(db, userId, async (client) => {
+        const result = await client.query<QueryResultRow>(
+          `SELECT session_id, payload_blob,
+                  to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS fetched_at
+           FROM personal.agent_bank_copy WHERE user_id = ${ME} AND fetched_at > $1::timestamptz`,
+          [oldest],
+        );
+        return result.rows.flatMap((row): BankCopyRow<T>[] => {
+          const payload = tryDecryptBlob<T>(row.payload_blob as Buffer);
+          if (!payload.readable) return [];
+          const sessionId = String(row.session_id);
+          return [{ sessionId, payload: payload.value, fetchedAt: String(row.fetched_at) }];
+        });
+      });
+    },
+    async putBankCopies(copies, fetchedAt, consentVersion) {
+      const sealed = copies.map((c) => ({
+        sessionId: c.sessionId,
+        blob: encryptBlob(c.payload),
+      }));
+      return withTenant(db, userId, async (client): Promise<WriteResult> => {
+        /* Locks in the order of the deleting paths: settings (turn-off), WhatsApp link (unlink),
+         * bank links (disconnect), then the copy. Each lock is held until the commit, so a
+         * delete that races this write either runs first and is seen here, or waits and then
+         * takes the new rows with it. */
+        const on = await client.query(
+          `SELECT 1 FROM personal.agent_settings
+           WHERE user_id = ${ME} AND enabled AND consent_text_version = $1 FOR SHARE`,
+          [consentVersion],
+        );
+        if ((on.rows?.length ?? 0) === 0) return "skipped";
+        const linked = await client.query(
+          `SELECT 1 FROM personal.agent_whatsapp
+           WHERE user_id = ${ME} AND ai_consent_at IS NOT NULL FOR SHARE`,
+        );
+        if ((linked.rows?.length ?? 0) === 0) return "skipped";
+        const sessions = await client.query<QueryResultRow>(
+          `SELECT session_id FROM personal.eb_sessions WHERE user_id = ${ME}
+           ORDER BY session_id FOR KEY SHARE`,
+        );
+        const live = new Set(sessions.rows.map((row) => String(row.session_id)));
+        for (const { sessionId, blob } of sealed) {
+          if (!live.has(sessionId)) continue;
+          await client.query(
+            `INSERT INTO personal.agent_bank_copy (user_id, session_id, payload_blob, fetched_at)
+             VALUES (${ME}, $1, $2, $3::timestamptz)
+             ON CONFLICT (user_id, session_id) DO UPDATE SET
+               payload_blob = EXCLUDED.payload_blob, fetched_at = EXCLUDED.fetched_at
+             WHERE personal.agent_bank_copy.fetched_at < EXCLUDED.fetched_at`,
+            [sessionId, blob, fetchedAt],
+          );
+        }
+        return "stored";
+      });
+    },
+    async deleteBankCopy(sessionId) {
+      await withTenantStatement(db, userId, async (client) => {
+        await client.query(
+          `DELETE FROM personal.agent_bank_copy WHERE user_id = ${ME} AND session_id = $1`,
+          [sessionId],
+        );
       });
     },
 
@@ -836,6 +920,7 @@ const AGENT_TABLES = [
   "personal.agent_mirror",
   "personal.agent_state",
   "personal.agent_memories",
+  "personal.agent_bank_copy",
 ] as const;
 
 /** A user whose daily message is due, and the local date it belongs to. After midnight inside
@@ -895,6 +980,25 @@ export async function purgeAgentEvents(db: Database, days: number): Promise<numb
  */
 export async function listAgentStateUsers(db: Database): Promise<string[]> {
   const result = await db.http.query("SELECT tenant_id FROM personal.list_agent_state_users()", []);
+  return result.rows.map((row) => String(row.tenant_id));
+}
+
+/** Delete every user's stored bank reads that started at or before `olderThan`. Tenantless: the
+ *  table is FORCE ROW LEVEL SECURITY, so this is the SECURITY DEFINER function of migration 0048. */
+export async function purgeBankCopies(db: Database, olderThan: string): Promise<number> {
+  const result = await db.http.query(
+    "SELECT personal.agent_purge_bank_copies($1::timestamptz) AS deleted",
+    [olderThan],
+  );
+  return Number(result.rows[0]?.deleted ?? 0);
+}
+
+/** Users with the agent on and WhatsApp linked with the AI consent. Ids only (migration 0048). */
+export async function listBankCopyUsers(db: Database): Promise<string[]> {
+  const result = await db.http.query(
+    "SELECT tenant_id FROM personal.list_agent_bank_copy_users()",
+    [],
+  );
   return result.rows.map((row) => String(row.tenant_id));
 }
 
