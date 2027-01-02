@@ -33,6 +33,7 @@ const {
   TIMER_BANK_FETCH_CAP,
   supersededSessions,
   psuHeadersFrom,
+  morningReadPending,
 } = await import("./eb-routes.js");
 import { EnableBankingApiError, EnableBankingTimeoutError } from "./eb-client.js";
 import { createRateLimiter } from "./agent/rateLimit.js";
@@ -134,13 +135,16 @@ const app = new Hono();
 /* Een ruime limiet voor de suite, zodat de VOLGORDE van de tests niet bepaalt
  * of de laatste er nog in past; de limiet zelf heeft zijn eigen test met zijn
  * eigen app hieronder. */
+let morningPending: () => Promise<boolean> = async () => false;
 registerEbRoutes(app, {
   store,
   tenantId: async () => signedInAs,
   refreshLimit: createRateLimiter(1000, 60_000),
+  morningReadPending: () => morningPending(),
 });
 
 beforeEach(() => {
+  morningPending = async () => false;
   signedInAs = "user-123";
   pending.clear();
   sessions.clear();
@@ -1320,4 +1324,51 @@ test("connecting a bank that misses a header still reads it, without taking budg
   const res = await app.request("/api/eb/accounts?session_id=s1", { headers: BROWSER });
   expect(res.status).toBe(200);
   expect(used()).toBe(0);
+});
+
+const takenBefore = (count: number) =>
+  dailyReads.set("user-123", { day: amsterdamDay(new Date()), count });
+
+test.each([
+  ["before the morning run", async () => true, 3],
+  ["when that cannot be told", () => Promise.reject(new Error("db")), 3],
+  ["after the morning run", async () => false, 4],
+])("%s a user's fallback read takes up to its cap", async (_name, pending, cap) => {
+  const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  bankRow("s1", "ING", "a1");
+  banksRequiring("a1");
+  morningPending = pending;
+  takenBefore(cap - 1);
+  await online();
+  expect(used()).toBe(cap);
+  const refused = (await (await online()).json()) as { failed: unknown[] };
+  expect(refused.failed).toEqual([{ aspsp: "ING", reason: "rate-limited" }]);
+  expect(used()).toBe(cap);
+  spy.mockRestore();
+});
+
+test("the timer stops at 3, also after the morning run", async () => {
+  const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  bankRow("s1", "ING", "a1");
+  banksRequiring();
+  takenBefore(TIMER_BANK_FETCH_CAP);
+  await refreshAs(JSON.stringify({ trigger: "timer" }));
+  expect(used()).toBe(TIMER_BANK_FETCH_CAP);
+  expect(reads()).toHaveLength(0);
+  spy.mockRestore();
+});
+
+test("a morning read is pending only for a user with the agent on, until today is claimed", async () => {
+  const pending = (enabled: boolean, lastSentDate: string | null) =>
+    morningReadPending(
+      {
+        getSettings: async () => ({ enabled }) as never,
+        getState: async () => ({ lastSentDate }) as never,
+      },
+      "2027-01-02",
+    );
+  expect(await pending(true, null)).toBe(true);
+  expect(await pending(true, "2027-01-01")).toBe(true);
+  expect(await pending(true, "2027-01-02")).toBe(false);
+  expect(await pending(false, null)).toBe(false);
 });
