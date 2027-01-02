@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { CONSENT_VERSION } from "../instinctConsent.js";
 import { runForUser, type InstinctDeps } from "./instinct.js";
 import { runInstinctCron, type CronDeps } from "./instinctCron.js";
+import { bankCopyCutoff, BANK_READ_HOURS_UTC } from "./bankCopy.js";
 import type { RetentionSweepResult } from "./retentionSweep.js";
 
 const SECRET = "cron-secret";
@@ -31,6 +32,7 @@ function fakeDeps(over: Partial<CronDeps> = {}): CronDeps {
     run: async () => "sent",
     purge: async () => 0,
     purgeLinkAttempts: async () => 0,
+    purgeBankCopies: async () => 0,
     sweepRetention: async () => ({ sessions: 0, events: 0, sentKeys: 0, failed: 0 }),
     budgetMs: 240_000,
     ...over,
@@ -251,12 +253,22 @@ test("the run stops starting users once 80 percent of the function limit is used
   expect((await res.json()).skipped).toBe(1);
 });
 
+test("the daily run deletes bank copies that would pass 24 hours before the next run", async () => {
+  const purgeBankCopies = vi.fn(async () => 0);
+  await runInstinctCron(request(SECRET), fakeDeps({ purgeBankCopies }));
+  expect(purgeBankCopies).toHaveBeenCalledWith(bankCopyCutoff(new Date(T0)));
+});
+
 test("the Vercel build registers the daily 07:00 UTC cron and the workflow is manual only", () => {
   const build = readFileSync(
     new URL("../../../../scripts/vercel-build.mjs", import.meta.url),
     "utf8",
   );
   expect(build).toContain('{ path: "/api/cron/instinct", schedule: "0 7 * * *" }');
+  // The hours the purge counts on (bankCopy.ts) are the hours Vercel runs.
+  expect(BANK_READ_HOURS_UTC).toEqual([7, 11, 16]);
+  expect(build).toContain('{ path: "/api/cron/bank-refresh", schedule: "0 11 * * *" }');
+  expect(build).toContain('{ path: "/api/cron/bank-refresh", schedule: "0 16 * * *" }');
   expect(build).toContain('{ path: "/api/cron/investing-sync", schedule: "0 4 * * *" }');
   const workflow = readFileSync(
     new URL("../../../../.github/workflows/instinct-cron.yml", import.meta.url),

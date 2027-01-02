@@ -58,6 +58,8 @@ export const REFRESH_SYNC_DAYS = 35;
 /** Shared daily budget of BACKGROUND bank reads per user across web, cron, and WhatsApp.
  *  A read with PSU headers (the user is online) does not take from it. */
 export const DAILY_BANK_FETCH_CAP = 4;
+/** The open tab's timer reads only while the count is below this: it leaves the morning read. */
+export const TIMER_BANK_FETCH_CAP = 3;
 
 /**
  * Where the flow's two intermediate states live.
@@ -645,11 +647,12 @@ export function registerEbRoutes(app: Hono, dependencies: EbRouteDependencies): 
     /* 'user' is a person at the screen; 'timer', or a tab that sends no body, is not. */
     const body = (await c.req.json().catch(() => null)) as { trigger?: unknown } | null;
     const psu = body?.trigger === "user" ? psuHeadersFrom(c.req.raw.headers) : null;
+    const cap = body?.trigger === "user" ? DAILY_BANK_FETCH_CAP : TIMER_BANK_FETCH_CAP;
 
     /* At most one unit per request, and only once a background read is needed. */
     let budget: Promise<boolean> | undefined;
     const takeBudget = () =>
-      (budget ??= store.takeFetchBudget(userId, amsterdamDay(new Date(now)), DAILY_BANK_FETCH_CAP));
+      (budget ??= store.takeFetchBudget(userId, amsterdamDay(new Date(now)), cap));
     const overBudget = (aspsp: string) => {
       console.warn("eb refresh failed", {
         aspsp,

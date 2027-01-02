@@ -23,8 +23,9 @@ import {
  * sent, so nothing here ever sends one: PSU headers are opt-in on the eb client
  * and on `fetchSessionItems`, and this module never passes them.
  *
- * The result lives in memory only. Nothing here writes a transaction anywhere,
- * logs one, or lets a bank payload escape inside an error. */
+ * Nothing here writes a transaction anywhere, logs one, or lets a bank payload
+ * escape inside an error. A caller may keep the mapped result, sealed, for a
+ * WhatsApp user (bankCopy.ts). */
 
 export const UNATTENDED_DAYS = 90;
 
@@ -71,6 +72,17 @@ export type BankState = {
   validUntil?: string;
 };
 
+/** What one bank connection returned, mapped. */
+export type BankPart = {
+  sessionId: string;
+  bank: string;
+  txs: Tx[];
+  accounts: Account[];
+  balances: { accountKey: string; cents: number }[];
+  /** Accounts of which not every payment was read. */
+  cuts: ReadCut[];
+};
+
 export type FetchOutcome =
   | {
       status: "ok";
@@ -82,6 +94,8 @@ export type FetchOutcome =
       banks: BankState[];
       /** Accounts of which not every payment was read; absent when all were. */
       cuts?: ReadCut[];
+      /** The same rows per connection that answered, for the stored copy. */
+      parts?: BankPart[];
     }
   | { status: "no-bank" };
 
@@ -105,6 +119,7 @@ export async function fetchForAgent(
   const balances: { accountKey: string; cents: number }[] = [];
   const banks: BankState[] = [];
   const cuts: ReadCut[] = [];
+  const parts: BankPart[] = [];
   let earliestOk = Infinity;
   /* Every connected account, also at a bank that is expired or refuses today. */
   const ownIbans = new Set(
@@ -162,6 +177,14 @@ export async function fetchForAgent(
       accounts.push(...sAccounts);
       balances.push(...sBalances);
       cuts.push(...sCuts);
+      parts.push({
+        sessionId,
+        bank: payload.aspsp,
+        txs: sTxs,
+        accounts: sAccounts,
+        balances: sBalances,
+        cuts: sCuts,
+      });
       earliestOk = Math.min(earliestOk, expiry);
       banks.push({ bank: payload.aspsp, state: "ok", ...(validUntil ? { validUntil } : {}) });
     } catch (e) {
@@ -181,6 +204,7 @@ export async function fetchForAgent(
     balances,
     consentExpiresAt: Number.isFinite(earliestOk) ? new Date(earliestOk).toISOString() : null,
     banks,
+    parts,
     ...(cuts.length ? { cuts } : {}),
   };
 }

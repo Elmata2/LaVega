@@ -21,7 +21,7 @@ import { totalCostCents } from "../agent/pricing.js";
 import { composePrompt } from "../agent/prompts.js";
 import type { LlmProvider, LlmToolTurn } from "../agent/provider.js";
 import { createRateLimiter } from "../agent/rateLimit.js";
-import type { FetchOutcome } from "../agent/unattendedFetch.js";
+import type { BankPart, FetchOutcome } from "../agent/unattendedFetch.js";
 import { createWhatsAppClient, WindowClosedError } from "./client.js";
 import { CONSENT_VERSION } from "../instinctConsent.js";
 import { WHATSAPP_COPY } from "./copy.js";
@@ -117,6 +117,10 @@ beforeEach(() => {
   memoryCalls = [];
   deps = {
     repo: {
+      getState: vi.fn(async () => ({ lastSentDate: null }) as never),
+      listBankCopies: vi.fn(async () => []),
+      putBankCopies: vi.fn(async () => "stored" as const),
+      deleteBankCopy: vi.fn(async () => undefined),
       getSettings: vi.fn(async () => ({ locale, enabled: true, consentVersion }) as never),
       getLink: vi.fn(async () => ({
         phone: PHONE,
@@ -1257,4 +1261,187 @@ test("the prompts: no scope word as account, no minus, no instruction as a memor
   expect(prompt).toContain("already limited to that money");
   expect(prompt).toContain("without the minus sign");
   expect(composePrompt("_memory_step.md")).toContain("what LaVega must say");
+});
+
+/* The sealed copy: when it is used, when the bank is read, and what the answer says about time.
+ * NOW is 10:00 in Amsterdam on 11 November. */
+const HOUR = 60 * 60 * 1000;
+const copyOf = (age: number, sessionId = "s", over: Partial<BankPart> = {}) => ({
+  sessionId,
+  fetchedAt: new Date(NOW - age).toISOString(),
+  payload: {
+    sessionId,
+    bank: "ING",
+    txs: okOutcome.status === "ok" ? okOutcome.txs : [],
+    accounts: [account],
+    balances: [{ accountKey: KEY, cents: 1_234_500 }],
+    cuts: [],
+    ...over,
+  } satisfies BankPart,
+});
+const withCopies = (...copies: ReturnType<typeof copyOf>[]) => {
+  deps.repo.listBankCopies = vi.fn(async () => copies) as never;
+};
+const ask = () => answerInbound(deps, USER, "Wat gaf ik gisteren uit?");
+const fromTime = (label: string) => `${ANSWER}\nBankgegevens van ${label}.`;
+
+test("a copy of an hour old answers without a read and without a time", async () => {
+  withCopies(copyOf(HOUR));
+  expect(await ask()).toBe("answered");
+  expect(sent()).toEqual([ANSWER]);
+  expect(fetchCalls).toBe(0);
+  expect(deps.repo.takeFetchBudget).not.toHaveBeenCalled();
+});
+
+test("older than an hour, code adds the time in Amsterdam", async () => {
+  withCopies(copyOf(HOUR + 1));
+  await ask();
+  expect(sent()).toEqual([fromTime("vandaag om 08:59")]);
+});
+
+test("at 4 hours the copy still answers; older than that the bank is read again", async () => {
+  withCopies(copyOf(4 * HOUR));
+  await ask();
+  expect(fetchCalls).toBe(0);
+  expect(sent()).toEqual([fromTime("vandaag om 06:00")]);
+
+  steps = [DAY, ANSWER];
+  withCopies(copyOf(4 * HOUR + 1));
+  await ask();
+  expect(fetchCalls).toBe(1);
+  expect(sent()[1]).toBe(ANSWER);
+});
+
+test.each([
+  [null, 3],
+  ["2026-11-10", 3],
+  ["2026-11-11", 4],
+])("the morning run of %s gives a question the cap %i", async (lastSentDate, cap) => {
+  deps.repo.getState = vi.fn(async () => ({ lastSentDate }) as never);
+  await ask();
+  expect(deps.repo.takeFetchBudget).toHaveBeenCalledWith("2026-11-11", cap);
+});
+
+test("no read left: the old copy answers, with its time", async () => {
+  fetchAllowed = false;
+  withCopies(copyOf(5 * HOUR));
+  expect(await ask()).toBe("answered");
+  expect(fetchCalls).toBe(0);
+  expect(sent()).toEqual([fromTime("vandaag om 05:00")]);
+});
+
+test("the read fails: the copy answers", async () => {
+  withCopies(copyOf(5 * HOUR));
+  deps.fetchOutcome = vi.fn(async () => Promise.reject(new Error("bank")));
+  expect(await ask()).toBe("answered");
+  expect(sent()).toEqual([fromTime("vandaag om 05:00")]);
+});
+
+test("a stored read is stored with the moment it started", async () => {
+  const put = vi.fn(async () => "stored" as const);
+  deps.repo.putBankCopies = put;
+  deps.fetchOutcome = vi.fn(async () => ({ ...okOutcome, parts: [copyOf(0).payload] }));
+  await ask();
+  expect(put).toHaveBeenCalledWith(
+    [{ sessionId: "s", payload: copyOf(0).payload }],
+    new Date(NOW).toISOString(),
+    CONSENT_VERSION,
+  );
+});
+
+const twoBanks = () => {
+  deps.fetchSessions = vi.fn(async () => [
+    { sessionId: "s", payload: { aspsp: "ING" } as never, createdAt: "2026-10-01T00:00:00Z" },
+    { sessionId: "r", payload: { aspsp: "Rabobank" } as never, createdAt: "2026-10-01T00:00:00Z" },
+  ]);
+};
+const rabo = (age: number) =>
+  copyOf(age, "r", {
+    bank: "Rabobank",
+    accounts: [{ ...account, key: "rabo", iban: "", bank: "Rabobank" }],
+    balances: [],
+    txs: [{ ...tx("9", "2026-11-10", -10, "Slager"), accountKey: "rabo" }],
+  });
+
+test("one bank refuses: the answer uses both and names the older time", async () => {
+  twoBanks();
+  withCopies(copyOf(5 * HOUR), rabo(6 * HOUR));
+  deps.fetchOutcome = vi.fn(async () => ({
+    ...okOutcome,
+    banks: [
+      { bank: "ING", state: "ok" as const },
+      { bank: "Rabobank", state: "refused" as const },
+    ],
+    parts: [copyOf(0).payload],
+  }));
+  steps = [DAY, "Gisteren gaf je € 94,50 uit."];
+  await ask();
+  expect(toolResults()[0]).toContain("94,50");
+  expect(toolResults()[0]).not.toContain('"missing"');
+  expect(sent()).toEqual(["Gisteren gaf je € 94,50 uit.\nBankgegevens van vandaag om 04:00."]);
+});
+
+test("one bank older than the other, no read needed: both count, the older time is named", async () => {
+  twoBanks();
+  withCopies(copyOf(0.5 * HOUR), rabo(3 * HOUR));
+  steps = [DAY, "Gisteren gaf je € 94,50 uit."];
+  await ask();
+  expect(fetchCalls).toBe(0);
+  expect(sent()).toEqual(["Gisteren gaf je € 94,50 uit.\nBankgegevens van vandaag om 07:00."]);
+});
+
+test("a copy of yesterday does not say there were no payments today", async () => {
+  fetchAllowed = false;
+  withCopies(copyOf(16 * HOUR));
+  steps = [call("spending_on_day", { date: "2026-11-11" }), "Over vandaag weet ik nog niets."];
+  await answerInbound(deps, USER, "Wat gaf ik vandaag uit?");
+  expect(toolResults()[0]).toContain('"dataCovers":"none"');
+  expect(toolResults()[0]).toContain('"to":"2026-11-10"');
+  expect(sent()).toEqual(["Over vandaag weet ik nog niets.\nBankgegevens van gisteren om 18:00."]);
+});
+
+test("the time is in English for an English question", async () => {
+  withCopies(copyOf(16 * HOUR));
+  fetchAllowed = false;
+  steps = [DAY, "Yesterday you spent € 84.50."];
+  await answerInbound(deps, USER, "What did I spend yesterday?");
+  expect(sent()).toEqual(["Yesterday you spent € 84.50.\nBank data from yesterday at 18:00."]);
+});
+
+test("an earlier time line does not go back to the model, and does not trip the figure check", async () => {
+  history = [
+    { id: "1", role: "user", content: "Wat gaf ik uit?" },
+    { id: "2", role: "assistant", content: "Niet veel.\nBankgegevens van vandaag om 08:42." },
+  ];
+  await ask();
+  expect(JSON.stringify(requests[0]!.messages)).toContain("Niet veel.");
+  expect(JSON.stringify(requests[0]!.messages)).not.toContain("08:42");
+});
+
+test("no copy and no read left keeps the fixed message", async () => {
+  fetchAllowed = false;
+  expect(await ask()).toBe("no-data");
+  expect(sent()).toEqual([WHATSAPP_COPY.nl.fetchExhausted]);
+});
+
+test("an unreadable or unavailable copy counts as no copy", async () => {
+  deps.repo.listBankCopies = vi.fn(async () => Promise.reject(new Error("no key"))) as never;
+  expect(await ask()).toBe("answered");
+  expect(fetchCalls).toBe(1);
+});
+
+test("a copy of a bank that is gone is not used", async () => {
+  fetchAllowed = false;
+  withCopies(copyOf(HOUR, "removed"));
+  expect(await ask()).toBe("no-data");
+});
+
+test("a bank that rejects the consent loses its copy", async () => {
+  withCopies(copyOf(5 * HOUR));
+  deps.fetchOutcome = vi.fn(async (_sessions, _now, options) => {
+    await options?.onExpiredSession?.("s");
+    return { ...okOutcome, banks: [{ bank: "ING", state: "expired" as const }] };
+  });
+  expect(await ask()).toBe("no-data");
+  expect(deps.repo.deleteBankCopy).toHaveBeenCalledWith("s");
 });

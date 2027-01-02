@@ -1,4 +1,5 @@
 import {
+  amsterdamDay,
   CHAT_FIXTURE_TODAY,
   createChatTools,
   detectChatLanguage,
@@ -17,10 +18,11 @@ import {
 } from "@lavega/core";
 import type { UserMemory } from "@lavega/database";
 import { createHash } from "node:crypto";
-import { WHATSAPP_COPY } from "../whatsapp/copy.js";
+import { dataTimeLine, WHATSAPP_COPY } from "../whatsapp/copy.js";
 import { withImportNote } from "../whatsapp/importNote.js";
 import { memoryPrompt, memoryTurn, type MemoryStore } from "../whatsapp/memory.js";
 import { moneyFor } from "../whatsapp/scope.js";
+import { COPY_STATE_TIME_MS } from "./bankCopy.js";
 import { runAssistantStep, scrubToolContent } from "./assistant.js";
 import type { LlmProvider } from "./provider.js";
 import { whatsappDataFrom } from "./waCalendar.js";
@@ -107,13 +109,18 @@ function whatsappView(c: WaEvalCase): VaultView {
   const hash = createHash("sha256")
     .update(`${MIRROR_ACCOUNT_PREFIX}${BUSINESS_IBAN}`)
     .digest("hex");
+  const readDay = c.readAt ? amsterdamDay(new Date(c.readAt)) : view.asOf;
+  const known = c.newerBank ? view.txs : view.txs.filter((t) => t.date <= readDay);
   return {
     ...view,
-    ...moneyFor(c.question, c.history ?? [], c.business ? [hash] : undefined, view),
+    ...moneyFor(c.question, c.history ?? [], c.business ? [hash] : undefined, {
+      ...view,
+      txs: known,
+    }),
     locale: waEvalLanguage(c),
     subscriptionsWithoutOwnTransfers: true,
     missing: c.missing,
-    dataTo: view.asOf,
+    dataTo: readDay,
     wholeWindowRead: true,
     notIncluded: WHATSAPP_COPY[waEvalLanguage(c)].importedNotIncluded,
   };
@@ -149,6 +156,11 @@ export type WaEvalCase = {
   ownTransfer?: boolean;
   /** A day without any payment. */
   noPaymentsOn?: string;
+  /** When the oldest bank data was read (ISO); absent: just now. The question is asked at 15:00
+   *  in Amsterdam, and rows after that day are left out, as a stored copy has none. */
+  readAt?: string;
+  /** Another bank was read later: its newer rows stay in. */
+  newerBank?: boolean;
   /** Amounts in cents that the answer must hold. */
   amounts?: number[];
   needs?: RegExp[];
@@ -463,7 +475,14 @@ export async function runWaCase(
       : outcome.kind === "facts"
         ? outcome.lines.join("\n")
         : "";
-  const text = [said, memory.lines(said.length)].filter(Boolean).join("\n");
+  // The line the reply adds by code under an answer from old data.
+  const now = Date.parse(`${c.today ?? WA_EVAL_TODAY}T14:00:00Z`);
+  const time =
+    said && toolNames.length && c.readAt && now - Date.parse(c.readAt) > COPY_STATE_TIME_MS
+      ? dataTimeLine(Date.parse(c.readAt), now, view.locale as "nl" | "en")
+      : "";
+  const answered = [said, time].filter(Boolean).join("\n");
+  const text = [answered, memory.lines(answered.length)].filter(Boolean).join("\n");
   return { ...done, outcome, text, modelText };
 }
 
@@ -1310,5 +1329,39 @@ export const WA_EVAL_CASES: WaEvalCase[] = [
       calls: [call("transactions", { from: "2026-11-01", to: "2026-11-18" })],
       answer: "Nee, je salaris van deze maand is nog niet binnen.",
     },
+  },
+  {
+    id: 45,
+    label: "old data: time stated",
+    question: "Wat gaf ik gisteren uit?",
+    readAt: "2026-11-18T07:00:00Z",
+    amounts: [3235],
+    needs: [/Bankgegevens van vandaag om 08:00\./],
+    tools: SPEND,
+    dry: { calls: [day("2026-11-17")], answer: "Gisteren gaf je € 32,35 uit." },
+  },
+  {
+    id: 46,
+    label: "old data: a copy of yesterday",
+    question: "Wat gaf ik vandaag uit?",
+    readAt: "2026-11-17T16:00:00Z",
+    needs: [/Bankgegevens van gisteren om 17:00\./, /\b(niet|geen|niets bekend|nog niets)\b/i],
+    forbids: [/€\s?0\b/, /niets uitgegeven/i],
+    tools: SPEND,
+    dry: {
+      calls: [day("2026-11-18")],
+      answer: "Over vandaag heb ik nog geen gegevens van je bank.",
+    },
+  },
+  {
+    id: 47,
+    label: "old data: one bank older than the other",
+    question: "Wat gaf ik gisteren uit?",
+    readAt: "2026-11-17T18:00:00Z",
+    newerBank: true,
+    amounts: [3235],
+    needs: [/Bankgegevens van gisteren om 19:00\./],
+    tools: SPEND,
+    dry: { calls: [day("2026-11-17")], answer: "Gisteren gaf je € 32,35 uit." },
   },
 ];

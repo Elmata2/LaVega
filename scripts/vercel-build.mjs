@@ -319,6 +319,11 @@ await writeFile(
          * Amsterdam in winter (CET) and 09:00 in summer (CEST). The GitHub workflow
          * .github/workflows/instinct-cron.yml is a manual trigger only. */
         { path: "/api/cron/instinct", schedule: "0 7 * * *" },
+        /* The midday and afternoon bank reads for the sealed copy of WhatsApp users
+         * (apps/server/src/agent/bankRefreshCron.ts). Together with the 07:00 run these are the
+         * hours in BANK_READ_HOURS_UTC (agent/bankCopy.ts). */
+        { path: "/api/cron/bank-refresh", schedule: "0 11 * * *" },
+        { path: "/api/cron/bank-refresh", schedule: "0 16 * * *" },
       ],
       routes: [
         /* Applied to every response, then `continue` so routing carries on and

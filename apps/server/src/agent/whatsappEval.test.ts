@@ -25,7 +25,7 @@ const MONTHLY_TOOL = ["spending_in_range"];
 
 describe("the case list", () => {
   test("44 cases, numbered 1 to 44", () => {
-    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 44 }, (_, i) => i + 1));
+    expect(WA_EVAL_CASES.map((c) => c.id)).toEqual(Array.from({ length: 47 }, (_, i) => i + 1));
   });
 
   test("the mix the plan asks for", () => {

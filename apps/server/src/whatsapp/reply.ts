@@ -5,6 +5,9 @@ import {
   CHAT_MAX_QUESTION_CHARS,
   createChatTools,
   detectChatLanguage,
+  type Account,
+  type ReadCut,
+  type Tx,
   runChatTurn,
   scrubIdentifiers,
   WHATSAPP_TOOL_NAMES,
@@ -17,7 +20,13 @@ import {
   type AgentRepository,
   type Database,
 } from "@lavega/database";
-import { SESSION_TTL_MS } from "../eb-routes.js";
+import { consentLive, SESSION_TTL_MS } from "../eb-routes.js";
+import {
+  COPY_REFRESH_MS,
+  COPY_STATE_TIME_MS,
+  dropBankCopy,
+  storeBankCopies,
+} from "../agent/bankCopy.js";
 import { CONSENT_VERSION } from "../instinctConsent.js";
 import {
   checkBudget,
@@ -26,12 +35,12 @@ import {
   type ReservationHandle,
 } from "../agent/budget.js";
 import { runAssistantStep, scrubToolContent } from "../agent/assistant.js";
-import { WHATSAPP_FETCH_CAP, type EbSessionRow } from "../agent/instinct.js";
+import { CRON_FETCH_CAP, WHATSAPP_FETCH_CAP, type EbSessionRow } from "../agent/instinct.js";
 import { createMistralProvider } from "../agent/mistral.js";
 import { WHATSAPP_MODEL } from "../agent/models.js";
 import type { LlmProvider } from "../agent/provider.js";
 import { createRateLimiter, type RateLimiter } from "../agent/rateLimit.js";
-import { fetchForAgent } from "../agent/unattendedFetch.js";
+import { fetchForAgent, type BankPart, type FetchOutcome } from "../agent/unattendedFetch.js";
 import { whatsappDataFrom } from "../agent/waCalendar.js";
 import { kindOf } from "../agent/errors.js";
 import {
@@ -40,7 +49,7 @@ import {
   whatsappClientFromEnv,
   type WhatsAppClient,
 } from "./client.js";
-import { WHATSAPP_COPY } from "./copy.js";
+import { dataTimeLine, WHATSAPP_COPY, withoutDataTime } from "./copy.js";
 import { withImportNote } from "./importNote.js";
 import { memoryTurn, withoutMemoryLines, type MemoryTurn } from "./memory.js";
 import { moneyFor } from "./scope.js";
@@ -48,8 +57,10 @@ import type { Inbound } from "./webhook.js";
 
 /* The two-way answer path: the app chat's engine (`runChatTurn`) with a server-side step.
  * The privacy line runs through here:
- *  - bank data is read into memory for this one turn, only when the model first asks for a
- *    tool, and only the chat tools look at it;
+ *  - bank data is taken only when the model first asks for a tool, and only the chat tools
+ *    look at it: from the sealed copy (agent/bankCopy.ts), or from a fresh read when the
+ *    copy is missing or older than 4 hours and a read is left;
+ *  - an answer from data older than an hour ends with that time, added here by code;
  *  - the model sees the scrubbed question and history, today's date and the tool results:
  *    names, amounts, balances and dates, never an IBAN, an account key, a description, the
  *    phone number, the user id or the email;
@@ -88,6 +99,10 @@ type ReplyRepo = Pick<
   | "saveMemory"
   | "deleteMemory"
   | "deleteAllMemories"
+  | "getState"
+  | "listBankCopies"
+  | "putBankCopies"
+  | "deleteBankCopy"
 >;
 
 export type ReplyDeps = {
@@ -140,6 +155,8 @@ type Ctx = {
   reservation?: ReservationHandle;
   /** The budget gate, kept so a hold made after the deadline is still released. */
   gate?: ReturnType<ReplyDeps["budget"]>;
+  /** When the oldest bank data of this turn was read. */
+  dataReadAt?: number;
   /** The turn's memory: its lines go out with whatever is sent. */
   memory?: MemoryTurn;
   /** A message is on its way: the deadline no longer applies and no failure text follows. */
@@ -291,7 +308,111 @@ function cutReply(text: string, max = MAX_REPLY_CHARS): string {
   return head.slice(0, end > 0 ? end : max).trimEnd();
 }
 
-/** The one bank read of a turn, and the chat tools over it. Throws `NoBankData`. */
+type BankData = {
+  txs: Tx[];
+  accounts: Account[];
+  balances: { accountKey: string; cents: number }[];
+  cuts: ReadCut[];
+  /** Connected banks without data for this answer. */
+  missing: string[];
+  /** When the oldest of the used data was read. */
+  readAt: number;
+};
+
+/** One fresh read, stored for the next question. Null when it gave nothing. */
+async function freshRead(
+  ctx: Ctx,
+  sessions: EbSessionRow[],
+  readAt: number,
+  onExpiredSession: (sessionId: string) => Promise<void>,
+): Promise<Extract<FetchOutcome, { status: "ok" }> | null> {
+  const { deps, signal } = ctx;
+  const bank = await raceAbort(
+    deps.fetchOutcome(sessions, readAt, { signal, onExpiredSession }),
+    signal,
+  ).catch((err) => {
+    if (signal.aborted || err instanceof DeadlineError) throw err;
+    return null;
+  });
+  if (!bank || bank.status !== "ok" || !bank.banks.some((b) => b.state === "ok")) return null;
+  await raceAbort(storeBankCopies(deps.repo, bank.parts, readAt), signal);
+  return bank;
+}
+
+/** The morning run has claimed today: the read it needs is taken. */
+async function morningRunDone(ctx: Ctx, today: string): Promise<boolean> {
+  const state = await raceAbort(ctx.deps.repo.getState(), ctx.signal).catch((err) => {
+    if (ctx.signal.aborted) throw err;
+    return null;
+  });
+  return state?.lastSentDate === today;
+}
+
+/** The bank data of a turn: the sealed copy, with a fresh read on top when a bank has no copy
+ *  or an old one and a read is left. Throws `NoBankData` when there is nothing to answer from. */
+async function bankData(ctx: Ctx, today: string): Promise<BankData> {
+  const { deps, signal } = ctx;
+  const sessions = await raceAbort(deps.fetchSessions(ctx.userId), signal);
+  if (sessions.length === 0) throw new NoBankData("noBank");
+  throwIfAborted(signal);
+  const now = deps.now();
+  const live = sessions.filter((s) => consentLive(s.payload, s.createdAt, now));
+  // No key or an unreadable row is the same as no copy.
+  const stored = await raceAbort(deps.repo.listBankCopies<BankPart>(now), signal).catch((err) => {
+    if (signal.aborted) throw err;
+    return [];
+  });
+  const copies = new Map(
+    stored
+      .filter((c) => live.some((s) => s.sessionId === c.sessionId))
+      .map((c) => [c.sessionId, { part: c.payload, readAt: Date.parse(c.fetchedAt) }]),
+  );
+
+  let fresh: Awaited<ReturnType<typeof freshRead>> = null;
+  let noReadLeft = false;
+  const old = live.some((s) => {
+    const copy = copies.get(s.sessionId);
+    return !copy || now - copy.readAt > COPY_REFRESH_MS;
+  });
+  if (old) {
+    const cap = (await morningRunDone(ctx, today)) ? CRON_FETCH_CAP : WHATSAPP_FETCH_CAP;
+    if (await raceAbort(deps.repo.takeFetchBudget(today, cap), signal)) {
+      throwIfAborted(signal);
+      fresh = await freshRead(ctx, sessions, now, async (sessionId) => {
+        copies.delete(sessionId);
+        await dropBankCopy(deps.repo, sessionId);
+      });
+    } else noReadLeft = true;
+  }
+
+  /* Per connection: the fresh read wins; a bank that refused keeps its copy. */
+  const answered = fresh?.banks.filter((b) => b.state === "ok").map((b) => b.bank) ?? [];
+  const fromCopy = [...copies]
+    .filter(
+      ([sessionId, { part }]) =>
+        !fresh?.parts?.some((p) => p.sessionId === sessionId) && !answered.includes(part.bank),
+    )
+    .map(([, copy]) => copy);
+  if (!fresh && fromCopy.length === 0)
+    throw new NoBankData(noReadLeft ? "fetchExhausted" : "noBank");
+
+  const parts = fromCopy.map((c) => c.part);
+  const covered = new Set([...answered, ...parts.map((p) => p.bank)]);
+  const connected = [
+    ...sessions.map((s) => s.payload.aspsp),
+    ...(fresh?.banks.map((b) => b.bank) ?? []),
+  ];
+  return {
+    txs: [...(fresh?.txs ?? []), ...parts.flatMap((p) => p.txs)],
+    accounts: [...(fresh?.accounts ?? []), ...parts.flatMap((p) => p.accounts)],
+    balances: [...(fresh?.balances ?? []), ...parts.flatMap((p) => p.balances)],
+    cuts: [...(fresh?.cuts ?? []), ...parts.flatMap((p) => p.cuts)],
+    missing: [...new Set(connected)].filter((bank) => !covered.has(bank)),
+    readAt: Math.min(...(fresh ? [now] : []), ...fromCopy.map((c) => c.readAt)),
+  };
+}
+
+/** The bank data of a turn and the chat tools over it. Throws `NoBankData`. */
 async function readBank(
   ctx: Ctx,
   today: string,
@@ -299,21 +420,9 @@ async function readBank(
   question: string,
   history: readonly { role: string; content: string }[],
 ): Promise<readonly AgentToolDefinition[]> {
-  const { deps, userId, signal } = ctx;
-  const sessions = await raceAbort(deps.fetchSessions(userId), signal);
-  if (sessions.length === 0) throw new NoBankData("noBank");
-  throwIfAborted(signal);
-  if (!(await raceAbort(deps.repo.takeFetchBudget(today, WHATSAPP_FETCH_CAP), signal)))
-    throw new NoBankData("fetchExhausted");
-  throwIfAborted(signal);
-  const bank = await raceAbort(deps.fetchOutcome(sessions, deps.now(), { signal }), signal).catch(
-    (err) => {
-      if (signal.aborted || err instanceof DeadlineError) throw err;
-      return null;
-    },
-  );
-  if (!bank || bank.status !== "ok" || !bank.banks.some((b) => b.state === "ok"))
-    throw new NoBankData("noBank");
+  const { deps, signal } = ctx;
+  const bank = await bankData(ctx, today);
+  ctx.dataReadAt = bank.readAt;
   const mirror = await raceAbort(deps.repo.getMirror(), signal);
   const money = moneyFor(question, history, mirror?.businessAccounts, bank);
   return createChatTools(
@@ -328,14 +437,14 @@ async function readBank(
       flows: [],
       plan: null,
       dataFrom: whatsappDataFrom(today),
-      // Read just now: a day without bookings up to today had none.
-      dataTo: today,
+      /* The day the oldest data was read: days after it are not known. */
+      dataTo: amsterdamDay(new Date(bank.readAt)),
       // Every account here was read over those days, also one with no early payment,
       // except those the page limit cut off.
       wholeWindowRead: true,
-      cuts: bank.cuts?.filter((c) => money.accounts.some((a) => a.key === c.accountKey)),
+      cuts: bank.cuts.filter((c) => money.accounts.some((a) => a.key === c.accountKey)),
       notIncluded: WHATSAPP_COPY[locale].importedNotIncluded,
-      missing: bank.banks.filter((b) => b.state !== "ok").map((b) => b.bank),
+      missing: bank.missing,
     },
     { only: WHATSAPP_TOOL_NAMES, accountScopeWords: true },
   );
@@ -351,7 +460,7 @@ async function chatHistory(ctx: Ctx, text: string) {
     role: m.role,
     // Scrubbed first: a cut could leave half an identifier that no scrub recognises.
     content: scrubIdentifiers(
-      m.role === "assistant" ? withoutMemoryLines(m.content) || "Oké." : m.content,
+      m.role === "assistant" ? withoutDataTime(withoutMemoryLines(m.content)) || "Oké." : m.content,
     ).slice(0, CHAT_MAX_QUESTION_CHARS * 2),
   }));
 }
@@ -378,7 +487,7 @@ function countUsage(
 async function converse(ctx: Ctx, text: string): Promise<Outcome> {
   const { deps, userId } = ctx;
   // The daily-message consent must be the current version; the WhatsApp read itself is authorised
-  // by the separate WhatsApp AI consent below (its line points at the consent blocks, which name the read and the cap of 3 a day).
+  // by the separate WhatsApp AI consent below (its line points at the consent blocks, which name the reads, the 4 a day and the 24-hour copy).
   // An outdated version: no model, bank or budget call.
   if (!ctx.consentCurrent) {
     await sendFixed(ctx, "consentOutdated");
@@ -489,11 +598,18 @@ async function converse(ctx: Ctx, text: string): Promise<Outcome> {
   }
 
   if (outcome.kind === "answer") {
-    // The imported files sentence counts toward the limit.
-    const room = MAX_REPLY_CHARS - WHATSAPP_COPY[ctx.locale].importedNotIncluded.length - 1;
-    const body = showedBalances
-      ? withImportNote(cutReply(outcome.text, room), ctx.locale)
-      : cutReply(outcome.text);
+    const age = ctx.dataReadAt === undefined ? 0 : deps.now() - ctx.dataReadAt;
+    const time =
+      age > COPY_STATE_TIME_MS ? dataTimeLine(ctx.dataReadAt!, deps.now(), ctx.locale) : "";
+    // The imported files sentence and the time of the data count toward the limit.
+    const room =
+      MAX_REPLY_CHARS -
+      (showedBalances ? WHATSAPP_COPY[ctx.locale].importedNotIncluded.length + 1 : 0) -
+      (time ? time.length + 1 : 0);
+    const text = cutReply(outcome.text, room);
+    const body = [showedBalances ? withImportNote(text, ctx.locale) : text, time]
+      .filter(Boolean)
+      .join("\n");
     // Memory texts stay out of the history: a deleted one must not come back.
     await send(ctx, body, memory.keepOutOfHistory ? undefined : "answer");
     return "answered";

@@ -8,6 +8,7 @@ import {
   userForPhone,
   phoneHash,
   listAgentDueUsers,
+  purgeBankCopies,
   purgeLinkAttempts,
   type AgentChannel,
   type Database,
@@ -53,6 +54,7 @@ const AGENT_TABLES = [
   "agent_whatsapp",
   "agent_link_codes",
   "agent_memories",
+  "agent_bank_copy",
 ] as const;
 
 const tx = (id: string, date: string, amount: number, counterparty: string): Tx => ({
@@ -254,6 +256,7 @@ function cronDeps(): CronDeps {
     run: (u) => runForUser(instinct, u),
     purge: (u) => createAgentRepository(db, u).purgeOlderThan(30),
     purgeLinkAttempts: () => purgeLinkAttempts(db),
+    purgeBankCopies: (olderThan) => purgeBankCopies(db, olderThan),
     sweepRetention: () => runRetentionSweep(defaultRetentionSweepDeps(db)),
     budgetMs: 240_000,
   };

@@ -1,0 +1,82 @@
+import { BANK_COPY_MAX_AGE_MS, type AgentRepository } from "@lavega/database";
+import { CONSENT_VERSION } from "../instinctConsent.js";
+import { isWhatsappLinkExpired } from "../whatsapp/channel.js";
+import { kindOf } from "./errors.js";
+import type { BankPart } from "./unattendedFetch.js";
+
+/* The sealed copy of the last bank read (migration 0048, consent 2027-01-v8). It exists only for
+ * a user with the agent on, the current consent, WhatsApp linked and the WhatsApp AI consent.
+ * A failure here never costs the caller its answer or message, and logs the error's name only. */
+
+/** A question reads the bank again when the copy is older than this. */
+export const COPY_REFRESH_MS = 4 * 60 * 60 * 1000;
+/** An answer from data older than this says from what time it is. */
+export const COPY_STATE_TIME_MS = 60 * 60 * 1000;
+/** A scheduled run leaves a user alone when every bank's copy is younger than this. */
+export const COPY_SKIP_MS = 60 * 60 * 1000;
+
+/** The UTC hours of the scheduled reads; the same as the crons in scripts/vercel-build.mjs. */
+export const BANK_READ_HOURS_UTC = [7, 11, 16] as const;
+/** A Vercel cron may start this much after its hour. */
+const CRON_LATE_MS = 60 * 60 * 1000;
+
+/** What a run at `now` deletes: copies read at or before this. Rows are only deleted by a run,
+ *  so a row that would pass 24 hours before the next run, even a late one, goes now. */
+export function bankCopyCutoff(now: Date): string {
+  const hour = now.getUTCHours();
+  const next = BANK_READ_HOURS_UTC.find((h) => h > hour) ?? BANK_READ_HOURS_UTC[0] + 24;
+  const nextRun =
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), next) + CRON_LATE_MS;
+  return new Date(nextRun - BANK_COPY_MAX_AGE_MS).toISOString();
+}
+
+type CopyRepo = Pick<
+  AgentRepository,
+  "getSettings" | "getLink" | "putBankCopies" | "deleteBankCopy"
+>;
+
+const log = (event: string, error: unknown) =>
+  console.log(JSON.stringify({ event: `bankcopy.${event}`, kind: kindOf(error) }));
+
+/** Whether this user may have a stored copy and scheduled reads. */
+export async function keepsBankCopy(
+  repo: Pick<AgentRepository, "getSettings" | "getLink">,
+  now: number,
+): Promise<boolean> {
+  const [settings, link] = await Promise.all([repo.getSettings(), repo.getLink()]);
+  return (
+    settings?.enabled === true &&
+    settings.consentVersion === CONSENT_VERSION &&
+    link?.aiConsentAt != null &&
+    !isWhatsappLinkExpired(link, now)
+  );
+}
+
+/** `readAt` is the moment the read started. The repository repeats the conditions in the write
+ *  itself, so a user who unlinks or turns the agent off during the read leaves no row. */
+export async function storeBankCopies(
+  repo: CopyRepo,
+  parts: readonly BankPart[] | undefined,
+  readAt: number,
+): Promise<void> {
+  if (!parts?.length) return;
+  try {
+    if (!(await keepsBankCopy(repo, readAt))) return;
+    await repo.putBankCopies(
+      parts.map((part) => ({ sessionId: part.sessionId, payload: part })),
+      new Date(readAt).toISOString(),
+      CONSENT_VERSION,
+    );
+  } catch (error) {
+    log("write_failed", error);
+  }
+}
+
+/** For a connection whose consent has ended but whose row is still there. */
+export async function dropBankCopy(repo: CopyRepo, sessionId: string): Promise<void> {
+  try {
+    await repo.deleteBankCopy(sessionId);
+  } catch (error) {
+    log("delete_failed", error);
+  }
+}

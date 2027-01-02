@@ -30,6 +30,7 @@ const {
   INITIAL_SYNC_DAYS,
   REFRESH_SYNC_DAYS,
   DAILY_BANK_FETCH_CAP,
+  TIMER_BANK_FETCH_CAP,
   supersededSessions,
   psuHeadersFrom,
 } = await import("./eb-routes.js");
@@ -884,7 +885,8 @@ test("initial sync reads 365 days; subsequent refreshes read the shorter window 
 test("refresh enforces the shared daily read budget and returns rate-limited without calling the bank", async () => {
   const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
   await connect("sess-1", "ING");
-  for (let i = 0; i < DAILY_BANK_FETCH_CAP; i++) {
+  // No body is the open tab's timer: it leaves the morning read its place.
+  for (let i = 0; i < TIMER_BANK_FETCH_CAP; i++) {
     mockOneAccountFetch(String(100 + i));
     const res = await app.request("/api/eb/refresh", { method: "POST" });
     expect(res.status).toBe(200);
@@ -906,6 +908,18 @@ test("refresh enforces the shared daily read budget and returns rate-limited wit
     "eb refresh failed",
     expect.objectContaining({ aspsp: "ING", status: 429, reason: "rate-limited" }),
   );
+  // A person at the screen whose IP is unknown reads in the background, up to the full cap.
+  const byUser = () =>
+    app.request("/api/eb/refresh", {
+      method: "POST",
+      body: JSON.stringify({ trigger: "user" }),
+    });
+  mockOneAccountFetch("104");
+  expect(await (await byUser()).json()).toMatchObject({ failed: [] });
+  expect(await (await byUser()).json()).toMatchObject({
+    failed: [{ aspsp: "ING", reason: "rate-limited" }],
+  });
+  expect(DAILY_BANK_FETCH_CAP - TIMER_BANK_FETCH_CAP).toBe(1);
   spy.mockRestore();
 });
 
