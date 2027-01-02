@@ -149,8 +149,10 @@ export async function eraseUserData(
  * Investing, and an MCP token is read-only Investing access, so it belongs to
  * what survives. The full erase (USER_DATA_TABLES) does remove the tokens. */
 export const PERSONAL_RESET_TABLES = [
-  // Settings first and the bank copy after both link tables, as above.
+  // Settings, WhatsApp link, bank links, then the bank copy: the lock order above. Deleting a
+  // bank link already locks its copy (foreign key), so the WhatsApp link has to go before it.
   "personal.agent_settings",
+  "personal.agent_whatsapp",
   "personal.eb_sessions",
   // No RLS (0003_eb_flow.sql): the WHERE user_id below is the only guard.
   "personal.eb_pending_auth",
@@ -159,7 +161,6 @@ export const PERSONAL_RESET_TABLES = [
   "personal.net_worth_totals",
   /* The Instinct agent: after a reset it is off (no settings row) and holds nothing. Same
    * child-first order as USER_DATA_TABLES; the privacy policy says the reset removes it. */
-  "personal.agent_whatsapp",
   "personal.agent_link_codes",
   "personal.agent_events",
   "personal.agent_push_subscriptions",

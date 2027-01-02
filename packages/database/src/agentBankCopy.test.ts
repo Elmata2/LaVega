@@ -223,7 +223,8 @@ test.each([
 ])("%s deletes the copy after the link tables, in the order a write locks them", (_n, tables) => {
   const at = (name: string) => (tables as readonly string[]).indexOf(`personal.${name}`);
   expect(at("agent_settings")).toBe(0);
-  expect(at("agent_bank_copy")).toBeGreaterThan(at("agent_whatsapp"));
+  // Deleting a bank link locks its copy through the foreign key, so the WhatsApp link goes first.
+  expect(at("eb_sessions")).toBeGreaterThan(at("agent_whatsapp"));
   expect(at("agent_bank_copy")).toBeGreaterThan(at("eb_sessions"));
 });
 

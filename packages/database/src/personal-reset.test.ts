@@ -17,13 +17,13 @@ import { databaseOver, migratedTestDatabase } from "./testing.js";
 
 const DELETED = [
   "personal.agent_settings",
+  "personal.agent_whatsapp",
   "personal.eb_sessions",
   "personal.eb_pending_auth",
   "personal.n8n_forwarding",
   "personal.vaults",
   "personal.net_worth_totals",
   // The Instinct agent, child-first as in the full erase (USER_DATA_TABLES).
-  "personal.agent_whatsapp",
   "personal.agent_link_codes",
   "personal.agent_events",
   "personal.agent_push_subscriptions",
