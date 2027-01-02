@@ -59,7 +59,7 @@ import type { Inbound } from "./webhook.js";
  * The privacy line runs through here:
  *  - bank data is taken only when the model first asks for a tool, and only the chat tools
  *    look at it: from the sealed copy (agent/bankCopy.ts), or from a fresh read when the
- *    copy is missing or older than 4 hours and a read is left;
+ *    last read that worked is older than 4 hours (or a bank is new) and a read is left;
  *  - an answer from data older than an hour ends with that time, added here by code;
  *  - the model sees the scrubbed question and history, today's date and the tool results:
  *    names, amounts, balances and dates, never an IBAN, an account key, a description, the
@@ -348,8 +348,8 @@ async function morningRunDone(ctx: Ctx, today: string): Promise<boolean> {
   return state?.lastSentDate === today;
 }
 
-/** The bank data of a turn: the sealed copy, with a fresh read on top when a bank has no copy
- *  or an old one and a read is left. Throws `NoBankData` when there is nothing to answer from. */
+/** The bank data of a turn: the sealed copy, with a fresh read on top when there is none, it is
+ *  old or a bank is new, and a read is left. Throws `NoBankData` when there is nothing to answer from. */
 async function bankData(ctx: Ctx, today: string): Promise<BankData> {
   const { deps, signal } = ctx;
   const sessions = await raceAbort(deps.fetchSessions(ctx.userId), signal);
@@ -370,10 +370,13 @@ async function bankData(ctx: Ctx, today: string): Promise<BankData> {
 
   let fresh: Awaited<ReturnType<typeof freshRead>> = null;
   let noReadLeft = false;
-  const old = live.some((s) => {
-    const copy = copies.get(s.sessionId);
-    return !copy || now - copy.readAt > COPY_REFRESH_MS;
-  });
+  /* Judged by the last read that worked, so a bank that keeps refusing does not cost a read on
+   * every question. A bank connected after that read has never been tried. */
+  const newest = Math.max(-Infinity, ...[...copies.values()].map((c) => c.readAt));
+  const old =
+    live.length > 0 &&
+    (now - newest > COPY_REFRESH_MS ||
+      live.some((s) => !copies.has(s.sessionId) && Date.parse(s.createdAt) > newest));
   if (old) {
     const cap = (await morningRunDone(ctx, today)) ? CRON_FETCH_CAP : WHATSAPP_FETCH_CAP;
     if (await raceAbort(deps.repo.takeFetchBudget(today, cap), signal)) {

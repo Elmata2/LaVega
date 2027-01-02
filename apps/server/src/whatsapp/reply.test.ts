@@ -1445,3 +1445,25 @@ test("a bank that rejects the consent loses its copy", async () => {
   expect(await ask()).toBe("no-data");
   expect(deps.repo.deleteBankCopy).toHaveBeenCalledWith("s");
 });
+
+test("a bank that keeps refusing and has no copy does not cost a read on every question", async () => {
+  twoBanks();
+  withCopies(copyOf(HOUR));
+  await ask();
+  expect(fetchCalls).toBe(0);
+  expect(toolResults()[0]).toContain("Rabobank");
+});
+
+test("a bank connected after the last read is read", async () => {
+  deps.fetchSessions = vi.fn(async () => [
+    { sessionId: "s", payload: { aspsp: "ING" } as never, createdAt: "2026-10-01T00:00:00Z" },
+    {
+      sessionId: "r",
+      payload: { aspsp: "Rabobank" } as never,
+      createdAt: new Date(NOW - 0.5 * HOUR).toISOString(),
+    },
+  ]);
+  withCopies(copyOf(HOUR));
+  await ask();
+  expect(fetchCalls).toBe(1);
+});

@@ -39,8 +39,9 @@ export const REMINDER_DAYS = 7;
  *  - the midday and afternoon runs, and the app's timer (eb-routes.ts): 3;
  *  - a WhatsApp question with a missing or old copy: 3 before the morning run of
  *    that day, 4 after it.
- * So nothing can use up the read the daily message needs, and the total never
- * passes 4. */
+ * So these cannot use up the read the daily message needs, and the total never
+ * passes 4. A refresh the user asks for that has to fall back to a background
+ * read also goes up to 4. */
 export const WHATSAPP_FETCH_CAP = 3;
 export const SCHEDULED_FETCH_CAP = 3;
 export const CRON_FETCH_CAP = 4;
