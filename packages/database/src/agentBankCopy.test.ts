@@ -8,10 +8,12 @@ import {
   erasePersonalData,
   eraseUserData,
   listBankCopyUsers,
+  PERSONAL_RESET_TABLES,
   purgeBankCopies,
   type AgentSettings,
   type Database,
 } from "./index.js";
+import { USER_DATA_TABLES } from "./erasure.js";
 import { migratedTestDatabase } from "./testing.js";
 
 /* The sealed copy of the last bank read (migration 0048), on the real migrations as
@@ -28,6 +30,7 @@ let db: Database;
 
 beforeAll(async () => {
   process.env.LAVEGA_ENCRYPTION_KEY = "22".repeat(32);
+  process.env.AGENT_PHONE_HMAC_KEY = "44".repeat(32);
   ({ pglite, db } = await migratedTestDatabase());
 }, 60_000);
 
@@ -194,4 +197,40 @@ test("applying 0048 twice is harmless", async () => {
   await pglite.exec("RESET ROLE;");
   await pglite.exec(sql);
   await pglite.exec("SET ROLE lavega_runtime;");
+});
+
+test.each([
+  ["another number", "ph-new", []],
+  ["the same number", `ph-${USER}`, ["s1"]],
+])("linking %s keeps only the copies of the same phone", async (_name, phone, kept) => {
+  await put();
+  await repo().createLinkCode();
+  const [code] = await admin<{ code_hash: string }>(
+    "SELECT code_hash FROM personal.agent_link_codes",
+  );
+  await pglite.query("SELECT personal.agent_consume_link_code($1, $2, '\\x02')", [
+    code!.code_hash,
+    phone,
+  ]);
+  expect(await ids()).toEqual(kept);
+});
+
+/* PGlite cannot overlap two transactions, so the order is checked as a list: a write locks
+ * settings, WhatsApp link, bank links, copy (putBankCopies), and no delete may go another way. */
+test.each([
+  ["the full erase", USER_DATA_TABLES],
+  ["the personal reset", PERSONAL_RESET_TABLES],
+])("%s deletes the copy after the link tables, in the order a write locks them", (_n, tables) => {
+  const at = (name: string) => (tables as readonly string[]).indexOf(`personal.${name}`);
+  expect(at("agent_settings")).toBe(0);
+  expect(at("agent_bank_copy")).toBeGreaterThan(at("agent_whatsapp"));
+  expect(at("agent_bank_copy")).toBeGreaterThan(at("eb_sessions"));
+});
+
+test("0048 gives up on a held lock instead of waiting", () => {
+  const sql = readFileSync(
+    new URL("../../../db/migrations/0048_agent_bank_copy.sql", import.meta.url),
+    "utf8",
+  );
+  expect(sql).toMatch(/^BEGIN;[\s\S]{0,400}SET LOCAL lock_timeout = '5s';/);
 });

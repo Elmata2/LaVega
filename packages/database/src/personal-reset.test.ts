@@ -17,7 +17,6 @@ import { databaseOver, migratedTestDatabase } from "./testing.js";
 
 const DELETED = [
   "personal.agent_settings",
-  "personal.agent_bank_copy",
   "personal.eb_sessions",
   "personal.eb_pending_auth",
   "personal.n8n_forwarding",
@@ -31,6 +30,7 @@ const DELETED = [
   "personal.agent_mirror",
   "personal.agent_memories",
   "personal.agent_state",
+  "personal.agent_bank_copy",
 ] as const;
 
 const KEPT_BY_USER_ID = [

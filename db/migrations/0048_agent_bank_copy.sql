@@ -1,5 +1,9 @@
 BEGIN;
 
+-- The foreign key below locks personal.eb_sessions. Rather than queue every
+-- bank link write behind this wait, give up; running the file again is safe.
+SET LOCAL lock_timeout = '5s';
+
 -- Ownership check first, as in 0047. The two functions below must reach every
 -- user's rows past FORCE ROW LEVEL SECURITY, so the role also needs BYPASSRLS
 -- (the same check as 0045).
@@ -29,8 +33,9 @@ END $$;
  * the read started; no row is kept longer than 24 hours.
  *
  * The foreign key deletes the copy with its bank link, on every path that drops
- * the link: disconnect, reconnect, ended consent and erasure. Referential
- * actions are not subject to row-level security.
+ * the link: reconnect, ended consent and erasure. Referential actions are not
+ * subject to row-level security. The trigger below deletes it when WhatsApp is
+ * linked to another number.
  */
 CREATE TABLE IF NOT EXISTS personal.agent_bank_copy (
   user_id TEXT NOT NULL,
@@ -60,6 +65,25 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE, DELETE ON personal.agent_bank_copy TO lavega_runtime;
   END IF;
 END $$;
+
+/* Linking another number updates the WhatsApp row in place
+ * (agent_consume_link_code, 0041). The copy was made for the old number. */
+CREATE OR REPLACE FUNCTION personal.agent_drop_bank_copy_on_relink()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  DELETE FROM personal.agent_bank_copy AS c WHERE c.user_id = NEW.user_id;
+  RETURN NULL;
+END
+$$;
+
+DROP TRIGGER IF EXISTS agent_whatsapp_relink_drops_bank_copy ON personal.agent_whatsapp;
+CREATE TRIGGER agent_whatsapp_relink_drops_bank_copy
+  AFTER UPDATE OF phone_hash ON personal.agent_whatsapp
+  FOR EACH ROW WHEN (OLD.phone_hash IS DISTINCT FROM NEW.phone_hash)
+  EXECUTE FUNCTION personal.agent_drop_bank_copy_on_relink();
 
 /* Delete every user's copies read at or before `older_than`. A count, no content. */
 CREATE OR REPLACE FUNCTION personal.agent_purge_bank_copies(older_than TIMESTAMPTZ)
